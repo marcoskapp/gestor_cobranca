@@ -40,6 +40,10 @@ interface DebtTitleJpaRepository extends JpaRepository<DebtTitle, UUID>, JpaSpec
     Optional<UUID> findDebtorIdById(UUID id);
 
     @Override
+    @Query("select t.status from DebtTitle t where t.id = :id")
+    Optional<br.com.gestorcobranca.debt.domain.model.TitleStatus> findStatusById(UUID id);
+
+    @Override
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from DebtTitle t where t.id in :ids order by t.id")
     List<DebtTitle> findAllByIdInForUpdate(Collection<UUID> ids);

@@ -357,7 +357,12 @@ abstract class PortalTestSupport extends IntegrationTest {
 
     // ------------------------------------------------------------------ HTTP
 
-    record Response(int status, String body, JsonNode json) {
+    record Response(int status, String body, JsonNode json, java.net.http.HttpHeaders headers) {
+
+        /** Primeiro {@code Set-Cookie} da resposta (vazio se não houver). */
+        String setCookie() {
+            return headers == null ? "" : headers.firstValue("Set-Cookie").orElse("");
+        }
     }
 
     Response get(String path, String token) {
@@ -383,7 +388,7 @@ abstract class PortalTestSupport extends IntegrationTest {
             String body = r.body();
             JsonNode node = body == null || body.isBlank() || !(body.startsWith("{") || body.startsWith("["))
                     ? null : json.readTree(body);
-            return new Response(r.statusCode(), body, node);
+            return new Response(r.statusCode(), body, node, r.headers());
         } catch (IOException e) {
             throw new IllegalStateException(e);
         } catch (InterruptedException e) {

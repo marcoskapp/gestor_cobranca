@@ -1,8 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { provideAppLocale } from '../../core/config/app-locale';
+import { PortalSession } from '../data/portal-session';
 import { PortalSite } from '../layout/portal-site';
 import { PortalEntry, lockMessage } from './portal-entry';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -24,15 +25,46 @@ describe('PortalEntry', () => {
 
   afterEach(() => http.verify());
 
-  function render() {
+  /** Abre a entrada; sem cookie do portal, a retomada é recusada (401) e o formulário aparece. */
+  async function render() {
     const fixture = TestBed.createComponent(PortalEntry);
     fixture.componentRef.setInput('slug', 'banco-a');
+    fixture.detectChanges();
+    await Promise.resolve();
+    http.expectOne({ method: 'POST', url: '/api/portal/v1/sites/banco-a/session/refresh' })
+      .flush({ code: 'auth.invalid_token' }, { status: 401, statusText: 'Unauthorized' });
+    await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
     return fixture;
   }
 
+  it('retoma a sessão pelo cookie ao recarregar a página, sem pedir código', async () => {
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(PortalEntry);
+    fixture.componentRef.setInput('slug', 'banco-a');
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Carregando');
+    await Promise.resolve();
+    http.expectOne('/api/portal/v1/sites/banco-a/session/refresh')
+      .flush({ accessToken: 't', expiresAt: new Date(Date.now() + 600_000).toISOString(), sessionId: 's1' });
+    await new Promise((resolve) => setTimeout(resolve));
+    http.expectOne('/api/portal/v1/me/session').flush({ privacyAcknowledged: true });
+    expect(navigate).toHaveBeenCalledWith(['/portal', 'banco-a', 'dividas']);
+    expect(TestBed.inject(PortalSession).activeFor('banco-a')).toBe(true);
+  });
+
+  it('não tenta retomar logo depois de sair', () => {
+    TestBed.inject(PortalSession).clear('logout');
+    const fixture = TestBed.createComponent(PortalEntry);
+    fixture.componentRef.setInput('slug', 'banco-a');
+    fixture.detectChanges();
+    http.expectNone('/api/portal/v1/sites/banco-a/session/refresh');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Você saiu do portal');
+  });
+
   it('não envia documento inválido e mostra a mesma mensagem neutra após pedir o código', async () => {
-    const fixture = render();
+    const fixture = await render();
     const el: HTMLElement = fixture.nativeElement;
     const input = el.querySelector('input') as HTMLInputElement;
     input.value = '52998224724';

@@ -14,6 +14,11 @@ export class PortalFlow {
 
   enter(slug: string, grant: SessionGrant): void {
     this.session.start(slug, grant);
+    this.continue(slug);
+  }
+
+  /** Sessão já em memória (entrou ou foi retomada pelo cookie): segue para o aviso de privacidade ou as dívidas. */
+  continue(slug: string): void {
     this.api.session().subscribe({
       next: (s) => void this.router.navigate(['/portal', slug, s.privacyAcknowledged ? 'dividas' : 'privacidade']),
       error: () => void this.router.navigate(['/portal', slug, 'privacidade']),

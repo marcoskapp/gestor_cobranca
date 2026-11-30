@@ -47,4 +47,24 @@ class TitleSituationPolicyTest {
         assertThat(TitleSituationPolicy.suspensionWarning(TitleSituation.DISPUTED)).isEqualTo("row.title_disputed_by_creditor");
         assertThat(TitleSituationPolicy.suspensionReason(TitleSituation.PAID, "abc")).contains("pagamento").contains("abc");
     }
+
+    /**
+     * Decisões 1602 e 1624: a linha que consulta o título existente (pago/cancelado) trava o devedor em modo
+     * compartilhado e nunca grava — senão a trava compartilhada seguida da gravação do devedor seria deadlock entre cargas.
+     */
+    @Test
+    void situationThatLooksUpTheTitleNeverWrites() {
+        java.util.List<String> statuses = java.util.Arrays.asList(null, "OPEN", "SUSPENDED", "SETTLED", "CANCELLED",
+                "RETURNED");
+        for (TitleSituation situation : TitleSituation.values()) {
+            if (TitleSituationPolicy.requiresLookup(situation)) {
+                for (String status : statuses) {
+                    assertThat(TitleSituationPolicy.decide(situation, status).write())
+                            .as("%s com título %s", situation, status).isFalse();
+                }
+            }
+        }
+        assertThat(TitleSituationPolicy.requiresLookup(TitleSituation.PAID)).isTrue();
+        assertThat(TitleSituationPolicy.requiresLookup(TitleSituation.CANCELLED)).isTrue();
+    }
 }

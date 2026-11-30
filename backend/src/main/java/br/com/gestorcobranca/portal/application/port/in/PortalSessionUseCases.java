@@ -8,7 +8,8 @@ import java.util.UUID;
 /**
  * Sessão do devedor autenticado no portal (ator {@code DEBTOR}): consulta, renovação do token
  * enquanto a sessão vale, saída e reconhecimento do aviso de privacidade (exigido antes de qualquer
- * consulta de dívidas; registrado no compliance).
+ * consulta de dívidas; registrado no compliance). A retomada pelo cookie ao recarregar a página é pública e fica em
+ * {@link PortalAccessUseCases#resume} (decisão 1683).
  */
 public interface PortalSessionUseCases {
 
@@ -16,7 +17,8 @@ public interface PortalSessionUseCases {
 
     SessionGrant refresh();
 
-    void logout();
+    /** @return o endereço ({@code slug}) do portal da sessão encerrada, para limpar o cookie no caminho certo */
+    String logout();
 
     /** @param noticeVersion versão exibida (precisa ser a vigente) */
     SessionView acknowledgePrivacy(int noticeVersion);

@@ -29,4 +29,10 @@ class PortalWebConfig {
         return new PublicEndpoint(HttpMethod.POST, ApiPaths.PORTAL + "/sites/*/access/**",
                 "Acesso do devedor ao portal (limite por IP, bloqueio progressivo, anti-enumeração)");
     }
+
+    @Bean
+    PublicEndpoint portalSessionResume() {
+        return new PublicEndpoint(HttpMethod.POST, ApiPaths.PORTAL + "/sites/*/session/refresh",
+                "Retomada da sessão do devedor pelo cookie HttpOnly ao recarregar a página (Origin obrigatório, limite por IP)");
+    }
 }

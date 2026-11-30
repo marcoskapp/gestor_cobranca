@@ -117,6 +117,30 @@
   }
 }
 
+// saída no fim da página (telas longas no celular) com o lembrete de aparelho compartilhado (decisão 1683)
+.portal__leave {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+
+  .btn {
+    min-height: 48px;
+  }
+}
+
+// "Sair" do topo: alvo de 44 px e sem quebrar o ícone do texto
+.portal__bar .portal__leave-top {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.portal__alert {
+  max-width: 720px;
+  margin: 8px auto;
+}
+
 // ----------------------------------------------------------------- marca nos componentes do Bootstrap
 
 // botões principal (`.btn.btn-primary.portal-btn`) e secundário (`.btn.btn-outline-primary.portal-btn-outline`)

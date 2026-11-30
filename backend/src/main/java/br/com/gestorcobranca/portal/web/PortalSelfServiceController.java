@@ -58,10 +58,13 @@ class PortalSelfServiceController {
 
     private final PortalSessionUseCases session;
     private final PortalSelfServiceUseCases selfService;
+    private final PortalRefreshCookie refreshCookie;
 
-    PortalSelfServiceController(PortalSessionUseCases session, PortalSelfServiceUseCases selfService) {
+    PortalSelfServiceController(PortalSessionUseCases session, PortalSelfServiceUseCases selfService,
+                                PortalRefreshCookie refreshCookie) {
         this.session = session;
         this.selfService = selfService;
+        this.refreshCookie = refreshCookie;
     }
 
     record PrivacyRequest(@Min(1) int noticeVersion) {
@@ -93,10 +96,16 @@ class PortalSelfServiceController {
         return noStore(session.refresh());
     }
 
+    /**
+     * Saída: encerra a sessão (o que apaga o token de renovação no servidor) e apaga o cookie no caminho do portal da
+     * sessão — o endereço vem do servidor, nunca da requisição. O {@code Set-Cookie} vale mesmo fora do caminho do cookie.
+     */
     @PostMapping("/session/logout")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void logout() {
-        session.logout();
+    ResponseEntity<Void> logout() {
+        String slug = session.logout();
+        ResponseEntity.HeadersBuilder<?> builder = ResponseEntity.noContent();
+        refreshCookie.clear(slug).ifPresent(c -> builder.header(HttpHeaders.SET_COOKIE, c));
+        return builder.build();
     }
 
     @PostMapping("/session/privacy")

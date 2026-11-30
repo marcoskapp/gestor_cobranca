@@ -4,13 +4,19 @@ import br.com.gestorcobranca.compliance.application.port.in.DataSubjectRequestUs
 import br.com.gestorcobranca.compliance.application.port.in.DataSubjectRequestUseCases.OpenRequestCommand;
 import br.com.gestorcobranca.debt.application.port.in.AnonymizedSubjectQueries;
 import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort;
+import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort.ReportedTitle;
 import br.com.gestorcobranca.debt.application.port.in.DebtLedgerPort;
 import br.com.gestorcobranca.debt.application.port.in.DebtLedgerPort.ComponentAmounts;
 import br.com.gestorcobranca.debt.application.port.in.DebtLedgerPort.PaymentApplication;
 import br.com.gestorcobranca.ingestion.application.port.in.ImportBatchUseCases.ImportBatchView;
 import br.com.gestorcobranca.ingestion.application.port.in.ImportBatchUseCases.ImportIssueView;
 import br.com.gestorcobranca.ingestion.application.service.IngestionTestHooks;
+import br.com.gestorcobranca.ingestion.domain.model.ParsedRow;
+import br.com.gestorcobranca.ingestion.domain.model.TitleSituation;
+import br.com.gestorcobranca.shared.domain.Document;
 import br.com.gestorcobranca.shared.domain.Ids;
+import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
+import br.com.gestorcobranca.shared.security.ScopeAccessDeniedException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -18,13 +24,20 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -54,6 +67,9 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
 
     @Autowired
     ApplicationContext context;
+
+    @Autowired
+    DebtIngestionPort ingestion;
 
     /** Eliminação a rodar uma vez, depois da consulta de titular eliminado a pedido do próximo bloco. */
     private final AtomicReference<Runnable> afterBlockQueries = new AtomicReference<>();
@@ -140,6 +156,124 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
         assertThat(count("select count(*) from ingestion.import_subject_block where batch_id = ?", batch.id())).isZero();
     }
 
+    /**
+     * SEG-20261127-02 (decisão 1624), eliminação primeiro: a linha "pago" do título conservado espera a eliminação em
+     * andamento (trava compartilhada do devedor) e, depois do commit dela, é recusada — sem ficar como "skipped" ligada
+     * ao título num lote que o ingestion já não procuraria.
+     */
+    @Test
+    void paidRowWaitsForTheErasureInProgressAndIsRefusedAfterIt() throws Exception {
+        Imported ana = importAndPay(cpf(35), "Ana", "R-35");
+        ImportBatchView batch = uploadCsv("k35-2.csv", HEADER + "\n" + line(cpf(36), "Bia", "R-36", "10,00", null)
+                + "\n", "IMPORT");
+        ParsedRow paid = new ParsedRow(2, Document.parse(cpf(35)), "Ana", null, List.of(), null, "R-35", 1,
+                LocalDate.of(2026, 3, 10), new BigDecimal("90.00"), null, null, TitleSituation.PAID, null, null, null);
+        CountDownLatch erased = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            // a eliminação fica aberta (sem commit), com o devedor travado, até o sinal
+            Future<?> erasure = pool.submit(() -> system(() -> {
+                var opened = requests.open(new OpenRequestCommand("ANONYMIZATION", "PHONE", "Ana", null, null,
+                        "Pedido do titular", null));
+                requests.verifyIdentity(opened.id(), ana.debtorId());
+                requests.start(opened.id(), null);
+                requests.execute(opened.id());
+                erased.countDown();
+                await(release);
+                return null;
+            }));
+            assertThat(erased.await(20, TimeUnit.SECONDS)).isTrue();
+            long waitingBefore = lockWaits();
+            Future<List<String>> write = pool.submit(() -> asImporterOf(creditorA,
+                    () -> IngestionTestHooks.writeRow(context, batch.id(), creditorA, portfolioA, paid)));
+            awaitLockWaitsAbove(waitingBefore);
+            assertThat(write.isDone()).as("a linha espera a eliminação").isFalse();
+            release.countDown();
+            erasure.get(20, TimeUnit.SECONDS);
+            assertThat(write.get(20, TimeUnit.SECONDS)).containsExactly(DebtIngestionPort.SUBJECT_ANONYMIZED);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+        assertThat(count("select count(*) from ingestion.import_batch_row where batch_id = ?", batch.id())).isZero();
+        assertThat(count("select count(*) from ingestion.import_batch_row where title_id = ?", ana.titleId()))
+                .isEqualTo(1);
+        assertThat(system(() -> jdbcTemplate.queryForObject("select status from debt.debt_title where id = ?",
+                String.class, ana.titleId()))).isEqualTo("SETTLED");
+    }
+
+    /**
+     * SEG-20261127-02 (decisão 1624), linha primeiro: enquanto a transação da linha segura a trava do devedor, a
+     * eliminação espera; ela só confirma depois da linha, e o ingestion acha a linha gravada. Título inexistente ou fora
+     * do escopo do importador não trava nada.
+     */
+    @Test
+    void erasureWaitsForTheRowHoldingTheHolderLock() throws Exception {
+        Imported caio = importAndPay(cpf(37), "Caio", "R-37");
+        assertThatThrownBy(() -> asImporterOf(creditorA, () -> ingestion.lockReportedTitle(creditorA, Ids.newId())))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> asImporterOf(creditorA, () -> ingestion.lockReportedTitle(creditorB, caio.titleId())))
+                .isInstanceOf(ScopeAccessDeniedException.class);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            // a transação da linha (como a do RowWriter) trava o devedor e fica aberta até o sinal
+            Future<ReportedTitle> row = pool.submit(() -> asImporterOf(creditorA, () -> {
+                ReportedTitle reported = ingestion.lockReportedTitle(creditorA, caio.titleId());
+                locked.countDown();
+                await(release);
+                return reported;
+            }));
+            assertThat(locked.await(20, TimeUnit.SECONDS)).isTrue();
+            long waitingBefore = lockWaits();
+            Future<?> erasure = pool.submit(() -> eraseOnRequest(caio.debtorId(), "Caio"));
+            awaitLockWaitsAbove(waitingBefore);
+            assertThat(erasure.isDone()).as("a eliminação espera a linha").isFalse();
+            release.countDown();
+            assertThat(row.get(20, TimeUnit.SECONDS).status()).isEqualTo("SETTLED");
+            erasure.get(20, TimeUnit.SECONDS);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+        assertThat(system(() -> jdbcTemplate.queryForObject("select status from debt.debtor where id = ?",
+                String.class, caio.debtorId()))).isEqualTo("ANONYMIZED");
+    }
+
+    /** Transações deste banco esperando trava (pg_stat_activity). */
+    private long lockWaits() {
+        return jdbcTemplate.queryForObject("select count(*) from pg_stat_activity where datname = current_database() "
+                + "and wait_event_type = 'Lock'", Long.class);
+    }
+
+    private void awaitLockWaitsAbove(long before) {
+        long deadline = System.currentTimeMillis() + 15_000;
+        while (lockWaits() <= before) {
+            assertThat(System.currentTimeMillis()).as("espera na trava").isLessThan(deadline);
+            sleep(20);
+        }
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(30, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** Arma a eliminação para depois da última consulta do próximo bloco; roda noutra thread, com commit próprio. */
     private void armBlockQueries(Runnable erasure) {
         afterBlockQueries.set(erasure);
@@ -193,12 +327,7 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
         long deadline = System.currentTimeMillis() + 15_000;
         while (count(sql, args) == 0) {
             assertThat(System.currentTimeMillis()).as(sql).isLessThan(deadline);
-            try {
-                Thread.sleep(50);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
-            }
+            sleep(50);
         }
     }
 

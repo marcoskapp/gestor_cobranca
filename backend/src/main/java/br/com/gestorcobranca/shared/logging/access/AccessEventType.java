@@ -68,8 +68,13 @@ public enum AccessEventType {
     PORTAL_LOCKED,
     /** Sessão do portal encerrada pelo devedor. */
     PORTAL_LOGOUT,
-    /** Sessão do portal revogada (gestão, anonimização, novo acesso acima do limite). */
+    /**
+     * Sessão do portal revogada (gestão, anonimização, novo acesso acima do limite, nova entrada no mesmo navegador,
+     * reuso do token de renovação).
+     */
     PORTAL_SESSION_REVOKED,
+    /** Sessão do portal retomada pelo cookie de renovação depois de recarregar a página (decisão 1683). */
+    PORTAL_SESSION_RESUMED,
     /** Aviso de privacidade do portal reconhecido pelo devedor. */
     PORTAL_PRIVACY_ACKNOWLEDGED,
     RATE_LIMITED,

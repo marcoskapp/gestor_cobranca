@@ -10,7 +10,7 @@ O devedor acessa um endereço com a marca do credor, vê o valor atualizado das 
 | **CPF/CNPJ + código** | O devedor informa o documento e recebe um código de 6 números no contato cadastrado (o canal é escolhido entre os habilitados). O código vale 10 minutos e aceita 5 tentativas. |
 | **Confirmação adicional** (opcional, por credor) | Depois do código ou do link, data de nascimento ou os 4 últimos números de um contrato em cobrança. |
 
-Segurança: a resposta ao pedido do código é sempre a mesma, exista ou não o documento (ninguém descobre quem deve); tentativas erradas bloqueiam o documento e o endereço de origem por 15 minutos, dobrando até 24 horas; a sessão dura até 1 hora (15 minutos parado encerra); o devedor pode sair, e a gestão pode encerrar qualquer sessão. Todos os acessos ficam no log de acesso.
+Segurança: a resposta ao pedido do código é sempre a mesma, exista ou não o documento (ninguém descobre quem deve); tentativas erradas bloqueiam o documento e o endereço de origem por 15 minutos, dobrando até 24 horas; a sessão dura até 1 hora (15 minutos parado encerra); recarregar a página continua no mesmo acesso, sem pedir código de novo, até fechar o navegador (decisão 1683); quem entra de novo no mesmo navegador encerra o acesso anterior, e o portal lembra o devedor de sair ao terminar quando usa aparelho de outra pessoa ("Sair" no topo e no fim de cada tela); o devedor pode sair, e a gestão pode encerrar qualquer sessão. Todos os acessos ficam no log de acesso.
 
 Antes de ver as dívidas, o devedor lê e confirma o aviso de privacidade do credor; a confirmação é registrada no compliance com a base legal vigente. Mudou o texto, todos confirmam de novo.
 

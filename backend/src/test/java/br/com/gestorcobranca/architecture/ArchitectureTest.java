@@ -391,6 +391,19 @@ class ArchitectureTest {
     }
 
     /**
+     * A trava do devedor da linha "pago/cancelado" segura a trava até o fim da transação de quem chama (decisão 1624):
+     * só a gravação da linha da carga, que nunca grava devedor depois dela (senão, deadlock entre cargas, decisão 1602).
+     */
+    @Test
+    void reportedTitleLockIsTakenOnlyByTheRowWriter() {
+        noClasses().that().doNotHaveFullyQualifiedName(ROOT + ".ingestion.application.service.RowWriter")
+                .should().callMethod(ROOT + ".debt.application.port.in.DebtIngestionPort", "lockReportedTitle",
+                        "java.util.UUID", "java.util.UUID")
+                .because("a trava compartilhada do devedor só vale na linha que não grava (decisões 1602 e 1624)")
+                .check(classes);
+    }
+
+    /**
      * Identificador do título e do contrato trocado na anonimização (decisão 1476): só o {@code ExternalIdAnonymizer}
      * troca; tela e view nunca leem o valor gravado (pode ser {@code anon:}); a chave HMAC só é calculada pelo debt e pela
      * gravação das linhas da carga.

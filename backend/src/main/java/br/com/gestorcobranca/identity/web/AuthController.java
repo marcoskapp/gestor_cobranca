@@ -1,6 +1,5 @@
 package br.com.gestorcobranca.identity.web;
 
-import br.com.gestorcobranca.identity.application.IdentityProperties;
 import br.com.gestorcobranca.identity.application.port.in.AuthenticationUseCases;
 import br.com.gestorcobranca.identity.application.port.in.AuthenticationUseCases.AuthenticatedUserView;
 import br.com.gestorcobranca.identity.application.port.in.AuthenticationUseCases.ClientInfo;
@@ -12,6 +11,7 @@ import br.com.gestorcobranca.shared.logging.access.AccessEventType;
 import br.com.gestorcobranca.shared.logging.access.AccessLogger;
 import br.com.gestorcobranca.shared.security.AuthenticationFailedException;
 import br.com.gestorcobranca.shared.web.ApiPaths;
+import br.com.gestorcobranca.shared.web.OriginPolicy;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -43,15 +43,15 @@ class AuthController {
     private final LoginRateLimiter rateLimiter;
     private final RefreshCookie refreshCookie;
     private final AccessLogger accessLogger;
-    private final IdentityProperties properties;
+    private final OriginPolicy originPolicy;
 
     AuthController(AuthenticationUseCases authentication, LoginRateLimiter rateLimiter, RefreshCookie refreshCookie,
-                   AccessLogger accessLogger, IdentityProperties properties) {
+                   AccessLogger accessLogger, OriginPolicy originPolicy) {
         this.authentication = authentication;
         this.rateLimiter = rateLimiter;
         this.refreshCookie = refreshCookie;
         this.accessLogger = accessLogger;
-        this.properties = properties;
+        this.originPolicy = originPolicy;
     }
 
     @PostMapping("/login")
@@ -164,23 +164,11 @@ class AuthController {
 
     /** Defesa adicional ao SameSite: rejeita refresh disparado por origem não autorizada. */
     private void requireAllowedOrigin(HttpServletRequest http) {
-        String origin = http.getHeader(HttpHeaders.ORIGIN);
-        if (origin != null && !origin.equals(ownOrigin(http)) && !properties.cors().allowedOrigins().contains(origin)) {
+        if (!originPolicy.trustedIfPresent(http)) {
             accessLogger.log(AccessEvent.anonymous(AccessEventType.ACCESS_DENIED, null, null,
                     Map.of("reason", "refresh_from_untrusted_origin")));
             throw AuthenticationFailedException.invalidToken();
         }
-    }
-
-    /**
-     * Origem da própria aplicação (o frontend é servido pelo backend — ADR-0007). Atrás do ALB,
-     * esquema e host refletem os cabeçalhos X-Forwarded-* (server.forward-headers-strategy).
-     */
-    static String ownOrigin(HttpServletRequest http) {
-        String scheme = http.getScheme();
-        int port = http.getServerPort();
-        boolean defaultPort = ("https".equals(scheme) && port == 443) || ("http".equals(scheme) && port == 80);
-        return scheme + "://" + http.getServerName() + (defaultPort ? "" : ":" + port);
     }
 
     private static ClientInfo client(HttpServletRequest http) {

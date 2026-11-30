@@ -75,6 +75,7 @@ class PortalAccessService implements PortalAccessUseCases {
     private final PortalDebts debts;
     private final KnowledgeVerifier knowledge;
     private final SessionOpener sessionOpener;
+    private final SessionResumer sessionResumer;
     private final AccessChallengeRepository challenges;
     private final AccessLinkRepository links;
     private final AccessThrottleStore throttle;
@@ -90,6 +91,7 @@ class PortalAccessService implements PortalAccessUseCases {
     private final AccessCodeMessage codeMessage;
 
     PortalAccessService(PortalSites sites, PortalDebts debts, KnowledgeVerifier knowledge, SessionOpener sessionOpener,
+                  SessionResumer sessionResumer,
                   AccessChallengeRepository challenges, AccessLinkRepository links, AccessThrottleStore throttle,
                   MessageUseCases messages, FileStorage fileStorage, BlindIndex blindIndex,
                   TenantExecution tenantExecution, AccessLogger accessLogger, PortalProperties properties,
@@ -99,6 +101,7 @@ class PortalAccessService implements PortalAccessUseCases {
         this.debts = debts;
         this.knowledge = knowledge;
         this.sessionOpener = sessionOpener;
+        this.sessionResumer = sessionResumer;
         this.challenges = challenges;
         this.links = links;
         this.throttle = throttle;
@@ -271,7 +274,7 @@ class PortalAccessService implements PortalAccessUseCases {
 
     // ------------------------------------------------------------------ verificação
 
-    private record Outcome(SessionGrant grant, ChallengeView knowledgeStep, Instant lockedUntil, String failure) {
+    private record Outcome(OpenedSession grant, ChallengeView knowledgeStep, Instant lockedUntil, String failure) {
 
         static Outcome locked(Instant until) {
             return new Outcome(null, null, until, null);
@@ -283,7 +286,7 @@ class PortalAccessService implements PortalAccessUseCases {
     }
 
     @Override
-    public SessionGrant verify(String slug, UUID challengeId, VerifyCommand command, ClientInfo client) {
+    public OpenedSession verify(String slug, UUID challengeId, VerifyCommand command, ClientInfo client) {
         Site site = sites.resolve(slug);
         String code = command == null ? null : command.code();
         String answer = command == null ? null : command.knowledgeAnswer();
@@ -375,9 +378,17 @@ class PortalAccessService implements PortalAccessUseCases {
         return new LinkResult(grantOrThrow(outcome, AccessMethod.LINK.name()), null);
     }
 
+    // ------------------------------------------------------------------ retomada ao recarregar a página
+
+    /** A assessoria vem do endereço; a transação é aberta já no tenant ({@link SessionResumer}). */
+    @Override
+    public OpenedSession resume(String slug, String refreshToken, ClientInfo client) {
+        return sessionResumer.resume(slug, refreshToken, client);
+    }
+
     // ------------------------------------------------------------------ apoio
 
-    private SessionGrant grantOrThrow(Outcome outcome, String method) {
+    private OpenedSession grantOrThrow(Outcome outcome, String method) {
         if (outcome.lockedUntil() != null) {
             metrics.locked("ANY", "REFUSED");
             throw new AccessLockedException(outcome.lockedUntil());

@@ -11,6 +11,8 @@ import java.util.UUID;
  * própria transação: cada método é autocontido, idempotente e seguro para reprocessamento —
  * reimportar o mesmo arquivo não duplica devedores, contatos, títulos, lançamentos ou saldos.
  * <p>
+ * Exceção: {@link #lockReportedTitle} exige a transação do chamador e segura a trava até o fim dela (decisão 1624).
+ * <p>
  * Problemas que não impedem a gravação da linha (contato inválido, título bloqueado para
  * alteração) voltam em {@link UpsertResult#warnings()} como códigos estáveis; violações que
  * impedem a gravação lançam exceção de domínio com código estável.
@@ -39,6 +41,21 @@ public interface DebtIngestionPort {
     /** Mensagem única da recusa {@link #SUBJECT_NOT_ACCEPTED}. */
     static String subjectNotAcceptedMessage() {
         return "Pessoa não aceita pela assessoria. Não a inclua de novo; em caso de dúvida, fale com a assessoria.";
+    }
+
+    /**
+     * Título já carregado que uma linha "pago/cancelado" só confere, sem gravar devedor nem título (decisão 1624). Trava
+     * compartilhada com releitura do devedor do título até o fim da transação do chamador (decisão 1602: devedor →
+     * título) e, depois dela, lê o status do título: a anonimização simultânea espera a linha, ou a linha vê o titular
+     * já anonimizado. Titular anonimizado: recusa {@link #SUBJECT_ANONYMIZED} (decisão 1470), como a linha que grava.
+     * Exige transação aberta, {@code IMPORT_EXECUTE} e o credor; título inexistente ou de outro credor: não encontrado,
+     * sem trava. Só para linha que não grava: seguida de gravação do devedor na mesma transação, a trava compartilhada
+     * viraria deadlock entre cargas (decisão 1602).
+     */
+    ReportedTitle lockReportedTitle(UUID creditorId, UUID titleId);
+
+    /** @param status OPEN, SUSPENDED, SETTLED, CANCELLED ou RETURNED, lido depois da trava */
+    record ReportedTitle(UUID titleId, String status) {
     }
 
     /** Casa pelo documento; contatos novos do registro são acrescentados (origem IMPORT). */

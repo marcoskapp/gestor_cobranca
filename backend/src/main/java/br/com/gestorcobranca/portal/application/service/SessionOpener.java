@@ -2,6 +2,7 @@ package br.com.gestorcobranca.portal.application.service;
 
 import br.com.gestorcobranca.portal.application.PortalProperties;
 import br.com.gestorcobranca.portal.application.port.in.PortalAccessUseCases.ClientInfo;
+import br.com.gestorcobranca.portal.application.port.in.PortalAccessUseCases.OpenedSession;
 import br.com.gestorcobranca.portal.application.port.in.PortalAccessUseCases.SessionGrant;
 import br.com.gestorcobranca.portal.application.port.out.PortalTokenIssuer;
 import br.com.gestorcobranca.portal.application.port.out.PortalTokenIssuer.IssuedToken;
@@ -10,6 +11,7 @@ import br.com.gestorcobranca.portal.domain.model.PortalConfiguration;
 import br.com.gestorcobranca.portal.domain.model.PortalSession;
 import br.com.gestorcobranca.portal.domain.model.SessionStatus;
 import br.com.gestorcobranca.portal.domain.repository.PortalSessionRepository;
+import br.com.gestorcobranca.portal.domain.service.AccessSecrets;
 import br.com.gestorcobranca.shared.logging.access.AccessEvent;
 import br.com.gestorcobranca.shared.logging.access.AccessEventType;
 import br.com.gestorcobranca.shared.logging.access.AccessLogger;
@@ -25,8 +27,10 @@ import java.util.UUID;
 
 /**
  * Abertura da sessão do portal após a verificação (código, link e, se exigido, conhecimento):
- * respeita o limite de sessões simultâneas por devedor (revoga as mais antigas), emite o token do
- * portal e registra {@code PORTAL_LOGIN_SUCCESS}, {@code portal.accessed} e a etapa "acesso" do funil.
+ * encerra a sessão anterior deste navegador neste portal (cookie apresentado — estação compartilhada, decisão 1683),
+ * respeita o limite de sessões simultâneas por devedor (revoga as mais antigas), emite o token do portal e o primeiro
+ * token de renovação (só o SHA-256 fica no banco) e registra {@code PORTAL_LOGIN_SUCCESS}, {@code portal.accessed} e a
+ * etapa "acesso" do funil.
  */
 @Component
 class SessionOpener {
@@ -48,8 +52,9 @@ class SessionOpener {
         this.metrics = metrics;
     }
 
-    SessionGrant open(PortalConfiguration config, UUID debtorId, AccessMethod method, ClientInfo client, Instant now) {
+    OpenedSession open(PortalConfiguration config, UUID debtorId, AccessMethod method, ClientInfo client, Instant now) {
         UUID tenantId = config.getTenantId();
+        endPreviousInThisBrowser(config, client, now);
         List<PortalSession> active = sessions.findActiveByDebtorId(debtorId);
         int excess = active.size() - (properties.session().maxActivePerDebtor() - 1);
         for (int i = 0; i < excess; i++) {
@@ -61,9 +66,12 @@ class SessionOpener {
                 metrics.session("REVOKED");
             }
         }
-        PortalSession session = sessions.save(new PortalSession(config.getId(), config.getCreditorId(), debtorId, method,
-                now, properties.session().absoluteTimeout(), client == null ? null : client.ip(),
-                client == null ? null : client.userAgent()));
+        PortalSession session = new PortalSession(config.getId(), config.getCreditorId(), debtorId, method, now,
+                properties.session().absoluteTimeout(), client == null ? null : client.ip(),
+                client == null ? null : client.userAgent());
+        String refreshToken = AccessSecrets.newRefreshToken();
+        session.issueRefresh(AccessSecrets.sha256(refreshToken));
+        session = sessions.save(session);
         IssuedToken token = tokens.issue(tenantId, session.getId(), debtorId, config.getCreditorId());
         accessLogger.log(AccessEvent.forDebtor(AccessEventType.PORTAL_LOGIN_SUCCESS, tenantId, debtorId, session.getId(),
                 Map.of("method", method.name(), "portal", config.getSlug())));
@@ -73,6 +81,28 @@ class SessionOpener {
         metrics.session("OPENED");
         metrics.login(method.name(), "SUCCESS");
         metrics.funnel(PortalMetrics.Step.ACCESS);
-        return new SessionGrant(token.value(), token.expiresAt(), session.getId());
+        return new OpenedSession(new SessionGrant(token.value(), token.expiresAt(), session.getId()), refreshToken,
+                config.getSlug());
+    }
+
+    /**
+     * A nova entrada no mesmo navegador encerra a sessão que o cookie dele ainda retomaria (do mesmo devedor ou de outro:
+     * na estação compartilhada, quem entra depois tira o acesso de quem saiu sem clicar em "Sair"). Só no mesmo portal:
+     * o cookie de outro portal nem chega aqui (caminho do cookie) e, se chegar, é ignorado.
+     */
+    private void endPreviousInThisBrowser(PortalConfiguration config, ClientInfo client, Instant now) {
+        String presented = client == null ? null : client.presentedRefresh();
+        if (!AccessSecrets.isWellFormedRefreshToken(presented)) {
+            return;
+        }
+        sessions.findByRefreshHashForUpdate(AccessSecrets.sha256(presented))
+                .filter(previous -> previous.getConfigurationId().equals(config.getId()))
+                .filter(previous -> previous.end(SessionStatus.ENDED, "browser_replaced", now))
+                .ifPresent(previous -> {
+                    sessions.save(previous);
+                    accessLogger.log(AccessEvent.forDebtor(AccessEventType.PORTAL_SESSION_REVOKED, config.getTenantId(),
+                            previous.getDebtorId(), previous.getId(), Map.of("reason", "browser_replaced")));
+                    metrics.session("REPLACED");
+                });
     }
 }

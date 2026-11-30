@@ -1,6 +1,5 @@
 package br.com.gestorcobranca.identity.web;
 
-import br.com.gestorcobranca.identity.application.IdentityProperties;
 import br.com.gestorcobranca.identity.application.port.in.creditor.CreditorAuthentication;
 import br.com.gestorcobranca.identity.application.port.in.creditor.CreditorAuthentication.ActivationStart;
 import br.com.gestorcobranca.identity.application.port.in.creditor.CreditorAuthentication.CreditorClient;
@@ -15,6 +14,7 @@ import br.com.gestorcobranca.shared.logging.access.AccessEventType;
 import br.com.gestorcobranca.shared.logging.access.AccessLogger;
 import br.com.gestorcobranca.shared.security.AuthenticationFailedException;
 import br.com.gestorcobranca.shared.web.ApiPaths;
+import br.com.gestorcobranca.shared.web.OriginPolicy;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -52,15 +52,15 @@ class CreditorAuthController {
     private final LoginRateLimiter rateLimiter;
     private final CreditorRefreshCookie refreshCookie;
     private final AccessLogger accessLogger;
-    private final IdentityProperties properties;
+    private final OriginPolicy originPolicy;
 
     CreditorAuthController(CreditorAuthentication authentication, LoginRateLimiter rateLimiter,
-                           CreditorRefreshCookie refreshCookie, AccessLogger accessLogger, IdentityProperties properties) {
+                           CreditorRefreshCookie refreshCookie, AccessLogger accessLogger, OriginPolicy originPolicy) {
         this.authentication = authentication;
         this.rateLimiter = rateLimiter;
         this.refreshCookie = refreshCookie;
         this.accessLogger = accessLogger;
-        this.properties = properties;
+        this.originPolicy = originPolicy;
     }
 
     @GetMapping(ApiPaths.CREDITOR + "/sites/{slug}")
@@ -177,8 +177,7 @@ class CreditorAuthController {
     private void guard(HttpServletRequest http, String operation) {
         limit(http, operation);
         String origin = http.getHeader(HttpHeaders.ORIGIN);
-        if (origin == null || (!origin.equals(AuthController.ownOrigin(http))
-                && !properties.cors().allowedOrigins().contains(origin))) {
+        if (!originPolicy.requireTrusted(http)) {
             accessLogger.log(AccessEvent.anonymous(AccessEventType.ACCESS_DENIED, null, null,
                     Map.of("reason", origin == null ? "creditor_auth_without_origin" : "creditor_auth_untrusted_origin",
                             "operation", operation)));

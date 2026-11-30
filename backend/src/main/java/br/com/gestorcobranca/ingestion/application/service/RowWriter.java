@@ -1,6 +1,5 @@
 package br.com.gestorcobranca.ingestion.application.service;
 
-import br.com.gestorcobranca.debt.application.port.in.AnonymizedSubjectQueries;
 import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort.CollateralAppraisalRecord;
 import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort.CollateralRecord;
 import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort.ContactRecord;
@@ -26,7 +25,6 @@ import br.com.gestorcobranca.ingestion.domain.repository.ImportRowIssueRepositor
 import br.com.gestorcobranca.ingestion.domain.service.DebtWarnings;
 import br.com.gestorcobranca.ingestion.domain.service.TitleSituationPolicy.Decision;
 import br.com.gestorcobranca.ingestion.domain.service.TitleSituationPolicy;
-import br.com.gestorcobranca.shared.domain.BusinessRuleException;
 import br.com.gestorcobranca.shared.domain.DomainException;
 import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
@@ -63,12 +61,11 @@ class RowWriter {
     private final ImportRowIssueRepository issues;
     private final TransactionTemplate requiresNew;
     private final IngestionMetrics metrics;
-    private final AnonymizedSubjectQueries anonymizedSubjects;
     private final ImportRowTitleKeys titleKeys;
 
     RowWriter(DebtIngestionPort debt, DebtTitleUseCases debtTitles, ImportBatchRowRepository rows,
               ImportRowIssueRepository issues, PlatformTransactionManager transactionManager, IngestionMetrics metrics,
-              AnonymizedSubjectQueries anonymizedSubjects, ImportRowTitleKeys titleKeys) {
+              ImportRowTitleKeys titleKeys) {
         this.titleKeys = titleKeys;
         this.debt = debt;
         this.debtTitles = debtTitles;
@@ -77,7 +74,6 @@ class RowWriter {
         this.requiresNew = new TransactionTemplate(transactionManager);
         this.requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.metrics = metrics;
-        this.anonymizedSubjects = anonymizedSubjects;
     }
 
     /** Identificação do lote para a gravação. */
@@ -138,19 +134,16 @@ class RowWriter {
         }
         List<RowIssue> rowIssues = new ArrayList<>(warnings);
         ImportBatchRow record;
-        // status do título existente: consultado só quando a decisão depende dele (pago/cancelado)
+        // status do título existente: consultado só quando a decisão depende dele (pago/cancelado). A linha que só
+        // confere trava o devedor do título antes de ler o status (decisões 1602 e 1624): a anonimização simultânea
+        // espera o commit da linha (e o ingestion a acha depois), ou a linha vê o titular anonimizado e é recusada
+        // (title.subject_anonymized, decisão 1470) — a recusa por bloco não pega a anonimização no meio do bloco.
+        // Só aqui: pago/cancelado nunca grava devedor (a trava compartilhada seguida da gravação seria deadlock)
         UUID titleId = TitleSituationPolicy.requiresLookup(row.situation())
                 ? rows.latestTitleId(target.creditorId(), row.titleExternalId()).orElse(null) : null;
         Decision decision = TitleSituationPolicy.decide(row.situation(),
-                titleId == null ? null : debtTitles.get(titleId).status());
+                titleId == null ? null : debt.lockReportedTitle(target.creditorId(), titleId).status());
         if (!decision.write()) {
-            // linha "pago/cancelado" não mexe no título conservado de titular anonimizado (decisão 1470); a recusa por
-            // bloco já pega a linha, aqui é a defesa contra a anonimização no meio do bloco
-            if (titleId != null && anonymizedSubjects.anonymizedKeys(target.creditorId(),
-                    List.of(row.titleExternalId()), List.of()).titles().contains(row.titleExternalId())) {
-                throw new BusinessRuleException(DebtIngestionPort.SUBJECT_ANONYMIZED,
-                        DebtIngestionPort.subjectAnonymizedMessage(false));
-            }
             if (decision.suspendExisting()) {
                 debtTitles.suspendReportedByCreditor(titleId, row.situation().name(), target.batchId(),
                         TitleSituationPolicy.suspensionReason(row.situation(), target.batchReference()));

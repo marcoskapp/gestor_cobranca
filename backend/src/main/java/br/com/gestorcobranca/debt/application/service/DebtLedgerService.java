@@ -9,7 +9,6 @@ import br.com.gestorcobranca.debt.domain.model.LedgerEntryType;
 import br.com.gestorcobranca.debt.domain.model.PaymentReceiver;
 import br.com.gestorcobranca.debt.domain.model.TitleStatus;
 import br.com.gestorcobranca.debt.domain.repository.DebtTitleRepository;
-import br.com.gestorcobranca.debt.domain.repository.DebtorRepository;
 import br.com.gestorcobranca.debt.domain.service.TitleLedger;
 import br.com.gestorcobranca.debt.domain.service.TitleLedger.Posting;
 import br.com.gestorcobranca.shared.audit.AuditEntry;
@@ -43,11 +42,11 @@ class DebtLedgerService implements DebtLedgerPort {
     private final AccessScope accessScope;
     private final AuditTrail auditTrail;
     private final TitleChangeNotifier notifier;
-    private final DebtorRepository debtors;
+    private final TitleHolderLock holderLock;
 
     DebtLedgerService(DebtTitleRepository titles, LedgerRecorder recorder, AccessScope accessScope,
-                      AuditTrail auditTrail, TitleChangeNotifier notifier, DebtorRepository debtors) {
-        this.debtors = debtors;
+                      AuditTrail auditTrail, TitleChangeNotifier notifier, TitleHolderLock holderLock) {
+        this.holderLock = holderLock;
         this.titles = titles;
         this.recorder = recorder;
         this.accessScope = accessScope;
@@ -67,7 +66,7 @@ class DebtLedgerService implements DebtLedgerPort {
     public LedgerResult reversePayment(PaymentReversal reversal) {
         Guard.require(reversal.paymentId() != null, "ledger.payment_required", "Pagamento obrigatório");
         // o estorno pode reabrir título de titular eliminado: devedor travado antes do título, como na carga (decisão 1602)
-        Optional<Debtor> holder = lockHolderForShare(reversal.titleId());
+        Optional<Debtor> holder = holderLock.lockForShare(reversal.titleId());
         return post(reversal.titleId(), title -> TitleLedger.reversePayment(title, recorder.existingEntries(title),
                 reversal.paymentId(), reversal.reversedAt(), reversal.reason()), "debt_title.payment_reversed", Trigger.REVERSAL,
                 holder);
@@ -154,20 +153,6 @@ class DebtLedgerService implements DebtLedgerPort {
         return new LedgerResult(title.getId(), posting.applied(),
                 posting.applied() ? posting.previousStatus().name() : statusBefore.name(), title.getStatus().name(),
                 title.getOpenBalance().amount(), title.getPaidTotal().amount());
-    }
-
-    /**
-     * Trava compartilhada com releitura do devedor do título, antes do título (decisão 1602: devedor → título em todos
-     * os caminhos; a carga pode segurar o devedor exclusivo antes de travar o título). O devedor do título é imutável.
-     */
-    private Optional<Debtor> lockHolderForShare(UUID titleId) {
-        Guard.require(titleId != null, "title.required", "Título obrigatório");
-        // escopo antes de travar: sem o credor do título, nada é travado
-        titles.findCreditorIdById(titleId).ifPresent(accessScope::requireCreditor);
-        return titles.findDebtorIdById(titleId).flatMap(debtors::findById).map(debtor -> {
-            debtors.refreshForShare(debtor);
-            return debtor;
-        });
     }
 
     private DebtTitle lock(UUID titleId) {

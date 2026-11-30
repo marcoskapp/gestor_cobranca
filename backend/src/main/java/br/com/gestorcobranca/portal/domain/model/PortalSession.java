@@ -93,6 +93,17 @@ public class PortalSession extends TenantScopedEntity {
     @Column(name = "representative_document_masked", length = 14)
     private String representativeDocumentMasked;
 
+    /** SHA-256 do token de renovação atual (cookie {@code HttpOnly}, decisão 1683); nulo depois de encerrada. */
+    @Column(name = "refresh_token_hash", length = 64)
+    private String refreshTokenHash;
+
+    /** SHA-256 do token anterior: apresentado de novo é reuso (a sessão é revogada). */
+    @Column(name = "previous_refresh_token_hash", length = 64)
+    private String previousRefreshTokenHash;
+
+    @Column(name = "refreshed_at")
+    private Instant refreshedAt;
+
     protected PortalSession() {
     }
 
@@ -129,7 +140,51 @@ public class PortalSession extends TenantScopedEntity {
         this.status = finalStatus;
         this.endedAt = now;
         this.endReason = truncate(reason, 30);
+        // o cookie de uma sessão encerrada vira desconhecido: recusado sem alarme falso de reuso
+        this.refreshTokenHash = null;
+        this.previousRefreshTokenHash = null;
         return true;
+    }
+
+    /** Resultado da renovação pelo cookie. */
+    public enum RefreshOutcome {
+        /** Token atual e sessão utilizável: girado (o atual vira o anterior). */
+        ROTATED,
+        /** Token anterior apresentado de novo: reuso (quem chamou revoga a sessão). */
+        REUSED,
+        /** Token atual, mas a sessão não é mais utilizável (inatividade ou prazo absoluto). */
+        UNUSABLE,
+        /** Token que não é desta sessão. */
+        UNKNOWN
+    }
+
+    /** Primeiro token de renovação, na abertura da sessão. */
+    public void issueRefresh(String hash) {
+        Guard.require(status == SessionStatus.ACTIVE && refreshTokenHash == null && hash != null,
+                "portal.session_refresh_invalid", "Renovação da sessão inválida");
+        this.refreshTokenHash = hash;
+    }
+
+    /**
+     * Renovação pelo cookie: sem tolerância a reuso (a trava entre abas e o {@code FOR UPDATE} cuidam da concorrência
+     * legítima). O prazo absoluto nunca é estendido; a renovação conta como uso (inatividade recomeça).
+     */
+    public RefreshOutcome rotateRefresh(String presentedHash, String newHash, Instant now, Duration idleTimeout) {
+        Guard.require(newHash != null, "portal.session_refresh_invalid", "Renovação da sessão inválida");
+        if (sameHash(presentedHash, refreshTokenHash)) {
+            if (!usableAt(now, idleTimeout)) {
+                return RefreshOutcome.UNUSABLE;
+            }
+            this.previousRefreshTokenHash = refreshTokenHash;
+            this.refreshTokenHash = newHash;
+            this.refreshedAt = now;
+            touch(now);
+            return RefreshOutcome.ROTATED;
+        }
+        if (sameHash(presentedHash, previousRefreshTokenHash)) {
+            return RefreshOutcome.REUSED;
+        }
+        return RefreshOutcome.UNKNOWN;
     }
 
     public boolean privacyAcknowledged(int currentVersion) {
@@ -196,6 +251,12 @@ public class PortalSession extends TenantScopedEntity {
         this.representativeDocumentMasked = null;
     }
 
+    /** Comparação em tempo constante (hashes hexadecimais). */
+    private static boolean sameHash(String a, String b) {
+        return a != null && b != null && java.security.MessageDigest.isEqual(
+                a.getBytes(java.nio.charset.StandardCharsets.US_ASCII), b.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+    }
+
     private static String truncate(String value, int max) {
         return value == null ? null : value.length() > max ? value.substring(0, max) : value;
     }
@@ -220,6 +281,9 @@ public class PortalSession extends TenantScopedEntity {
     /** Nome declarado (descriptografado): só para o pedido de atendimento. */
     public String getRepresentativeName() { return representativeName; }
     public String getRepresentativeDocumentMasked() { return representativeDocumentMasked; }
+    public Instant getRefreshedAt() { return refreshedAt; }
+    /** Há token de renovação vigente (sem expor o hash). */
+    public boolean hasRefresh() { return refreshTokenHash != null; }
 
     /** Situação da confirmação do representante. */
     public enum RepresentativeStatus { CONFIRMED, UNCONFIRMED }

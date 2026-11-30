@@ -51,16 +51,35 @@ describe('portalInterceptor', () => {
     await internal;
   });
 
-  it('401 encerra a sessão do portal e volta à entrada', async () => {
+  it('401 tenta a retomada pelo cookie; recusada, encerra a sessão do portal e volta à entrada', async () => {
     const router = TestBed.inject(Router);
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     session.start('banco-a', { accessToken: 't', expiresAt: new Date(Date.now() + 600_000).toISOString(), sessionId: 's1' });
     const call = firstValueFrom(client.get('/api/portal/v1/me/session'));
     http.expectOne('/api/portal/v1/me/session').flush(null, { status: 401, statusText: 'Unauthorized' });
+    await Promise.resolve();
+    const resume = http.expectOne('/api/portal/v1/sites/banco-a/session/refresh');
+    expect(resume.request.headers.has('Authorization')).toBe(false);
+    resume.flush({ code: 'auth.invalid_token' }, { status: 401, statusText: 'Unauthorized' });
     await expect(call).rejects.toBeTruthy();
     expect(session.token()).toBeNull();
     expect(session.endedReason()).toBe('expired');
     expect(navigate).toHaveBeenCalledWith(['/portal', 'banco-a']);
+  });
+
+  it('401 com a sessão ainda válida no servidor: retoma pelo cookie e repete a chamada uma vez', async () => {
+    session.start('banco-a', { accessToken: 'vencido', expiresAt: new Date(Date.now() + 600_000).toISOString(), sessionId: 's1' });
+    const call = firstValueFrom(client.get('/api/portal/v1/me/debts'));
+    http.expectOne('/api/portal/v1/me/debts').flush(null, { status: 401, statusText: 'Unauthorized' });
+    await Promise.resolve();
+    http.expectOne('/api/portal/v1/sites/banco-a/session/refresh')
+      .flush({ accessToken: 'novo', expiresAt: new Date(Date.now() + 600_000).toISOString(), sessionId: 's1' });
+    await new Promise((resolve) => setTimeout(resolve));
+    const retry = http.expectOne('/api/portal/v1/me/debts');
+    expect(retry.request.headers.get('Authorization')).toBe('Bearer novo');
+    retry.flush({ portfolios: [] });
+    expect(await call).toEqual({ portfolios: [] });
+    expect(session.endedReason()).toBeNull();
   });
 
   it('renova o token perto do vencimento antes da chamada', async () => {

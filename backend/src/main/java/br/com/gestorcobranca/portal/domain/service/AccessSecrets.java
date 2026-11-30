@@ -12,6 +12,8 @@ import java.util.HexFormat;
  *   <li>código de acesso: 6 dígitos (o servidor guarda só o HMAC; 5 tentativas por código);</li>
  *   <li>token do link: 45 letras (≈ 256 bits), sem dígitos — não se confunde com telefone ou documento
  *       nos filtros de dados pessoais das variáveis de template; guardado só como SHA-256;</li>
+ *   <li>token de renovação da sessão (cookie {@code HttpOnly}, decisão 1683): mesmo formato do token do link (45 letras,
+ *       ≈ 256 bits), guardado só como SHA-256 e girado a cada renovação;</li>
  *   <li>protocolo do pedido de atendimento: 10 caracteres sem ambiguidade (sem 0/O, 1/I/L).</li>
  * </ul>
  */
@@ -37,6 +39,16 @@ public final class AccessSecrets {
 
     public static String newLinkToken() {
         return random(LETTERS, LINK_TOKEN_LENGTH);
+    }
+
+    /** Token de renovação da sessão do portal (vai só no cookie {@code HttpOnly}; o banco guarda o SHA-256). */
+    public static String newRefreshToken() {
+        return random(LETTERS, LINK_TOKEN_LENGTH);
+    }
+
+    /** Formato aceito para o token de renovação (antes de qualquer consulta ao banco). */
+    public static boolean isWellFormedRefreshToken(String token) {
+        return isWellFormedLinkToken(token);
     }
 
     public static String newProtocol() {

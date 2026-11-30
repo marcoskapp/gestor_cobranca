@@ -13,6 +13,7 @@ import java.util.UUID;
  *       communication (que passa pelo porteiro). A resposta é a mesma exista ou não o documento.</li>
  *   <li>{@link #verify}: código (e o dado de conhecimento, se o credor exigir) → sessão do portal.</li>
  *   <li>{@link #redeemLink}: link de uso único → sessão (ou a etapa de conhecimento, se exigida).</li>
+ *   <li>{@link #resume}: cookie de renovação → a mesma sessão, depois de recarregar a página (decisão 1683).</li>
  * </ul>
  * Falhas são sempre {@code portal.access_invalid} (401), sem dizer o que estava errado; bloqueio
  * → {@link AccessLockedException} (429).
@@ -27,12 +28,37 @@ public interface PortalAccessUseCases {
 
     ChallengeView requestCode(String slug, RequestCodeCommand command, ClientInfo client);
 
-    SessionGrant verify(String slug, UUID challengeId, VerifyCommand command, ClientInfo client);
+    OpenedSession verify(String slug, UUID challengeId, VerifyCommand command, ClientInfo client);
 
     LinkResult redeemLink(String slug, String token, ClientInfo client);
 
-    /** @param ip IP de origem (já considerando o proxy); @param userAgent agente de usuário */
-    record ClientInfo(String ip, String userAgent) {
+    /**
+     * Retoma a sessão pelo token de renovação (cookie {@code HttpOnly} do portal): gira o token, emite um token de
+     * acesso novo e conta como uso; o prazo absoluto não muda. Token anterior apresentado de novo (reuso) revoga a
+     * sessão. Qualquer recusa — cookie ausente, malformado, desconhecido, de sessão encerrada, ociosa ou vencida, de outro
+     * portal, portal desabilitado ou reuso — é a mesma {@code AuthenticationFailedException} (401), sem dizer o motivo.
+     *
+     * @param refreshToken token apresentado no cookie (pode ser nulo)
+     */
+    OpenedSession resume(String slug, String refreshToken, ClientInfo client);
+
+    /**
+     * @param ip               IP de origem (já considerando o proxy)
+     * @param userAgent        agente de usuário
+     * @param presentedRefresh token de renovação que o navegador apresentou no cookie do portal (pode ser nulo): ao abrir
+     *                         uma sessão nova, a sessão anterior deste navegador neste portal é encerrada (decisão 1683)
+     */
+    record ClientInfo(String ip, String userAgent, String presentedRefresh) {
+
+        public ClientInfo(String ip, String userAgent) {
+            this(ip, userAgent, null);
+        }
+
+        @Override
+        public String toString() {
+            return "ClientInfo[ip=" + ip + ", userAgent=" + userAgent + ", presentedRefresh="
+                    + (presentedRefresh == null ? "null" : "***") + "]";
+        }
     }
 
     /** @param channel WHATSAPP, SMS ou EMAIL (entre os habilitados no portal) */
@@ -51,11 +77,29 @@ public interface PortalAccessUseCases {
                          boolean codeRequired, int codeLength) {
     }
 
+    /** O que vai no corpo da resposta: o token de acesso (só em memória no navegador). */
     record SessionGrant(String accessToken, Instant expiresAt, UUID sessionId) {
+
+        @Override
+        public String toString() {
+            return "SessionGrant[sessionId=" + sessionId + ", expiresAt=" + expiresAt + ", accessToken=***]";
+        }
+    }
+
+    /**
+     * Sessão aberta ou retomada: o {@link SessionGrant} vai no corpo; o token de renovação vai <strong>só</strong> no
+     * cookie {@code HttpOnly} com o caminho do portal ({@code slug} canônico), nunca no corpo nem em log (decisão 1683).
+     */
+    record OpenedSession(SessionGrant grant, String refreshToken, String slug) {
+
+        @Override
+        public String toString() {
+            return "OpenedSession[sessionId=" + (grant == null ? null : grant.sessionId()) + ", slug=" + slug + "]";
+        }
     }
 
     /** Um dos dois: a sessão ou a etapa de conhecimento. */
-    record LinkResult(SessionGrant session, ChallengeView knowledgeStep) {
+    record LinkResult(OpenedSession session, ChallengeView knowledgeStep) {
     }
 
     /**

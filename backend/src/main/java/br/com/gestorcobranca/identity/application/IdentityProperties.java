@@ -30,6 +30,11 @@ public record IdentityProperties(Session session, Password password, Lockout loc
         }
     }
 
+    /**
+     * Origens liberadas no CORS da cadeia de segurança. A mesma chave ({@code app.security.cors.allowed-origins}) é lida
+     * também por {@code shared.web.OriginPolicy}, a regra de origem confiável das renovações por cookie (app interno,
+     * portal do credor e portal do devedor): mudar a chave ou o formato exige ajustar as duas.
+     */
     public record Cors(List<String> allowedOrigins) {
     }
 

@@ -72,7 +72,7 @@ class PortalSessionService implements PortalSessionUseCases {
     }
 
     @Override
-    public void logout() {
+    public String logout() {
         Current c = context.requireSession();
         PortalSession session = c.session();
         if (session.end(SessionStatus.ENDED, "logout", Instant.now(clock))) {
@@ -80,6 +80,7 @@ class PortalSessionService implements PortalSessionUseCases {
             accessLogger.log(AccessEvent.of(AccessEventType.PORTAL_LOGOUT, currentActor.get(), Map.of()));
             metrics.session("LOGOUT");
         }
+        return c.config().getSlug();
     }
 
     @Override

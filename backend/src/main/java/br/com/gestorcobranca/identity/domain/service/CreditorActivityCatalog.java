@@ -86,7 +86,8 @@ public final class CreditorActivityCatalog {
             AccessEventType.INBOUND_MAIL_REJECTED, AccessEventType.PORTAL_LOGIN_SUCCESS,
             AccessEventType.PORTAL_LOGIN_FAILURE, AccessEventType.PORTAL_CODE_REQUESTED,
             AccessEventType.PORTAL_LINK_ISSUED, AccessEventType.PORTAL_LOCKED, AccessEventType.PORTAL_LOGOUT,
-            AccessEventType.PORTAL_SESSION_REVOKED, AccessEventType.PORTAL_PRIVACY_ACKNOWLEDGED,
+            AccessEventType.PORTAL_SESSION_REVOKED, AccessEventType.PORTAL_SESSION_RESUMED,
+            AccessEventType.PORTAL_PRIVACY_ACKNOWLEDGED,
             AccessEventType.RATE_LIMITED, AccessEventType.INTEGRATION_ENDPOINT_CHANGED,
             AccessEventType.SUPPORT_DATA_QUERIED, AccessEventType.SUPPORT_TICKET_OPENED,
             // a própria consulta da atividade do time não vira atividade (registro de quem consultou)

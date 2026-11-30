@@ -3,6 +3,7 @@ package br.com.gestorcobranca.debt.domain.repository;
 import br.com.gestorcobranca.shared.paging.ChangeQuery;
 
 import br.com.gestorcobranca.debt.domain.model.DebtTitle;
+import br.com.gestorcobranca.debt.domain.model.TitleStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -25,6 +26,12 @@ public interface DebtTitleRepository {
 
     /** Devedor do título, sem carregar a entidade (trava do devedor antes do título no estorno, decisão 1602). */
     Optional<UUID> findDebtorIdById(UUID id);
+
+    /**
+     * Status do título por projeção, sem carregar a entidade: lido depois da trava do devedor, não deixa entidade
+     * desatualizada no contexto para a trava do título que vem depois (decisão 1602).
+     */
+    Optional<TitleStatus> findStatusById(UUID id);
 
     /** Lock pessimista em lote, sempre na ordem do id (evita deadlock entre operações em lote). */
     List<DebtTitle> findAllByIdInForUpdate(Collection<UUID> ids);

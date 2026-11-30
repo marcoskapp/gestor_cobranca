@@ -15,6 +15,12 @@ public interface PortalSessionRepository {
 
     Optional<PortalSession> findById(UUID id);
 
+    /**
+     * Com lock: a sessão cujo token de renovação atual <strong>ou anterior</strong> tem este hash (renovações
+     * concorrentes com o mesmo cookie são serializadas; só uma gira o token).
+     */
+    Optional<PortalSession> findByRefreshHashForUpdate(String refreshHash);
+
     /** Sessões ativas do devedor, da mais antiga para a mais nova. */
     List<PortalSession> findActiveByDebtorId(UUID debtorId);
 

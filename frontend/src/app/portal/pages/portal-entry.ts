@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { PortalApi, portalMessage, retryAfterSeconds } from '../data/portal.api';
@@ -10,6 +11,9 @@ import { PortalSession } from '../data/portal-session';
 import { PortalSite } from '../layout/portal-site';
 import { Icon } from '../../shared/components/icon/icon';
 import { FORM_FIELD } from '../../shared/forms/field';
+
+/** Espera da retomada pelo cookie antes de liberar o formulário (rede lenta). */
+const RESTORE_PATIENCE_MS = 8000;
 
 /**
  * Entrada do portal: CPF/CNPJ → código no contato cadastrado (e o dado de conhecimento, se o credor
@@ -27,10 +31,20 @@ import { FORM_FIELD } from '../../shared/forms/field';
         <span>Você saiu do portal.</span></p>
     }
 
-    <section class="portal-card">
+    <section class="portal-card" [attr.aria-busy]="restoring()">
       @if (!challenge()) {
         <h1 class="portal-title" #heading tabindex="-1">Consulte e negocie suas dívidas</h1>
         <p class="mb-3 text-body-secondary">Veja o valor atualizado, escolha como pagar e feche o acordo aqui mesmo.</p>
+        @if (restoring()) {
+          <p class="portal-label py-3 mb-0">Carregando…</p>
+        } @else {
+        @if (restoreFailed()) {
+          <div class="alert alert-warning d-flex flex-column align-items-start gap-2" role="alert">
+            <span class="d-flex align-items-start gap-2"><app-icon name="exclamation-circle" />
+              <span>A conexão falhou. Se você já estava no portal, tente de novo para continuar sem pedir outro código.</span></span>
+            <button class="btn btn-outline-primary portal-btn-outline" type="button" (click)="tryRestore()">Tentar de novo</button>
+          </div>
+        }
         <form (submit)="$event.preventDefault(); requestCode()" novalidate>
           <app-field class="portal-field" label="CPF ou CNPJ" hint="Só os números já bastam" error="Confira o CPF ou CNPJ">
             <input appInput class="form-control-lg" [formControl]="document" inputmode="numeric" autocomplete="off" maxlength="18" (input)="onDocumentInput()" />
@@ -55,6 +69,7 @@ import { FORM_FIELD } from '../../shared/forms/field';
             <button class="btn btn-primary portal-btn" type="submit" [disabled]="busy()">Receber código</button>
           </div>
         </form>
+        }
       } @else {
         <h1 class="portal-title" #heading tabindex="-1">Digite o código</h1>
         <p class="mb-3 text-body-secondary" role="status">
@@ -109,6 +124,11 @@ export class PortalEntry implements OnInit {
   protected readonly challenge = signal<ChallengeView | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
+  /** Tentando retomar a sessão pelo cookie (recarregou a página ou voltou à entrada) antes de pedir um código. */
+  protected readonly restoring = signal(false);
+  /** A retomada não teve resposta (rede, servidor, demora): o formulário aparece com a opção de tentar de novo. */
+  protected readonly restoreFailed = signal(false);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly channels = computed<PortalChannel[]>(() => this.site()?.otpChannels ?? ['WHATSAPP']);
   protected readonly knowledge = computed(() => {
     const type = this.challenge()?.knowledgeChallenge;
@@ -121,6 +141,41 @@ export class PortalEntry implements OnInit {
       return;
     }
     this.channel.setValue(this.channels()[0]);
+    // acabou de sair ou a sessão terminou: não retoma (o cookie já foi apagado ou recusado)
+    if (this.session.endedReason() === null) {
+      this.tryRestore();
+    }
+  }
+
+  /**
+   * Retoma pelo cookie antes de pedir código (recarregar não gasta código nem mensagem — decisão 1683). Depois de 8 s
+   * sem resposta, libera o formulário sem abortar o pedido: abortar perderia o cookie novo e o anterior seria lido como
+   * reuso (sessão revogada). Se a retomada chegar depois e a pessoa ainda não pediu código, segue normalmente.
+   */
+  protected tryRestore(): void {
+    this.restoring.set(true);
+    this.restoreFailed.set(false);
+    const slow = setTimeout(() => {
+      if (this.restoring()) {
+        this.restoring.set(false);
+        this.restoreFailed.set(true);
+      }
+    }, RESTORE_PATIENCE_MS);
+    this.destroyRef.onDestroy(() => clearTimeout(slow));
+    this.session
+      .restore(this.slug())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((outcome) => {
+        clearTimeout(slow);
+        if (outcome === 'renewed') {
+          if (!this.challenge() && !this.busy()) {
+            this.flow.continue(this.slug());
+          }
+          return;
+        }
+        this.restoring.set(false);
+        this.restoreFailed.set(outcome === 'unavailable');
+      });
   }
 
   protected onDocumentInput(): void {

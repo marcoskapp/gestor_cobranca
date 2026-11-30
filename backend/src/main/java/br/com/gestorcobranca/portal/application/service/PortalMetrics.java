@@ -39,7 +39,11 @@ class PortalMetrics {
         registry.counter("portal.access.links", "channel", channel, "outcome", outcome).increment();
     }
 
-    /** {@code event}: OPENED, REFRESHED, LOGOUT, REVOKED, EXPIRED. */
+    /**
+     * {@code event}: OPENED, REFRESHED (token de acesso trocado perto do vencimento), LOGOUT, REVOKED, EXPIRED; retomada
+     * pelo cookie (decisão 1683): RESUMED, RESUME_NO_COOKIE, RESUME_REFUSED, REVOKED_REUSE (reuso do token de renovação)
+     * e REPLACED (nova entrada no mesmo navegador encerrou a sessão anterior).
+     */
     void session(String event) {
         registry.counter("portal.sessions", "event", event).increment();
     }

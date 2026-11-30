@@ -3,6 +3,14 @@ import { ReleaseNote } from '../onboarding.models';
 /** Central de novidades, da mais recente para a mais antiga. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 47,
+    date: '2026-11-30',
+    title: 'Portal do devedor: recarregar não pede novo código',
+    items: [
+      { text: 'No portal do devedor, recarregar a página continua no mesmo acesso, sem novo código, até o devedor sair ou fechar o navegador. Entrar de novo no mesmo navegador encerra o acesso anterior. Os limites de 15 minutos parado e 1 hora no total continuam, e o portal lembra o devedor de sair ao terminar quando usa aparelho de outra pessoa.', route: '/autonegociacao' },
+    ],
+  },
+  {
     version: 46,
     date: '2026-11-26',
     title: 'Baixas informadas pelo credor',

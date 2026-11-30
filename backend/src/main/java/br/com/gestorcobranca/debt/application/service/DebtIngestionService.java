@@ -41,6 +41,8 @@ import br.com.gestorcobranca.shared.domain.Guard;
 import br.com.gestorcobranca.shared.domain.Ids;
 import br.com.gestorcobranca.shared.domain.Money;
 import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
+import org.springframework.transaction.annotation.Propagation;
+import br.com.gestorcobranca.shared.security.Permission;
 import br.com.gestorcobranca.shared.events.debt.PortfolioLoaded;
 import br.com.gestorcobranca.shared.logging.business.BusinessEvent;
 import br.com.gestorcobranca.shared.logging.business.BusinessEventLogger;
@@ -119,6 +121,7 @@ class DebtIngestionService implements DebtIngestionPort {
     private final Clock clock;
     private final DebtorContactRepository contacts;
     private final ExternalIdLookup externalIds;
+    private final TitleHolderLock holderLock;
 
     DebtIngestionService(DebtorRepository debtors, DebtTitleRepository titles, OriginContractRepository contracts,
                          TitleLedgerEntryRepository ledger, TitleBalanceSnapshotRepository snapshots,
@@ -131,7 +134,8 @@ class DebtIngestionService implements DebtIngestionPort {
                          AccessScope accessScope, CurrentActor currentActor, AuditTrail auditTrail,
                          BusinessEventLogger businessEvents, ApplicationEventPublisher events,
                          AmountDivergenceRecorder divergenceRecorder, Clock clock, DebtorContactRepository contacts,
-                         ExternalIdLookup externalIds) {
+                         ExternalIdLookup externalIds, TitleHolderLock holderLock) {
+        this.holderLock = holderLock;
         this.contacts = contacts;
         this.externalIds = externalIds;
         this.debtors = debtors;
@@ -158,6 +162,26 @@ class DebtIngestionService implements DebtIngestionPort {
         this.events = events;
         this.divergenceRecorder = divergenceRecorder;
         this.clock = clock;
+    }
+
+    // ---------------------------------------------------------------- título informado pago/cancelado
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ReportedTitle lockReportedTitle(UUID creditorId, UUID titleId) {
+        // defesa em profundidade: substitui a consulta do titular anonimizado, que exige a permissão de importar
+        accessScope.requirePermission(Permission.IMPORT_EXECUTE);
+        accessScope.requireCreditor(creditorId);
+        if (titleId == null || !titles.findCreditorIdById(titleId).map(creditorId::equals).orElse(false)) {
+            throw ResourceNotFoundException.of("debt_title", titleId);
+        }
+        Optional<Debtor> holder = holderLock.lockForShare(titleId);
+        if (holder.map(Debtor::isAnonymized).orElse(false)) {
+            throw new BusinessRuleException(SUBJECT_ANONYMIZED, DebtIngestionPort.subjectAnonymizedMessage(false));
+        }
+        // por projeção, depois da trava: a trava do título que vem depois (suspensão) lê o título fresco
+        TitleStatus status = titles.findStatusById(titleId).orElseThrow(() -> ResourceNotFoundException.of("debt_title", titleId));
+        return new ReportedTitle(titleId, status.name());
     }
 
     // ---------------------------------------------------------------- devedor
