@@ -168,6 +168,7 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
                 + "\n", "IMPORT");
         ParsedRow paid = new ParsedRow(2, Document.parse(cpf(35)), "Ana", null, List.of(), null, "R-35", 1,
                 LocalDate.of(2026, 3, 10), new BigDecimal("90.00"), null, null, TitleSituation.PAID, null, null, null);
+        AtomicReference<Integer> holderPid = new AtomicReference<>();
         CountDownLatch erased = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -179,15 +180,15 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
                 requests.verifyIdentity(opened.id(), ana.debtorId());
                 requests.start(opened.id(), null);
                 requests.execute(opened.id());
+                holderPid.set(backendPid());
                 erased.countDown();
                 await(release);
                 return null;
             }));
             assertThat(erased.await(20, TimeUnit.SECONDS)).isTrue();
-            long waitingBefore = lockWaits();
             Future<List<String>> write = pool.submit(() -> asImporterOf(creditorA,
                     () -> IngestionTestHooks.writeRow(context, batch.id(), creditorA, portfolioA, paid)));
-            awaitLockWaitsAbove(waitingBefore);
+            awaitBlockedBy(holderPid.get());
             assertThat(write.isDone()).as("a linha espera a eliminação").isFalse();
             release.countDown();
             erasure.get(20, TimeUnit.SECONDS);
@@ -205,8 +206,9 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
 
     /**
      * SEG-20261127-02 (decisão 1624), linha primeiro: enquanto a transação da linha segura a trava do devedor, a
-     * eliminação espera; ela só confirma depois da linha, e o ingestion acha a linha gravada. Título inexistente ou fora
-     * do escopo do importador não trava nada.
+     * eliminação espera e só confirma depois da linha (o consumidor do ingestion roda depois do commit da eliminação e
+     * acha a linha já gravada — aqui só a espera é conferida). Título inexistente, de outro credor ou de credor fora do
+     * escopo é recusado antes da trava.
      */
     @Test
     void erasureWaitsForTheRowHoldingTheHolderLock() throws Exception {
@@ -215,6 +217,10 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
                 .isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> asImporterOf(creditorA, () -> ingestion.lockReportedTitle(creditorB, caio.titleId())))
                 .isInstanceOf(ScopeAccessDeniedException.class);
+        // importador de B com o próprio credor e o título de A: não encontrado, sem ler o status nem travar o devedor
+        assertThatThrownBy(() -> asImporterOf(creditorB, () -> ingestion.lockReportedTitle(creditorB, caio.titleId())))
+                .isInstanceOf(ResourceNotFoundException.class);
+        AtomicReference<Integer> holderPid = new AtomicReference<>();
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -222,14 +228,14 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
             // a transação da linha (como a do RowWriter) trava o devedor e fica aberta até o sinal
             Future<ReportedTitle> row = pool.submit(() -> asImporterOf(creditorA, () -> {
                 ReportedTitle reported = ingestion.lockReportedTitle(creditorA, caio.titleId());
+                holderPid.set(backendPid());
                 locked.countDown();
                 await(release);
                 return reported;
             }));
             assertThat(locked.await(20, TimeUnit.SECONDS)).isTrue();
-            long waitingBefore = lockWaits();
             Future<?> erasure = pool.submit(() -> eraseOnRequest(caio.debtorId(), "Caio"));
-            awaitLockWaitsAbove(waitingBefore);
+            awaitBlockedBy(holderPid.get());
             assertThat(erasure.isDone()).as("a eliminação espera a linha").isFalse();
             release.countDown();
             assertThat(row.get(20, TimeUnit.SECONDS).status()).isEqualTo("SETTLED");
@@ -242,16 +248,17 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
                 String.class, caio.debtorId()))).isEqualTo("ANONYMIZED");
     }
 
-    /** Transações deste banco esperando trava (pg_stat_activity). */
-    private long lockWaits() {
-        return jdbcTemplate.queryForObject("select count(*) from pg_stat_activity where datname = current_database() "
-                + "and wait_event_type = 'Lock'", Long.class);
+    /** Sessão PostgreSQL da transação corrente (a que segura a trava). */
+    private int backendPid() {
+        return jdbcTemplate.queryForObject("select pg_backend_pid()", Integer.class);
     }
 
-    private void awaitLockWaitsAbove(long before) {
+    /** Espera alguma sessão ficar bloqueada pela sessão {@code holderPid}, sem contar esperas de outras transações. */
+    private void awaitBlockedBy(int holderPid) {
         long deadline = System.currentTimeMillis() + 15_000;
-        while (lockWaits() <= before) {
-            assertThat(System.currentTimeMillis()).as("espera na trava").isLessThan(deadline);
+        while (jdbcTemplate.queryForObject("select count(*) from pg_stat_activity where ? = any(pg_blocking_pids(pid))",
+                Long.class, holderPid) == 0) {
+            assertThat(System.currentTimeMillis()).as("espera na trava de %s", holderPid).isLessThan(deadline);
             sleep(20);
         }
     }

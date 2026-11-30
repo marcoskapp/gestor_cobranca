@@ -325,9 +325,13 @@ O original de cada lote (CSV, XLSX, registros da API em JSON e o CSV canônico g
   bloco com os títulos e contratos das linhas): ocorrência de erro `title.subject_anonymized` no campo `id_titulo` ou
   `contrato`, mensagem neutra, valor por linha da conferência sem o índice do documento (D01k) e métrica
   `ingestion.rows.rejected{reason=subject_anonymized}`; a recusa vem antes da duplicidade. Linha "pago/cancelado"
-  (que não grava o título) de título de titular anonimizado é recusada no `RowWriter` em vez de suspendê-lo, defesa
-  para a anonimização no meio do bloco (decisão 1477). API pública: o `code` é documentado no `ImportIssue`, sem
-  mudar o contrato (changelog 1.0.0). Teste: `AnonymizedSubjectImportIT`.
+  (que não grava o título) de título de titular anonimizado é recusada em vez de suspendê-lo, defesa para a
+  anonimização no meio do bloco (decisão 1477): antes de ler o status, o `RowWriter` trava o devedor do título em modo
+  compartilhado pela porta do debt (`DebtIngestionPort#lockReportedTitle`, decisão 1624), que devolve a recusa
+  `title.subject_anonymized`; a anonimização simultânea espera a linha ou a linha a vê. Recusa que volta da gravação
+  bloqueia o lote como a do bloco (decisão 1496). API pública: o `code` é documentado no `ImportIssue`, sem mudar o
+  contrato (changelog 1.0.0). Testes: `AnonymizedSubjectImportIT` e `SubjectErasedMidBlockIT` (anonimização no meio do
+  bloco e as duas ordens da corrida).
 - **Titular eliminado a pedido com título novo ou como coobrigado** (decisões 1471 e 1498): só na importação (nunca na
   validação nem na prévia), as linhas válidas a gravar de cada bloco são conferidas pelo documento do devedor e dos
   coobrigados contra os pedidos de eliminação executados (`AnonymizedSubjectQueries#erasedSubjectsAmong`, uma consulta

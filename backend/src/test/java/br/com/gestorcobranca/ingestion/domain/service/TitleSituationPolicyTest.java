@@ -6,6 +6,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.util.Arrays;
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TitleSituationPolicyTest {
@@ -54,7 +57,7 @@ class TitleSituationPolicyTest {
      */
     @Test
     void situationThatLooksUpTheTitleNeverWrites() {
-        java.util.List<String> statuses = java.util.Arrays.asList(null, "OPEN", "SUSPENDED", "SETTLED", "CANCELLED",
+        List<String> statuses = Arrays.asList(null, "OPEN", "SUSPENDED", "SETTLED", "CANCELLED",
                 "RETURNED");
         for (TitleSituation situation : TitleSituation.values()) {
             if (TitleSituationPolicy.requiresLookup(situation)) {

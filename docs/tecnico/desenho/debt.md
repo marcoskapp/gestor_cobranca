@@ -328,8 +328,11 @@ São a única referência que sobra dele no debt, e servem para três coisas (SE
   `DebtIngestionPort.SUBJECT_NOT_ACCEPTED` (`row.not_accepted`) e texto neutro (decisão 1498), e a criação é desfeita.
 - **Trava compartilhada** `DebtorRepository#refreshForShare` (decisão 1602): `flush` e `refresh` com `PESSIMISTIC_READ`
   antes de criar título (`DebtIngestionService#upsertTitle`), coobrigação (`#upsertObligationParty`,
-  `ObligationPartyService#add`) e no estorno (`DebtLedgerService`, que lê o devedor do título sem trava e o trava antes
-  do título). Ordem devedor → contrato → título em todos os caminhos. Se a eliminação terminou entre a busca e a trava,
+  `ObligationPartyService#add`), no estorno (`DebtLedgerService`) e na linha "pago/cancelado" da carga
+  (`DebtIngestionPort#lockReportedTitle`, decisão 1624: na transação do chamador, `MANDATORY`, devolve o status do
+  título lido por projeção depois da trava e recusa titular anonimizado com `title.subject_anonymized`; só para linha
+  que não grava). Nos dois últimos, `TitleHolderLock` lê o devedor do título sem trava e o trava antes do
+  título. Ordem devedor → contrato → título em todos os caminhos. Se a eliminação terminou entre a busca e a trava,
   recusa neutra `row.not_accepted` (`DebtorRegistry#requireNotErasedMeanwhile`).
 - **Estorno** que deixaria aberto título quitado de titular eliminado: o título fica `SETTLED` com o saldo e o motivo
   `DebtTitle.ERASED_HOLDER_REASON` (`keepSettledAfterErasure`), auditoria `debt_title.reversal_kept_settled`

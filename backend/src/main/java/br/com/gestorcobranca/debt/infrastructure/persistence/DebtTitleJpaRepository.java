@@ -4,6 +4,7 @@ import br.com.gestorcobranca.shared.paging.ChangeQuery;
 import br.com.gestorcobranca.shared.paging.ChangeSpecifications;
 
 import br.com.gestorcobranca.debt.domain.model.DebtTitle;
+import br.com.gestorcobranca.debt.domain.model.TitleStatus;
 import br.com.gestorcobranca.debt.domain.repository.DebtTitleRepository;
 import br.com.gestorcobranca.debt.domain.repository.DebtorCreditor;
 import br.com.gestorcobranca.debt.domain.repository.TitleSearchCriteria;
@@ -41,7 +42,7 @@ interface DebtTitleJpaRepository extends JpaRepository<DebtTitle, UUID>, JpaSpec
 
     @Override
     @Query("select t.status from DebtTitle t where t.id = :id")
-    Optional<br.com.gestorcobranca.debt.domain.model.TitleStatus> findStatusById(UUID id);
+    Optional<TitleStatus> findStatusById(UUID id);
 
     @Override
     @Lock(LockModeType.PESSIMISTIC_WRITE)
