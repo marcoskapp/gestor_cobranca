@@ -276,41 +276,125 @@ class ImportBatchProcessor {
     /**
      * Encerra o lote como falho (erro permanente ou falha técnica persistente), em transação própria, com o lote travado
      * como no encerramento normal: o bloqueio do titular anonimizado não se perde e é tratado igual (decisão 1625).
+     *
+     * <p>É a última rede do job: se a reconferência (ou o tratamento do lote bloqueado) falhar, o lote não pode ficar
+     * aberto para sempre (SEG-20261202-03, decisão 1626). Encerra então sem ela, em outra transação, e a deixa para o job
+     * {@code ingestion.subject-recheck}, enfileirado junto, que reconfere o lote já encerrado — fechar sem reconferir
+     * reabriria o SEG-20261130-05.
      */
     void fail(UUID batchId, String code, String reason) {
         ClosingOutcome closing = new ClosingOutcome();
-        ImportBatch batch = tx.execute(s -> {
-            ImportBatch b = lock(batchId);
-            if (b.getStatus().isTerminal()) {
-                return null;
+        ImportBatch batch;
+        boolean deferred = false;
+        try {
+            batch = tx.execute(s -> failClosing(batchId, code, reason, closing));
+        } catch (RuntimeException e) {
+            // a transação desfeita não conta: as métricas da tentativa ficam de fora
+            deferred = true;
+            try {
+                batch = tx.execute(s -> failClosing(batchId, code, reason, null));
+            } catch (RuntimeException fallback) {
+                // a falha não era só da reconferência: sobe com a original anexada (o job vai para os mortos)
+                fallback.addSuppressed(e);
+                throw fallback;
             }
-            if (b.isInProgress()) {
-                closing.recheck(b);
+            if (batch != null) {
+                // só o tipo: a mensagem pode trazer parâmetros da consulta
+                LOG.atWarn().addKeyValue("batchId", batchId).addKeyValue("error", e.getClass().getSimpleName())
+                        .log("Encerramento do lote com a reconferência falhou; lote encerrado como falho e "
+                                + "reconferência adiada para job");
             }
-            String previous = b.getStatus().name();
-            int[] debtors = debtorCounts(b);
-            if (b.getIssuesRecorded() < properties.maxIssuesPerBatch()) {
-                issues.saveAll(List.of(new ImportRowIssue(batchId, RowIssue.of(0, IssueSeverity.ERROR, null, code, reason))));
-                b.recordFileError();
-            }
-            b.fail(Instant.now(clock), reason, debtors[0], debtors[1]);
-            batches.save(b);
-            publishLoadedIfWritten(b);
-            closeBlocked(b);
-            businessEvents.log(finishedEvent(b, BusinessEventTypes.IMPORT_FAILED).attr("failureCode", code));
-            auditTrail.record(AuditEntry.of("import_batch.failed", "import_batch", b.getId())
-                    .creditor(b.getCreditorId())
-                    .change("status", previous, b.getStatus().name())
-                    .reason(reason)
-                    .meta("failureCode", code)
-                    .meta("rowsRead", b.getRowsRead()));
-            return b;
-        });
+        }
         if (batch != null) {
-            closing.countMetrics();
+            if (!deferred) {
+                closing.countMetrics();
+            }
             metrics.finished(batch);
             LOG.atWarn().addKeyValue("batchId", batchId).addKeyValue("code", code)
                     .log("Lote de importação encerrado com falha");
+        }
+    }
+
+    /**
+     * @param closing reconferência no próprio encerramento; nulo para adiá-la ao job (sem tratar o bloqueio aqui: o job
+     *                trata depois de reconferir)
+     */
+    private ImportBatch failClosing(UUID batchId, String code, String reason, ClosingOutcome closing) {
+        ImportBatch b = lock(batchId);
+        if (b.getStatus().isTerminal()) {
+            return null;
+        }
+        // na emergência, o tratamento do bloqueio também vai para o job, em qualquer status (pode ter sido ele a falhar)
+        boolean deferRecheck = closing == null;
+        if (closing != null && b.isInProgress()) {
+            closing.recheck(b, DETECTED_ON_CLOSE);
+        }
+        String previous = b.getStatus().name();
+        int[] debtors = debtorCounts(b);
+        if (b.getIssuesRecorded() < properties.maxIssuesPerBatch()) {
+            issues.saveAll(List.of(new ImportRowIssue(batchId, RowIssue.of(0, IssueSeverity.ERROR, null, code, reason))));
+            b.recordFileError();
+        }
+        b.fail(Instant.now(clock), reason, debtors[0], debtors[1]);
+        batches.save(b);
+        publishLoadedIfWritten(b);
+        if (deferRecheck) {
+            jobQueue.enqueue(SubjectRecheckJobHandler.TYPE, new SubjectRecheckJobHandler.Payload(b.getId()), null,
+                    SubjectRecheckJobHandler.deduplicationKey(b.getId()));
+        } else {
+            closeBlocked(b);
+        }
+        businessEvents.log(finishedEvent(b, BusinessEventTypes.IMPORT_FAILED).attr("failureCode", code));
+        AuditEntry audit = AuditEntry.of("import_batch.failed", "import_batch", b.getId())
+                .creditor(b.getCreditorId())
+                .change("status", previous, b.getStatus().name())
+                .reason(reason)
+                .meta("failureCode", code)
+                .meta("rowsRead", b.getRowsRead());
+        auditTrail.record(deferRecheck ? audit.meta("subjectRecheck", "deferred") : audit);
+        return b;
+    }
+
+    /**
+     * Reconferência adiada do lote encerrado como falho (job {@code ingestion.subject-recheck}, SEG-20261202-03): com o
+     * lote travado, a mesma do encerramento, registrada na auditoria (achou ou não); lote ainda aberto não é tocado (o
+     * encerramento dele reconfere). Se ela falhar, o bloqueio já conhecido é tratado assim mesmo e a falha sobe para a
+     * fila tentar de novo.
+     */
+    void recheckClosed(UUID batchId) {
+        ClosingOutcome closing = new ClosingOutcome();
+        ImportBatch batch;
+        try {
+            batch = tx.execute(s -> {
+                ImportBatch b = lock(batchId);
+                if (!b.getStatus().isTerminal()) {
+                    return null;
+                }
+                closing.recheck(b, DETECTED_DEFERRED);
+                batches.save(b);
+                closeBlocked(b);
+                auditTrail.record(AuditEntry.of("import_batch.subject_rechecked", "import_batch", b.getId())
+                        .creditor(b.getCreditorId())
+                        .meta("detectedBy", DETECTED_DEFERRED)
+                        .meta("linesFound", closing.found.lines().size()));
+                return b;
+            });
+        } catch (RuntimeException e) {
+            // o bloqueio já conhecido (consumidor, recusa no bloco) não espera a reconferência
+            try {
+                tx.executeWithoutResult(s -> {
+                    ImportBatch b = lock(batchId);
+                    if (b.getStatus().isTerminal()) {
+                        closeBlocked(b);
+                    }
+                });
+            } catch (RuntimeException known) {
+                e.addSuppressed(known);
+            }
+            throw e;
+        }
+        if (batch != null) {
+            closing.countMetrics();
         }
     }
 
@@ -884,6 +968,7 @@ class ImportBatchProcessor {
     /** Origem do achado na auditoria: a recusa no bloco ou a reconferência no encerramento (decisão 1625). */
     private static final String DETECTED_IN_BLOCK = "load_block";
     private static final String DETECTED_ON_CLOSE = "finish_recheck";
+    private static final String DETECTED_DEFERRED = "deferred_recheck";
 
     /**
      * Linhas do titular anonimizado achadas pela carga: as linhas para o registro (referência mascarada) e, para achar
@@ -911,7 +996,7 @@ class ImportBatchProcessor {
             if (!b.isInProgress()) {
                 return null;
             }
-            closing.recheck(b);
+            closing.recheck(b, DETECTED_ON_CLOSE);
             int[] debtors = debtorCounts(b);
             String eventType;
             if (cancelled) {
@@ -961,11 +1046,11 @@ class ImportBatchProcessor {
         private SubjectRecheck.Found found = SubjectRecheck.Found.NOT_RUN;
         private boolean blockedNow;
 
-        /** Com o lote travado e ainda aberto, antes da mudança de status. */
-        void recheck(ImportBatch b) {
+        /** Com o lote travado: aberto, antes da mudança de status, ou já encerrado (reconferência adiada). */
+        void recheck(ImportBatch b, String detectedBy) {
             found = subjectRecheck.recheck(b);
             blockedNow = found.any() && subjectFound(b,
-                    new SubjectFound(found.lines(), Set.of(), Set.of(), found.debtorIds()), DETECTED_ON_CLOSE);
+                    new SubjectFound(found.lines(), Set.of(), Set.of(), found.debtorIds()), detectedBy);
         }
 
         void countMetrics() {

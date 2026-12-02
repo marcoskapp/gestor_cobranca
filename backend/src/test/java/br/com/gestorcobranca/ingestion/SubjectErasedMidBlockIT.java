@@ -266,7 +266,7 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
 
         assertErasedMidBlock();
         assertThat(batch(batch.id()).status()).isEqualTo("VALIDATED");
-        assertFoundOnClose(batch.id(), leo.debtorId(), 2L);
+        assertFoundOnClose(batch.id(), leo.debtorId(), 2L, "finish_recheck");
     }
 
     /** SEG-20261130-05: linha com erro de validação da importação, idem; as outras linhas seguem gravadas. */
@@ -283,7 +283,7 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
         assertThat(batch(batch.id()).status()).isEqualTo("COMPLETED_WITH_ERRORS");
         assertThat(count("select count(*) from ingestion.import_batch_row where batch_id = ? and title_id is not null",
                 batch.id())).isEqualTo(1);
-        assertFoundOnClose(batch.id(), eva.debtorId(), 2L);
+        assertFoundOnClose(batch.id(), eva.debtorId(), 2L, "finish_recheck");
     }
 
     /**
@@ -305,7 +305,56 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
 
         assertErasedMidBlock();
         assertThat(batch(batch.id()).status()).isEqualTo("FAILED");
-        assertFoundOnClose(batch.id(), teo.debtorId(), 2L);
+        assertFoundOnClose(batch.id(), teo.debtorId(), 2L, "finish_recheck");
+    }
+
+    /**
+     * SEG-20261202-03 (decisão 1626): a reconferência falha também no {@code fail} da última tentativa — o lote se
+     * encerra mesmo assim, sem bloqueio ainda, e o job de reconferência adiada acha a linha e bloqueia o lote encerrado.
+     */
+    @Test
+    void failingRecheckStillClosesTheBatchAndTheDeferredJobBlocksIt() {
+        Imported ari = importAndPay(cpf(47), "Ari", "R-47");
+        armKeysQuery(() -> eraseAndAwaitConsumer(ari), new BusinessRuleException("test.failure", "Falha simulada"));
+        AtomicInteger recheckCalls = new AtomicInteger();
+        doAnswer(invocation -> {
+            if (recheckCalls.incrementAndGet() == 1) {
+                throw new IllegalStateException("debt indisponível (simulado)");
+            }
+            return invocation.callRealMethod();
+        }).when(anonymizedSubjects).anonymizedKeysSince(any(), any());
+        StringBuilder csv = new StringBuilder(HEADER).append('\n')
+                .append(line(cpf(47), "Ari", "R-47", "90,00", null)).append('\n');
+        for (int i = 1; i <= 500; i++) {
+            csv.append(line(cpf(48), "Rai", "Q-" + i, "10,00", null)).append('\n');
+        }
+        ImportBatchView batch = uploadCsv("k47-2.csv", csv.toString(), "VALIDATE_ONLY");
+        runJobs();
+
+        assertErasedMidBlock();
+        assertThat(batch(batch.id()).status()).isEqualTo("FAILED");
+        assertThat(count("select count(*) from ingestion.import_batch where id = ? and blocked_reason is null",
+                batch.id())).isEqualTo(1);
+        assertThat(count("select count(*) from shared.audit_event where entity_id = ? and action = 'import_batch.failed' "
+                + "and metadata ->> 'subjectRecheck' = 'deferred'", batch.id())).isEqualTo(1);
+        // a tentativa desfeita não deixa rastro: um encerramento e uma ocorrência da falha
+        assertThat(count("select count(*) from shared.audit_event where entity_id = ? and action = 'import_batch.failed'",
+                batch.id())).isEqualTo(1);
+        assertThat(count("select count(*) from ingestion.import_row_issue where batch_id = ? and code = 'test.failure'",
+                batch.id())).isEqualTo(1);
+        assertThat(count("select count(*) from shared.processing_job where tenant_id = ? "
+                + "and type = 'ingestion.subject-recheck' and payload ->> 'batchId' = ?", tenant, batch.id().toString()))
+                .isEqualTo(1);
+
+        IngestionTestHooks.runSubjectRecheckJob(context, tenant, batch.id());
+        assertFoundOnClose(batch.id(), ari.debtorId(), 2L, "deferred_recheck");
+        assertThat(count("select count(*) from shared.audit_event where entity_id = ? "
+                + "and action = 'import_batch.subject_rechecked' and metadata ->> 'linesFound' = '1'", batch.id()))
+                .isEqualTo(1);
+        // de novo: idempotente, sem outro registro de bloqueio
+        IngestionTestHooks.runSubjectRecheckJob(context, tenant, batch.id());
+        assertThat(count("select count(*) from ingestion.import_subject_block where batch_id = ?", batch.id()))
+                .isEqualTo(1);
     }
 
     /** Eliminação a pedido e espera do consumidor do ingestion, que procura antes do registro das linhas do bloco. */
@@ -315,7 +364,7 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
     }
 
     /** Lote bloqueado pela reconferência do encerramento, ligado ao aviso ao credor, com o arquivo removido no fim. */
-    private void assertFoundOnClose(UUID batchId, UUID debtorId, long rowNumber) {
+    private void assertFoundOnClose(UUID batchId, UUID debtorId, long rowNumber, String detectedBy) {
         assertThat(count("select count(*) from ingestion.import_batch where id = ? "
                 + "and blocked_reason = 'SUBJECT_ANONYMIZED'", batchId)).isEqualTo(1);
         UUID notice = system(() -> jdbcTemplate.queryForObject("select id from compliance.creditor_erasure_notice "
@@ -329,8 +378,8 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
                     assertThat(r.get("matched_by")).isEqualTo("TITLE_REFERENCE");
                 });
         assertThat(count("select count(*) from shared.audit_event where entity_id = ? "
-                + "and action = 'import_batch.blocked_subject_found' and metadata ->> 'detectedBy' = 'finish_recheck'",
-                batchId)).isEqualTo(1);
+                + "and action = 'import_batch.blocked_subject_found' and metadata ->> 'detectedBy' = ?",
+                batchId, detectedBy)).isEqualTo(1);
         assertThat(count("select count(*) from shared.processing_job where tenant_id = ? "
                 + "and type = 'ingestion.pending-erasure' and payload ->> 'batchId' = ?", tenant, batchId.toString()))
                 .isEqualTo(1);

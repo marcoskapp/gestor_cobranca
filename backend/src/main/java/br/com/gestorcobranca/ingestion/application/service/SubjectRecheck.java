@@ -72,7 +72,10 @@ class SubjectRecheck {
         }
     }
 
-    /** Na transação do chamador, com o lote travado e ainda aberto. */
+    /**
+     * Na transação do chamador, com o lote travado: aberto (encerramento) ou já encerrado (reconferência adiada, decisão
+     * 1626).
+     */
     Found recheck(ImportBatch batch) {
         if (batch.getStartedAt() == null) {
             return Found.NOT_RUN;

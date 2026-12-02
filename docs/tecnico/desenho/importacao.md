@@ -413,9 +413,17 @@ O original de cada lote (CSV, XLSX, registros da API em JSON e o CSV canônico g
   **do processador** que grava o lote o trava: sem a trava, o cruzamento com o consumidor esbarra na versão do lote
   (`BaseEntity#version`) e desfaz a transação — nova tentativa da fatia ou, no `fail` da última tentativa, lote que
   nunca se encerra. As ações do usuário fora do processador (cancelar o lote, formato e cancelamento da prévia) ainda
-  leem sem trava e recebem 409 no cruzamento: SEG-20261202-02. Se a reconferência falhar de forma persistente também no
-  `fail`, o job vai para os mortos (alarme dos jobs) e o lote fica aberto: SEG-20261202-03. Métrica
-  `ingestion.subject.recheck{outcome}`.
+  leem sem trava e recebem 409 no cruzamento: SEG-20261202-02. Se a reconferência (ou o tratamento do lote bloqueado)
+  falhar também no `fail` da última tentativa, o lote não fica aberto (SEG-20261202-03, decisão 1626): o `fail` encerra
+  como falho noutra transação, sem ela e sem o tratamento do bloqueio (auditoria `import_batch.failed` com `subjectRecheck=deferred`, WARN técnico só
+  com o lote e o tipo do erro), e enfileira junto o job de uso único `ingestion.subject-recheck`, que reconfere o lote já
+  encerrado, com ele travado, e trata o bloqueio (`detectedBy=deferred_recheck`), auditando `import_batch.subject_rechecked`
+  (`linesFound`) mesmo sem achado; se a reconferência falhar, o bloqueio já conhecido é tratado assim mesmo, a falha sobe
+  e a fila tenta de novo, e esgotado o job vai para os mortos (alarme dos jobs). Se o encerramento de emergência também
+  falhar, a falha sobe com a original anexada (outras falhas da última rede deixam o lote aberto, com o job morto:
+  SEG-20261202-05). Até o job rodar, o lote fica FAILED sem bloqueio: o arquivo pode ser baixado e reprocessado
+  (SEG-20261202-04; o reprocessamento recusa a linha no bloco e estende o bloqueio ao original). Job morto de
+  `ingestion.subject-recheck` = reconferência não rodou: reenfileirar o job ou reprocessar o lote. Métrica `ingestion.subject.recheck{outcome}`.
   - **Ordem de travas:** nenhuma transação que segure trava de devedor trava `import_batch` (a reconferência só lê no
     debt; o `RowWriter` usa transação própria, separada do fim do bloco). Reconsultar com trava no fim de cada bloco foi
     descartado por isso (impasse com a carga que trava devedor e coobrigado fora da ordem de id).

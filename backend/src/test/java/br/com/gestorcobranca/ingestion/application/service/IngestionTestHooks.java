@@ -2,6 +2,9 @@ package br.com.gestorcobranca.ingestion.application.service;
 
 import br.com.gestorcobranca.ingestion.domain.model.ParsedRow;
 import br.com.gestorcobranca.ingestion.domain.model.RowIssue;
+import br.com.gestorcobranca.shared.domain.Ids;
+import br.com.gestorcobranca.shared.jobs.JobContext;
+import br.com.gestorcobranca.shared.tenancy.TenantExecution;
 import org.springframework.context.ApplicationContext;
 
 import java.util.List;
@@ -39,6 +42,14 @@ public final class IngestionTestHooks {
                         new br.com.gestorcobranca.shared.jobs.JobContext(br.com.gestorcobranca.shared.domain.Ids.newId(),
                                 tenantId, PendingErasureJobHandler.TYPE, 1),
                         new PendingErasureJobHandler.Payload(batchId)));
+    }
+
+    /** Job da reconferência adiada do lote encerrado como falho (SEG-20261202-03), como o worker: sem transação externa. */
+    public static void runSubjectRecheckJob(ApplicationContext context, UUID tenantId, UUID batchId) {
+        context.getBean(TenantExecution.class).withTenantContext(tenantId, "job:" + SubjectRecheckJobHandler.TYPE,
+                () -> context.getBean(SubjectRecheckJobHandler.class).handle(
+                        new JobContext(Ids.newId(), tenantId, SubjectRecheckJobHandler.TYPE, 1),
+                        new SubjectRecheckJobHandler.Payload(batchId)));
     }
 
     /**
