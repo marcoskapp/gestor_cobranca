@@ -22,11 +22,18 @@ import java.time.Duration;
  * @param xlsxMaxSharedStringsSize   tamanho descompactado da tabela de textos, que fica em memória (padrão 100 MB)
  * @param xlsxMaxEntries             partes no pacote XLSX (padrão 1.000)
  * @param xlsxMaxCompressionRatio    razão máxima de descompactação por parte (padrão 100:1)
+ * @param subjectRecheckSlack        folga antes do início do lote na reconferência do titular anonimizado no
+ *                                   encerramento (padrão 1 h, mínimo 5 min; decisão 1625): a data da anonimização é
+ *                                   gravada no começo da transação dela e as datas vêm do relógio de cada instância
  */
 @ConfigurationProperties(prefix = "app.ingestion")
 public record IngestionProperties(DataSize maxFileSize, int maxRows, int maxApiRecords, int blockSize,
                                   Duration sliceDuration, int maxIssuesPerBatch, DataSize xlsxMaxUncompressedSize,
-                                  DataSize xlsxMaxSharedStringsSize, int xlsxMaxEntries, int xlsxMaxCompressionRatio) {
+                                  DataSize xlsxMaxSharedStringsSize, int xlsxMaxEntries, int xlsxMaxCompressionRatio,
+                                  Duration subjectRecheckSlack) {
+
+    /** Piso da folga da reconferência do titular anonimizado (decisão 1625). */
+    public static final Duration MIN_SUBJECT_RECHECK_SLACK = Duration.ofMinutes(5);
 
     /** Devedor e os coobrigados do layout canônico (cada um vira cadastro conferido contra o titular eliminado). */
     private static final int PEOPLE_PER_ROW = 1 + (int) java.util.Arrays.stream(CanonicalField.values())
@@ -49,10 +56,16 @@ public record IngestionProperties(DataSize maxFileSize, int maxRows, int maxApiR
         xlsxMaxSharedStringsSize = xlsxMaxSharedStringsSize == null ? DataSize.ofMegabytes(100) : xlsxMaxSharedStringsSize;
         xlsxMaxEntries = xlsxMaxEntries <= 0 ? 1000 : xlsxMaxEntries;
         xlsxMaxCompressionRatio = xlsxMaxCompressionRatio <= 0 ? 100 : xlsxMaxCompressionRatio;
+        // folga só para trás e com piso: estreitar a janela deixaria a linha escapar de novo (SEG-20261130-05)
+        subjectRecheckSlack = subjectRecheckSlack == null ? Duration.ofHours(1) : subjectRecheckSlack;
+        if (subjectRecheckSlack.compareTo(MIN_SUBJECT_RECHECK_SLACK) < 0) {
+            throw new IllegalArgumentException("app.ingestion.subject-recheck-slack abaixo de "
+                    + MIN_SUBJECT_RECHECK_SLACK);
+        }
     }
 
     /** Valores padrão (testes e ferramentas). */
     public static IngestionProperties defaults() {
-        return new IngestionProperties(null, 0, 0, 0, null, 0, null, null, 0, 0);
+        return new IngestionProperties(null, 0, 0, 0, null, 0, null, null, 0, 0, null);
     }
 }

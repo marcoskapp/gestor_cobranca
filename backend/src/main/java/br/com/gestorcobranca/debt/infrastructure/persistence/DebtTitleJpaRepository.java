@@ -5,6 +5,7 @@ import br.com.gestorcobranca.shared.paging.ChangeSpecifications;
 
 import br.com.gestorcobranca.debt.domain.model.DebtTitle;
 import br.com.gestorcobranca.debt.domain.model.TitleStatus;
+import br.com.gestorcobranca.debt.domain.repository.AnonymizedTitleKeySource;
 import br.com.gestorcobranca.debt.domain.repository.DebtTitleRepository;
 import br.com.gestorcobranca.debt.domain.repository.DebtorCreditor;
 import br.com.gestorcobranca.debt.domain.repository.TitleSearchCriteria;
@@ -86,6 +87,17 @@ interface DebtTitleJpaRepository extends JpaRepository<DebtTitle, UUID>, JpaSpec
               and d.status = br.com.gestorcobranca.debt.domain.model.DebtorStatus.ANONYMIZED
             """)
     List<UUID> findAnonymizedDebtorIds(UUID creditorId, Collection<String> externalIds);
+
+    @Override
+    @Query("""
+            select new br.com.gestorcobranca.debt.domain.repository.AnonymizedTitleKeySource(
+                       t.debtorId, t.creditorId, t.externalId)
+            from DebtTitle t, Debtor d
+            where d.id = t.debtorId and t.creditorId = :creditorId
+              and d.status = br.com.gestorcobranca.debt.domain.model.DebtorStatus.ANONYMIZED and d.anonymizedAt >= :since
+            order by t.id
+            """)
+    List<AnonymizedTitleKeySource> findOfDebtorsAnonymizedSince(UUID creditorId, java.time.Instant since);
 
     List<DebtTitle> findByDebtorIdAndCreditorIdInOrderByCreditorIdAscDueDateAsc(UUID debtorId, Collection<UUID> creditorIds);
 

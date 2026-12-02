@@ -13,6 +13,7 @@ import br.com.gestorcobranca.ingestion.application.port.in.ImportBatchUseCases.I
 import br.com.gestorcobranca.ingestion.application.service.IngestionTestHooks;
 import br.com.gestorcobranca.ingestion.domain.model.ParsedRow;
 import br.com.gestorcobranca.ingestion.domain.model.TitleSituation;
+import br.com.gestorcobranca.shared.domain.BusinessRuleException;
 import br.com.gestorcobranca.shared.domain.Document;
 import br.com.gestorcobranca.shared.domain.Ids;
 import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
@@ -34,6 +35,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,6 +55,10 @@ import static org.mockito.Mockito.doAnswer;
  * </ul>
  * A eliminação roda noutra thread, com commit próprio, logo depois da última consulta do bloco. O espião sobe um
  * contexto Spring próprio: outros ITs de corrida no bloco devem ficar nesta classe, para dividi-lo.
+ *
+ * <p>SEG-20261130-05 (decisão 1625): a linha que não passa pela gravação (prévia, erro de validação) só é registrada no
+ * fim do bloco; anonimizado o titular depois da consulta do bloco e com o consumidor já tendo procurado, a
+ * reconferência no encerramento do lote (concluído ou falho) acha a linha e bloqueia o lote.
  */
 class SubjectErasedMidBlockIT extends IngestionTestSupport {
 
@@ -246,6 +252,116 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
         }
         assertThat(system(() -> jdbcTemplate.queryForObject("select status from debt.debtor where id = ?",
                 String.class, caio.debtorId()))).isEqualTo("ANONYMIZED");
+    }
+
+    /** SEG-20261130-05: linha da prévia registrada depois que o consumidor procurou; achada no encerramento. */
+    @Test
+    void previewRowRegisteredAfterTheConsumerSearchedIsFoundWhenTheBatchCloses() {
+        Imported leo = importAndPay(cpf(41), "Leo", "R-41");
+        armKeysQuery(() -> eraseAndAwaitConsumer(leo), null);
+
+        ImportBatchView batch = uploadCsv("k41-2.csv", HEADER + "\n" + line(cpf(41), "Leo", "R-41", "90,00", null)
+                + "\n" + line(cpf(42), "Ivo", "R-42", "50,00", null) + "\n", "VALIDATE_ONLY");
+        runJobs();
+
+        assertErasedMidBlock();
+        assertThat(batch(batch.id()).status()).isEqualTo("VALIDATED");
+        assertFoundOnClose(batch.id(), leo.debtorId(), 2L);
+    }
+
+    /** SEG-20261130-05: linha com erro de validação da importação, idem; as outras linhas seguem gravadas. */
+    @Test
+    void invalidRowRegisteredAfterTheConsumerSearchedIsFoundWhenTheBatchCloses() {
+        Imported eva = importAndPay(cpf(43), "Eva", "R-43");
+        armKeysQuery(() -> eraseAndAwaitConsumer(eva), null);
+
+        ImportBatchView batch = uploadCsv("k43-2.csv", HEADER + "\n" + line(cpf(43), "Eva", "R-43", "abc", null)
+                + "\n" + line(cpf(44), "Noa", "R-44", "50,00", null) + "\n", "IMPORT");
+        runJobs();
+
+        assertErasedMidBlock();
+        assertThat(batch(batch.id()).status()).isEqualTo("COMPLETED_WITH_ERRORS");
+        assertThat(count("select count(*) from ingestion.import_batch_row where batch_id = ? and title_id is not null",
+                batch.id())).isEqualTo(1);
+        assertFoundOnClose(batch.id(), eva.debtorId(), 2L);
+    }
+
+    /**
+     * SEG-20261130-05 e AQ-01: lote que falha depois do bloco com a linha (aqui, na consulta do bloco seguinte) passa
+     * pela mesma reconferência e, bloqueado, deixa a remoção do arquivo enfileirada como o encerramento normal.
+     */
+    @Test
+    void failedBatchIsRecheckedAndItsBlockedFileIsQueuedForErasure() {
+        Imported teo = importAndPay(cpf(45), "Teo", "R-45");
+        armKeysQuery(() -> eraseAndAwaitConsumer(teo), new BusinessRuleException("test.failure", "Falha simulada"));
+        StringBuilder csv = new StringBuilder(HEADER).append('\n')
+                .append(line(cpf(45), "Teo", "R-45", "90,00", null)).append('\n');
+        // um bloco inteiro (500 linhas) e mais uma: a falha vem na consulta do segundo bloco
+        for (int i = 1; i <= 500; i++) {
+            csv.append(line(cpf(46), "Lia", "P-" + i, "10,00", null)).append('\n');
+        }
+        ImportBatchView batch = uploadCsv("k45-2.csv", csv.toString(), "VALIDATE_ONLY");
+        runJobs();
+
+        assertErasedMidBlock();
+        assertThat(batch(batch.id()).status()).isEqualTo("FAILED");
+        assertFoundOnClose(batch.id(), teo.debtorId(), 2L);
+    }
+
+    /** Eliminação a pedido e espera do consumidor do ingestion, que procura antes do registro das linhas do bloco. */
+    private void eraseAndAwaitConsumer(Imported subject) {
+        eraseOnRequest(subject.debtorId(), "Titular");
+        awaitCount("select count(*) from ingestion.import_subject_block where batch_id = ?", subject.batchId());
+    }
+
+    /** Lote bloqueado pela reconferência do encerramento, ligado ao aviso ao credor, com o arquivo removido no fim. */
+    private void assertFoundOnClose(UUID batchId, UUID debtorId, long rowNumber) {
+        assertThat(count("select count(*) from ingestion.import_batch where id = ? "
+                + "and blocked_reason = 'SUBJECT_ANONYMIZED'", batchId)).isEqualTo(1);
+        UUID notice = system(() -> jdbcTemplate.queryForObject("select id from compliance.creditor_erasure_notice "
+                + "where debtor_id = ? and creditor_id = ?", UUID.class, debtorId, creditorA));
+        assertThat(system(() -> jdbcTemplate.queryForList("select b.effect, b.notice_id, l.row_number, l.matched_by "
+                + "from ingestion.import_subject_block b join ingestion.import_subject_block_line l on l.block_id = b.id "
+                + "where b.batch_id = ?", batchId))).singleElement().satisfies(r -> {
+                    assertThat(r.get("effect")).isEqualTo("FOUND_IN_LOAD");
+                    assertThat(r.get("notice_id")).isEqualTo(notice);
+                    assertThat(r.get("row_number")).isEqualTo(rowNumber);
+                    assertThat(r.get("matched_by")).isEqualTo("TITLE_REFERENCE");
+                });
+        assertThat(count("select count(*) from shared.audit_event where entity_id = ? "
+                + "and action = 'import_batch.blocked_subject_found' and metadata ->> 'detectedBy' = 'finish_recheck'",
+                batchId)).isEqualTo(1);
+        assertThat(count("select count(*) from shared.processing_job where tenant_id = ? "
+                + "and type = 'ingestion.pending-erasure' and payload ->> 'batchId' = ?", tenant, batchId.toString()))
+                .isEqualTo(1);
+        IngestionTestHooks.runPendingErasureJob(context, tenant, batchId);
+        assertThat(count("select count(*) from ingestion.import_batch where id = ? and file_key is null", batchId))
+                .isEqualTo(1);
+    }
+
+    /**
+     * Arma a eliminação para depois da consulta do titular anonimizado do primeiro bloco (noutra thread, com commit
+     * próprio) e, se houver, a falha para a consulta do bloco seguinte.
+     */
+    private void armKeysQuery(Runnable erasure, RuntimeException nextBlockFailure) {
+        AtomicInteger calls = new AtomicInteger();
+        doAnswer(invocation -> {
+            int call = calls.incrementAndGet();
+            if (call > 1 && nextBlockFailure != null) {
+                throw nextBlockFailure;
+            }
+            Object result = invocation.callRealMethod();
+            if (call == 1) {
+                try {
+                    CompletableFuture.runAsync(erasure).get(30, TimeUnit.SECONDS);
+                    erasureDone.set(true);
+                } catch (Exception e) {
+                    erasureFailure.set(e);
+                    throw e;
+                }
+            }
+            return result;
+        }).when(anonymizedSubjects).anonymizedKeys(any(), any(), any());
     }
 
     /** Sessão PostgreSQL da transação corrente (a que segura a trava). */

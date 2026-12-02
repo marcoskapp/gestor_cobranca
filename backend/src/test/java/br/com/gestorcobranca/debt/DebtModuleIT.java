@@ -32,6 +32,7 @@ import br.com.gestorcobranca.organization.application.port.in.ServiceContractUse
 import br.com.gestorcobranca.organization.application.port.in.ServiceContractUseCases.CreateContractCommand;
 import br.com.gestorcobranca.organization.application.port.in.TenantAdministration;
 import br.com.gestorcobranca.organization.application.port.in.TenantAdministration.CreateTenantCommand;
+import br.com.gestorcobranca.shared.crypto.ExternalIdDigest;
 import br.com.gestorcobranca.shared.domain.Ids;
 import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
 import br.com.gestorcobranca.shared.events.debt.TitleStatusChanged;
@@ -568,6 +569,26 @@ class DebtModuleIT extends IntegrationTest {
         // e sem a permissão, mesmo no credor
         assertThatThrownBy(() -> asUserOf(creditorA, () -> anonymizedSubjects.anonymizedKeys(creditorA,
                 List.of("52998224725-001"), List.of()))).isInstanceOf(ScopeAccessDeniedException.class);
+
+        // reconferência no encerramento do lote (decisão 1625): a mesma chave do referencesOf, desde a data gravada
+        String referenceKey = system(() -> anonymizedSubjects.referencesOf(debtorId)).getFirst().titleKey();
+        Instant anonymizedAt = system(() -> jdbcTemplate.queryForObject(
+                "select anonymized_at from debt.debtor where id = ?", java.sql.Timestamp.class, debtorId)).toInstant();
+        assertThat(system(() -> anonymizedSubjects.anonymizedKeysSince(creditorA, anonymizedAt)))
+                .filteredOn(k -> debtorId.equals(k.debtorId())).singleElement().satisfies(k -> {
+                    assertThat(k.kind()).isEqualTo(ExternalIdDigest.Kind.TITLE);
+                    assertThat(k.key()).isEqualTo(referenceKey);
+                    assertThat(k.toString()).doesNotContain(referenceKey);
+                });
+        assertThat(system(() -> anonymizedSubjects.anonymizedKeysSince(creditorA, anonymizedAt.plusMillis(1))))
+                .noneMatch(k -> debtorId.equals(k.debtorId()));
+        assertThat(system(() -> anonymizedSubjects.anonymizedKeysSince(creditorB, anonymizedAt)))
+                .noneMatch(k -> debtorId.equals(k.debtorId()));
+        assertThatThrownBy(() -> asUserWith(CreditorScope.of(List.of(creditorB)), EnumSet.of(Permission.IMPORT_EXECUTE),
+                () -> anonymizedSubjects.anonymizedKeysSince(creditorA, anonymizedAt)))
+                .isInstanceOf(ScopeAccessDeniedException.class);
+        assertThatThrownBy(() -> asUserOf(creditorA, () -> anonymizedSubjects.anonymizedKeysSince(creditorA,
+                anonymizedAt))).isInstanceOf(ScopeAccessDeniedException.class);
         // devedor ativo: nada a devolver
         UUID active = system(() -> ingestion.upsertDebtor(new DebtorRecord("111.444.777-35", "Outra Pessoa",
                 LocalDate.of(1990, 1, 1), List.of(), null)).id());

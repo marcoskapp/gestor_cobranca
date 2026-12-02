@@ -404,6 +404,19 @@ class ArchitectureTest {
     }
 
     /**
+     * As chaves dos títulos de todos os devedores anonimizados do credor num período só servem à reconferência no
+     * encerramento do lote da carga (SEG-20261130-05, decisão 1625).
+     */
+    @Test
+    void anonymizedKeysSinceAreReadOnlyByTheSubjectRecheck() {
+        noClasses().that().doNotHaveFullyQualifiedName(ROOT + ".ingestion.application.service.SubjectRecheck")
+                .should().callMethod(ROOT + ".debt.application.port.in.AnonymizedSubjectQueries", "anonymizedKeysSince",
+                        "java.util.UUID", "java.time.Instant")
+                .because("a lista de chaves do credor é só para casar com as linhas do lote que se encerra (decisão 1625)")
+                .check(classes);
+    }
+
+    /**
      * Identificador do título e do contrato trocado na anonimização (decisão 1476): só o {@code ExternalIdAnonymizer}
      * troca; tela e view nunca leem o valor gravado (pode ser {@code anon:}); a chave HMAC só é calculada pelo debt e pela
      * gravação das linhas da carga.

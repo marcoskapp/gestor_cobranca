@@ -1,6 +1,9 @@
 package br.com.gestorcobranca.debt.application.port.in;
 
+import br.com.gestorcobranca.shared.crypto.ExternalIdDigest;
 import br.com.gestorcobranca.shared.domain.Document;
+
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +55,14 @@ public interface AnonymizedSubjectQueries {
                                   Collection<String> contractExternalIds);
 
     /**
+     * Chaves dos títulos do credor cujo devedor foi anonimizado a partir de {@code since} (data da anonimização gravada
+     * pelo debt), para a reconferência no encerramento do lote da carga (SEG-20261130-05, decisão 1625): a linha
+     * registrada depois que o consumidor do {@code DebtorAnonymized} já procurou é achada pelo {@code title_key}. Só ids
+     * e chaves HMAC, nunca o identificador cru. Exige {@code IMPORT_EXECUTE} e acesso ao credor.
+     */
+    List<AnonymizedKey> anonymizedKeysSince(UUID creditorId, Instant since);
+
+    /**
      * Dentre os documentos das linhas de um bloco da carga (devedor e coobrigados), os de titular eliminado a pedido
      * (decisão 1471), para recusar a linha antes de gravar. A tentativa de retorno fica registrada no compliance. Exige
      * {@code IMPORT_EXECUTE} e acesso ao credor; no máximo {@code ErasedSubjects.MAX_DOCUMENTS} documentos.
@@ -69,6 +80,22 @@ public interface AnonymizedSubjectQueries {
 
         public boolean isEmpty() {
             return titles.isEmpty() && contracts.isEmpty();
+        }
+    }
+
+    /**
+     * Chave de um registro do devedor anonimizado no credor.
+     *
+     * @param kind {@code TITLE} hoje; o contrato de origem entra com a chave do contrato na linha da carga
+     *             (SEG-20261130-06)
+     * @param key  chave HMAC (64 hex, {@code ExternalIdDigest#key}) — só para casar com as linhas das cargas; não exibir
+     *             nem registrar em log (o {@code toString} a omite)
+     */
+    record AnonymizedKey(UUID debtorId, ExternalIdDigest.Kind kind, String key) {
+
+        @Override
+        public String toString() {
+            return "AnonymizedKey[debtorId=" + debtorId + ", kind=" + kind + "]";
         }
     }
 

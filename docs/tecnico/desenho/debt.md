@@ -296,6 +296,14 @@ São a única referência que sobra dele no debt, e servem para três coisas (SE
 - **Recusa em lote** (ingestion, por bloco): `anonymizedKeys(creditorId, títulos, contratos)` devolve os
   identificadores de título e de contrato do credor que são de devedor anonimizado; o chamador
   manda no máximo um bloco; exige `IMPORT_EXECUTE` e acesso ao credor. Usa `uk_debt_title_external` e `uk_origin_contract_external` (sem índice novo).
+- **Reconferência no encerramento do lote** (ingestion, decisão 1625): `anonymizedKeysSince(creditorId, since)` devolve,
+  dos títulos do credor cujo devedor foi anonimizado a partir de `since` (`debtor.anonymized_at`), o devedor e a chave
+  HMAC (`AnonymizedKey`, a mesma regra da `titleKey` do `referencesOf`; `toString` sem a chave; `kind` `TITLE` hoje, o
+  contrato entra com o SEG-20261130-06). Lê por projeção (`AnonymizedTitleKeySource`), sem entidade gerenciada: a
+  anonimização pela retenção vai em massa e a consulta roda com o lote travado. Exige `IMPORT_EXECUTE` e acesso ao credor; só leitura, sem trava. Índice
+  parcial `ix_debtor_anonymized_at` (`V0317`: `tenant_id, anonymized_at` só dos anonimizados). Só o `SubjectRecheck` do
+  ingestion chama (`ArchitectureTest#anonymizedKeysSinceAreReadOnlyByTheSubjectRecheck`). Teste:
+  `DebtModuleIT#anonymizationRemovesPersonalDataButKeepsTitles`.
 - **Referências do titular** (compliance e ingestion, na anonimização): `referencesOf(debtorId)` devolve os títulos do
   devedor anonimizado (vazio se não estiver), com `displayReference` mascarado por `Document.maskIfDocument` (CPF/CNPJ
   inteiro ou embutido, decisão 1472); exige `DATA_SUBJECT_REQUEST_MANAGE` e todos os credores (o sistema tem os dois).

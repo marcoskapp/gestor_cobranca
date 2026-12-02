@@ -394,7 +394,35 @@ O original de cada lote (CSV, XLSX, registros da API em JSON e o CSV canônico g
   `noticeFor`), e remoção pendente do arquivo e do PDF de origem com o lote de origem em coluna própria
   (`origin_batch_id`, V2308; a auditoria do descarte cita `originBatchId`, não `sourceEventId`); no encerramento, a
   conferência aberta da prévia é cancelada pelo sistema e o job de uso único bloqueia os lotes do credor com o mesmo
-  conteúdo (`IngestionAnonymizer#extendFoundInLoad`) e apaga os arquivos. Auditoria `import_batch.blocked_subject_found`.
+  conteúdo (`IngestionAnonymizer#extendFoundInLoad`) e apaga os arquivos. Auditoria `import_batch.blocked_subject_found`
+  (`detectedBy`: `load_block` na recusa do bloco, `finish_recheck` na reconferência abaixo).
+- **Reconferência no encerramento** (SEG-20261130-05, decisão 1625; `SubjectRecheck`): o bloco consulta o titular
+  anonimizado uma vez, no início, e só registra no fim as linhas que não passam pela gravação (prévia, erro de validação,
+  excluída na conferência, recusada a pedido); o consumidor procura uma vez. Se a anonimização confirma entre as duas
+  coisas e o consumidor procura antes do fim do bloco, a linha escaparia. Por isso o `finish` e o `fail` do processador,
+  com o lote travado e antes de mudar o status, pedem ao debt as chaves dos títulos do credor cujos devedores foram
+  anonimizados desde o início do lote menos a folga (`AnonymizedSubjectQueries#anonymizedKeysSince`;
+  `app.ingestion.subject-recheck-slack`, padrão 1 h, porque a data da anonimização é gravada no começo da transação dela;
+  as duas datas vêm do relógio da aplicação, e a folga absorve também a diferença de relógio entre instâncias; mínimo
+  5 min, recusado na inicialização)
+  e casam com **todas** as linhas registradas do lote (`title_key`, 500 chaves por consulta). As linhas ainda fora do
+  registro de bloqueio do lote entram como `FOUND_IN_LOAD`, com o aviso ao credor pelos devedores devolvidos. Fecha pela
+  ordem de visibilidade, sem trava nova: a leitura roda depois do último bloco, então a anonimização que causou a
+  escapada já está visível; a que confirmar depois acha todas as linhas pelo consumidor. O `fail` passou a travar o lote
+  e a tratar o lote bloqueado como o `finish` (conferência cancelada e job `ingestion.pending-erasure`), e toda transação
+  **do processador** que grava o lote o trava: sem a trava, o cruzamento com o consumidor esbarra na versão do lote
+  (`BaseEntity#version`) e desfaz a transação — nova tentativa da fatia ou, no `fail` da última tentativa, lote que
+  nunca se encerra. As ações do usuário fora do processador (cancelar o lote, formato e cancelamento da prévia) ainda
+  leem sem trava e recebem 409 no cruzamento: SEG-20261202-02. Se a reconferência falhar de forma persistente também no
+  `fail`, o job vai para os mortos (alarme dos jobs) e o lote fica aberto: SEG-20261202-03. Métrica
+  `ingestion.subject.recheck{outcome}`.
+  - **Ordem de travas:** nenhuma transação que segure trava de devedor trava `import_batch` (a reconferência só lê no
+    debt; o `RowWriter` usa transação própria, separada do fim do bloco). Reconsultar com trava no fim de cada bloco foi
+    descartado por isso (impasse com a carga que trava devedor e coobrigado fora da ordem de id).
+  - **Resíduo** (com a decisão 1493): a reconferência só alcança linhas registradas — as linhas depois do ponto de parada
+    de um lote cancelado ou falho no meio e as do bloco que não confirmou antes da falha ficam no arquivo guardado; a
+    retenção `IMPORT_FILES`, quando ligada, cobre. A chave do contrato na linha (titular só pelo contrato) fica com o
+    SEG-20261130-06.
 - **Tela do lote e pedido de novo arquivo** (fatia 5, decisão 1497): `ImportSubjectBlockUseCases` (`GET
   /api/v1/ingestion/batches/{id}/subject-block`, `IMPORT_VIEW`, 404 fora do escopo ou sem bloqueio; `POST
   .../subject-block/request-sent`, `IMPORT_EXECUTE` + `IMPORT_VIEW` e o credor do lote, `{sentAt, channel}`, uma vez só,

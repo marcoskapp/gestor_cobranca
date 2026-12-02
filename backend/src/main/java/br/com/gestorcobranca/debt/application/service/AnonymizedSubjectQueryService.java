@@ -20,9 +20,11 @@ import br.com.gestorcobranca.shared.security.Permission;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -108,11 +110,28 @@ class AnonymizedSubjectQueryService implements AnonymizedSubjectQueries {
                 lookup.anonymizedContractKeys(creditorId, contractExternalIds));
     }
 
+    @Override
+    public List<AnonymizedKey> anonymizedKeysSince(UUID creditorId, Instant since) {
+        accessScope.requirePermission(Permission.IMPORT_EXECUTE);
+        accessScope.requireCreditor(creditorId);
+        Objects.requireNonNull(since, "since");
+        // a mesma chave do referencesOf (consumidor do DebtorAnonymized): as duas buscas casam as mesmas linhas; por
+        // projeção, sem entidade gerenciada (a anonimização pela retenção vai em massa)
+        return titles.findOfDebtorsAnonymizedSince(creditorId, since).stream()
+                .map(t -> new AnonymizedKey(t.debtorId(), Kind.TITLE, titleKey(t.creditorId(), t.externalId())))
+                .filter(k -> k.key() != null)
+                .distinct()
+                .toList();
+    }
+
     /** Chave HMAC do título: a da forma já trocada, ou calculada do identificador ainda cru. */
     private String titleKey(DebtTitle t) {
-        String sealed = ExternalIdDigest.keyOfAnonymized(t.getExternalId());
-        return sealed != null ? sealed
-                : digest.key(currentActor.tenantId(), Kind.TITLE, t.getCreditorId(), t.getExternalId());
+        return titleKey(t.getCreditorId(), t.getExternalId());
+    }
+
+    private String titleKey(UUID creditorId, String externalId) {
+        String sealed = ExternalIdDigest.keyOfAnonymized(externalId);
+        return sealed != null ? sealed : digest.key(currentActor.tenantId(), Kind.TITLE, creditorId, externalId);
     }
 
     /** Forma mascarada: a guardada na troca (decisão 1476) ou calculada do identificador ainda cru. */

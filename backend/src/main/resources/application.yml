@@ -773,6 +773,8 @@ app:
     xlsx-max-shared-strings-size: 100MB
     xlsx-max-entries: 1000
     xlsx-max-compression-ratio: 100
+    # reconferência do titular anonimizado no encerramento do lote (decisão 1625); mínimo PT5M
+    subject-recheck-slack: PT1H
     # conferência da importação (docs/tecnico/desenho/importacao.md)
     review:
       count-tolerance: 0

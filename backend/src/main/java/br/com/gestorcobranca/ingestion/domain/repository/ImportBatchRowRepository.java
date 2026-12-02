@@ -18,6 +18,9 @@ public interface ImportBatchRowRepository {
 
     List<ImportBatchRow> findByBatchIdAndExternalIdIn(UUID batchId, Collection<String> externalIds);
 
+    /** Linhas registradas do lote com estas chaves HMAC do título (reconferência no encerramento, decisão 1625). */
+    List<ImportBatchRow> findByBatchIdAndTitleKeyIn(UUID batchId, Collection<String> titleKeys);
+
     /** Devedores criados pelo lote. */
     long countCreatedDebtors(UUID batchId);
 

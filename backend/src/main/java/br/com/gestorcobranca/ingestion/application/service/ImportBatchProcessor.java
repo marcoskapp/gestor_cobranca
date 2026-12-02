@@ -161,6 +161,7 @@ class ImportBatchProcessor {
     private final ImportFileRetentionStore retentionStore;
     private final CreditorErasureNoticeStatusQueries notices;
     private final ImportRowTitleKeys titleKeys;
+    private final SubjectRecheck subjectRecheck;
 
     ImportBatchProcessor(ImportBatchRepository batches, ImportBatchRowRepository rows, ImportRowIssueRepository issues,
                          ImportLayoutRepository layouts, ImportRecordReader reader, FileStorage fileStorage,
@@ -172,8 +173,9 @@ class ImportBatchProcessor {
                          BlindIndex blindIndex, ReviewProperties reviewProperties,
                          AnonymizedSubjectQueries anonymizedSubjects, SubjectBlockRepository subjectBlocks,
                          ImportFileRetentionStore retentionStore, CreditorErasureNoticeStatusQueries notices,
-                         ImportRowTitleKeys titleKeys) {
+                         ImportRowTitleKeys titleKeys, SubjectRecheck subjectRecheck) {
         this.titleKeys = titleKeys;
+        this.subjectRecheck = subjectRecheck;
         this.batches = batches;
         this.rows = rows;
         this.issues = issues;
@@ -239,7 +241,7 @@ class ImportBatchProcessor {
             } else {
                 // retomada: linhas gravadas antes da queda já registraram suas ocorrências
                 tx.executeWithoutResult(s -> {
-                    ImportBatch fresh = require(batchId);
+                    ImportBatch fresh = lock(batchId);
                     fresh.reconcileIssuesRecorded((int) issues.countByBatchId(batchId));
                     batches.save(fresh);
                 });
@@ -271,12 +273,19 @@ class ImportBatchProcessor {
         }
     }
 
-    /** Encerra o lote como falho (erro permanente ou falha técnica persistente), em transação própria. */
+    /**
+     * Encerra o lote como falho (erro permanente ou falha técnica persistente), em transação própria, com o lote travado
+     * como no encerramento normal: o bloqueio do titular anonimizado não se perde e é tratado igual (decisão 1625).
+     */
     void fail(UUID batchId, String code, String reason) {
+        ClosingOutcome closing = new ClosingOutcome();
         ImportBatch batch = tx.execute(s -> {
-            ImportBatch b = require(batchId);
+            ImportBatch b = lock(batchId);
             if (b.getStatus().isTerminal()) {
                 return null;
+            }
+            if (b.isInProgress()) {
+                closing.recheck(b);
             }
             String previous = b.getStatus().name();
             int[] debtors = debtorCounts(b);
@@ -287,6 +296,7 @@ class ImportBatchProcessor {
             b.fail(Instant.now(clock), reason, debtors[0], debtors[1]);
             batches.save(b);
             publishLoadedIfWritten(b);
+            closeBlocked(b);
             businessEvents.log(finishedEvent(b, BusinessEventTypes.IMPORT_FAILED).attr("failureCode", code));
             auditTrail.record(AuditEntry.of("import_batch.failed", "import_batch", b.getId())
                     .creditor(b.getCreditorId())
@@ -297,6 +307,7 @@ class ImportBatchProcessor {
             return b;
         });
         if (batch != null) {
+            closing.countMetrics();
             metrics.finished(batch);
             LOG.atWarn().addKeyValue("batchId", batchId).addKeyValue("code", code)
                     .log("Lote de importação encerrado com falha");
@@ -333,7 +344,7 @@ class ImportBatchProcessor {
         if (!resolution.undecided().isEmpty()) {
             if (batch.getReviewId() != null && !batch.writesToDebt()) {
                 tx.executeWithoutResult(s -> {
-                    ImportBatch b = require(batch.getId());
+                    ImportBatch b = lock(batch.getId());
                     b.awaitFormat(Instant.now(clock), scan.rows, analysisJson, appliedJson);
                     batches.save(b);
                 });
@@ -347,7 +358,7 @@ class ImportBatchProcessor {
         String controlTotals = checkControlTotals(batch, scan.rows, analysis, resolution.applied());
         List<RowIssue> fileWarnings = IgnoredColumns.issues(scan.ignored);
         ImportBatch started = tx.execute(s -> {
-            ImportBatch b = require(batch.getId());
+            ImportBatch b = lock(batch.getId());
             b.begin(Instant.now(clock), scan.rows);
             b.recordFormat(analysisJson, appliedJson);
             if (controlTotals != null) {
@@ -414,7 +425,7 @@ class ImportBatchProcessor {
             return resultJson;
         }
         tx.executeWithoutResult(s -> {
-            ImportBatch b = require(batch.getId());
+            ImportBatch b = lock(batch.getId());
             b.recordControlTotals(resultJson);
             batches.save(b);
             businessEvents.log(BusinessEvent.of(BusinessEventTypes.IMPORT_TOTALS_MISMATCH)
@@ -713,7 +724,8 @@ class ImportBatchProcessor {
                 }
             }
             commit(current.getLast().rowNumber(), tally, toRegister, blockIssues, values,
-                    new SubjectFound(subjectLines, subjectTitleKeys, subjectContractKeys), rowIssuesStored, last);
+                    new SubjectFound(subjectLines, subjectTitleKeys, subjectContractKeys, Set.of()), rowIssuesStored,
+                    last);
         }
 
         /** Devedor e coobrigados das linhas a gravar que são de titular eliminado a pedido (decisão 1471). */
@@ -764,7 +776,7 @@ class ImportBatchProcessor {
                 if (!b.isInProgress()) {
                     // encerrado por outra execução: o achado do titular não se perde (a pendência apaga o arquivo)
                     if (!subjectFound.lines().isEmpty()) {
-                        subjectFound(b, subjectFound);
+                        subjectFound(b, subjectFound, DETECTED_IN_BLOCK);
                         batches.save(b);
                     }
                     return null;
@@ -777,7 +789,7 @@ class ImportBatchProcessor {
                 rowValues.insertAll(batchId, values);
                 b.recordBlock(tally, expected, lastRow, rowIssuesStored + stored.size());
                 if (!subjectFound.lines().isEmpty()) {
-                    blockedNow.set(subjectFound(b, subjectFound));
+                    blockedNow.set(subjectFound(b, subjectFound, DETECTED_IN_BLOCK));
                 }
                 return batches.save(b);
             });
@@ -835,12 +847,14 @@ class ImportBatchProcessor {
      * com o lote travado: bloqueia o lote (sem cancelar), registra as linhas e deixa a remoção do arquivo pendente — o
      * encerramento enfileira o job que a conclui.
      */
-    private boolean subjectFound(ImportBatch b, SubjectFound found) {
+    private boolean subjectFound(ImportBatch b, SubjectFound found, String detectedBy) {
         boolean first = b.markSubjectFound(Instant.now(clock));
         List<SubjectBlock.Line> lines = found.lines();
-        // o aviso ao credor da eliminação (compliance), para a tela do lote e a evidência do pedido de novo arquivo
-        UUID noticeId = anonymizedSubjects.anonymizedDebtorsOf(b.getCreditorId(), found.titleKeys(),
-                        found.contractKeys()).stream().findFirst()
+        // o aviso ao credor da eliminação (compliance), para a tela do lote e a evidência do pedido de novo arquivo; na
+        // reconferência do encerramento os devedores já vêm do debt (os identificadores crus do bloco não existem mais)
+        Set<UUID> debtorIds = !found.debtorIds().isEmpty() ? found.debtorIds()
+                : anonymizedSubjects.anonymizedDebtorsOf(b.getCreditorId(), found.titleKeys(), found.contractKeys());
+        UUID noticeId = debtorIds.stream().findFirst()
                 .flatMap(debtorId -> notices.noticeFor(debtorId, b.getCreditorId())).orElse(null);
         subjectBlocks.save(SubjectBlock.foundInLoad(b.getId(), b.getCreditorId(), noticeId, lines));
         if (!first) {
@@ -857,6 +871,7 @@ class ImportBatchProcessor {
                 .creditor(b.getCreditorId())
                 .meta("effect", BlockEffect.FOUND_IN_LOAD)
                 .meta("lines", lines.size())
+                .meta("detectedBy", detectedBy)
                 .reason("linha de titular com dados eliminados (LGPD) recusada na carga"));
         businessEvents.log(BusinessEvent.of(BusinessEventTypes.IMPORT_BATCH_BLOCKED)
                 .creditor(b.getCreditorId()).portfolio(b.getPortfolioId())
@@ -866,11 +881,16 @@ class ImportBatchProcessor {
         return true;
     }
 
+    /** Origem do achado na auditoria: a recusa no bloco ou a reconferência no encerramento (decisão 1625). */
+    private static final String DETECTED_IN_BLOCK = "load_block";
+    private static final String DETECTED_ON_CLOSE = "finish_recheck";
+
     /**
-     * Linhas recusadas por titular anonimizado num bloco: as linhas para o registro (referência mascarada) e os
-     * identificadores crus só para achar o aviso ao credor.
+     * Linhas do titular anonimizado achadas pela carga: as linhas para o registro (referência mascarada) e, para achar
+     * o aviso ao credor, os identificadores crus do bloco ou os devedores já conhecidos (reconferência).
      */
-    private record SubjectFound(List<SubjectBlock.Line> lines, Set<String> titleKeys, Set<String> contractKeys) {
+    private record SubjectFound(List<SubjectBlock.Line> lines, Set<String> titleKeys, Set<String> contractKeys,
+                                Set<UUID> debtorIds) {
 
         @Override
         public String toString() {
@@ -880,12 +900,18 @@ class ImportBatchProcessor {
 
     // ---------------------------------------------------------------- encerramento
 
+    /**
+     * Encerramento (concluído ou cancelado) com o lote travado: a reconferência do titular anonimizado vem antes da
+     * mudança de status, para a conferência da prévia achada ser cancelada e não receber análise (decisão 1625).
+     */
     private void finish(UUID batchId, boolean cancelled) {
+        ClosingOutcome closing = new ClosingOutcome();
         ImportBatch batch = tx.execute(s -> {
             ImportBatch b = lock(batchId);
             if (!b.isInProgress()) {
                 return null;
             }
+            closing.recheck(b);
             int[] debtors = debtorCounts(b);
             String eventType;
             if (cancelled) {
@@ -898,14 +924,8 @@ class ImportBatchProcessor {
             }
             batches.save(b);
             publishLoadedIfWritten(b);
-            if (b.isBlocked()) {
-                // antes da análise: a conferência entra no contexto já travada e, cancelada, não recebe análise
-                closeReviewOfBlocked(b);
-                // titular anonimizado durante o processamento: a remoção do arquivo ficou pendente; conclui logo
-                // depois do commit (o job diário fica como última rede)
-                jobQueue.enqueue(PendingErasureJobHandler.TYPE, new PendingErasureJobHandler.Payload(b.getId()), null,
-                        PendingErasureJobHandler.deduplicationKey(b.getId()));
-            }
+            // antes da análise: a conferência entra no contexto já travada e, cancelada, não recebe análise
+            closeBlocked(b);
             queueReviewAnalysis(b);
             BusinessEvent event = finishedEvent(b, eventType);
             if (b.getStatus() == ImportBatchStatus.FAILED) {
@@ -923,12 +943,52 @@ class ImportBatchProcessor {
             return b;
         });
         if (batch != null) {
+            closing.countMetrics();
             metrics.finished(batch);
             LOG.atInfo().addKeyValue("batchId", batchId).addKeyValue("status", batch.getStatus().name())
                     .addKeyValue("rowsRead", batch.getRowsRead())
                     .addKeyValue("durationMs", durationMs(batch))
                     .log("Lote de importação encerrado");
         }
+    }
+
+    /**
+     * Reconferência do encerramento (finish e fail) e as métricas dela, contadas só depois do commit (a nova tentativa
+     * da transação não conta de novo).
+     */
+    private final class ClosingOutcome {
+
+        private SubjectRecheck.Found found = SubjectRecheck.Found.NOT_RUN;
+        private boolean blockedNow;
+
+        /** Com o lote travado e ainda aberto, antes da mudança de status. */
+        void recheck(ImportBatch b) {
+            found = subjectRecheck.recheck(b);
+            blockedNow = found.any() && subjectFound(b,
+                    new SubjectFound(found.lines(), Set.of(), Set.of(), found.debtorIds()), DETECTED_ON_CLOSE);
+        }
+
+        void countMetrics() {
+            if (found.ran()) {
+                metrics.subjectRecheck(found.any() ? "found" : "none");
+            }
+            if (blockedNow) {
+                metrics.batchBlocked(BlockEffect.FOUND_IN_LOAD.name().toLowerCase(java.util.Locale.ROOT));
+            }
+        }
+    }
+
+    /**
+     * Lote bloqueado por titular anonimizado (na carga, na reconferência ou pelo consumidor): a conferência da prévia é
+     * cancelada e a remoção do arquivo, pendente, é concluída logo depois do commit (o job diário fica como última rede).
+     */
+    private void closeBlocked(ImportBatch b) {
+        if (!b.isBlocked()) {
+            return;
+        }
+        closeReviewOfBlocked(b);
+        jobQueue.enqueue(PendingErasureJobHandler.TYPE, new PendingErasureJobHandler.Payload(b.getId()), null,
+                PendingErasureJobHandler.deduplicationKey(b.getId()));
     }
 
     /**
@@ -1044,13 +1104,12 @@ class ImportBatchProcessor {
                 .orElseThrow(() -> new PermanentJobFailure("Lote de importação não encontrado: " + batchId)));
     }
 
-    private ImportBatch require(UUID batchId) {
-        return batches.findById(batchId).orElseThrow(() -> ResourceNotFoundException.of("import_batch", batchId));
-    }
-
     /**
      * Lote travado até o fim da transação: o bloqueio por titular anonimizado (que trava os lotes em ordem de id) e o
-     * avanço ou o encerramento do processamento não se cruzam (SEG-20261124-D01h).
+     * avanço ou o encerramento do processamento não se cruzam (SEG-20261124-D01h). Toda transação do processador que
+     * grava o lote o trava (decisão 1625): sem a trava, o cruzamento com o consumidor esbarra na versão do lote
+     * ({@code BaseEntity#version}) e desfaz a transação — nova tentativa da fatia ou, no {@code fail} da última
+     * tentativa, lote que nunca se encerra. Com a trava, a transação espera e lê o estado atual.
      */
     private ImportBatch lock(UUID batchId) {
         return batches.findByIdForUpdate(batchId).orElseThrow(() -> ResourceNotFoundException.of("import_batch", batchId));

@@ -58,6 +58,12 @@ public interface DebtTitleRepository {
     /** Dentre os valores gravados informados (crus ou anonimizados), os de títulos do credor com o devedor anonimizado. */
     List<String> findExternalIdsOfAnonymizedDebtors(UUID creditorId, Collection<String> externalIds);
 
+    /**
+     * Títulos do credor cujo devedor foi anonimizado a partir de {@code since}, em ordem de id, por projeção
+     * (reconferência no encerramento do lote da carga, decisão 1625).
+     */
+    List<AnonymizedTitleKeySource> findOfDebtorsAnonymizedSince(UUID creditorId, java.time.Instant since);
+
     /** Devedores anonimizados donos destes identificadores no credor. */
     List<UUID> findAnonymizedDebtorIds(UUID creditorId, Collection<String> externalIds);
 

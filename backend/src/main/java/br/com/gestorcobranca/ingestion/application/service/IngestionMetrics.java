@@ -140,6 +140,14 @@ class IngestionMetrics {
         registry.counter("ingestion.batches.blocked", "effect", effect).increment();
     }
 
+    /**
+     * Reconferência do titular anonimizado no encerramento do lote (decisão 1625): {@code found} quando achou linha que
+     * escapou da consulta do bloco e do consumidor; {@code none} quando não achou.
+     */
+    void subjectRecheck(String outcome) {
+        registry.counter("ingestion.subject.recheck", "outcome", outcome).increment();
+    }
+
     /** Linha recusada antes da gravação ({@code reason}: {@code subject_anonymized} — titular eliminado, decisão 1470). */
     void rowsRejected(String reason) {
         registry.counter("ingestion.rows.rejected", "reason", reason).increment();
