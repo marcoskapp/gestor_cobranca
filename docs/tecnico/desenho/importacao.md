@@ -418,8 +418,17 @@ O original de cada lote (CSV, XLSX, registros da API em JSON e o CSV canônico g
   e a tratar o lote bloqueado como o `finish` (conferência cancelada e job `ingestion.pending-erasure`), e toda transação
   **do processador** que grava o lote o trava: sem a trava, o cruzamento com o consumidor esbarra na versão do lote
   (`BaseEntity#version`) e desfaz a transação — nova tentativa da fatia ou, no `fail` da última tentativa, lote que
-  nunca se encerra. As ações do usuário fora do processador (cancelar o lote, formato e cancelamento da prévia) ainda
-  leem sem trava e recebem 409 no cruzamento: SEG-20261202-02. Se a reconferência (ou o tratamento do lote bloqueado)
+  nunca se encerra. As ações do usuário que alteram o lote ou criam a importação a partir da prévia também travam
+  (SEG-20261202-02, decisão 1629): cancelar o lote (`ImportBatchService#cancel`) trava o lote antes de ler; formato,
+  efetivação, aprovação e cancelamento da conferência (`ImportReviewService#lockForPreviewChange`) leem só a prévia
+  corrente e o credor, conferem o escopo, travam a prévia e depois a conferência — a ordem lote → conferência do
+  consumidor, da extensão do bloqueio e do encerramento; o consumidor trava os lotes das duas passadas antes de fechar
+  qualquer conferência —, então esperam o bloqueio em curso e seguem sobre o estado gravado (conferência já cancelada
+  pelo sistema → 409 `import_review.not_cancellable`; prévia trocada entre a leitura e a trava → 409
+  `import_review.preview_outdated`). O `commit` segura a prévia também durante o cálculo do impacto; sem `lock_timeout`
+  nas transações do usuário (registro para o `arquiteto`). Os comandos que só gravam a conferência (passo
+  atual, totais, alertas, recusa) seguem com a versão (`@Version`): no cruzamento com o cancelamento pelo sistema,
+  409 com a conferência já encerrada. IT `UserActionDuringBlockIT`. Se a reconferência (ou o tratamento do lote bloqueado)
   falhar também no `fail` da última tentativa, o lote não fica aberto (SEG-20261202-03, decisão 1626): o `fail` encerra
   como falho noutra transação, sem ela e sem o tratamento do bloqueio (auditoria `import_batch.failed` com `subjectRecheck=deferred`, WARN técnico só
   com o lote e o tipo do erro), e enfileira junto o job de uso único `ingestion.subject-recheck`, que reconfere o lote já

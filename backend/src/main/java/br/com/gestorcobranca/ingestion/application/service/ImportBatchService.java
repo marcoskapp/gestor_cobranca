@@ -206,7 +206,10 @@ class ImportBatchService implements ImportBatchUseCases {
 
     @Override
     public ImportBatchView cancel(UUID batchId, String reason) {
-        ImportBatch batch = loadVisible(batchId);
+        // travado antes de ler: serializa com o bloqueio por titular anonimizado e com o encerramento (SEG-20261202-02)
+        ImportBatch batch = batches.findByIdForUpdate(batchId)
+                .orElseThrow(() -> ResourceNotFoundException.of(RESOURCE, batchId));
+        accessScope.requireVisible(RESOURCE, batchId, batch.getCreditorId());
         accessScope.requireCreditor(batch.getCreditorId());
         String previous = batch.getStatus().name();
         boolean immediate = batch.requestCancel(Instant.now(clock), currentActor.actorId(), reason);

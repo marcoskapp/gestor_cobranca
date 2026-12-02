@@ -21,6 +21,19 @@ public interface ImportReviewRepository {
     Optional<ImportReview> findByIdForUpdate(UUID id);
 
     /**
+     * Prévia corrente e credor sem carregar a conferência: quem altera a prévia confere o escopo e trava o lote antes
+     * da conferência (a ordem do consumidor da anonimização e do encerramento; SEG-20261202-02, decisão 1629).
+     */
+    Optional<CurrentPreview> findCurrentPreview(UUID id);
+
+    /** Projeção de {@link #findCurrentPreview}; o credor da conferência não muda. */
+    interface CurrentPreview {
+        UUID getBatchId();
+
+        UUID getCreditorId();
+    }
+
+    /**
      * @param allowedCreditorIds credores visíveis ao ator; {@code null} = sem restrição
      */
     Page<ImportReview> search(Collection<UUID> allowedCreditorIds, Criteria criteria, Pageable pageable);

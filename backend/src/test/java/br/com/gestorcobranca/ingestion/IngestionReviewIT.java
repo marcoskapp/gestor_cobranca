@@ -19,6 +19,7 @@ import br.com.gestorcobranca.ingestion.application.port.in.ImportReviewUseCases.
 import br.com.gestorcobranca.shared.domain.BusinessRuleException;
 import br.com.gestorcobranca.shared.domain.ConflictException;
 import br.com.gestorcobranca.shared.domain.Ids;
+import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
 import br.com.gestorcobranca.shared.paging.PageQuery;
 import br.com.gestorcobranca.shared.security.Permission;
 import org.junit.jupiter.api.Test;
@@ -392,6 +393,20 @@ class IngestionReviewIT extends IngestionTestSupport {
                 new ImportReviewUseCases.ReviewSearch(null, null, "OPEN"), PageQuery.of(0, 20))).content()).isEmpty();
         assertThat(asAna(() -> reviews.search(new ImportReviewUseCases.ReviewSearch(null, null, "OPEN,AWAITING_APPROVAL"),
                 PageQuery.of(0, 20))).content()).singleElement().satisfies(s -> assertThat(s.fileName()).isEqualTo("carteira.csv"));
+        // os comandos que travam a prévia antes de ler (decisão 1629) conferem o credor logo depois: 404, nada muda
+        Set<Permission> approver = EnumSet.copyOf(IMPORTER);
+        approver.add(Permission.IMPORT_APPROVE);
+        List<Supplier<?>> foreign = List.of(
+                () -> reviews.cancel(started.id(), "Outro credor"),
+                () -> reviews.confirmFormat(started.id(), new FormatCommand(null, Map.of())),
+                () -> reviews.commit(started.id(), new CommitCommand("IMPORTAR", null)),
+                () -> reviews.approve(started.id(), new ApprovalCommand("IMPORTAR", "Outro credor")));
+        for (Supplier<?> command : foreign) {
+            assertThatThrownBy(() -> asUser(Ids.newId(), approver, creditorB, command))
+                    .isInstanceOf(ResourceNotFoundException.class);
+        }
+        assertThat(review(started.id()).status()).isEqualTo("OPEN");
+        assertThat(review(started.id()).batch().status()).isNotEqualTo("CANCELLED");
         ReviewView step = asAna(() -> reviews.moveTo(started.id(), 3));
         assertThat(step.currentStep()).isEqualTo(3);
         ReviewView cancelled = asAna(() -> reviews.cancel(started.id(), "Arquivo errado"));

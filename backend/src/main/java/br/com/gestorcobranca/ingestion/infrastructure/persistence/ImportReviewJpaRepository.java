@@ -24,6 +24,10 @@ interface ImportReviewJpaRepository extends JpaRepository<ImportReview, UUID>, J
     @Query("select r from ImportReview r where r.id = :id")
     Optional<ImportReview> findByIdForUpdate(@Param("id") UUID id);
 
+    @Override
+    @Query("select r.currentBatchId as batchId, r.creditorId as creditorId from ImportReview r where r.id = :id")
+    Optional<CurrentPreview> findCurrentPreview(@Param("id") UUID id);
+
 
     @Override
     default Page<ImportReview> search(Collection<UUID> allowedCreditorIds, Criteria criteria, Pageable pageable) {

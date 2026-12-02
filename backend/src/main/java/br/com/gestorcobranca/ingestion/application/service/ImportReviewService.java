@@ -213,9 +213,10 @@ class ImportReviewService implements ImportReviewUseCases {
 
     @Override
     public ReviewView confirmFormat(UUID reviewId, FormatCommand command) {
-        ImportReview review = loadForCommand(reviewId);
+        LockedReview locked = lockForPreviewChange(reviewId);
+        ImportReview review = locked.review();
         review.requireOpen();
-        ImportBatch preview = preview(review);
+        ImportBatch preview = locked.preview();
         if (command != null && command.batchId() != null && !command.batchId().equals(preview.getId())) {
             throw new ConflictException("import_review.preview_outdated", "A prévia mudou: atualize a tela");
         }
@@ -530,10 +531,11 @@ class ImportReviewService implements ImportReviewUseCases {
 
     @Override
     public ReviewView commit(UUID reviewId, CommitCommand command) {
-        ImportReview review = loadForCommand(reviewId);
+        LockedReview locked = lockForPreviewChange(reviewId);
+        ImportReview review = locked.review();
         review.requireOpen();
         requireConfirmation(command == null ? null : command.confirmationText());
-        ImportBatch preview = preview(review);
+        ImportBatch preview = locked.preview();
         List<ReviewBlocker> blockers = views.blockers(review, preview);
         if (!blockers.isEmpty()) {
             throw new ConflictException("import_review.blocked", blockers.getFirst().message(),
@@ -584,11 +586,12 @@ class ImportReviewService implements ImportReviewUseCases {
 
     @Override
     public ReviewView approve(UUID reviewId, ApprovalCommand command) {
-        ImportReview review = loadForCommand(reviewId);
+        LockedReview locked = lockForPreviewChange(reviewId);
+        ImportReview review = locked.review();
         accessScope.requirePermission(Permission.IMPORT_APPROVE);
         requireConfirmation(command == null ? null : command.confirmationText());
         review.approve(currentActor.actorId(), Instant.now(clock), command.note());
-        ImportBatch preview = preview(review);
+        ImportBatch preview = locked.preview();
         // o arquivo pode ter sido importado por outro caminho enquanto aguardava
         BatchCreation.Forcing forcing = creation.checkDuplicate(review.getPortfolioId(), preview.getFileSha256(),
                 ImportMode.IMPORT, review.getForceReason() != null, review.getForceReason());
@@ -633,11 +636,12 @@ class ImportReviewService implements ImportReviewUseCases {
 
     @Override
     public ReviewView cancel(UUID reviewId, String reason) {
-        ImportReview review = loadForCommand(reviewId);
+        LockedReview locked = lockForPreviewChange(reviewId);
+        ImportReview review = locked.review();
         String previous = review.getStatus().name();
         Instant now = Instant.now(clock);
         review.cancel(currentActor.actorId(), now, reason);
-        ImportBatch preview = preview(review);
+        ImportBatch preview = locked.preview();
         if (!preview.getStatus().isTerminal() && !preview.isCancelRequested()) {
             boolean immediate = preview.requestCancel(now, currentActor.actorId(), "Conferência cancelada: " + reason.strip());
             batches.save(preview);
@@ -712,6 +716,34 @@ class ImportReviewService implements ImportReviewUseCases {
         ImportReview review = loadVisible(reviewId);
         accessScope.requireCreditor(review.getCreditorId());
         return review;
+    }
+
+    /** Prévia corrente e conferência, travadas nessa ordem (lote → conferência; decisão 1629). */
+    private record LockedReview(ImportReview review, ImportBatch preview) {
+    }
+
+    /**
+     * Para os comandos que alteram a prévia ou criam o lote de importação a partir dela (SEG-20261202-02, decisão
+     * 1629): trava a prévia corrente e depois a conferência — a ordem do consumidor da anonimização, da extensão do
+     * bloqueio e do encerramento —, de modo que o comando espere o bloqueio em curso e leia o estado já gravado, em
+     * vez de esbarrar na versão (409) ou num impasse. A conferência não é carregada antes da trava (a trava não a
+     * releria). O escopo é conferido antes das travas: quem não vê a conferência não segura linhas de outro credor.
+     */
+    private LockedReview lockForPreviewChange(UUID reviewId) {
+        ImportReviewRepository.CurrentPreview head = reviews.findCurrentPreview(reviewId)
+                .orElseThrow(() -> ResourceNotFoundException.of(RESOURCE, reviewId));
+        accessScope.requireVisible(RESOURCE, reviewId, head.getCreditorId());
+        accessScope.requireCreditor(head.getCreditorId());
+        UUID batchId = head.getBatchId();
+        ImportBatch preview = batches.findByIdForUpdate(batchId)
+                .orElseThrow(() -> ResourceNotFoundException.of(BatchCreation.RESOURCE, batchId));
+        ImportReview review = reviews.findByIdForUpdate(reviewId)
+                .orElseThrow(() -> ResourceNotFoundException.of(RESOURCE, reviewId));
+        if (!batchId.equals(review.getCurrentBatchId())) {
+            // outra prévia entrou entre a leitura e a trava (nova decisão de formato em paralelo)
+            throw new ConflictException("import_review.preview_outdated", "A prévia mudou: atualize a tela");
+        }
+        return new LockedReview(review, preview);
     }
 
     private ImportBatch preview(ImportReview review) {

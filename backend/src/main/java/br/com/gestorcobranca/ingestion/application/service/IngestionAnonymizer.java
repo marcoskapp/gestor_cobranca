@@ -108,24 +108,30 @@ class IngestionAnonymizer {
         Map<UUID, List<Line>> targets = new TreeMap<>(linesByBatch);
         widen(targets, linesByBatch);
         Set<String> fileKeys = new LinkedHashSet<>();
-        Set<UUID> blocked = new HashSet<>();
         Map<UUID, Optional<UUID>> noticeByCreditor = new HashMap<>();
         // todas as travas numa instrução, na ordem de id do banco; impasse raro (outra instrução que trave os mesmos
         // lotes noutra ordem) é desfeito pelo PostgreSQL e o consumidor tenta de novo. Depois das travas, procura de
         // novo: um lote criado com o mesmo arquivo enquanto isso (reprocessar, nova conferência) também entra
+        // as travas de lote das duas passadas vêm antes de qualquer conferência: a ordem lote → conferência das ações do
+        // usuário e do encerramento (decisão 1629), sem segurar a conferência enquanto espera um lote novo
+        List<ImportBatch> locked = new ArrayList<>();
+        Set<UUID> lockedIds = new HashSet<>();
         for (int pass = 0; pass < 2; pass++) {
-            List<UUID> pending = targets.keySet().stream().filter(id -> !blocked.contains(id)).toList();
+            List<UUID> pending = targets.keySet().stream().filter(id -> !lockedIds.contains(id)).toList();
             if (pending.isEmpty()) {
                 break;
             }
             for (ImportBatch batch : batches.findAllByIdInForUpdate(pending)) {
-                block(batch, targets.get(batch.getId()), debtorId, sourceEventId, now, noticeByCreditor);
-                blocked.add(batch.getId());
-                if (batch.getFileKey() != null) {
-                    fileKeys.add(batch.getFileKey());
-                }
+                locked.add(batch);
+                lockedIds.add(batch.getId());
             }
             widen(targets, linesByBatch);
+        }
+        for (ImportBatch batch : locked) {
+            block(batch, targets.get(batch.getId()), debtorId, sourceEventId, now, noticeByCreditor);
+            if (batch.getFileKey() != null) {
+                fileKeys.add(batch.getFileKey());
+            }
         }
 
         List<String> keys = new ArrayList<>();
