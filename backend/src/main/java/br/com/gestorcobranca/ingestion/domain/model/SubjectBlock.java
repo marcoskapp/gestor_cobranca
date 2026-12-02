@@ -92,7 +92,17 @@ public class SubjectBlock extends TenantScopedEntity {
 
     /** Linhas recusadas pelo próprio processamento (um registro por bloco da carga com recusa). */
     public static SubjectBlock foundInLoad(UUID batchId, UUID creditorId, UUID noticeId, List<Line> found) {
-        return new SubjectBlock(batchId, creditorId, noticeId, null, BlockEffect.FOUND_IN_LOAD, null, found);
+        return foundInLoad(batchId, creditorId, noticeId, null, found);
+    }
+
+    /**
+     * Bloqueio estendido ao lote do mesmo conteúdo (decisão 1628).
+     *
+     * @param reviewId conferência fechada pelo bloqueio (nula se não havia)
+     */
+    public static SubjectBlock foundInLoad(UUID batchId, UUID creditorId, UUID noticeId, UUID reviewId,
+                                           List<Line> found) {
+        return new SubjectBlock(batchId, creditorId, noticeId, null, BlockEffect.FOUND_IN_LOAD, reviewId, found);
     }
 
     /**

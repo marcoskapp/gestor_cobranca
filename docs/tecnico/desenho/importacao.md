@@ -394,8 +394,14 @@ O original de cada lote (CSV, XLSX, registros da API em JSON e o CSV canônico g
   `noticeFor`), e remoção pendente do arquivo e do PDF de origem com o lote de origem em coluna própria
   (`origin_batch_id`, V2308; a auditoria do descarte cita `originBatchId`, não `sourceEventId`); no encerramento, a
   conferência aberta da prévia é cancelada pelo sistema e o job de uso único bloqueia os lotes do credor com o mesmo
-  conteúdo (`IngestionAnonymizer#extendFoundInLoad`) e apaga os arquivos. Auditoria `import_batch.blocked_subject_found`
-  (`detectedBy`: `load_block` na recusa do bloco, `finish_recheck` na reconferência abaixo).
+  conteúdo (`IngestionAnonymizer#extendFoundInLoad`) e apaga os arquivos. A conferência aberta desses lotes também é
+  cancelada pelo sistema (SEG-20261202-06, decisão 1628): o consumidor, o encerramento e a extensão usam o mesmo
+  fechamento (`BlockedReviewCloser`, `import_review.closed_by_system`) — senão seguraria a remoção pendente e a
+  retenção —, também no lote do mesmo conteúdo que já estava bloqueado. Nos lotes do mesmo conteúdo e no consumidor, a
+  conferência fechada vai no registro do bloqueio e na auditoria (`reviewId`); no lote que achou o titular na carga,
+  ela é fechada no encerramento e o vínculo fica na auditoria `import_review.closed_by_system` (`batchId`). Auditoria
+  `import_batch.blocked_subject_found` (`detectedBy`: `load_block` na recusa do bloco, `finish_recheck` na
+  reconferência abaixo).
 - **Reconferência no encerramento** (SEG-20261130-05, decisão 1625; `SubjectRecheck`): o bloco consulta o titular
   anonimizado uma vez, no início, e só registra no fim as linhas que não passam pela gravação (prévia, erro de validação,
   excluída na conferência, recusada a pedido); o consumidor procura uma vez. Se a anonimização confirma entre as duas

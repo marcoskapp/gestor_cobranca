@@ -299,6 +299,58 @@ class AnonymizedSubjectImportIT extends IngestionTestSupport {
         assertThat(waitingKey).isNotNull();
     }
 
+    /**
+     * SEG-20261202-06 (decisão 1628): o irmão é a prévia de uma conferência aguardando formato; o bloqueio estendido
+     * cancela a conferência pelo sistema (como o consumidor), e a remoção pendente do arquivo deixa de ficar presa.
+     */
+    @Test
+    void sameContentAsPreviewAwaitingFormatClosesItsReviewAndTheFileIsErased() {
+        ImportBatchView first = uploadCsv("f1.csv", HEADER + "\n" + line(cpf(25), "Paula", "R-25", "40,00", null)
+                + "\n", "IMPORT");
+        runJobs();
+        UUID paula = system(() -> jdbcTemplate.queryForObject("select debtor_id from ingestion.import_batch_row "
+                + "where batch_id = ? and debtor_id is not null", UUID.class, first.id()));
+        UUID title = system(() -> jdbcTemplate.queryForObject("select title_id from ingestion.import_batch_row "
+                + "where batch_id = ?", UUID.class, first.id()));
+        system(() -> ledger.applyPayment(new PaymentApplication(title, Ids.newId(),
+                ComponentAmounts.principalOnly(new BigDecimal("40.00")), Instant.now())));
+        system(() -> debtors.anonymize(paula, "Solicitação do titular"));
+
+        String csv = HEADER + "\n" + line(cpf(25), "Paula", "R-25", "40,00", null) + "\n"
+                + line(cpf(26), "Rui", "R-26", "12,00", null) + "\n";
+        byte[] bytes = csv.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var review = asImporterOf(creditorA, () -> reviews.start(new ImportReviewUseCases.StartReviewCommand(portfolioA,
+                null, "conferencia.csv", "text/csv", bytes.length, () -> new java.io.ByteArrayInputStream(bytes))));
+        UUID preview = system(() -> jdbcTemplate.queryForObject("select id from ingestion.import_batch where review_id = ?",
+                UUID.class, review.id()));
+        // a prévia parou antes de ler as linhas, à espera da decisão de formato (o job fica de lado no teste)
+        system(() -> jdbcTemplate.update("update shared.processing_job set status = 'DONE' where tenant_id = ? "
+                + "and payload::text like ?", tenant, "%" + preview + "%"));
+        system(() -> jdbcTemplate.update("update ingestion.import_batch set status = 'AWAITING_FORMAT', "
+                + "total_rows = 2, started_at = now(), format_analysis = '{\"rows\":2,\"columns\":[]}'::jsonb where id = ?", preview));
+
+        // o mesmo conteúdo, importado — acha o titular na carga e estende o bloqueio à prévia
+        ImportBatchView loaded = uploadCsv("f2.csv", csv, "IMPORT", true, "Mesmo arquivo");
+        runJobs();
+        IngestionTestHooks.runPendingErasureJob(context, tenant, loaded.id());
+
+        assertThat(batch(preview).status()).isEqualTo("CANCELLED");
+        assertThat(system(() -> reviews.get(review.id())).status()).isEqualTo("CANCELLED");
+        assertThat(count("select count(*) from ingestion.import_subject_block where batch_id = ? "
+                + "and effect = 'FOUND_IN_LOAD' and review_id = ?", preview, review.id())).isEqualTo(1);
+        assertThat(count("select count(*) from shared.audit_event where tenant_id = ? "
+                + "and action = 'import_batch.blocked_subject_found' and entity_id = ? "
+                + "and metadata->>'reviewId' = ?", tenant, preview, review.id().toString())).isEqualTo(1);
+        assertThat(count("select count(*) from shared.audit_event where tenant_id = ? "
+                + "and action = 'import_review.closed_by_system' and entity_id = ?", tenant, review.id()))
+                .isEqualTo(1);
+        // sem a conferência aberta, os dois arquivos saem e nada fica pendente
+        assertThat(count("select count(*) from ingestion.import_batch where id in (?, ?) and file_key is null",
+                preview, loaded.id())).isEqualTo(2);
+        assertThat(count("select count(*) from ingestion.pending_file_erasure where origin_batch_id = ?", loaded.id()))
+                .isZero();
+    }
+
     private List<ImportIssueView> subjectIssues(UUID batchId) {
         return issues(batchId).stream().filter(i -> DebtIngestionPort.SUBJECT_ANONYMIZED.equals(i.code())).toList();
     }

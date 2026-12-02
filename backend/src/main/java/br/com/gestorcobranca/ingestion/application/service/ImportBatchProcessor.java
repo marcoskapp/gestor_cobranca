@@ -162,6 +162,7 @@ class ImportBatchProcessor {
     private final CreditorErasureNoticeStatusQueries notices;
     private final ImportRowTitleKeys titleKeys;
     private final SubjectRecheck subjectRecheck;
+    private final BlockedReviewCloser reviewCloser;
 
     ImportBatchProcessor(ImportBatchRepository batches, ImportBatchRowRepository rows, ImportRowIssueRepository issues,
                          ImportLayoutRepository layouts, ImportRecordReader reader, FileStorage fileStorage,
@@ -173,8 +174,10 @@ class ImportBatchProcessor {
                          BlindIndex blindIndex, ReviewProperties reviewProperties,
                          AnonymizedSubjectQueries anonymizedSubjects, SubjectBlockRepository subjectBlocks,
                          ImportFileRetentionStore retentionStore, CreditorErasureNoticeStatusQueries notices,
-                         ImportRowTitleKeys titleKeys, SubjectRecheck subjectRecheck) {
+                         ImportRowTitleKeys titleKeys, SubjectRecheck subjectRecheck,
+                         BlockedReviewCloser reviewCloser) {
         this.titleKeys = titleKeys;
+        this.reviewCloser = reviewCloser;
         this.subjectRecheck = subjectRecheck;
         this.batches = batches;
         this.rows = rows;
@@ -1081,36 +1084,16 @@ class ImportBatchProcessor {
     }
 
     /**
-     * Lote bloqueado por titular anonimizado (na carga, na reconferência ou pelo consumidor): a conferência da prévia é
+     * Lote bloqueado por titular anonimizado (na carga, na reconferência ou pelo consumidor): a conferência aberta é
      * cancelada e a remoção do arquivo, pendente, é concluída logo depois do commit (o job diário fica como última rede).
      */
     private void closeBlocked(ImportBatch b) {
         if (!b.isBlocked()) {
             return;
         }
-        closeReviewOfBlocked(b);
+        reviewCloser.close(b, Instant.now(clock), "linha de titular com dados eliminados (LGPD) recusada na carga");
         jobQueue.enqueue(PendingErasureJobHandler.TYPE, new PendingErasureJobHandler.Payload(b.getId()), null,
                 PendingErasureJobHandler.deduplicationKey(b.getId()));
-    }
-
-    /**
-     * Prévia de conferência com titular anonimizado: o arquivo não pode ser importado (decisão 1469); a conferência é
-     * cancelada pelo sistema e o credor precisa mandar outro arquivo.
-     */
-    private void closeReviewOfBlocked(ImportBatch b) {
-        if (b.getReviewId() == null || b.writesToDebt()) {
-            return;
-        }
-        reviews.findByIdForUpdate(b.getReviewId()).filter(r -> !r.getStatus().isTerminal()).ifPresent(review -> {
-            String previous = review.getStatus().name();
-            review.cancel(Actor.SYSTEM_ID, Instant.now(clock), ImportBatch.SUBJECT_BLOCK_REASON);
-            reviews.saveAndFlush(review);
-            auditTrail.record(AuditEntry.of("import_review.closed_by_system", ImportReviewService.RESOURCE, review.getId())
-                    .creditor(review.getCreditorId())
-                    .change("status", previous, review.getStatus().name())
-                    .meta("batchId", b.getId())
-                    .reason("linha de titular com dados eliminados (LGPD) recusada na prévia"));
-        });
     }
 
     /** Prévia de conferência validada: a análise de valores (alertas) roda em job próprio. */

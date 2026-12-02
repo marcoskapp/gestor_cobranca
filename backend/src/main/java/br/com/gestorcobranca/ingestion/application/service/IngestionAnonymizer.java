@@ -15,9 +15,7 @@ import br.com.gestorcobranca.ingestion.domain.model.SubjectBlock;
 import br.com.gestorcobranca.ingestion.domain.model.SubjectBlock.Line;
 import br.com.gestorcobranca.ingestion.domain.model.SubjectBlock.MatchedBy;
 import br.com.gestorcobranca.ingestion.domain.model.pdf.PdfImport;
-import br.com.gestorcobranca.ingestion.domain.model.review.ImportReview;
 import br.com.gestorcobranca.ingestion.domain.repository.ImportBatchRepository;
-import br.com.gestorcobranca.ingestion.domain.repository.ImportReviewRepository;
 import br.com.gestorcobranca.ingestion.domain.repository.PdfImportRepository;
 import br.com.gestorcobranca.ingestion.domain.repository.SubjectBlockRepository;
 import br.com.gestorcobranca.shared.audit.AuditEntry;
@@ -67,11 +65,12 @@ class IngestionAnonymizer {
 
     static final int PENDING_BATCH = 200;
     private static final String REASON = "anonimização do titular (LGPD)";
+    private static final String SIBLING_REASON = "mesmo conteúdo de lote com linha de titular com dados eliminados (LGPD)";
     private static final int TITLE_CHUNK = 500;
 
     private final ImportFileRetentionStore files;
     private final ImportBatchRepository batches;
-    private final ImportReviewRepository reviews;
+    private final BlockedReviewCloser reviewCloser;
     private final PdfImportRepository pdfImports;
     private final SubjectBlockRepository subjectBlocks;
     private final AnonymizedSubjectQueries anonymizedSubjects;
@@ -83,14 +82,14 @@ class IngestionAnonymizer {
     private final IngestionMetrics metrics;
     private final Clock clock;
 
-    IngestionAnonymizer(ImportFileRetentionStore files, ImportBatchRepository batches, ImportReviewRepository reviews,
+    IngestionAnonymizer(ImportFileRetentionStore files, ImportBatchRepository batches, BlockedReviewCloser reviewCloser,
                         PdfImportRepository pdfImports, SubjectBlockRepository subjectBlocks,
                         AnonymizedSubjectQueries anonymizedSubjects, CreditorErasureNoticeStatusQueries notices,
                         FileStorage storage, JobQueue jobQueue, AuditTrail auditTrail,
                         BusinessEventLogger businessEvents, IngestionMetrics metrics, Clock clock) {
         this.files = files;
         this.batches = batches;
-        this.reviews = reviews;
+        this.reviewCloser = reviewCloser;
         this.pdfImports = pdfImports;
         this.subjectBlocks = subjectBlocks;
         this.anonymizedSubjects = anonymizedSubjects;
@@ -209,7 +208,7 @@ class IngestionAnonymizer {
         BlockEffect effect = batch.block(BlockReason.SUBJECT_ANONYMIZED, now, Actor.SYSTEM_ID);
         // o descarte do arquivo (SQL direto, mais adiante) também altera a linha: grava o bloqueio antes
         batches.saveAndFlush(batch);
-        UUID closedReview = closeReview(batch, now);
+        UUID closedReview = reviewCloser.close(batch, now, REASON);
         UUID noticeId = noticeByCreditor.computeIfAbsent(batch.getCreditorId(), c -> notices.noticeFor(debtorId, c))
                 .orElse(null);
         if (effect == BlockEffect.CANCELLED_NOW) {
@@ -238,31 +237,11 @@ class IngestionAnonymizer {
         metrics.batchBlocked(effect.name().toLowerCase(Locale.ROOT));
     }
 
-    /** Conferência ainda aberta do lote (prévia corrente ou importação): cancelada pelo sistema. */
-    private UUID closeReview(ImportBatch batch, Instant now) {
-        if (batch.getReviewId() == null) {
-            return null;
-        }
-        ImportReview review = reviews.findByIdForUpdate(batch.getReviewId()).orElse(null);
-        if (review == null || review.getStatus().isTerminal()) {
-            return null;
-        }
-        String previous = review.getStatus().name();
-        review.cancel(Actor.SYSTEM_ID, now, ImportBatch.SUBJECT_BLOCK_REASON);
-        // o descarte do arquivo confere por SQL direto se há conferência aberta: grava o cancelamento antes
-        reviews.saveAndFlush(review);
-        auditTrail.record(AuditEntry.of("import_review.closed_by_system", ImportReviewService.RESOURCE, review.getId())
-                .creditor(review.getCreditorId())
-                .change("status", previous, review.getStatus().name())
-                .meta("batchId", batch.getId())
-                .reason(REASON));
-        return review.getId();
-    }
-
     /**
      * Bloqueio achado na própria carga (decisão 1496): estende o bloqueio aos lotes do credor com o mesmo conteúdo sob
      * outra chave (SEG-20261126-M13, a mesma regra de {@link #widen}), travados numa instrução em ordem de id, fora da
-     * transação do bloco da carga; os arquivos deles entram na remoção pendente. Na transação do chamador.
+     * transação do bloco da carga; a conferência aberta deles é cancelada pelo sistema, como no consumidor
+     * (SEG-20261202-06, decisão 1628), e os arquivos entram na remoção pendente. Na transação do chamador.
      */
     void extendFoundInLoad(UUID batchId) {
         Instant now = Instant.now(clock);
@@ -282,16 +261,21 @@ class IngestionAnonymizer {
                 .map(SubjectBlock::getNoticeId).filter(java.util.Objects::nonNull).findFirst().orElse(null);
         for (ImportBatch sibling : batches.findAllByIdInForUpdate(List.copyOf(siblings))) {
             if (sibling.isBlocked()) {
+                // já bloqueado (inclusive pela extensão anterior à decisão 1628): só garante a conferência fechada
+                reviewCloser.close(sibling, now, SIBLING_REASON);
                 continue;
             }
             // bloqueio completo: na fila, cancela; em processamento, para ao fim do bloco; encerrado, só marca
             BlockEffect effect = sibling.block(BlockReason.SUBJECT_ANONYMIZED, now, Actor.SYSTEM_ID);
             batches.saveAndFlush(sibling);
+            // a conferência aberta seguraria a remoção pendente (SEG-20261202-06): o mesmo fechamento do consumidor
+            UUID closedReview = reviewCloser.close(sibling, now, SIBLING_REASON);
             if (effect == BlockEffect.CANCELLED_NOW) {
                 jobQueue.cancelPending(ImportBatchJobHandler.TYPE, ImportBatchJobHandler.deduplicationKey(sibling.getId(), 0));
                 metrics.finished(sibling);
             }
-            subjectBlocks.save(SubjectBlock.foundInLoad(sibling.getId(), sibling.getCreditorId(), noticeId, lines));
+            subjectBlocks.save(SubjectBlock.foundInLoad(sibling.getId(), sibling.getCreditorId(), noticeId,
+                    closedReview, lines));
             if (sibling.getFileKey() != null) {
                 files.addPendingErasureOfBatch(sibling.getFileKey(), null, batchId, now);
             }
@@ -300,7 +284,8 @@ class IngestionAnonymizer {
                     .meta("effect", effect)
                     .meta("lines", lines.size())
                     .meta("originBatchId", batchId)
-                    .reason("mesmo conteúdo de lote com linha de titular com dados eliminados (LGPD)"));
+                    .meta("reviewId", closedReview)
+                    .reason(SIBLING_REASON));
             metrics.batchBlocked(BlockEffect.FOUND_IN_LOAD.name().toLowerCase(Locale.ROOT));
         }
     }

@@ -20,6 +20,13 @@ class SubjectBlockTest {
         SubjectBlock load = SubjectBlock.foundInLoad(batch, creditor, null, List.of(new Line(2, "R-7", MatchedBy.TITLE_REFERENCE)));
         assertThat(load.getEffect()).isEqualTo(BlockEffect.FOUND_IN_LOAD);
         assertThat(load.getSourceEventId()).isNull();
+        assertThat(load.getReviewId()).isNull();
+        // bloqueio estendido ao lote do mesmo conteúdo: leva a conferência fechada (decisão 1628)
+        UUID review = UUID.randomUUID();
+        SubjectBlock sibling = SubjectBlock.foundInLoad(batch, creditor, null, review, List.of());
+        assertThat(sibling.getEffect()).isEqualTo(BlockEffect.FOUND_IN_LOAD);
+        assertThat(sibling.getSourceEventId()).isNull();
+        assertThat(sibling.getReviewId()).isEqualTo(review);
         assertThatThrownBy(() -> new SubjectBlock(batch, creditor, null, null, BlockEffect.ALREADY_FINISHED, null, List.of()))
                 .hasFieldOrPropertyWithValue("code", "import_subject_block.origin_invalid");
         assertThatThrownBy(() -> new SubjectBlock(batch, creditor, null, UUID.randomUUID(), BlockEffect.FOUND_IN_LOAD, null,
