@@ -303,7 +303,7 @@ São a única referência que sobra dele no debt, e servem para três coisas (SE
   anonimização pela retenção vai em massa e a consulta roda com o lote travado. Exige `IMPORT_EXECUTE` e acesso ao credor; só leitura, sem trava. Índice
   parcial `ix_debtor_anonymized_at` (`V0317`: `tenant_id, anonymized_at` só dos anonimizados). Só o `SubjectRecheck` do
   ingestion chama (`ArchitectureTest#anonymizedKeysSinceAreReadOnlyByTheSubjectRecheck`). Teste:
-  `DebtModuleIT#anonymizationRemovesPersonalDataButKeepsTitles`.
+  `DebtModuleIT#importOfTitleOfAnonymizedDebtorIsRejectedWithoutCreatingDebtor`.
 - **Referências do titular** (compliance e ingestion, na anonimização): `referencesOf(debtorId)` devolve os títulos do
   devedor anonimizado (vazio se não estiver), com `displayReference` mascarado por `Document.maskIfDocument` (CPF/CNPJ
   inteiro ou embutido, decisão 1472); exige `DATA_SUBJECT_REQUEST_MANAGE` e todos os credores (o sistema tem os dois).
