@@ -148,6 +148,13 @@ class IngestionMetrics {
         registry.counter("ingestion.subject.recheck", "outcome", outcome).increment();
     }
 
+    /** Varredura de lotes parados (decisão 1627): {@code outcome} = {@code failed} (encerrado) ou {@code error}. */
+    void stalledBatches(String outcome, int count) {
+        if (count > 0) {
+            registry.counter("ingestion.batches.stalled", "outcome", outcome).increment(count);
+        }
+    }
+
     /** Linha recusada antes da gravação ({@code reason}: {@code subject_anonymized} — titular eliminado, decisão 1470). */
     void rowsRejected(String reason) {
         registry.counter("ingestion.rows.rejected", "reason", reason).increment();

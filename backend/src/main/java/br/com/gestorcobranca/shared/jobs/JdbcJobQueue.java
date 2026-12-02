@@ -106,6 +106,17 @@ class JdbcJobQueue implements JobQueue {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public boolean hasActive(String type, String deduplicationKeyPrefix) {
+        String pattern = deduplicationKeyPrefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                select exists (select 1 from shared.processing_job
+                               where tenant_id = ? and type = ? and status in ('PENDING', 'RUNNING')
+                                 and dedup_key like ? escape '\\')
+                """, Boolean.class, currentActor.tenantId(), type, pattern));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public int cancelPending(String type, String deduplicationKey) {
         return jdbcTemplate.update("""
                 update shared.processing_job set status = 'CANCELLED', finished_at = now()

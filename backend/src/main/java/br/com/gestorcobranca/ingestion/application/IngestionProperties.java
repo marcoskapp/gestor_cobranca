@@ -25,12 +25,18 @@ import java.time.Duration;
  * @param subjectRecheckSlack        folga antes do início do lote na reconferência do titular anonimizado no
  *                                   encerramento (padrão 1 h, mínimo 5 min; decisão 1625): a data da anonimização é
  *                                   gravada no começo da transação dela e as datas vêm do relógio de cada instância
+ * @param stalledBatchAfter          lote recebido ou em processamento sem atualização há este tempo e sem job de
+ *                                   processamento ativo é encerrado como falho pela varredura (padrão 2 h, mínimo
+ *                                   30 min, acima das novas tentativas do job; SEG-20261202-05, decisão 1627)
  */
 @ConfigurationProperties(prefix = "app.ingestion")
 public record IngestionProperties(DataSize maxFileSize, int maxRows, int maxApiRecords, int blockSize,
                                   Duration sliceDuration, int maxIssuesPerBatch, DataSize xlsxMaxUncompressedSize,
                                   DataSize xlsxMaxSharedStringsSize, int xlsxMaxEntries, int xlsxMaxCompressionRatio,
-                                  Duration subjectRecheckSlack) {
+                                  Duration subjectRecheckSlack, Duration stalledBatchAfter) {
+
+    /** Piso do tempo sem atualização para a varredura de lotes parados (decisão 1627). */
+    public static final Duration MIN_STALLED_BATCH_AFTER = Duration.ofMinutes(30);
 
     /** Piso da folga da reconferência do titular anonimizado (decisão 1625). */
     public static final Duration MIN_SUBJECT_RECHECK_SLACK = Duration.ofMinutes(5);
@@ -62,10 +68,14 @@ public record IngestionProperties(DataSize maxFileSize, int maxRows, int maxApiR
             throw new IllegalArgumentException("app.ingestion.subject-recheck-slack abaixo de "
                     + MIN_SUBJECT_RECHECK_SLACK);
         }
+        stalledBatchAfter = stalledBatchAfter == null ? Duration.ofHours(2) : stalledBatchAfter;
+        if (stalledBatchAfter.compareTo(MIN_STALLED_BATCH_AFTER) < 0) {
+            throw new IllegalArgumentException("app.ingestion.stalled-batch-after abaixo de " + MIN_STALLED_BATCH_AFTER);
+        }
     }
 
     /** Valores padrão (testes e ferramentas). */
     public static IngestionProperties defaults() {
-        return new IngestionProperties(null, 0, 0, 0, null, 0, null, null, 0, 0, null);
+        return new IngestionProperties(null, 0, 0, 0, null, 0, null, null, 0, 0, null, null);
     }
 }

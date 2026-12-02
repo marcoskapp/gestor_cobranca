@@ -33,6 +33,12 @@ public interface ImportBatchRepository {
     /** Leitura de vários lotes (rótulos da lista "Baixas informadas pelo credor"); sem lock. */
     List<ImportBatch> findAllByIdIn(Collection<UUID> ids);
 
+    /**
+     * Lotes recebidos ou em processamento sem atualização desde {@code before}, mais antigos primeiro (varredura de lotes
+     * parados, decisão 1627).
+     */
+    List<UUID> findIdsOpenNotUpdatedSince(java.time.Instant before, org.springframework.data.domain.Limit limit);
+
     /** Algum lote do credor com este conteúdo foi bloqueado (reenvio recusado). */
     boolean existsByCreditorIdAndFileSha256AndBlockedReasonIsNotNull(UUID creditorId, String fileSha256);
 

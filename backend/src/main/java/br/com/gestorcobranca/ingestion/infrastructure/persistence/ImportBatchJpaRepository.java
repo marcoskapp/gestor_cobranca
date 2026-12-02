@@ -27,6 +27,17 @@ interface ImportBatchJpaRepository extends JpaRepository<ImportBatch, UUID>, Jpa
         ImportBatchRepository {
 
     @Override
+    @Query("""
+            select b.id from ImportBatch b
+            where b.status in (br.com.gestorcobranca.ingestion.domain.model.ImportBatchStatus.RECEIVED,
+                               br.com.gestorcobranca.ingestion.domain.model.ImportBatchStatus.VALIDATING,
+                               br.com.gestorcobranca.ingestion.domain.model.ImportBatchStatus.PROCESSING)
+              and b.updatedAt < :before
+            order by b.updatedAt
+            """)
+    List<UUID> findIdsOpenNotUpdatedSince(java.time.Instant before, org.springframework.data.domain.Limit limit);
+
+    @Override
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from ImportBatch b where b.id = :id")
     Optional<ImportBatch> findByIdForUpdate(@Param("id") UUID id);

@@ -775,6 +775,9 @@ app:
     xlsx-max-compression-ratio: 100
     # reconferência do titular anonimizado no encerramento do lote (decisão 1625); mínimo PT5M
     subject-recheck-slack: PT1H
+    # varredura de lotes parados sem job (decisão 1627); mínimo PT30M
+    stalled-batch-after: PT2H
+    stalled-batch-cron: "0 */30 * * * *"
     # conferência da importação (docs/tecnico/desenho/importacao.md)
     review:
       count-tolerance: 0

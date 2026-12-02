@@ -41,7 +41,7 @@ class SubjectRecheckTest {
     private final ImportBatchRowRepository rows = mock(ImportBatchRowRepository.class);
     private final SubjectBlockRepository blocks = mock(SubjectBlockRepository.class);
     private final SubjectRecheck recheck = new SubjectRecheck(anonymized, rows, blocks, new IngestionProperties(null, 0,
-            0, 0, null, 0, null, null, 0, 0, Duration.ofMinutes(30)));
+            0, 0, null, 0, null, null, 0, 0, Duration.ofMinutes(30), null));
     private final UUID batchId = UUID.randomUUID();
     private final UUID creditorId = UUID.randomUUID();
 
@@ -119,11 +119,19 @@ class SubjectRecheckTest {
     @Test
     void slackBelowTheFloorIsRefusedAtStartupAndMissingSlackFallsBackToOneHour() {
         // folga curta deixaria a anonimização iniciada antes do lote escapar de novo (SEG-20261130-05)
-        assertThatThrownBy(() -> new IngestionProperties(null, 0, 0, 0, null, 0, null, null, 0, 0, Duration.ZERO))
+        assertThatThrownBy(() -> new IngestionProperties(null, 0, 0, 0, null, 0, null, null, 0, 0, Duration.ZERO, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new IngestionProperties(null, 0, 0, 0, null, 0, null, null, 0, 0, Duration.ofMinutes(4)))
+        assertThatThrownBy(() -> new IngestionProperties(null, 0, 0, 0, null, 0, null, null, 0, 0, Duration.ofMinutes(4), null))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(IngestionProperties.defaults().subjectRecheckSlack()).isEqualTo(Duration.ofHours(1));
+    }
+
+    @Test
+    void stalledBatchLimitBelowTheFloorIsRefusedAndMissingFallsBackToTwoHours() {
+        // abaixo das novas tentativas do job, a varredura encerraria lote que ainda vai rodar (decisão 1627)
+        assertThatThrownBy(() -> new IngestionProperties(null, 0, 0, 0, null, 0, null, null, 0, 0, null,
+                Duration.ofMinutes(29))).isInstanceOf(IllegalArgumentException.class);
+        assertThat(IngestionProperties.defaults().stalledBatchAfter()).isEqualTo(Duration.ofHours(2));
     }
 
     private ImportBatch batch(Instant startedAt) {

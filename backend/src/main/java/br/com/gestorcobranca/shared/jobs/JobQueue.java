@@ -40,6 +40,12 @@ public interface JobQueue {
      */
     UUID enqueueAndDispatch(String type, Object payload, String deduplicationKey);
 
+    /**
+     * Há job do tipo ainda ativo (pendente, inclusive aguardando nova tentativa, ou em execução) na assessoria corrente
+     * cuja chave de deduplicação começa com o prefixo — para varreduras que encerram o que ficou sem continuação.
+     */
+    boolean hasActive(String type, String deduplicationKeyPrefix);
+
     /** Cancela jobs pendentes do tipo com a chave de deduplicação informada. */
     int cancelPending(String type, String deduplicationKey);
 }

@@ -281,18 +281,28 @@ class ImportBatchProcessor {
      * aberto para sempre (SEG-20261202-03, decisão 1626). Encerra então sem ela, em outra transação, e a deixa para o job
      * {@code ingestion.subject-recheck}, enfileirado junto, que reconfere o lote já encerrado — fechar sem reconferir
      * reabriria o SEG-20261130-05.
+     *
+     * @return falso se o lote já estava encerrado ou não existe (nada feito)
      */
-    void fail(UUID batchId, String code, String reason) {
+    boolean fail(UUID batchId, String code, String reason) {
+        return fail(batchId, code, reason, null);
+    }
+
+    /**
+     * @param stalledBefore se informado (varredura de lotes parados, decisão 1627), só encerra o lote que, já travado,
+     *                      continua sem atualização desde este instante — o que andou entre a seleção e a trava fica
+     */
+    boolean fail(UUID batchId, String code, String reason, Instant stalledBefore) {
         ClosingOutcome closing = new ClosingOutcome();
         ImportBatch batch;
         boolean deferred = false;
         try {
-            batch = tx.execute(s -> failClosing(batchId, code, reason, closing));
+            batch = tx.execute(s -> failClosing(batchId, code, reason, closing, stalledBefore));
         } catch (RuntimeException e) {
             // a transação desfeita não conta: as métricas da tentativa ficam de fora
             deferred = true;
             try {
-                batch = tx.execute(s -> failClosing(batchId, code, reason, null));
+                batch = tx.execute(s -> failClosing(batchId, code, reason, null, stalledBefore));
             } catch (RuntimeException fallback) {
                 // a falha não era só da reconferência: sobe com a original anexada (o job vai para os mortos)
                 fallback.addSuppressed(e);
@@ -313,15 +323,22 @@ class ImportBatchProcessor {
             LOG.atWarn().addKeyValue("batchId", batchId).addKeyValue("code", code)
                     .log("Lote de importação encerrado com falha");
         }
+        return batch != null;
     }
 
     /**
      * @param closing reconferência no próprio encerramento; nulo para adiá-la ao job (sem tratar o bloqueio aqui: o job
      *                trata depois de reconferir)
      */
-    private ImportBatch failClosing(UUID batchId, String code, String reason, ClosingOutcome closing) {
-        ImportBatch b = lock(batchId);
-        if (b.getStatus().isTerminal()) {
+    private ImportBatch failClosing(UUID batchId, String code, String reason, ClosingOutcome closing,
+                                    Instant stalledBefore) {
+        ImportBatch b = batches.findByIdForUpdate(batchId).orElse(null);
+        if (b == null || b.getStatus().isTerminal()) {
+            // lote inexistente (job de lote removido) ou já encerrado: nada a encerrar
+            return null;
+        }
+        if (stalledBefore != null && !b.getUpdatedAt().isBefore(stalledBefore)) {
+            // andou entre a seleção da varredura e a trava: não está parado
             return null;
         }
         // na emergência, o tratamento do bloqueio também vai para o job, em qualquer status (pode ter sido ele a falhar)

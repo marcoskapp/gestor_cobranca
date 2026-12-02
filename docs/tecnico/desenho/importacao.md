@@ -420,8 +420,17 @@ O original de cada lote (CSV, XLSX, registros da API em JSON e o CSV canônico g
   encerrado, com ele travado, e trata o bloqueio (`detectedBy=deferred_recheck`), auditando `import_batch.subject_rechecked`
   (`linesFound`) mesmo sem achado; se a reconferência falhar, o bloqueio já conhecido é tratado assim mesmo, a falha sobe
   e a fila tenta de novo, e esgotado o job vai para os mortos (alarme dos jobs). Se o encerramento de emergência também
-  falhar, a falha sobe com a original anexada (outras falhas da última rede deixam o lote aberto, com o job morto:
-  SEG-20261202-05). Até o job rodar, o lote fica FAILED sem bloqueio: o arquivo pode ser baixado e reprocessado
+  falhar, a falha sobe com a original anexada; o lote que ficar em andamento com o job morto é encerrado pela varredura
+  abaixo.
+- **Varredura de lotes parados** (SEG-20261202-05, decisão 1627; `StalledBatchSweep`, a cada 30 min,
+  `app.ingestion.stalled-batch-cron`, uma instância por vez): lote recebido ou em processamento sem atualização há
+  `app.ingestion.stalled-batch-after` (padrão 2 h, mínimo 30 min, acima das novas tentativas do job) e **sem job de
+  processamento ativo** (`JobQueue#hasActive` pelo prefixo da chave das fatias, `batch:<id>:`; pendente, aguardando nova
+  tentativa ou em execução) é encerrado como falho pelo `fail` do processador (`import.stalled`), com a reconferência do
+  titular ou a adiada; até 200 lotes por assessoria por execução, entre 1.000 candidatos (índice parcial `ix_import_batch_open_updated`, V2311). A seleção roda noutra transação: o `fail` confere de novo, com o lote travado, que ele continua parado (invariante: lote aberto só avança com job ativo). Todo job de processamento leva a chave `batch:<id>:<fatia>`: job sem chave seria invisível à varredura. A falha permanente do job (`PermanentJobFailure`:
+  layout ausente, arquivo descartado) também encerra o lote como falho (`import.processing_unavailable`) antes de o job
+  ir para os mortos. Assim a remoção pendente do arquivo deixa de ficar travada pelo lote aberto. Métrica
+  `ingestion.batches.stalled{outcome}`. Até o job rodar, o lote fica FAILED sem bloqueio: o arquivo pode ser baixado e reprocessado
   (SEG-20261202-04; o reprocessamento recusa a linha no bloco e estende o bloqueio ao original). Job morto de
   `ingestion.subject-recheck` = reconferência não rodou: reenfileirar o job ou reprocessar o lote. Métrica `ingestion.subject.recheck{outcome}`.
   - **Ordem de travas:** nenhuma transação que segure trava de devedor trava `import_batch` (a reconferência só lê no

@@ -34,8 +34,17 @@ class ImportBatchJobHandler implements JobHandler<ImportBatchJobHandler.Payload>
     record Payload(UUID batchId, int slice) {
     }
 
+    /**
+     * Chave de toda fatia do lote: todo enfileiramento de {@link #TYPE} usa esta chave — a varredura de lotes parados só
+     * enxerga job ativo pelo prefixo dela (decisão 1627); job sem chave seria invisível e o lote seria encerrado.
+     */
     static String deduplicationKey(UUID batchId, int slice) {
-        return "batch:" + batchId + ":" + slice;
+        return deduplicationKeyPrefix(batchId) + slice;
+    }
+
+    /** Prefixo das chaves de todas as fatias do lote (varredura de lotes parados). */
+    static String deduplicationKeyPrefix(UUID batchId) {
+        return "batch:" + batchId + ":";
     }
 
     @Override
@@ -54,6 +63,13 @@ class ImportBatchJobHandler implements JobHandler<ImportBatchJobHandler.Payload>
         try {
             outcome = processor.runSlice(payload.batchId());
         } catch (PermanentJobFailure e) {
+            // layout ausente, arquivo descartado: o lote não fica em andamento sem job (SEG-20261202-05, decisão 1627)
+            try {
+                processor.fail(payload.batchId(), "import.processing_unavailable",
+                        "O lote não pôde ser processado (arquivo ou layout indisponível); envie o arquivo de novo");
+            } catch (RuntimeException failure) {
+                e.addSuppressed(failure);
+            }
             throw e;
         } catch (RuntimeException e) {
             if (context.attempt() < maxAttempts()) {
