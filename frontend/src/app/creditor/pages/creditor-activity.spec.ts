@@ -11,7 +11,7 @@ const URL = '/api/creditor/v1/activity';
 
 function me(permissions: string[]): CreditorMe {
   return { userId: 'u1', name: 'Ana Souza', email: 'ana@banco.test', role: 'GESTOR', roleLabel: 'Gestão de recuperação', permissions,
-    creditorId: 'c1', creditorName: 'Banco A', tenantSlug: 'aurora', tenantName: 'Aurora', lastLoginAt: null };
+    creditorId: 'c1', creditorName: 'Banco A', tenantSlug: 'aurora', tenantName: 'Aurora', lastLoginAt: null, siteSlug: null };
 }
 
 function entry(action: CreditorActivityItem['action'], overrides: Partial<CreditorActivityItem> = {}): CreditorActivityItem {
@@ -125,12 +125,12 @@ describe('minha atividade no portal do credor', () => {
     expect(activityText(entry('FILE_DOWNLOADED', { referenceType: 'STATEMENT_FILE', referenceId: 'f1' }))).toBe('Baixou um arquivo de demonstrativo');
     expect(activityText(entry('FILE_DOWNLOADED', { referenceType: 'DISPUTE_DOCUMENT', referenceId: 'e1' }))).toBe('Baixou um documento de contestação');
     expect(activityText(entry('MFA_ENROLLED'))).toBe('Ativou o autenticador');
-    expect(activityLink(entry('FILE_DOWNLOADED', { referenceType: 'STATEMENT_FILE', referenceId: 'f1' }), 'aurora')).toBeNull();
-    const payment = activityLink(entry('PAYMENT_REPORTED', { referenceType: 'PAYMENT', referenceId: 'p1' }), 'aurora')!;
+    expect(activityLink(entry('FILE_DOWNLOADED', { referenceType: 'STATEMENT_FILE', referenceId: 'f1' }), ['/credor', 'aurora'])).toBeNull();
+    const payment = activityLink(entry('PAYMENT_REPORTED', { referenceType: 'PAYMENT', referenceId: 'p1' }), ['/credor', 'aurora'])!;
     expect(payment.route).toEqual(['/credor', 'aurora', 'pagamentos']);
     expect(payment.query).toEqual({ pagamento: 'p1' });
     expect(payment.label).toBe('Abrir o pagamento');
-    expect(activityLink(entry('DISPUTE_RESPONDED', { referenceType: 'DISPUTE', referenceId: 'd1' }), 'aurora')!.route)
+    expect(activityLink(entry('DISPUTE_RESPONDED', { referenceType: 'DISPUTE', referenceId: 'd1' }), ['/credor', 'aurora'])!.route)
       .toEqual(['/credor', 'aurora', 'contestacoes', 'd1']);
   });
 });

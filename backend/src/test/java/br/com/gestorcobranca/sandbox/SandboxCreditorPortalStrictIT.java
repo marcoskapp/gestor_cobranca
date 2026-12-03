@@ -91,7 +91,7 @@ class SandboxCreditorPortalStrictIT extends IntegrationTest {
         tenantExecution.callAs(admin, () -> administration.enable(creditor));
         tenantExecution.callAs(admin, () -> administration.invite(creditor, new InviteCommand("Pessoa", email, "LEITURA")));
         ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
-        verify(mailer, atLeastOnce()).sendCreditorInvitation(eq(email), any(), any(), any(), link.capture(), any());
+        verify(mailer, atLeastOnce()).sendCreditorInvitation(eq(email), any(), any(), any(), link.capture(), any(), any());
         String invitation = link.getValue().substring(link.getValue().indexOf("#token=") + 7);
 
         // sem Origin, a ativação é recusada como em produção

@@ -1,4 +1,4 @@
-package br.com.gestorcobranca.portal.domain.service;
+package br.com.gestorcobranca.shared.branding;
 
 import br.com.gestorcobranca.shared.domain.BusinessRuleException;
 import org.junit.jupiter.api.Test;

@@ -553,17 +553,27 @@ Sem nome, e-mail ou IP da pessoa do credor: só o credor, o perfil e contagens.
 Auditoria: `creditor_portal.enabled`, `creditor_portal.disabled` (`sessionsRevoked`), `creditor_user.invited`,
 `creditor_user.invite_refused` (`reason=internal_user_email`), `creditor_user.invitation_issued`,
 `creditor_user.invitation_resent`, `creditor_user.activated`, `creditor_user.access_reset`, `creditor_user.role_changed`,
-`creditor_user.revoked`, `creditor_user.password_changed`, `creditor_user.password_reset_issued`.
+`creditor_user.revoked`, `creditor_user.password_changed`, `creditor_user.password_reset_issued`; marca própria do credor
+(portal-credor.md §3h): `creditor_portal.site_changed` (entidade `creditor_portal_site`, credor; antes e depois de
+`slug`, `primaryColor`, `accentColor` e `logoSha256`; no envio do logotipo, `contentType` e `size`),
+`creditor_portal.logo_removed` (`logoSha256` anterior), `creditor_portal.site_copied_from_debtor`
+(`copiedFrom=debtor_portal`, antes e depois). No portal do devedor, `portal.logo_changed` passa a gravar o `logoSha256`
+anterior (SEG-20261202-07).
 
 Log de acesso com `actorType=CREDITOR` (os tipos são os do login interno; `detail.portal=creditor` nos anônimos):
 `LOGIN_SUCCESS`, `LOGIN_FAILURE`, `LOGIN_BLOCKED`, `MFA_CHALLENGE`, `MFA_SUCCESS` (com `detail.stepUp=true` na nova
 verificação de uma ação, e `detail.purpose`), `MFA_FAILURE`, `MFA_ENROLLED` (ativação), `TOKEN_REFRESHED`,
 `TOKEN_REUSE_DETECTED`, `SESSION_EXPIRED`, `SESSION_REVOKED`, `LOGOUT`, `PASSWORD_CHANGED`, `PASSWORD_RESET_REQUESTED`,
-`PASSWORD_RESET_COMPLETED`, `RATE_LIMITED` (`operation=creditor_login`); `ACCESS_DENIED` com
+`PASSWORD_RESET_COMPLETED`, `RATE_LIMITED` (`operation=creditor_login`, `creditor_site` na marca e no logotipo do
+endereço do credor); `LOGIN_FAILURE` com `detail.reason=creditor_site_mismatch` quando a pessoa entra pelo endereço de
+outro credor (ou por um que não resolve) — sem o endereço no log (RS-147, RS-157); `ACCESS_DENIED` com
 `detail.reason=creditor_auth_without_origin`/`creditor_auth_untrusted_origin` (Origin obrigatório). A gestão pela
 assessoria registra `MFA_RESET` e `SESSION_REVOKED` com `detail.creditorUserId`.
 
-E-mails: `mail.sent{type=creditor_invitation|creditor_password_reset|security_alert}`.
+E-mails: `mail.sent{type=creditor_invitation|creditor_password_reset|creditor_lockout|security_alert}` (o
+`creditor_lockout` é o aviso de bloqueio do login, com o endereço e a marca do credor da conta; a marca do credor não
+entra em nenhum log, evento nem métrica — nem endereço, cores, assessoria ou credor). A marca pública e o logotipo não
+têm métrica própria: as recusas por limite aparecem em `RATE_LIMITED` (`operation=creditor_site`).
 
 **Prestação de contas no portal** (creditorportal → settlement, fatia 4): os eventos de negócio são os do settlement
 (`settlement.acknowledged`, `settlement.contested`) com `origin=creditor_portal`. Auditoria

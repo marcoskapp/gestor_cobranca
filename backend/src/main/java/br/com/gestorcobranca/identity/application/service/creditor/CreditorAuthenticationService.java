@@ -35,6 +35,7 @@ import br.com.gestorcobranca.shared.security.CurrentActor;
 import br.com.gestorcobranca.shared.security.ScopeAccessDeniedException;
 import br.com.gestorcobranca.shared.security.ThrottlePolicy;
 import br.com.gestorcobranca.shared.security.TokenClaims;
+import br.com.gestorcobranca.shared.storage.FileStorage;
 import br.com.gestorcobranca.shared.tenancy.TenantExecution;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -69,6 +70,8 @@ class CreditorAuthenticationService implements CreditorAuthentication {
     private final CreditorSessions sessions;
     private final CreditorCredentials credentials;
     private final CreditorPortalGate gate;
+    private final CreditorPortalSites sites;
+    private final FileStorage fileStorage;
     private final CreditorTokenIssuer tokenIssuer;
     private final CreditorLoginThrottle throttle;
     private final BlindIndex blindIndex;
@@ -84,7 +87,8 @@ class CreditorAuthenticationService implements CreditorAuthentication {
 
     CreditorAuthenticationService(TenantAdministration tenants, TenantExecution tenantExecution,
                                   CreditorAccountRepository accounts, CreditorSessions sessions,
-                                  CreditorCredentials credentials, CreditorPortalGate gate, CreditorTokenIssuer tokenIssuer,
+                                  CreditorCredentials credentials, CreditorPortalGate gate, CreditorPortalSites sites,
+                                  FileStorage fileStorage, CreditorTokenIssuer tokenIssuer,
                                   CreditorLoginThrottle throttle, BlindIndex blindIndex, PasswordEncoder passwordEncoder,
                                   IdentityMailer mailer, AccessLogger accessLogger, AuditTrail auditTrail,
                                   BusinessEventLogger businessEvents, CurrentActor currentActor,
@@ -95,6 +99,8 @@ class CreditorAuthenticationService implements CreditorAuthentication {
         this.sessions = sessions;
         this.credentials = credentials;
         this.gate = gate;
+        this.sites = sites;
+        this.fileStorage = fileStorage;
         this.tokenIssuer = tokenIssuer;
         this.throttle = throttle;
         this.blindIndex = blindIndex;
@@ -115,10 +121,30 @@ class CreditorAuthenticationService implements CreditorAuthentication {
         return activeTenant(tenantSlug).map(t -> new SiteView(t.slug(), t.tradeName()));
     }
 
+    /**
+     * Mesmo caminho para todo endereço da assessoria (RS-144): a resolução roda sempre dentro do tenant, e qualquer
+     * recusa (formato, desconhecido, sem liberação, desativado, credor inativo) vira a mesma marca neutra.
+     */
+    @Override
+    public Optional<CreditorSiteView> creditorSite(String tenantSlug, String siteSlug) {
+        return activeTenant(tenantSlug).map(t -> new CreditorSiteView(t.tradeName(),
+                tenantExecution.callInTenant(t.id(), "identity.creditor_site",
+                        () -> sites.open(siteSlug).map(sites::brand).orElse(null))));
+    }
+
+    @Override
+    public Optional<LogoContent> creditorSiteLogo(String tenantSlug, String siteSlug) {
+        return activeTenant(tenantSlug).flatMap(t -> tenantExecution.callInTenant(t.id(), "identity.creditor_site_logo",
+                () -> sites.open(siteSlug).filter(site -> site.getLogoFileKey() != null)
+                        .map(site -> new LogoContent(site.getLogoContentType(), site.getLogoSha256(),
+                                fileStorage.open(site.getLogoFileKey())))));
+    }
+
     // =================================================================== login
 
     @Override
-    public CreditorLoginResult login(String tenantSlug, String email, String password, CreditorClient client) {
+    public CreditorLoginResult login(String tenantSlug, String siteSlug, String email, String password,
+                                     CreditorClient client) {
         String masked = SensitiveDataMasker.maskEmail(email);
         Optional<TenantView> tenant = activeTenant(tenantSlug);
         if (tenant.isEmpty() || email == null || password == null) {
@@ -130,11 +156,12 @@ class CreditorAuthenticationService implements CreditorAuthentication {
         }
         TenantView t = tenant.get();
         Outcome outcome = tenantExecution.callInTenant(t.id(), "identity.creditor_login",
-                () -> attemptLogin(t, email, password, client));
+                () -> attemptLogin(t, siteSlug, email, password, client));
         return finish(outcome, t, masked);
     }
 
-    private Outcome attemptLogin(TenantView tenant, String email, String password, CreditorClient client) {
+    private Outcome attemptLogin(TenantView tenant, String siteSlug, String email, String password,
+                                 CreditorClient client) {
         Instant now = Instant.now(clock);
         String ipKey = ipKey(tenant, client);
         ThrottlePolicy.State ipState = throttle.update(ipKey, now, s -> ThrottlePolicy.onRequest(s, ipLimits(), now));
@@ -148,6 +175,14 @@ class CreditorAuthenticationService implements CreditorAuthentication {
             return ipFailure(ipKey, now, Outcome.failure(null, AccessEventType.LOGIN_FAILURE, "unknown_user"));
         }
         CreditorUser user = found.get();
+        if (siteSlug != null && !siteMatches(siteSlug, user)) {
+            // entrou pelo endereço de outro credor (ou por um que não resolve): mesma recusa da senha errada, mesmo custo,
+            // sem contar tentativa na conta e sem o endereço no log (RS-147). Endereço desconhecido nunca vira a entrada
+            // neutra.
+            passwordEncoder.matches(password, dummyHash);
+            return ipFailure(ipKey, now, Outcome.failure(user.getId(), AccessEventType.LOGIN_FAILURE,
+                    "creditor_site_mismatch"));
+        }
         if (user.isLocked(now)) {
             passwordEncoder.matches(password, dummyHash);
             return ipFailure(ipKey, now, Outcome.failure(user.getId(), AccessEventType.LOGIN_BLOCKED, "account_locked"));
@@ -162,7 +197,7 @@ class CreditorAuthenticationService implements CreditorAuthentication {
             boolean lockedNow = user.registerFailure(now, identityProperties.lockout().toPolicy());
             accounts.saveUser(user);
             if (lockedNow) {
-                notifyLockout(user);
+                credentials.notifyLockout(user, tenant);
             }
             return ipFailure(ipKey, now, Outcome.failure(user.getId(),
                     lockedNow ? AccessEventType.LOGIN_BLOCKED : AccessEventType.LOGIN_FAILURE,
@@ -197,7 +232,7 @@ class CreditorAuthenticationService implements CreditorAuthentication {
                 boolean lockedNow = user.registerFailure(now, identityProperties.lockout().toPolicy());
                 accounts.saveUser(user);
                 if (lockedNow) {
-                    notifyLockout(user);
+                    credentials.notifyLockout(user, tenant);
                 }
                 return ipFailure(ipKey, now, Outcome.failure(user.getId(),
                         lockedNow ? AccessEventType.LOGIN_BLOCKED : AccessEventType.MFA_FAILURE,
@@ -267,7 +302,7 @@ class CreditorAuthenticationService implements CreditorAuthentication {
             return new ActivationStart(user.getName(), SensitiveDataMasker.maskEmail(user.getEmail()),
                     sessions.creditorName(user.getCreditorId()), tenant.tradeName(), secret,
                     Totp.otpAuthUri(identityProperties.mfa().issuer() + " - Credor",
-                            sessions.creditorName(user.getCreditorId()), secret));
+                            sessions.creditorName(user.getCreditorId()), secret), sites.slugOf(user.getCreditorId()));
         });
     }
 
@@ -524,9 +559,9 @@ class CreditorAuthenticationService implements CreditorAuthentication {
                 .orElseThrow(AuthenticationFailedException::invalidToken);
     }
 
-    private void notifyLockout(CreditorUser user) {
-        mailer.sendSecurityAlert(user.getEmail(), user.getName(), "Acesso ao portal do credor bloqueado temporariamente",
-                "Seu acesso ao portal do credor foi bloqueado após tentativas inválidas. Se não foi você, avise a assessoria.");
+    /** O endereço do login resolve, sob o tenant, para o credor da conta com o portal aberto? */
+    private boolean siteMatches(String siteSlug, CreditorUser user) {
+        return sites.open(siteSlug).map(site -> site.getCreditorId().equals(user.getCreditorId())).orElse(false);
     }
 
     private static String normalize(String email) {

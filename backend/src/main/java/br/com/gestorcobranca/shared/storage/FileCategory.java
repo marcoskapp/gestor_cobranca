@@ -13,6 +13,8 @@ public enum FileCategory {
     DATA_SUBJECT_EXPORT("data-subject-exports"),
     /** Marca do credor exibida no portal de autonegociação (logotipo público controlado). */
     PORTAL_BRANDING("portal-branding"),
+    /** Logotipo da marca própria do credor no portal do credor (público controlado, sem metadados). */
+    CREDITOR_PORTAL_BRANDING("creditor-portal-branding"),
     /** Arquivo vindo de sistema externo aguardando a verificação de malware; nunca é servido daqui. */
     QUARANTINE("quarantine"),
     /** Original (.eml) do e-mail do credor recebido na contestação: cadeia de custódia, servido só para conferência. */

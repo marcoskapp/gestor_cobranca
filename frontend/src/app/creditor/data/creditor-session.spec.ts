@@ -10,7 +10,7 @@ import { CreditorLoginResponse } from './creditor.models';
 import { CreditorSession } from './creditor-session';
 
 const ME = { userId: 'u1', name: 'Ana', email: 'ana@b.test', role: 'FINANCEIRO', roleLabel: 'Financeiro', permissions: [],
-  creditorId: 'c1', creditorName: 'Banco A', tenantSlug: 'aurora', tenantName: 'Aurora', lastLoginAt: null };
+  creditorId: 'c1', creditorName: 'Banco A', tenantSlug: 'aurora', tenantName: 'Aurora', lastLoginAt: null, siteSlug: null };
 const GRANT: CreditorLoginResponse = { status: 'AUTHENTICATED', accessToken: 'tok-credor-secreto',
   accessTokenExpiresAt: new Date(Date.now() + 600_000).toISOString(), stepToken: null, me: ME };
 

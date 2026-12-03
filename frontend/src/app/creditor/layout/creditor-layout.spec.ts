@@ -13,7 +13,7 @@ class Blank {}
 
 function me(permissions: string[]): CreditorMe {
   return { userId: 'u1', name: 'Ana Souza', email: 'ana@banco.test', role: 'CONSULTA', roleLabel: 'Consulta', permissions,
-    creditorId: 'c1', creditorName: 'Banco A', tenantSlug: 'aurora', tenantName: 'Aurora', lastLoginAt: null };
+    creditorId: 'c1', creditorName: 'Banco A', tenantSlug: 'aurora', tenantName: 'Aurora', lastLoginAt: null, siteSlug: null };
 }
 
 function awaiting(disputes: number): CreditorAwaiting {

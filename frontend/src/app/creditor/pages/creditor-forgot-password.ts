@@ -1,12 +1,12 @@
 import { Component, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { finalize, map } from 'rxjs';
+import { finalize } from 'rxjs';
 import { FORM_FIELD } from '../../shared/forms/field';
 import { AppValidators } from '../../shared/validation/validators';
 import { toApiError } from '../../core/http/problem';
 import { CreditorApi } from '../data/creditor.api';
+import { injectCreditorAddress } from '../data/creditor-address';
 import { creditorAuthMessage } from './creditor-errors';
 
 /** Pedido do link de nova senha: a resposta é sempre a mesma (não revela se o e-mail tem acesso). */
@@ -33,7 +33,14 @@ import { creditorAuthMessage } from './creditor-errors';
           <button class="btn btn-primary" type="submit" [disabled]="busy()">Enviar link</button>
         </form>
       }
-      <p class="mt-3 mb-0"><a [routerLink]="['/credor', slug(), 'entrar']">Voltar para a entrada</a></p>
+      <p class="mt-3 mb-0"><a [routerLink]="address.path('entrar')">Voltar para a entrada</a></p>
+      @if (address.site()) {
+            <!-- o mesmo texto em qualquer endereço de credor (existente ou não): não revela se o endereço vale -->
+            <p class="app-muted mt-2 mb-0">
+              Não consegue entrar? Use o endereço do convite mais recente ou entre pelo
+              <a [routerLink]="['/credor', address.tenant(), 'entrar']">endereço da assessoria</a>.
+            </p>
+          }
     </section>
   `,
   styles: `
@@ -45,9 +52,7 @@ import { creditorAuthMessage } from './creditor-errors';
 })
 export class CreditorForgotPassword {
   private readonly api = inject(CreditorApi);
-  protected readonly slug = toSignal(inject(ActivatedRoute).parent!.paramMap.pipe(map((p) => p.get('slug') ?? '')), {
-    initialValue: '',
-  });
+  protected readonly address = injectCreditorAddress(inject(ActivatedRoute));
   protected readonly busy = signal(false);
   protected readonly sent = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -61,7 +66,8 @@ export class CreditorForgotPassword {
     this.error.set(null);
     this.busy.set(true);
     this.api
-      .forgotPassword(this.slug(), this.form.controls.email.value.trim())
+      // o link do e-mail sai com o endereço e a marca da conta (lidos no servidor), nunca com este endereço
+      .forgotPassword(this.address.tenant(), this.form.controls.email.value.trim())
       .pipe(finalize(() => this.busy.set(false)))
       .subscribe({
         next: () => this.sent.set(true),

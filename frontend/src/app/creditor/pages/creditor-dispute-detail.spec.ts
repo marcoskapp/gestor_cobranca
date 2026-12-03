@@ -11,7 +11,7 @@ import { disputeSituationText } from './creditor-disputes';
 
 function me(permissions: string[]): CreditorMe {
   return { userId: 'u1', name: 'Ana Souza', email: 'ana@banco.test', role: 'JURIDICO', roleLabel: 'Jurídico', permissions,
-    creditorId: 'c1', creditorName: 'Banco A', tenantSlug: 'aurora', tenantName: 'Aurora', lastLoginAt: null };
+    creditorId: 'c1', creditorName: 'Banco A', tenantSlug: 'aurora', tenantName: 'Aurora', lastLoginAt: null, siteSlug: null };
 }
 
 function detail(situation: 'AWAITING_YOU' | 'ANSWERED' = 'AWAITING_YOU'): CreditorDisputeDetail {

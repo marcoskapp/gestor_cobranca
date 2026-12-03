@@ -13,7 +13,6 @@ import br.com.gestorcobranca.organization.application.port.in.TenantView;
 import br.com.gestorcobranca.shared.audit.AuditEntry;
 import br.com.gestorcobranca.shared.audit.AuditTrail;
 import br.com.gestorcobranca.shared.domain.BusinessRuleException;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -25,8 +24,9 @@ import java.util.Optional;
 
 /**
  * Credenciais da pessoa do credor: política e histórico de senha e os links de convite e redefinição. Link sempre com
- * o token no <strong>fragmento</strong> ({@code #token=}) e montado com {@code app.base-url} (nunca com o Host da
- * requisição); só o hash é guardado; emitir um novo invalida os pendentes da conta.
+ * o token no <strong>fragmento</strong> ({@code #token=}) e montado com {@code app.base-url} e o endereço do credor
+ * <b>da conta</b> (nunca com o Host nem com o endereço do pedido — RS-149); só o hash é guardado; emitir um novo
+ * invalida os pendentes da conta.
  */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
@@ -39,12 +39,12 @@ class CreditorCredentials {
     private final IdentityProperties identityProperties;
     private final CreditorPortalProperties properties;
     private final PasswordPolicy passwordPolicy;
-    private final String baseUrl;
+    private final CreditorPortalSites sites;
     private final Clock clock;
 
     CreditorCredentials(CreditorAccountRepository accounts, PasswordEncoder passwordEncoder, IdentityMailer mailer,
                         AuditTrail auditTrail, IdentityProperties identityProperties, CreditorPortalProperties properties,
-                        @Value("${app.base-url}") String baseUrl, Clock clock) {
+                        CreditorPortalSites sites, Clock clock) {
         this.accounts = accounts;
         this.passwordEncoder = passwordEncoder;
         this.mailer = mailer;
@@ -52,7 +52,7 @@ class CreditorCredentials {
         this.identityProperties = identityProperties;
         this.properties = properties;
         this.passwordPolicy = new PasswordPolicy(identityProperties.password().minLength());
-        this.baseUrl = baseUrl;
+        this.sites = sites;
         this.clock = clock;
     }
 
@@ -88,7 +88,7 @@ class CreditorCredentials {
         String token = issue(user, CreditorActionToken.Purpose.INVITATION, properties.invitationTtl());
         Instant expiresAt = Instant.now(clock).plus(properties.invitationTtl());
         mailer.sendCreditorInvitation(user.getEmail(), user.getName(), tenant.tradeName(), creditorName,
-                link(tenant, "ativar", token), expiresAt);
+                sites.link(tenant, user.getCreditorId(), "ativar", token), expiresAt, sites.mailBrand(user.getCreditorId()));
         auditTrail.record(AuditEntry.of("creditor_user.invitation_issued", "creditor_user", user.getId())
                 .meta("expiresAt", expiresAt));
         return expiresAt;
@@ -98,9 +98,16 @@ class CreditorCredentials {
         String token = issue(user, CreditorActionToken.Purpose.PASSWORD_RESET, properties.passwordResetTtl());
         Instant expiresAt = Instant.now(clock).plus(properties.passwordResetTtl());
         mailer.sendCreditorPasswordReset(user.getEmail(), user.getName(), tenant.tradeName(),
-                link(tenant, "redefinir-senha", token), expiresAt);
+                sites.link(tenant, user.getCreditorId(), "redefinir-senha", token), expiresAt,
+                sites.mailBrand(user.getCreditorId()));
         auditTrail.record(AuditEntry.of("creditor_user.password_reset_issued", "creditor_user", user.getId())
                 .meta("expiresAt", expiresAt));
+    }
+
+    /** Aviso de bloqueio por tentativas, com a entrada e a marca do credor da conta (RS-149). */
+    void notifyLockout(CreditorUser user, TenantView tenant) {
+        mailer.sendCreditorLockout(user.getEmail(), user.getName(), tenant.tradeName(),
+                sites.link(tenant, user.getCreditorId(), "entrar", null), sites.mailBrand(user.getCreditorId()));
     }
 
     /** Há link de redefinição ainda válido emitido há menos de {@code interval}? */
@@ -131,9 +138,5 @@ class CreditorCredentials {
         OpaqueToken token = OpaqueToken.generate(user.getTenantId());
         accounts.saveActionToken(new CreditorActionToken(user.getId(), purpose, token.hash(), Instant.now(clock).plus(ttl)));
         return token.value();
-    }
-
-    private String link(TenantView tenant, String page, String token) {
-        return baseUrl + "/credor/" + tenant.slug() + "/" + page + "#token=" + token;
     }
 }

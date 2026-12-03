@@ -16,7 +16,7 @@ const AWAITING_URL = '/api/creditor/v1/awaiting';
 
 function me(permissions: string[]): CreditorMe {
   return { userId: 'u1', name: 'Ana Souza', email: 'ana@banco.test', role: 'GESTOR', roleLabel: 'Gestão de recuperação', permissions,
-    creditorId: 'c1', creditorName: 'Banco A', tenantSlug: 'aurora', tenantName: 'Aurora', lastLoginAt: null };
+    creditorId: 'c1', creditorName: 'Banco A', tenantSlug: 'aurora', tenantName: 'Aurora', lastLoginAt: null, siteSlug: null };
 }
 
 function overview(overrides: Partial<CreditorOverview> = {}): CreditorOverview {

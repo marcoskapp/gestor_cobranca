@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { silentErrorContext } from '../../core/http/http-context';
-import { CreditorActivationStart, CreditorLoginResponse, CreditorMe, CreditorSite } from './creditor.models';
+import { CreditorActivationStart, CreditorEntry, CreditorLoginResponse, CreditorMe, CreditorSite } from './creditor.models';
 
 export const CREDITOR_API = '/api/creditor/v1';
 /** Rotas públicas do portal do credor: o interceptor nunca anexa token a elas. */
@@ -20,9 +20,21 @@ export class CreditorApi {
     return this.http.get<CreditorSite>(`${CREDITOR_API}/sites/${encodeURIComponent(slug)}`, { context: silentErrorContext() });
   }
 
-  login(tenant: string, email: string, password: string): Observable<CreditorLoginResponse> {
-    return this.http.post<CreditorLoginResponse>(`${CREDITOR_API}/auth/login`, { tenant, email, password },
+  /** Marca do credor no endereço `/credor/<assessoria>/<credor>` (pública, sem token, sem cache). */
+  siteBrand(tenant: string, site: string): Observable<CreditorEntry> {
+    return this.http.get<CreditorEntry>(`${CREDITOR_API}/sites/${encodeURIComponent(tenant)}/${encodeURIComponent(site)}`,
       { context: silentErrorContext() });
+  }
+
+  /** Logotipo servido pela aplicação, com a versão (12 primeiros do SHA-256) para o cache do navegador. */
+  logoUrl(tenant: string, site: string, version: string): string {
+    return `${CREDITOR_API}/sites/${encodeURIComponent(tenant)}/${encodeURIComponent(site)}/logo?v=${encodeURIComponent(version)}`;
+  }
+
+  /** `site`: o endereço do credor pelo qual a pessoa entra (omitido no endereço da assessoria). */
+  login(tenant: string, email: string, password: string, site?: string | null): Observable<CreditorLoginResponse> {
+    const body = site ? { tenant, site, email, password } : { tenant, email, password };
+    return this.http.post<CreditorLoginResponse>(`${CREDITOR_API}/auth/login`, body, { context: silentErrorContext() });
   }
 
   verifyMfa(stepToken: string, code: string): Observable<CreditorLoginResponse> {

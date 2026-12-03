@@ -33,7 +33,9 @@ describe('pendências do credor no Início', () => {
     expect(awaitingAction(d)).toBe('Responder até 10/12');
     expect(awaitingAction({ ...d, dueOn: '2026-11-20', overdue: true })).toBe('Prazo vencido em 20/11');
     expect(awaitingAction({ ...d, dueOn: null })).toBe('Responder');
-    expect(awaitingLink(d, 'aurora')).toEqual(['/credor', 'aurora', 'contestacoes', 'd1']);
+    expect(awaitingLink(d, ['/credor', 'aurora'])).toEqual(['/credor', 'aurora', 'contestacoes', 'd1']);
+    // no endereço do credor, o link fica no mesmo endereço
+    expect(awaitingLink(d, ['/credor', 'aurora', 'banco-a'])).toEqual(['/credor', 'aurora', 'banco-a', 'contestacoes', 'd1']);
   });
 
   it('demonstrativo: número, período e "Aceitar ou contestar até"', () => {
@@ -41,7 +43,7 @@ describe('pendências do credor no Início', () => {
       statement: { sequenceNumber: 7, periodStart: '2026-10-01', periodEnd: '2026-10-31' } });
     expect(awaitingTitle(s)).toBe('Demonstrativo nº 7 · 01/10 a 31/10');
     expect(awaitingAction(s)).toBe('Aceitar ou contestar até 28/11');
-    expect(awaitingLink(s, 'aurora')).toEqual(['/credor', 'aurora', 'prestacao-de-contas', 's1']);
+    expect(awaitingLink(s, ['/credor', 'aurora'])).toEqual(['/credor', 'aurora', 'prestacao-de-contas', 's1']);
   });
 
   it('pagamento recusado: data, motivo em texto e link para a lista com o pagamento destacado', () => {
@@ -50,7 +52,7 @@ describe('pendências do credor no Início', () => {
     expect(awaitingTitle(p)).toBe('Pagamento informado de 20/11 recusado');
     expect(awaitingAction(p)).toBe('Confira e informe de novo');
     expect(awaitingReason(p)).toBe('Este pagamento já estava registrado.');
-    expect(awaitingLink(p, 'aurora')).toEqual(['/credor', 'aurora', 'pagamentos']);
+    expect(awaitingLink(p, ['/credor', 'aurora'])).toEqual(['/credor', 'aurora', 'pagamentos']);
     expect(awaitingQuery(p)).toEqual({ pagamento: 'p1' });
     expect(awaitingQuery(item({}))).toBeNull();
   });
@@ -86,7 +88,7 @@ describe('releitura do "Aguardando você" pela navegação', () => {
     TestBed.inject(CreditorSession).start({ status: 'AUTHENTICATED', accessToken: 't', accessTokenExpiresAt: null, stepToken: null,
       me: { userId: 'u1', name: 'Ana', email: 'ana@b.test', role: 'GESTOR', roleLabel: 'Gestão de recuperação',
         permissions: ['CREDITOR_PORTAL_OVERVIEW'], creditorId: 'c1', creditorName: 'Banco A', tenantSlug: 'aurora',
-        tenantName: 'Aurora', lastLoginAt: null } });
+        tenantName: 'Aurora', lastLoginAt: null, siteSlug: null } });
     await router.navigateByUrl('/credor/aurora/inicio');
     const state = TestBed.inject(CreditorAwaitingState);
     expect(state.resource.value()).toBeUndefined();

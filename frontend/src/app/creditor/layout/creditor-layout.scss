@@ -1,5 +1,12 @@
 // Moldura do portal do credor: tokens do app (marca da assessoria, decisão 12 da proposta), mobile-first.
+//
+// Marca do credor (endereço `/credor/<assessoria>/<credor>`): as cores chegam só como `--creditor-primary` e
+// `--creditor-accent` (binding de estilo, reconferidas no componente) e valem só com a classe `cr--branded`. A tinta
+// segue a fórmula do portal do devedor (`portal-layout.scss`, documentada em `BrandingRules`): no claro, a cor do
+// credor (contraste AA com branco validado no servidor); no escuro, a cor clareada (38% com branco) e texto escuro.
 :host {
+  --cr-ink: var(--bs-primary);
+  --cr-accent: var(--bs-primary);
   display: flex;
   flex-direction: column;
   min-height: 100vh;
@@ -30,6 +37,61 @@
   text-decoration: none;
 }
 
+:host(.cr--branded) {
+  --cr-ink: light-dark(var(--creditor-primary), color-mix(in srgb, var(--creditor-primary) 38%, white));
+  --cr-on-ink: light-dark(#ffffff, #10141a);
+  // passar o mouse e pressionar: no claro, escurece (o texto branco continua legível); no escuro, aproxima do texto
+  --cr-ink-hover: light-dark(color-mix(in srgb, var(--creditor-primary) 85%, black),
+      color-mix(in srgb, var(--cr-ink) 85%, var(--cr-on-ink)));
+  --cr-ink-active: light-dark(color-mix(in srgb, var(--creditor-primary) 75%, black),
+      color-mix(in srgb, var(--cr-ink) 75%, var(--cr-on-ink)));
+  --cr-accent: light-dark(var(--creditor-accent), color-mix(in srgb, var(--creditor-accent) 38%, white));
+  --bs-focus-ring-color: color-mix(in srgb, var(--cr-ink) 45%, transparent);
+}
+
+:host(.cr--branded) .cr__header {
+  border-bottom: 3px solid var(--cr-accent);
+}
+
+// links do conteúdo e do rodapé na tinta do credor (os botões têm regra própria abaixo)
+:host(.cr--branded) ::ng-deep :is(.cr__main, .cr__footer) a:not(.btn) {
+  color: var(--cr-ink);
+}
+
+// botões das telas do portal na cor do credor, só pelas variáveis documentadas do Bootstrap (`--bs-btn-*`)
+:host(.cr--branded) ::ng-deep {
+  .btn-primary,
+  .btn-outline-primary {
+    --bs-btn-border-color: var(--cr-ink);
+    --bs-btn-hover-color: var(--cr-on-ink);
+    --bs-btn-hover-bg: var(--cr-ink-hover);
+    --bs-btn-hover-border-color: var(--cr-ink-hover);
+    --bs-btn-active-color: var(--cr-on-ink);
+    --bs-btn-active-bg: var(--cr-ink-active);
+    --bs-btn-active-border-color: var(--cr-ink-active);
+    --bs-btn-disabled-border-color: var(--cr-ink);
+  }
+
+  .btn-primary {
+    --bs-btn-color: var(--cr-on-ink);
+    --bs-btn-bg: var(--cr-ink);
+    --bs-btn-disabled-color: var(--cr-on-ink);
+    --bs-btn-disabled-bg: var(--cr-ink);
+  }
+
+  .btn-outline-primary {
+    --bs-btn-color: var(--cr-ink);
+    --bs-btn-disabled-color: var(--cr-ink);
+  }
+}
+
+.cr__logo {
+  flex: none;
+  max-width: 160px;
+  max-height: 40px;
+  object-fit: contain;
+}
+
 .cr__monogram {
   display: inline-grid;
   place-items: center;
@@ -37,8 +99,8 @@
   width: 36px;
   height: 36px;
   border-radius: 8px;
-  background: var(--bs-primary);
-  color: var(--bs-white);
+  background: var(--cr-ink);
+  color: var(--cr-on-ink, var(--bs-white));
   font-weight: 600;
 }
 
@@ -94,7 +156,7 @@
 
   .cr__nav--active {
     color: var(--bs-emphasis-color);
-    border-bottom-color: var(--bs-primary);
+    border-bottom-color: var(--cr-ink);
   }
 }
 

@@ -30,6 +30,7 @@ import {
   CreditorPermission,
 } from '../data/creditor.models';
 import { disputeSituationText } from './creditor-disputes';
+import { injectCreditorAddress } from '../data/creditor-address';
 
 /** Limites da resposta (os mesmos do servidor). */
 export const DISPUTE_RESPONSE_LIMITS = { files: 5, fileBytes: 10 * 1024 * 1024, note: 4000 } as const;
@@ -216,7 +217,7 @@ export class CreditorDisputeRespondDialog {
   template: `
     <nav aria-label="Trilha">
       <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a [routerLink]="['/credor', slug(), 'contestacoes']">Contestações</a></li>
+        <li class="breadcrumb-item"><a [routerLink]="address.path('contestacoes')">Contestações</a></li>
         <li class="breadcrumb-item active" aria-current="page">{{ current() ? 'Protocolo ' + current()!.dispute.protocol : 'Contestação' }}</li>
       </ol>
     </nav>
@@ -227,7 +228,7 @@ export class CreditorDisputeRespondDialog {
         @if (notFound()) {
           <app-empty-state tone="error" icon="chat-square-text" title="Contestação não encontrada."
                            message="Confira o link recebido ou abra a contestação pela lista.">
-            <a class="btn btn-outline-secondary" [routerLink]="['/credor', slug(), 'contestacoes']">Voltar às contestações</a>
+            <a class="btn btn-outline-secondary" [routerLink]="address.path('contestacoes')">Voltar às contestações</a>
           </app-empty-state>
         } @else {
           <app-empty-state tone="error" icon="exclamation-circle" title="Não foi possível abrir a contestação."
@@ -424,7 +425,7 @@ export class CreditorDisputeDetailPage {
   private readonly dialog = inject(DialogService);
   private readonly session = inject(CreditorSession);
   private readonly route = inject(ActivatedRoute);
-  protected readonly slug = toSignal(this.route.parent!.paramMap.pipe(map((p) => p.get('slug') ?? '')), { initialValue: '' });
+  protected readonly address = injectCreditorAddress(this.route);
   private readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   protected readonly detail = rxResource({ params: () => this.id(), stream: ({ params }) => this.api.get(params) });
   private readonly updated = signal<CreditorDisputeDetail | null>(null);

@@ -209,6 +209,35 @@ class ArchitectureTest {
     }
 
     /**
+     * Marca própria do credor (RS-143): só a assessoria a escreve, pela web interna ({@code /api/v1}) — nenhuma rota do
+     * portal do credor ({@code /api/creditor/v1}) nem da API pública chega à porta de administração da marca; a marca do
+     * portal do devedor só passa do portal ao identity ({@code identity :: spi}). Fora do identity, só a carga fictícia
+     * do sandbox usa a administração (como o gestor faria pela tela).
+     */
+    @Test
+    void creditorBrandIsWrittenOnlyByTheInternalWeb() {
+        noClasses().that().resideOutsideOfPackages(ROOT + ".identity..", ROOT + ".sandbox..")
+                .should().dependOnClassesThat().areAssignableTo(
+                        br.com.gestorcobranca.identity.application.port.in.CreditorPortalSiteAdministration.class)
+                .because("a marca do credor só é escrita pela tela interna da assessoria (RS-143)")
+                .check(classes);
+        noClasses().that().resideInAPackage(ROOT + ".identity.web..")
+                .and().doNotHaveSimpleName("CreditorPortalSiteController")
+                .should().dependOnClassesThat().areAssignableTo(
+                        br.com.gestorcobranca.identity.application.port.in.CreditorPortalSiteAdministration.class)
+                .check(classes);
+        // a marca do portal do devedor só é lida pelo identity, pela porta que o portal implementa (identity :: spi)
+        noClasses().that().resideOutsideOfPackages(ROOT + ".identity..", ROOT + ".portal..")
+                .should().dependOnClassesThat().resideInAPackage(ROOT + ".identity.application.port.spi..")
+                .check(classes);
+        // a rota interna da marca fica sob /api/v1 (nunca sob o prefixo do portal do credor nem da API pública)
+        String[] mapping = classes.get(ROOT + ".identity.web.CreditorPortalSiteController").reflect()
+                .getAnnotation(org.springframework.web.bind.annotation.RequestMapping.class).value();
+        org.assertj.core.api.Assertions.assertThat(mapping).singleElement().asString()
+                .startsWith(br.com.gestorcobranca.shared.web.ApiPaths.V1 + "/creditors/");
+    }
+
+    /**
      * Opção D do MFA no sandbox (fatia 8, RS-80/81): o segredo do autenticador da pessoa do credor só nasce no fluxo de
      * ativação do próprio identity — ninguém mais inicia a ativação com um segredo escolhido de fora.
      */

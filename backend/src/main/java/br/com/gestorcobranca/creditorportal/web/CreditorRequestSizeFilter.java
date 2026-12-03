@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -28,7 +29,8 @@ class CreditorRequestSizeFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String contentType = request.getContentType();
-        return !request.getRequestURI().startsWith(request.getContextPath() + ApiPaths.CREDITOR + "/")
+        // caminho decodificado (como o roteamento o vê): "/api/cr%65ditor/..." não escapa do teto (SEG-20261202-11)
+        return !UrlPathHelper.defaultInstance.getPathWithinApplication(request).startsWith(ApiPaths.CREDITOR + "/")
                 || contentType == null || !contentType.toLowerCase(java.util.Locale.ROOT).startsWith("multipart/");
     }
 

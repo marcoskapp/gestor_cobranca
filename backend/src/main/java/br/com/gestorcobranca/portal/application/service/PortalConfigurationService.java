@@ -15,7 +15,8 @@ import br.com.gestorcobranca.portal.domain.model.PortalSession;
 import br.com.gestorcobranca.portal.domain.model.SessionStatus;
 import br.com.gestorcobranca.portal.domain.repository.PortalConfigurationRepository;
 import br.com.gestorcobranca.portal.domain.repository.PortalSessionRepository;
-import br.com.gestorcobranca.portal.domain.service.BrandingRules;
+import br.com.gestorcobranca.shared.branding.BrandingRules;
+import br.com.gestorcobranca.shared.branding.LogoImage;
 import br.com.gestorcobranca.shared.audit.AuditEntry;
 import br.com.gestorcobranca.shared.audit.AuditTrail;
 import br.com.gestorcobranca.shared.config.TimeConfig;
@@ -168,17 +169,20 @@ class PortalConfigurationService implements PortalConfigurationUseCases {
         PortalConfiguration c = loadVisible(configurationId);
         accessScope.requireCreditor(c.getCreditorId());
         Guard.require(upload != null && upload.content() != null, "portal.logo_required", "Envie o arquivo do logotipo");
-        byte[] bytes = readLimited(upload.content(), BrandingRules.MAX_LOGO_BYTES);
-        String type = BrandingRules.detectImageType(bytes).orElseThrow(() -> new BusinessRuleException(
-                "portal.logo_type_invalid", "Logotipo em PNG, JPEG ou WebP"));
+        // tipo pela assinatura, dimensões e sem metadados (EXIF, XMP, textos) — SEG-20261202-08
+        LogoImage logo = LogoImage.sanitize(readLimited(upload.content(), BrandingRules.MAX_LOGO_BYTES));
+        byte[] bytes = logo.bytes();
+        String type = logo.contentType();
         StoredFile stored = fileStorage.store(FileCategory.PORTAL_BRANDING, "logo", type,
                 new ByteArrayInputStream(bytes), bytes.length);
         String previous = c.getLogoFileKey();
+        String previousSha = c.getLogoSha256();
         c.changeLogo(stored.key(), type, stored.sha256());
         c = configurations.save(c);
         cleanupAfterCompletion(stored.key(), previous);
+        // com o logotipo anterior (SEG-20261202-07)
         auditTrail.record(AuditEntry.of("portal.logo_changed", RESOURCE, c.getId()).creditor(c.getCreditorId())
-                .change("logoSha256", null, stored.sha256()).meta("contentType", type).meta("size", bytes.length));
+                .change("logoSha256", previousSha, stored.sha256()).meta("contentType", type).meta("size", bytes.length));
         return view(c);
     }
 

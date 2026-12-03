@@ -45,7 +45,7 @@
   <app-creditor-dispute-contacts [creditorId]="c.id" />
 
   @if (canManagePortal()) {
-    <app-creditor-portal-access [creditorId]="c.id" [creditorName]="c.tradeName || c.legalName" />
+    <app-creditor-portal-access [creditorId]="c.id" [creditorName]="c.tradeName || c.legalName" [creditorActive]="c.status === 'ACTIVE'" />
   }
 
   <section class="app-card" aria-labelledby="contratos-credor">

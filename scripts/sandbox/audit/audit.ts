@@ -27,6 +27,12 @@
 // contestações e a ficha, pagamentos e atividade, com as mesmas checagens (o documento do portal rola por desenho: só a
 // rolagem horizontal conta). Não aciona nenhuma ação (aceite, contestação, informe, resposta, "Tentar novamente", sair
 // pelo menu); a sessão é encerrada ao fim pela API, como a dos perfis internos.
+// Marca do credor: as pessoas do 1º credor da aurora (hzn-*) entram pelo endereço próprio do credor
+// (/credor/aurora/horizonte-demo/entrar) e o portal é percorrido nesse endereço; antes da entrada, a auditoria confere
+// que o endereço do credor mostra a marca (cores e logotipo carregado) e que o do credor sem portal liberado
+// (/credor/aurora/sem-portal-demo) mostra a marca neutra (problema "marca"). No perfil interno da aurora com acesso à
+// seção "Portal do credor" (Administrador, Gestor), a ficha do 1º credor abre o popup "Configurações do portal" (só
+// abre e fecha com Esc; nada é salvo) e confere a prévia e a rolagem do popup.
 // Variáveis: APP_URL, AUDIT_PROFILES ("aurora/admin boreal/advogado …"), AUDIT_PARALLEL (padrão 3),
 // AUDIT_DETAIL (padrão 1), AUDIT_WIDTH/AUDIT_HEIGHT (padrão 1280×800), AUDIT_OUT, SANDBOX_DEMO_PASSWORD,
 // AUDIT_CREDITOR_SECRETS_FILE.
@@ -39,7 +45,7 @@ import { createHmac } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-type ProblemType = '403' | 'acesso-negado' | 'cartoes' | 'rolagem' | 'rolagem-interna' | 'erro-js';
+type ProblemType = '403' | 'acesso-negado' | 'cartoes' | 'rolagem' | 'rolagem-interna' | 'erro-js' | 'marca';
 
 interface Problem {
   profile: string;
@@ -88,6 +94,11 @@ if (secretsFile && existsSync(secretsFile)) {
 const DEFAULT_CREDITOR_PROFILES = ['aurora/hzn-gestao', 'aurora/hzn-financeiro', 'aurora/hzn-juridico',
   'aurora/hzn-compliance', 'aurora/hzn-consulta', 'aurora/est-consulta', 'boreal/csr-gestao']
   .filter((p) => CREDITOR_KEYS.has(p));
+// Endereço próprio do credor no sandbox (marca fictícia, logotipo gerado pela carga): prefixo da pessoa → endereço.
+const CREDITOR_SITES: Record<string, string> = { 'aurora/hzn': 'horizonte-demo' };
+const CREDITOR_SITE_WITHOUT_PORTAL: Record<string, string> = { aurora: 'sem-portal-demo' };
+const BRAND_CREDITOR_CODE: Record<string, string> = { aurora: 'HZN' };
+
 const TOTP_STEP_S = 30;
 const RUN_STEP = Math.floor(Date.now() / 1000 / TOTP_STEP_S);
 
@@ -321,6 +332,33 @@ async function auditProfile(browser: Browser, spec: string): Promise<ProfileResu
       }
     }
 
+    // popup "Configurações do portal" na ficha do credor com marca (só quem vê a seção "Portal do credor")
+    const code = BRAND_CREDITOR_CODE[tenant];
+    // só quem chega à lista de credores pelo menu: a ficha exige a área de organização (abrir o endereço direto num
+    // perfil sem ela mostraria "Acesso negado" da rota, que não é defeito da tela)
+    const seesCreditors = menu.some((m) => m.href === '/organizacao/credores');
+    if (code && authorization && seesCreditors && !result.failure) {
+      where = 'popup: Configurações do portal';
+      const list = await context.request.get(`${BASE}/api/v1/creditors?size=200`, { headers: { Authorization: authorization } })
+        .then((resp) => resp.ok() ? resp.json() : null).catch(() => null) as { content?: Array<{ id: string; externalCode?: string }> } | null;
+      const creditor = list?.content?.find((c) => c.externalCode === code);
+      if (creditor) {
+        await navigate(`/organizacao/credores/${creditor.id}`);
+        const open = page.getByRole('button', { name: 'Configurações do portal' });
+        if (await open.count()) {
+          await open.first().click();
+          await page.locator('[data-testid="creditor-brand-preview"]').waitFor({ timeout: 10000 })
+            .catch(() => report('marca', 'popup sem a prévia da marca'));
+          await page.waitForTimeout(500);
+          const overflow = await page.locator('.modal-body').evaluate((el) => el.scrollWidth > el.clientWidth + 1).catch(() => false);
+          if (overflow) report('rolagem', 'popup com barra horizontal');
+          result.pages.push(where);
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(300);
+        }
+      }
+    }
+
     // opções da busca que não são itens do menu (comandos de navegação das páginas)
     const menuLabels = new Set(menu.map((m) => m.label));
     const extras = paletteOptions.map((o) => o.split('\n')[0].trim()).filter((o) => o && !menuLabels.has(o))
@@ -363,7 +401,10 @@ async function auditCreditorProfile(browser: Browser, spec: string): Promise<Pro
   }
   const context = await browser.newContext({ viewport: { width: WIDTH, height: HEIGHT }, locale: 'pt-BR' });
   const page = await context.newPage();
-  const base = `/credor/${tenant}`;
+  const site = CREDITOR_SITES[`${tenant}/${person.split('-')[0]}`] ?? null;
+  // a entrada: o endereço do credor (com marca) quando ele tem um; o portal é percorrido no endereço em que a sessão abre
+  const entry = site ? `/credor/${tenant}/${site}` : `/credor/${tenant}`;
+  let base = entry;
   let where = 'entrada do portal do credor';
   let authorization: string | null = null;
   let throttledUntil = 0;
@@ -429,7 +470,7 @@ async function auditCreditorProfile(browser: Browser, spec: string): Promise<Pro
     for (let attempt = 0; attempt < 2; attempt++) {
       if (throttledUntil > Date.now()) await page.waitForTimeout(throttledUntil - Date.now());
       await spacedLogin();
-      await page.goto(`${BASE}${base}/entrar`);
+      await page.goto(`${BASE}${entry}/entrar`);
       await page.locator('input[formcontrolname="email"]').fill(`${person}@credor.exemplo.test`);
       await page.locator('input[type="password"]').fill(PASSWORD);
       await page.locator('button[type="submit"]').click();
@@ -439,14 +480,38 @@ async function auditCreditorProfile(browser: Browser, spec: string): Promise<Pro
       lastStep = await freshStep(lastStep);
       await code.fill(totp(hex, lastStep));
       await page.locator('button[type="submit"]').click();
-      const ok = await page.waitForURL((u) => u.pathname.startsWith(`${base}/inicio`), { timeout: 15000 })
+      const landing = new RegExp(`^(/credor/${tenant}(?:/[a-z0-9-]+)?)/inicio`);
+      const ok = await page.waitForURL((u) => landing.test(u.pathname), { timeout: 15000 })
         .then(() => true, () => false);
-      if (ok) return;
+      if (ok) {
+        base = landing.exec(new URL(page.url()).pathname)![1]!;
+        return;
+      }
     }
     throw new Error('entrada no portal do credor não concluída (senha ou código recusados)');
   };
 
+  /** O endereço mostra a marca do credor (cores e logotipo carregado) ou a neutra. */
+  const checkBrand = async (path: string, branded: boolean): Promise<void> => {
+    where = `marca: ${path}`;
+    await page.goto(`${BASE}${path}/entrar`);
+    await settle();
+    const state = await page.locator('app-creditor-layout').evaluate((el) => {
+      const img = el.querySelector('img.cr__logo') as HTMLImageElement | null;
+      return { branded: el.classList.contains('cr--branded'), logo: !!img && img.complete && img.naturalWidth > 0 };
+    }).catch(() => null);
+    if (!state) report('marca', 'moldura do portal do credor não carregou');
+    else if (branded && (!state.branded || !state.logo)) report('marca', `sem a marca do credor (cores: ${state.branded}, logotipo: ${state.logo})`);
+    else if (!branded && (state.branded || state.logo)) report('marca', 'endereço sem portal liberado mostrou marca');
+    result.pages.push(where);
+  };
+
   try {
+    if (site) {
+      await checkBrand(entry, true);
+      const without = CREDITOR_SITE_WITHOUT_PORTAL[tenant];
+      if (without) await checkBrand(`/credor/${tenant}/${without}`, false);
+    }
     await login();
     where = 'portal: Início';
     await settle();
@@ -494,13 +559,13 @@ function markdown(results: ProfileResult[]): string {
     '',
     `Gerado em ${new Date().toISOString()} · ${BASE} · janela ${WIDTH}×${HEIGHT} · detalhe ${DETAIL ? 'sim' : 'não'}`,
     '',
-    '| Perfil | Páginas e abas | 403 | Acesso negado | Cartões desalinhados | Documento rola | Rolagem interna | Erro JS | Falha da auditoria |',
-    '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
+    '| Perfil | Páginas e abas | 403 | Acesso negado | Cartões desalinhados | Documento rola | Rolagem interna | Erro JS | Marca | Falha da auditoria |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
   ];
   const count = (r: ProfileResult, t: ProblemType) => r.problems.filter((p) => p.type === t).length;
   for (const r of results) {
     lines.push(`| ${r.profile} | ${r.pages.length} | ${count(r, '403')} | ${count(r, 'acesso-negado')} | ${count(r, 'cartoes')} | `
-      + `${count(r, 'rolagem')} | ${count(r, 'rolagem-interna')} | ${count(r, 'erro-js')} | ${r.failure ?? ''} |`);
+      + `${count(r, 'rolagem')} | ${count(r, 'rolagem-interna')} | ${count(r, 'erro-js')} | ${count(r, 'marca')} | ${r.failure ?? ''} |`);
   }
   const problems = results.flatMap((r) => r.problems);
   lines.push('', '## Problemas (perfil × página)', '');

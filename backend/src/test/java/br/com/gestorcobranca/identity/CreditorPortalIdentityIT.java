@@ -344,7 +344,7 @@ class CreditorPortalIdentityIT extends IntegrationTest {
                 .status()).isEqualTo(202);
         assertThat(call(post("/api/creditor/v1/auth/password/forgot", Map.of("tenant", tenantSlug,
                 "email", "ninguem@banco-a.test")), null).status()).isEqualTo(202);
-        verify(mailer, org.mockito.Mockito.times(1)).sendCreditorPasswordReset(eq(email), any(), any(), any(), any());
+        verify(mailer, org.mockito.Mockito.times(1)).sendCreditorPasswordReset(eq(email), any(), any(), any(), any(), any());
     }
 
     // ------------------------------------------------------------------ apoio
@@ -355,7 +355,7 @@ class CreditorPortalIdentityIT extends IntegrationTest {
     private String invite(UUID creditorId, String name, String email, String role) {
         asAdmin(() -> administration.invite(creditorId, new InviteCommand(name, email, role)));
         ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
-        verify(mailer, atLeastOnce()).sendCreditorInvitation(eq(email), any(), any(), any(), link.capture(), any());
+        verify(mailer, atLeastOnce()).sendCreditorInvitation(eq(email), any(), any(), any(), link.capture(), any(), any());
         String value = link.getValue();
         assertThat(value).contains("/credor/" + tenantSlug + "/ativar#token=");
         return value.substring(value.indexOf("#token=") + 7);

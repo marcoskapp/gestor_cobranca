@@ -7,7 +7,7 @@ import { CreditorSession } from './creditor-session';
 import { creditorInterceptor } from './creditor.interceptor';
 
 const ME = { userId: 'u1', name: 'Ana', email: 'ana@b.test', role: 'FINANCEIRO', roleLabel: 'Financeiro', permissions: [],
-  creditorId: 'c1', creditorName: 'Banco A', tenantSlug: 'aurora', tenantName: 'Aurora', lastLoginAt: null };
+  creditorId: 'c1', creditorName: 'Banco A', tenantSlug: 'aurora', tenantName: 'Aurora', lastLoginAt: null, siteSlug: null };
 
 function grant(token: string): CreditorLoginResponse {
   return { status: 'AUTHENTICATED', accessToken: token, accessTokenExpiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -40,11 +40,16 @@ describe('creditorInterceptor', () => {
     client.get('/api/creditor/v1/me').subscribe();
     client.post('/api/creditor/v1/auth/login', {}).subscribe();
     client.get('/api/creditor/v1/sites/aurora').subscribe();
+    client.get('/api/creditor/v1/sites/aurora/banco-a').subscribe();
+    client.get('/api/creditor/v1/sites/aurora/banco-a/logo?v=abc').subscribe();
     client.get('/api/v1/creditors').subscribe();
     client.get('/api/portal/v1/me/session').subscribe();
     expect(http.expectOne('/api/creditor/v1/me').request.headers.get('Authorization')).toBe('Bearer tok-credor');
     expect(http.expectOne('/api/creditor/v1/auth/login').request.headers.has('Authorization')).toBe(false);
     expect(http.expectOne('/api/creditor/v1/sites/aurora').request.headers.has('Authorization')).toBe(false);
+    // marca e logotipo do endereço do credor: públicos, nunca com o token (RS-159)
+    expect(http.expectOne('/api/creditor/v1/sites/aurora/banco-a').request.headers.has('Authorization')).toBe(false);
+    expect(http.expectOne('/api/creditor/v1/sites/aurora/banco-a/logo?v=abc').request.headers.has('Authorization')).toBe(false);
     expect(http.expectOne('/api/v1/creditors').request.headers.has('Authorization')).toBe(false);
     expect(http.expectOne('/api/portal/v1/me/session').request.headers.has('Authorization')).toBe(false);
   });

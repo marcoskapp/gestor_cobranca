@@ -99,6 +99,13 @@ credor** → **Refazer acesso** (um convite novo chega ao Mailpit; o segredo do 
 ou rode `reset.sh`). **Túnel:** suba `tunnel.sh` só depois da prontidão; os links de convite e de redefinição passam a
 sair com o endereço https do túnel, e o Mailpit continua só em `127.0.0.1` (o túnel aponta só para a aplicação).
 
+**Marca própria do credor (fictícia).** O Banco Horizonte da `aurora` tem endereço próprio
+`http://localhost:58080/credor/aurora/horizonte-demo/entrar`, com cores (#1F4E79 e #0E7C66) e um logotipo **gerado por
+código** (`DemoLogo`: sol e barras, sem marca real); as pessoas `hzn-*` entram por ele (o endereço da assessoria leva ao
+do credor depois da entrada). O 3º credor da `aurora` (Vale Conecta, sem portal liberado) tem `sem-portal-demo`, que
+responde com a marca neutra, igual a um endereço inexistente. Para mudar: `gestor` → ficha do credor → Portal do credor
+→ **Configurações do portal**.
+
 O que a carga deixa no portal do Banco Horizonte (Início com números, "Aguardando você" e "Minha atividade"):
 demonstrativo enviado há 14 dias com o **prazo vencido**, demonstrativo enviado hoje e **aceito** pelo Financeiro do
 credor, o seguinte só calculado (tela interna), contestação com **pedido ao credor aguardando** e outra **respondida**
@@ -345,6 +352,7 @@ O `verify.sh` confere o contrato da API (inclusive menu × API, §9); o `audit.s
 | `rolagem` | o documento rola (`scrollHeight > innerHeight` ou `scrollWidth > innerWidth`): só a área de conteúdo (`main.app-content`) pode rolar |
 | `rolagem-interna` | contêiner dentro do conteúdo com barra vertical que não deveria existir: sobra de até 4 px (barra que não rola) ou bloco que rola de fato na horizontal e também na vertical sem altura máxima (área de altura fixa que só rola na vertical, `textarea` e `select` não contam) — use `.app-scroll-x` ou `.app-scroll-y` ([`ux.md` §23](../desenho/ux.md)) |
 | `erro-js` | exceção não tratada no navegador |
+| `marca` | portal do credor: endereço do credor sem a marca (classe ou logotipo) ou endereço sem portal com marca |
 
 ```bash
 ./scripts/sandbox/audit.sh                       # perfis padrão: os 14 da aurora + boreal/operador2 e boreal/advogado
@@ -358,7 +366,11 @@ O relatório fica em `./sandbox-audit/` (fora do Git): `relatorio.md` (resumo po
 **Portal do credor.** Os perfis `aurora/hzn-gestao`, `hzn-financeiro`, `hzn-juridico`, `hzn-compliance`, `hzn-consulta`,
 `aurora/est-consulta` e `boreal/csr-gestao` (padrão) entram em `/credor/<assessoria>/entrar` com a senha e o código do
 autenticador e percorrem Início, prestação de contas e a ficha, contestações e a ficha, pagamentos informados e Minha
-atividade (com as abas), com as mesmas checagens — menos a rolagem vertical do documento, que no portal é o desenho. O
+atividade (com as abas), com as mesmas checagens — menos a rolagem vertical do documento, que no portal é o desenho.
+As pessoas `hzn-*` entram por `/credor/aurora/horizonte-demo/entrar`; antes da entrada, a checagem `marca` confere a
+moldura com a marca (classe e logotipo carregado) e que `/credor/aurora/sem-portal-demo` fica neutro. Nos perfis
+internos da `aurora` com `CREDITOR_PORTAL_MANAGE`, a auditoria abre a ficha do Banco Horizonte, abre o popup
+**Configurações do portal**, confere a prévia e a rolagem e fecha com Esc, sem salvar. O
 `audit.sh` copia o cofre do autenticador para um arquivo temporário 600 fora do repositório (apagado ao sair), que o
 Node recebe só pelo caminho (montado só leitura na imagem); o segredo nunca vai por variável de ambiente nem argumento
 e nunca é impresso. Cada pessoa usa um código num passo posterior ao início da auditoria; nenhuma ação é acionada

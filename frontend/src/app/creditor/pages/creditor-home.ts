@@ -1,8 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
-import { rxResource, toSignal } from '@angular/core/rxjs-interop';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { map, of } from 'rxjs';
 import { findScreen } from '../../core/onboarding/content/screens';
 import { findTour } from '../../core/onboarding/content/tours';
 import { loadScreenManual } from '../../core/onboarding/manual/manual-index';
@@ -47,6 +46,7 @@ import { CreditorOverviewApi } from '../data/creditor-overview.api';
 import { CreditorSession } from '../data/creditor-session';
 import { CreditorAwaiting, CreditorAwaitingItem, CreditorOverview, CreditorPermission } from '../data/creditor.models';
 import { directionText } from './creditor-statements';
+import { injectCreditorAddress } from '../data/creditor-address';
 
 const COUNT = new Intl.NumberFormat('pt-BR');
 
@@ -198,7 +198,7 @@ const COUNT = new Intl.NumberFormat('pt-BR');
                     <span>Mostrando os {{ count(a.items.length) }} mais urgentes de {{ count(a.total) }}.</span>
                   }
                   @for (l of lists(a); track l.path) {
-                    <a [routerLink]="['/credor', slug(), l.path]">{{ l.label }} ({{ count(l.count) }})</a>
+                    <a [routerLink]="address.path(l.path)">{{ l.label }} ({{ count(l.count) }})</a>
                   }
                 </p>
               }
@@ -211,7 +211,7 @@ const COUNT = new Intl.NumberFormat('pt-BR');
               <app-icon name="exclamation-triangle" />
               <span>Não foi possível carregar as pendências agora.</span>
               <button class="btn btn-outline-secondary btn-sm" type="button" (click)="reloadAwaiting()">Tentar novamente</button>
-              <a class="btn btn-link btn-sm" [routerLink]="['/credor', slug(), 'contestacoes']">Abrir contestações</a>
+              <a class="btn btn-link btn-sm" [routerLink]="address.path('contestacoes')">Abrir contestações</a>
             </div>
           } @else {
             <app-skeleton variant="lines" [rows]="3" />
@@ -277,7 +277,7 @@ const COUNT = new Intl.NumberFormat('pt-BR');
         <p class="app-muted mb-0">
           Cada ação no portal fica registrada. Se notar algo que não fez, avise a assessoria.
           @if (canOverview()) {
-            <a [routerLink]="['/credor', slug(), 'atividade']">Ver minha atividade</a>
+            <a [routerLink]="address.path('atividade')">Ver minha atividade</a>
           }
         </p>
       </section>
@@ -367,7 +367,7 @@ export class CreditorHome {
   private readonly awaitingState = inject(CreditorAwaitingState);
   private readonly tour = inject(TourEngine);
   private readonly route = inject(ActivatedRoute);
-  protected readonly slug = toSignal(this.route.parent?.paramMap.pipe(map((p) => p.get('slug') ?? '')) ?? of(''), { initialValue: '' });
+  protected readonly address = injectCreditorAddress(this.route);
 
   protected readonly firstName = computed(() => this.session.me()?.name.trim().split(/\s+/)[0] ?? '');
   /** Indicadores, pendências e gráficos: só com a visão geral do portal (sem ela, só a conta e nenhuma chamada). */
@@ -512,7 +512,7 @@ export class CreditorHome {
   protected readonly unavailable = (a: CreditorAwaiting) => unavailableText(a.unavailable);
   protected readonly who = (item: CreditorAwaitingItem) => AWAITING_WHO[item.kind];
   protected link(item: CreditorAwaitingItem): unknown[] {
-    return awaitingLink(item, this.slug());
+    return awaitingLink(item, this.address.base());
   }
   protected readonly query = awaitingQuery;
   /** Listas de destino com itens, para o rodapé do cartão (as pendências vêm de listas diferentes). */
@@ -532,7 +532,8 @@ export class CreditorHome {
 
   // ---------------------------------------------------------------- tour leve (sem gravar desfecho: o portal não tem o estado de onboarding do app interno)
   protected async startTour(): Promise<void> {
-    const screen = findScreen(`/credor/${this.slug()}/inicio`);
+    // as telas do portal ficam registradas pelo endereço da assessoria; no do credor é a mesma tela
+    const screen = findScreen(`/credor/${this.address.tenant()}/inicio`);
     const authored = findTour('creditor.home') ?? null;
     if (!screen || !authored) {
       return;

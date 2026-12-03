@@ -3,6 +3,14 @@ import { ReleaseNote } from '../onboarding.models';
 /** Central de novidades, da mais recente para a mais antiga. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 48,
+    date: '2026-12-02',
+    title: 'Portal do credor com a marca do credor',
+    items: [
+      { text: 'Na ficha do credor, "Configurações do portal" dá ao credor um endereço próprio no portal do credor, com as cores e o logotipo dele na entrada, na ativação, na troca de senha, nos e-mails e no portal. A prévia mostra o resultado antes de salvar, e "Usar a marca do portal do devedor" aproveita a marca já cadastrada. O endereço da assessoria continua valendo, sem a marca.', route: '/organizacao/credores' },
+    ],
+  },
+  {
     version: 47,
     date: '2026-11-30',
     title: 'Portal do devedor: recarregar não pede novo código',

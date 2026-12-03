@@ -1,8 +1,7 @@
 import { Component, ElementRef, Injector, OnInit, afterNextRender, inject, signal, viewChild } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize, map } from 'rxjs';
+import { finalize } from 'rxjs';
 import { toApiError } from '../../core/http/problem';
 import { NEW_PASSWORD_HINT, PasswordField } from '../../shared/components/password-field/password-field';
 import { TotpSetup } from '../../shared/components/totp-setup/totp-setup';
@@ -12,10 +11,11 @@ import { CreditorApi } from '../data/creditor.api';
 import { CreditorLinkToken } from '../data/creditor-link-token';
 import { CreditorActivationStart } from '../data/creditor.models';
 import { CreditorSession } from '../data/creditor-session';
+import { creditorBase, injectCreditorAddress } from '../data/creditor-address';
 import { creditorAuthMessage, fragmentToken } from './creditor-errors';
 
 /**
- * Ativação do convite do portal do credor (`/credor/:slug/ativar#token=`): a pessoa cria a senha e cadastra o
+ * Ativação do convite do portal do credor (`/credor/:slug[/:site]/ativar#token=`): a pessoa cria a senha e cadastra o
  * autenticador na mesma tela; só ao confirmar os dois o acesso é liberado e a sessão abre (decisão 1397). O token do
  * link sai da barra de endereços na hora.
  */
@@ -31,7 +31,7 @@ import { creditorAuthMessage, fragmentToken } from './creditor-errors';
         <p class="app-muted" role="status">Conferindo o convite…</p>
       } @else if (invalid()) {
         <div class="alert alert-danger" role="alert">{{ invalid() }}</div>
-        <a [routerLink]="['/credor', slug(), 'entrar']">Ir para a entrada</a>
+        <a [routerLink]="address.path('entrar')">Ir para a entrada</a>
       } @else if (start(); as s) {
         <p>
           Olá, {{ s.name }}. A assessoria <strong>{{ s.tenantName }}</strong> liberou o portal do credor
@@ -72,8 +72,9 @@ export class CreditorActivation implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  protected readonly slug = toSignal(this.route.parent!.paramMap.pipe(map((p) => p.get('slug') ?? '')), { initialValue: '' });
-  protected readonly token: string | null = inject(CreditorLinkToken).take() ?? fragmentToken(this.route.snapshot.fragment);
+  protected readonly address = injectCreditorAddress(this.route);
+  private readonly link = inject(CreditorLinkToken);
+  protected readonly token: string | null = this.link.take() ?? fragmentToken(this.route.snapshot.fragment);
   protected readonly hint = NEW_PASSWORD_HINT;
   private readonly injector = inject(Injector);
   private readonly codeInput = viewChild<ElementRef<HTMLInputElement>>('codeInput');
@@ -96,7 +97,16 @@ export class CreditorActivation implements OnInit {
       .startActivation(this.token)
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
-        next: (s) => this.start.set(s),
+        next: (s) => {
+          // convite com o endereço antigo (ou o neutro): troca para o endereço atual do credor antes de mostrar a marca;
+          // o token volta para a memória e a tela do novo endereço reabre a ativação (o segredo pendente é mantido)
+          if ((s.siteSlug ?? null) !== (this.address.site() ?? null)) {
+            this.link.keep(this.token);
+            void this.router.navigate([...creditorBase(this.address.tenant(), s.siteSlug), 'ativar'], { replaceUrl: true });
+            return;
+          }
+          this.start.set(s);
+        },
         error: (err: unknown) =>
           this.invalid.set(creditorAuthMessage(toApiError(err), 'Link inválido ou expirado. Peça um novo convite à assessoria.')),
       });
@@ -116,7 +126,7 @@ export class CreditorActivation implements OnInit {
       .subscribe({
         next: (result) => {
           this.session.start(result);
-          void this.router.navigate(['/credor', this.slug(), 'inicio']);
+          void this.router.navigate([...creditorBase(this.address.tenant(), result.me?.siteSlug), 'inicio']);
         },
         error: (err: unknown) => {
           // o código muda a cada 30 s: limpa e volta o foco para ele

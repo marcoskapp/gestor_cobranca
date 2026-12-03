@@ -20,6 +20,7 @@ import { CreditorSession } from '../data/creditor-session';
 import { CreditorStatementsApi } from '../data/creditor-statements.api';
 import { CreditorPermission, CreditorStatementDetail, CreditorStatementFile } from '../data/creditor.models';
 import { directionText } from './creditor-statements';
+import { injectCreditorAddress } from '../data/creditor-address';
 
 const FORMAT_LABELS: Record<CreditorStatementFile['format'], string> = { CSV: 'Planilha CSV', XLSX: 'Planilha Excel', PDF: 'PDF' };
 
@@ -236,7 +237,7 @@ export class CreditorContestDialog {
   template: `
     <nav aria-label="Trilha">
       <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a [routerLink]="['/credor', slug(), 'prestacao-de-contas']">Prestação de contas</a></li>
+        <li class="breadcrumb-item"><a [routerLink]="address.path('prestacao-de-contas')">Prestação de contas</a></li>
         <li class="breadcrumb-item active" aria-current="page">{{ current() ? 'Demonstrativo nº ' + current()!.statement.sequenceNumber : 'Demonstrativo' }}</li>
       </ol>
     </nav>
@@ -247,7 +248,7 @@ export class CreditorContestDialog {
         @if (notFound()) {
           <app-empty-state tone="error" icon="file-earmark-text" title="Demonstrativo não encontrado."
                            message="Confira o link recebido ou abra o demonstrativo pela prestação de contas.">
-            <a class="btn btn-outline-secondary" [routerLink]="['/credor', slug(), 'prestacao-de-contas']">Voltar à prestação de contas</a>
+            <a class="btn btn-outline-secondary" [routerLink]="address.path('prestacao-de-contas')">Voltar à prestação de contas</a>
           </app-empty-state>
         } @else {
           <app-empty-state tone="error" icon="exclamation-circle" title="Não foi possível abrir o demonstrativo."
@@ -423,7 +424,7 @@ export class CreditorStatementDetailPage {
   private readonly dialog = inject(DialogService);
   private readonly session = inject(CreditorSession);
   private readonly route = inject(ActivatedRoute);
-  protected readonly slug = toSignal(this.route.parent!.paramMap.pipe(map((p) => p.get('slug') ?? '')), { initialValue: '' });
+  protected readonly address = injectCreditorAddress(this.route);
   private readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   protected readonly detail = rxResource({ params: () => this.id(), stream: ({ params }) => this.api.get(params) });
   private readonly updated = signal<CreditorStatementDetail | null>(null);

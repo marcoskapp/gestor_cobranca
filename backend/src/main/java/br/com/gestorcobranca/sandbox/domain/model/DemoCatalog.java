@@ -80,6 +80,24 @@ public final class DemoCatalog {
 
     public static final String CREDITOR_EMAIL_DOMAIN = "credor.exemplo.test";
 
+    /**
+     * Marca própria fictícia de um credor no portal do credor ({@code /credor/<assessoria>/<slug>}); o logotipo é
+     * gerado por código ({@code DemoLogo}), nunca uma marca real.
+     */
+    public record CreditorSiteSpec(int creditorIndex, String slug, String primaryColor, String accentColor, boolean logo) {
+    }
+
+    /**
+     * Na {@code aurora}: o 1º credor (portal liberado) com endereço, cores e logotipo, e o 3º credor (sem portal
+     * liberado) com endereço e cores — para o {@code verify.sh} conferir que ele responde igual a um endereço inexistente.
+     */
+    public static List<CreditorSiteSpec> creditorSites(String tenantSlug) {
+        return "aurora".equals(tenantSlug)
+                ? List.of(new CreditorSiteSpec(0, "horizonte-demo", "#1F4E79", "#0E7C66", true),
+                        new CreditorSiteSpec(2, "sem-portal-demo", "#5B2C83", "#0B6E4F", false))
+                : List.of();
+    }
+
     private DemoCatalog() {
     }
 

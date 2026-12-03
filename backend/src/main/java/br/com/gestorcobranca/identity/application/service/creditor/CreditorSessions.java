@@ -35,14 +35,16 @@ class CreditorSessions {
     private final CreditorTokenIssuer tokenIssuer;
     private final CreditorUseCases creditors;
     private final CreditorPortalProperties properties;
+    private final CreditorPortalSites sites;
     private final Clock clock;
 
     CreditorSessions(CreditorAccountRepository accounts, CreditorTokenIssuer tokenIssuer, CreditorUseCases creditors,
-                     CreditorPortalProperties properties, Clock clock) {
+                     CreditorPortalProperties properties, CreditorPortalSites sites, Clock clock) {
         this.accounts = accounts;
         this.tokenIssuer = tokenIssuer;
         this.creditors = creditors;
         this.properties = properties;
+        this.sites = sites;
         this.clock = clock;
     }
 
@@ -79,7 +81,7 @@ class CreditorSessions {
         return new CreditorMeView(user.getId(), user.getName(), user.getEmail(), user.getRole().name(),
                 user.getRole().label(), user.getRole().permissions().stream().map(Permission::name)
                 .collect(Collectors.toCollection(java.util.TreeSet::new)), user.getCreditorId(), creditorName, tenant.slug(),
-                tenant.tradeName(), user.getLastLoginAt());
+                tenant.tradeName(), user.getLastLoginAt(), sites.slugOf(user.getCreditorId()));
     }
 
     String creditorName(UUID creditorId) {

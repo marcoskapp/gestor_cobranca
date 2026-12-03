@@ -14,6 +14,8 @@ export interface CreditorMe {
   tenantSlug: string;
   tenantName: string;
   lastLoginAt: string | null;
+  /** Endereço atual do credor da sessão (`/credor/<assessoria>/<siteSlug>`); nulo: só o endereço da assessoria. */
+  siteSlug: string | null;
 }
 
 export interface CreditorLoginResponse {
@@ -31,11 +33,30 @@ export interface CreditorActivationStart {
   tenantName: string;
   secret: string;
   otpAuthUri: string;
+  /** Endereço atual do credor da conta: a tela troca para ele antes de mostrar a marca (o convite pode ser antigo). */
+  siteSlug: string | null;
 }
 
 export interface CreditorSite {
   slug: string;
   name: string;
+}
+
+/** Marca própria do credor (`GET /sites/{assessoria}/{credor}`): cores `#RRGGBB` e a versão do logotipo. */
+export interface CreditorBrand {
+  creditorName: string | null;
+  primaryColor: string | null;
+  accentColor: string | null;
+  logoVersion: string | null;
+}
+
+/**
+ * Entrada do portal: nome da assessoria e a marca do credor. Endereço de credor desconhecido, sem portal liberado ou
+ * desativado responde igual ao endereço neutro (marca nula) — o corpo nunca repete o endereço.
+ */
+export interface CreditorEntry {
+  name: string;
+  brand: CreditorBrand | null;
 }
 
 /** Permissões do portal (espelho de `Permission.CREDITOR_ONLY`). */

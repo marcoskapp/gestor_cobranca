@@ -728,6 +728,29 @@ export const TOURS: readonly TourDefinition[] = [
     ],
   },
   {
+    id: 'organization.creditor-detail',
+    version: 1,
+    title: 'Ficha do credor',
+    summary: 'Contratos, contatos, carteiras e o portal do credor.',
+    steps: [
+      {
+        anchor: 'page-header',
+        title: 'Ficha do credor',
+        body: 'Dados do credor, contratos de serviço, contatos para contestações e carteiras.',
+      },
+      {
+        anchor: 'creditor-portal-access',
+        title: 'Portal do credor',
+        body: 'Libere o portal e convide as pessoas do credor por e-mail, cada uma com o seu perfil.',
+      },
+      {
+        anchor: 'creditor-portal-settings',
+        title: 'Marca do credor',
+        body: 'Endereço próprio do credor, com as cores e o logotipo dele, e a prévia antes de salvar.',
+      },
+    ],
+  },
+  {
     id: 'organization.creditors',
     version: 1,
     title: 'Credores',

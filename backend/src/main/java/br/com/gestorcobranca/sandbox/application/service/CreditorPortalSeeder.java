@@ -8,6 +8,8 @@ import br.com.gestorcobranca.debt.application.port.in.DebtorUseCases;
 import br.com.gestorcobranca.identity.application.port.in.CreditorPortalAdministration;
 import br.com.gestorcobranca.identity.application.port.in.CreditorPortalAdministration.CreditorUserView;
 import br.com.gestorcobranca.identity.application.port.in.CreditorPortalAdministration.InviteCommand;
+import br.com.gestorcobranca.identity.application.port.in.CreditorPortalSiteAdministration;
+import br.com.gestorcobranca.identity.application.port.in.CreditorPortalSiteAdministration.SiteCommand;
 import br.com.gestorcobranca.payment.application.port.in.PaymentUseCases;
 import br.com.gestorcobranca.sandbox.application.SandboxProperties;
 import br.com.gestorcobranca.sandbox.application.SandboxSeedComponent;
@@ -21,6 +23,8 @@ import br.com.gestorcobranca.sandbox.application.port.out.CreditorPortalClient.S
 import br.com.gestorcobranca.sandbox.domain.model.DemoCatalog;
 import br.com.gestorcobranca.sandbox.domain.model.DemoCatalog.CreditorPerson;
 import br.com.gestorcobranca.sandbox.domain.model.DemoCatalog.CreditorPortalSpec;
+import br.com.gestorcobranca.sandbox.domain.model.DemoCatalog.CreditorSiteSpec;
+import br.com.gestorcobranca.sandbox.domain.service.DemoLogo;
 import br.com.gestorcobranca.sandbox.domain.model.DemoPortfolioData.Debt;
 import br.com.gestorcobranca.sandbox.domain.service.DemoPdfBytes;
 import br.com.gestorcobranca.sandbox.domain.service.DemoTotp;
@@ -82,6 +86,7 @@ class CreditorPortalSeeder {
     private static final int FIRST_FREE_DEBT = 14;
 
     private final CreditorPortalAdministration portal;
+    private final CreditorPortalSiteAdministration sites;
     private final SettlementStatementUseCases statements;
     private final SettlementExportUseCases exports;
     private final DisputeUseCases disputes;
@@ -94,11 +99,13 @@ class CreditorPortalSeeder {
     private final SeedRuntime rt;
     private final SandboxProperties properties;
 
-    CreditorPortalSeeder(CreditorPortalAdministration portal, SettlementStatementUseCases statements,
+    CreditorPortalSeeder(CreditorPortalAdministration portal, CreditorPortalSiteAdministration sites,
+                         SettlementStatementUseCases statements,
                          SettlementExportUseCases exports, DisputeUseCases disputes, DebtorUseCases debtors,
                          CaseUseCases cases, PaymentUseCases payments, ActivationMailbox mailbox, CreditorMfaVault vault,
                          CreditorPortalClient client, SeedRuntime rt, SandboxProperties properties) {
         this.portal = portal;
+        this.sites = sites;
         this.statements = statements;
         this.exports = exports;
         this.disputes = disputes;
@@ -137,11 +144,25 @@ class CreditorPortalSeeder {
                 }
             }
         }
+        rt.optional("marca própria do credor no portal do credor", () -> sites(seed, gestor));
         rt.optional("demonstrativos do portal do credor", () -> statementChain(seed));
         rt.optional("pedido ao credor respondido pelo portal", () -> disputeRequest(seed));
         LOG.atInfo().addKeyValue("step", "creditor_portal").addKeyValue("phase", "prepare")
                 .addKeyValue("tenant", seed.spec.slug()).addKeyValue("invited", invited)
                 .log("Portal do credor do sandbox liberado");
+    }
+
+    /** Marca fictícia (endereço, cores e logotipo gerado) pela tela interna da assessoria, como o gestor faria. */
+    private void sites(TenantSeed seed, Actor gestor) {
+        for (CreditorSiteSpec spec : DemoCatalog.creditorSites(seed.spec.slug())) {
+            UUID creditorId = seed.creditorId(spec.creditorIndex());
+            var site = rt.as(gestor, () -> sites.save(creditorId, new SiteCommand(spec.slug(), spec.primaryColor(),
+                    spec.accentColor())));
+            if (spec.logo() && !site.hasLogo()) {
+                byte[] logo = DemoLogo.png(spec.primaryColor(), spec.accentColor());
+                rt.as(gestor, () -> sites.uploadLogo(creditorId, new java.io.ByteArrayInputStream(logo)));
+            }
+        }
     }
 
     private void statementChain(TenantSeed seed) {

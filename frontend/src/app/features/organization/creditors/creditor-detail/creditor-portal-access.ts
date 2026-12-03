@@ -4,11 +4,13 @@ import { FormBuilder, FormGroupDirective, ReactiveFormsModule, Validators } from
 import { Observable, finalize } from 'rxjs';
 import { NotificationService } from '../../../../core/notification/notification.service';
 import { ConfirmService } from '../../../../shared/components/confirm-dialog/confirm.service';
+import { DialogService } from '../../../../shared/dialog/dialog.service';
 import { Icon } from '../../../../shared/components/icon/icon';
 import { StatusChip } from '../../../../shared/components/status-chip/status-chip';
 import { FORM_FIELD } from '../../../../shared/forms/field';
 import { AppValidators } from '../../../../shared/validation/validators';
 import { CreditorPortalApi, CreditorPortalUserView, CreditorPortalView } from '../../data/creditor-portal.api';
+import { CreditorPortalSettings, CreditorPortalSettingsData } from './creditor-portal-settings';
 
 /** O que cada perfil da pessoa do credor permite (decisão 1396). */
 const ROLE_HINTS: Record<string, string> = {
@@ -32,11 +34,19 @@ const ROLE_HINTS: Record<string, string> = {
     <div class="app-page-header">
       <h2 class="app-card__title" id="portal-credor">Portal do credor</h2>
       @if (view(); as v) {
-        @if (v.enabled) {
-          <button class="btn btn-outline-secondary" type="button" (click)="disable()" [disabled]="busy()">Desativar portal</button>
-        } @else {
-          <button class="btn btn-primary" type="button" (click)="enable()" [disabled]="busy()">Liberar portal</button>
-        }
+        <span class="cpa-header-actions">
+          <!-- credor inativo: sem o botão, como as demais ações da ficha (o servidor também recusa) -->
+          @if (creditorActive()) {
+            <button class="btn btn-outline-secondary" type="button" (click)="openSettings()" data-tour="creditor-portal-settings">
+              <app-icon name="sliders" /> Configurações do portal
+            </button>
+          }
+          @if (v.enabled) {
+            <button class="btn btn-outline-secondary" type="button" (click)="disable()" [disabled]="busy()">Desativar portal</button>
+          } @else {
+            <button class="btn btn-primary" type="button" (click)="enable()" [disabled]="busy()">Liberar portal</button>
+          }
+        </span>
       }
     </div>
     <p class="app-muted">
@@ -120,6 +130,11 @@ const ROLE_HINTS: Record<string, string> = {
     }
   `,
   styles: `
+    .cpa-header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
     .cpa-list {
       display: grid;
       gap: 8px;
@@ -152,9 +167,12 @@ const ROLE_HINTS: Record<string, string> = {
 export class CreditorPortalAccess {
   readonly creditorId = input.required<string>();
   readonly creditorName = input<string>('');
+  /** Situação do credor na ficha: inativo não tem "Configurações do portal" (padrão das ações da ficha). */
+  readonly creditorActive = input<boolean>(true);
 
   private readonly api = inject(CreditorPortalApi);
   private readonly confirm = inject(ConfirmService);
+  private readonly dialog = inject(DialogService);
   private readonly notifications = inject(NotificationService);
 
   protected readonly portal = rxResource({ params: () => this.creditorId(), stream: ({ params }) => this.api.status(params) });
@@ -179,6 +197,16 @@ export class CreditorPortalAccess {
       return `Último acesso em ${new Date(u.lastLoginAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`;
     }
     return `Convidado em ${new Date(u.invitedAt).toLocaleDateString('pt-BR')}; ainda não entrou`;
+  }
+
+  /** Endereço próprio e marca do credor no portal (popup). */
+  protected openSettings(): void {
+    this.dialog.open<CreditorPortalSettings, CreditorPortalSettingsData>(CreditorPortalSettings, {
+      data: { creditorId: this.creditorId(), creditorName: this.creditorName() },
+      size: 'lg',
+      // Esc, fundo e o "x" passam pelo popup, que confirma antes de descartar alterações não salvas
+      disableClose: true,
+    });
   }
 
   protected enable(): void {

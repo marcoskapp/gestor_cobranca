@@ -47,6 +47,8 @@ public final class CreditorActivityCatalog {
             "creditor.created", "creditor.updated", "creditor.status_changed",
             "creditor_dispute_contact.created", "creditor_dispute_contact.updated", "creditor_dispute_contact.deactivated",
             "creditor_portal.enabled", "creditor_portal.disabled",
+            // marca própria do credor no portal: cadastrada pela assessoria (ficha do credor)
+            "creditor_portal.site_changed", "creditor_portal.logo_removed", "creditor_portal.site_copied_from_debtor",
             // aviso de eliminação ao credor (D01h): aberto e remetido pela assessoria (compliance)
             "creditor_erasure_notice.opened", "creditor_erasure_notice.notified",
             // convite, perfil, revogação e redefinição pela assessoria; ativação e senha gravadas no login (ator do

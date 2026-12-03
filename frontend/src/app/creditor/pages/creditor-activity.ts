@@ -1,7 +1,7 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { rxResource, takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { finalize, map } from 'rxjs';
+import { finalize } from 'rxjs';
 import { CellDef } from '../../shared/components/data-table/cell-def';
 import { DataTable, TableColumn } from '../../shared/components/data-table/data-table';
 import { Icon } from '../../shared/components/icon/icon';
@@ -18,6 +18,7 @@ import {
   CreditorActivityScope,
   CreditorPermission,
 } from '../data/creditor.models';
+import { injectCreditorAddress } from '../data/creditor-address';
 
 /** A ação em linguagem do credor (sem códigos internos). */
 export const ACTIVITY_ACTION_LABELS: Record<CreditorActivityAction, string> = {
@@ -50,18 +51,18 @@ export function activityText(item: CreditorActivityItem): string {
  */
 export function activityLink(
   item: CreditorActivityItem,
-  slug: string,
+  base: readonly string[],
 ): { route: unknown[]; query: Record<string, string> | null; label: string } | null {
   if (!item.referenceId) {
     return null;
   }
   switch (item.referenceType) {
     case 'STATEMENT':
-      return { route: ['/credor', slug, 'prestacao-de-contas', item.referenceId], query: null, label: 'Abrir o demonstrativo' };
+      return { route: [...base, 'prestacao-de-contas', item.referenceId], query: null, label: 'Abrir o demonstrativo' };
     case 'DISPUTE':
-      return { route: ['/credor', slug, 'contestacoes', item.referenceId], query: null, label: 'Abrir a contestação' };
+      return { route: [...base, 'contestacoes', item.referenceId], query: null, label: 'Abrir a contestação' };
     case 'PAYMENT':
-      return { route: ['/credor', slug, 'pagamentos'], query: { [PAYMENT_PARAM]: item.referenceId }, label: 'Abrir o pagamento' };
+      return { route: [...base, 'pagamentos'], query: { [PAYMENT_PARAM]: item.referenceId }, label: 'Abrir o pagamento' };
     default:
       return null;
   }
@@ -138,7 +139,7 @@ export class CreditorActivity {
   private readonly session = inject(CreditorSession);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
-  protected readonly slug = toSignal(this.route.parent!.paramMap.pipe(map((p) => p.get('slug') ?? '')), { initialValue: '' });
+  protected readonly address = injectCreditorAddress(this.route);
 
   protected readonly canTeam = computed(() => this.session.has(CreditorPermission.ACTIVITY_VIEW));
   private readonly tab = urlTab<Tab>(['minhas', 'time'], 'minhas');
@@ -190,7 +191,7 @@ export class CreditorActivity {
     return item.mine ? 'Você' : (item.personName ?? 'Pessoa do seu time');
   }
   protected link(item: CreditorActivityItem) {
-    return activityLink(item, this.slug());
+    return activityLink(item, this.address.base());
   }
 
   protected loadMore(): void {

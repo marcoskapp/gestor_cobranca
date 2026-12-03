@@ -23,6 +23,20 @@ class CreditorPortalWebConfig {
         return new PublicEndpoint(HttpMethod.GET, ApiPaths.CREDITOR + "/sites/*", "Marca da assessoria na entrada do portal do credor");
     }
 
+    /** Marca do credor no endereço {@code /credor/<assessoria>/<credor>} (RS-144): padrão exato de dois segmentos. */
+    @Bean
+    PublicEndpoint creditorBrandSite() {
+        return new PublicEndpoint(HttpMethod.GET, ApiPaths.CREDITOR + "/sites/*/*",
+                "Marca do credor na entrada do portal do credor (resposta neutra igual para toda recusa)");
+    }
+
+    /** Logotipo da marca do credor (RS-145): servido pela aplicação, com o tipo gravado e {@code nosniff}. */
+    @Bean
+    PublicEndpoint creditorBrandLogo() {
+        return new PublicEndpoint(HttpMethod.GET, ApiPaths.CREDITOR + "/sites/*/*/logo",
+                "Logotipo da marca do credor no portal do credor");
+    }
+
     @Bean
     PublicEndpoint creditorLogin() {
         return auth("login");

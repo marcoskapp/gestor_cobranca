@@ -1162,13 +1162,18 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'organization.creditors', version: 1, path: '/organizacao/credores', tourId: 'organization.creditors' },
   {
     key: 'organization.creditor-detail',
-    version: 4,
+    version: 5,
     path: '/organizacao/credores/:id',
+    tourId: 'organization.creditor-detail',
     changes: [
       { version: 3, items: ['Inativar credor passou para o menu "Mais ações" (⋯) no cabeçalho da ficha.'] },
       {
         version: 4,
         items: ['Nova seção "Portal do credor": liberar o portal e convidar as pessoas do credor por e-mail, com perfil; refazer o acesso de quem perdeu o autenticador e revogar.'],
+      },
+      {
+        version: 5,
+        items: ['"Configurações do portal" na seção Portal do credor: endereço próprio do credor, com as cores e o logotipo dele na entrada, na ativação, na troca de senha, nos e-mails e no portal, a prévia na hora e "Usar a marca do portal do devedor".'],
       },
     ],
   },

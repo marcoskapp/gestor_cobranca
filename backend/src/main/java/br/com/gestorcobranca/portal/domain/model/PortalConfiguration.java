@@ -1,6 +1,6 @@
 package br.com.gestorcobranca.portal.domain.model;
 
-import br.com.gestorcobranca.portal.domain.service.BrandingRules;
+import br.com.gestorcobranca.shared.branding.BrandingRules;
 import br.com.gestorcobranca.shared.domain.Guard;
 import br.com.gestorcobranca.shared.domain.TenantScopedEntity;
 import jakarta.persistence.CollectionTable;

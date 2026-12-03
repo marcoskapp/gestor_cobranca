@@ -36,9 +36,19 @@ export class CreditorSession {
   /** Motivo do último encerramento (aviso na tela de entrada). */
   readonly endedReason = signal<'expired' | 'logout' | null>(null);
 
-  isActiveFor(slug: string): boolean {
+  /**
+   * Sessão desta assessoria <b>e</b> deste endereço: no endereço de outro credor (ou no neutro, quando o credor da
+   * sessão tem endereço próprio) a moldura nunca mostra os dados com a marca errada (RS-148).
+   */
+  isActiveFor(tenant: string, site: string | null = null): boolean {
     const s = this.state();
-    return !!s && s.me.tenantSlug === slug;
+    return !!s && s.me.tenantSlug === tenant && (s.me.siteSlug ?? null) === (site ?? null);
+  }
+
+  /** Sessão desta assessoria, em qualquer endereço (para levar ao endereço do credor da sessão). */
+  isActiveForTenant(tenant: string): boolean {
+    const s = this.state();
+    return !!s && s.me.tenantSlug === tenant;
   }
 
   has(permission: string): boolean {

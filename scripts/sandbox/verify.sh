@@ -24,6 +24,9 @@
 #      fronteira dos tokens; time só com a permissão; período fora da lista → 400; no-store nas leituras. Só leituras
 #      (GET) e as recusas esperadas; cada pessoa usa um código num passo novo e a sessão é encerrada ao fim. Nenhum
 #      segredo, código, token, cookie ou link é impresso ou gravado (cofre lido para um temporário 600, apagado na saída).
+# 10b. marca própria do credor: o 1º credor da aurora no endereço próprio (cores, logotipo, sem eco do endereço,
+#      X-Robots-Tag); endereço inexistente e credor sem portal liberado com a mesma marca neutra (corpo e cache iguais);
+#      logotipo com nosniff, CORP e CSP; logotipo de credor sem portal → 404. Só GET.
 #  11. Mailpit fora do túnel: porta só em 127.0.0.1 e o túnel aponta só para a aplicação; com o túnel no ar, as rotas
 #      do Mailpit no endereço público não chegam ao Mailpit.
 #
@@ -606,6 +609,49 @@ else
     fi
   done
 fi
+
+log INFO "10b. marca própria do credor no portal do credor (só GET)"
+# public_get <caminho> → BODY, HTTP_STATUS e HEADERS (cabeçalhos em minúsculas, sem \r)
+public_get() {
+  local out headers
+  headers="$(mktemp "${TMPDIR:-/tmp}/gc-verify-headers.XXXXXX")"
+  out="$(curl -sS --max-time 30 -D "${headers}" -o "${TMP_BODY}" -w '%{http_code}' "${APP_URL}$1")"
+  HTTP_STATUS="${out}"
+  HEADERS="$(tr -d '\r' < "${headers}" | tr '[:upper:]' '[:lower:]')"
+  rm -f "${headers}"
+  BODY="$(cat "${TMP_BODY}")"
+}
+public_get /api/creditor/v1/sites/aurora/horizonte-demo
+branded="${BODY}"
+if [[ "${HTTP_STATUS}" == 200 ]] && [[ "$(jq -r '.brand.primaryColor' <<<"${branded}")" == "#1F4E79" ]] \
+  && [[ "$(jq -r '.brand.logoVersion | length' <<<"${branded}")" == 12 ]] && [[ "${branded}" != *horizonte-demo* ]] \
+  && grep -q '^x-robots-tag: noindex, nofollow' <<<"${HEADERS}"; then
+  ok "marca do 1º credor da aurora no endereço próprio (cores e logotipo; sem eco do endereço; fora dos buscadores)"
+else
+  fail "marca do 1º credor da aurora: HTTP ${HTTP_STATUS}, corpo inesperado ou sem X-Robots-Tag"
+fi
+public_get /api/creditor/v1/sites/aurora/sem-portal-demo
+without_portal="${BODY}"
+without_portal_cache="$(grep '^cache-control:' <<<"${HEADERS}" || true)"
+public_get "/api/creditor/v1/sites/aurora/nao-existe-$(openssl rand -hex 3)"
+if [[ "${HTTP_STATUS}" == 200 && "${BODY}" == "${without_portal}" && "$(jq -r '.brand' <<<"${BODY}")" == null ]] \
+  && [[ "$(grep '^cache-control:' <<<"${HEADERS}" || true)" == "${without_portal_cache}" ]]; then
+  ok "endereço inexistente e credor sem portal liberado respondem a mesma marca neutra (corpo e cache iguais)"
+else
+  fail "endereço inexistente × credor sem portal: respostas diferentes (anti-enumeração, RS-144)"
+fi
+logo_version="$(jq -r '.brand.logoVersion' <<<"${branded}")"
+public_get "/api/creditor/v1/sites/aurora/horizonte-demo/logo?v=${logo_version}"
+if [[ "${HTTP_STATUS}" == 200 ]] && grep -q '^content-type: image/png' <<<"${HEADERS}" \
+  && grep -q '^x-content-type-options: nosniff' <<<"${HEADERS}" \
+  && grep -q '^cross-origin-resource-policy: same-origin' <<<"${HEADERS}" \
+  && grep -q "^content-security-policy: default-src 'none'; sandbox" <<<"${HEADERS}"; then
+  ok "logotipo do credor servido pela aplicação com nosniff, CORP same-origin e CSP sandbox"
+else
+  fail "logotipo do credor: HTTP ${HTTP_STATUS} ou cabeçalhos de proteção ausentes"
+fi
+public_get /api/creditor/v1/sites/aurora/sem-portal-demo/logo
+[[ "${HTTP_STATUS}" == 404 ]] && ok "logotipo de credor sem portal: 404" || fail "logotipo de credor sem portal: HTTP ${HTTP_STATUS}"
 
 log INFO "11. Mailpit fora do túnel"
 mail_port="$(compose port mailpit 8025 2>/dev/null || true)"

@@ -1,8 +1,7 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Observable, finalize, map } from 'rxjs';
+import { Observable, finalize } from 'rxjs';
 import { isExpiredStep } from '../../features/auth/auth-errors';
 import { toApiError } from '../../core/http/problem';
 import { NEW_PASSWORD_HINT, PasswordField } from '../../shared/components/password-field/password-field';
@@ -12,6 +11,7 @@ import { buildNewPasswordForm } from '../../features/auth/new-password-form';
 import { CreditorApi } from '../data/creditor.api';
 import { CreditorLoginResponse } from '../data/creditor.models';
 import { CreditorSession } from '../data/creditor-session';
+import { creditorBase, injectCreditorAddress } from '../data/creditor-address';
 import { creditorAuthMessage } from './creditor-errors';
 
 type Step = 'credentials' | 'mfa' | 'password';
@@ -44,8 +44,15 @@ type Step = 'credentials' | 'mfa' | 'password';
             <app-password-field [control]="credentials.controls.password" label="Senha" autocomplete="current-password" />
             <button class="btn btn-primary" type="submit" [disabled]="busy()">Continuar</button>
           </form>
-          <p class="cl__links"><a [routerLink]="['/credor', slug(), 'esqueci-a-senha']">Esqueci a senha</a></p>
+          <p class="cl__links"><a [routerLink]="address.path('esqueci-a-senha')">Esqueci a senha</a></p>
           <p class="app-muted mb-0">Primeiro acesso? Abra o link do convite que chegou no seu e-mail.</p>
+          @if (address.site()) {
+            <!-- o mesmo texto em qualquer endereço de credor (existente ou não): não revela se o endereço vale -->
+            <p class="app-muted mt-2 mb-0">
+              Não consegue entrar? Use o endereço do convite mais recente ou entre pelo
+              <a [routerLink]="['/credor', address.tenant(), 'entrar']">endereço da assessoria</a>.
+            </p>
+          }
         }
         @case ('mfa') {
           <p>Digite o código de 6 dígitos do aplicativo autenticador.</p>
@@ -91,9 +98,7 @@ export class CreditorLogin {
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder).nonNullable;
 
-  protected readonly slug = toSignal(inject(ActivatedRoute).parent!.paramMap.pipe(map((p) => p.get('slug') ?? '')), {
-    initialValue: '',
-  });
+  protected readonly address = injectCreditorAddress(inject(ActivatedRoute));
   protected readonly step = signal<Step>('credentials');
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -119,7 +124,8 @@ export class CreditorLogin {
       return;
     }
     const v = this.credentials.getRawValue();
-    this.call(this.api.login(this.slug(), v.email.trim(), v.password));
+    // no endereço do credor, o servidor confere que a conta é dele (senão, a mesma recusa da senha errada)
+    this.call(this.api.login(this.address.tenant(), v.email.trim(), v.password, this.address.site()));
   }
 
   protected verify(): void {
@@ -186,7 +192,8 @@ export class CreditorLogin {
   private next(result: CreditorLoginResponse): void {
     if (result.status === 'AUTHENTICATED') {
       this.session.start(result);
-      void this.router.navigate(['/credor', this.slug(), 'inicio']);
+      // sempre o endereço do credor da sessão (o servidor já recusou a conta de outro credor neste endereço)
+      void this.router.navigate([...creditorBase(this.address.tenant(), result.me?.siteSlug), 'inicio']);
       return;
     }
     this.stepToken = result.stepToken;

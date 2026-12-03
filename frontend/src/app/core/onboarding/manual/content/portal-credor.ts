@@ -8,9 +8,10 @@ import { ModuleManual } from '../manual.models';
 export const MANUAL: ModuleManual = {
   id: 'portal-credor',
   overview: [
-    'O portal do credor é o endereço com a marca da assessoria em que as pessoas do credor acompanham o próprio resultado: os acordos em dia, o saldo em cobrança, o recuperado e o repasse do período, os demonstrativos enviados, as contestações em que a assessoria pediu a posição do credor e os pagamentos recebidos diretamente.',
+    'O portal do credor é o endereço em que as pessoas do credor acompanham o próprio resultado: os acordos em dia, o saldo em cobrança, o recuperado e o repasse do período, os demonstrativos enviados, as contestações em que a assessoria pediu a posição do credor e os pagamentos recebidos diretamente.',
     'Cada pessoa entra com senha e autenticador, pelo convite feito na ficha do credor. O perfil define o que ela faz: o Financeiro aceita ou contesta demonstrativos, a Gestão de recuperação e o Jurídico respondem contestações, a Gestão de recuperação e o Financeiro informam pagamentos, e a Consulta só acompanha.',
     'O portal mostra só os dados do próprio credor, sem conversas, contatos do devedor nem dados internos da assessoria. Cada ação fica registrada com quem fez e quando.',
+    'Há dois endereços: o da assessoria, com a marca neutra, que vale para todos os credores, e o endereço próprio do credor, quando a assessoria o configura na ficha do credor, com as cores e o logotipo dele na entrada, na ativação, na troca de senha, nos e-mails e no portal. A pessoa de um credor só entra pelo endereço do próprio credor ou pelo da assessoria; já com a sessão aberta, o portal a leva ao endereço do credor dela.',
   ],
   connections: [
     { module: 'administracao', text: 'Recebe: o portal liberado e as pessoas convidadas na ficha do credor.' },

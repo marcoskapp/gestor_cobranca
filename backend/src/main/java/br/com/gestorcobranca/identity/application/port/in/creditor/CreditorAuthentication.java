@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.identity.application.port.in.creditor;
 
+import java.io.InputStream;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
@@ -15,7 +16,22 @@ public interface CreditorAuthentication {
     /** Marca da assessoria para a tela de entrada; vazio para assessoria inexistente ou inativa. */
     Optional<SiteView> site(String tenantSlug);
 
-    CreditorLoginResult login(String tenantSlug, String email, String password, CreditorClient client);
+    /**
+     * Marca do credor no endereço {@code /credor/<assessoria>/<site>} (RS-144). Vazio só para assessoria inexistente ou
+     * inativa; endereço desconhecido, credor sem liberação, portal desativado ou credor inativo devolvem a mesma marca
+     * neutra ({@code brand} nulo), pelo mesmo caminho de código.
+     */
+    Optional<CreditorSiteView> creditorSite(String tenantSlug, String siteSlug);
+
+    /** Logotipo da marca do credor; vazio (o mesmo 404) para marca neutra, portal desativado ou sem logotipo. */
+    Optional<LogoContent> creditorSiteLogo(String tenantSlug, String siteSlug);
+
+    /**
+     * @param siteSlug endereço do credor de onde a pessoa entrou (opcional; nulo = endereço neutro da assessoria). Se
+     *                 informado e não for o do credor da conta com o portal aberto, a recusa é a mesma da senha errada
+     *                 e não conta tentativa na conta (RS-147).
+     */
+    CreditorLoginResult login(String tenantSlug, String siteSlug, String email, String password, CreditorClient client);
 
     CreditorLoginResult verifyMfa(String stepToken, String code, CreditorClient client);
 
@@ -68,13 +84,18 @@ public interface CreditorAuthentication {
         }
     }
 
+    /** @param siteSlug endereço próprio atual do credor no portal (nulo = só o endereço neutro da assessoria) */
     record CreditorMeView(UUID userId, String name, String email, String role, String roleLabel, Set<String> permissions,
-                          UUID creditorId, String creditorName, String tenantSlug, String tenantName, Instant lastLoginAt) {
+                          UUID creditorId, String creditorName, String tenantSlug, String tenantName, Instant lastLoginAt,
+                          String siteSlug) {
     }
 
-    /** @param account e-mail mascarado da conta convidada (para a pessoa conferir que o link é dela) */
+    /**
+     * @param account  e-mail mascarado da conta convidada (para a pessoa conferir que o link é dela)
+     * @param siteSlug endereço próprio atual do credor (a tela troca de endereço antes de mostrar a marca — RS-150)
+     */
     record ActivationStart(String name, String account, String creditorName, String tenantName, String secret,
-                           String otpAuthUri) {
+                           String otpAuthUri, String siteSlug) {
 
         /** Sem o segredo do autenticador nem o {@code otpauth://} (RS-82): o segredo só vai no corpo da resposta. */
         @Override
@@ -85,6 +106,24 @@ public interface CreditorAuthentication {
     }
 
     record SiteView(String slug, String name) {
+    }
+
+    /**
+     * Entrada pelo endereço do credor: nome da assessoria e a marca do credor, ou {@code brand} nulo (marca neutra).
+     * Nunca leva ids, chave de arquivo, CNPJ, razão social nem o próprio endereço (RS-144).
+     */
+    record CreditorSiteView(String name, CreditorBrandView brand) {
+    }
+
+    /**
+     * @param creditorName nome fantasia do credor (nulo sem nome fantasia: a razão social nunca sai aqui)
+     * @param logoVersion  12 primeiros caracteres do SHA-256 do logotipo, para a URL versionada (nulo sem logotipo)
+     */
+    record CreditorBrandView(String creditorName, String primaryColor, String accentColor, String logoVersion) {
+    }
+
+    /** Logotipo para servir pela aplicação (nunca URL do armazenamento). */
+    record LogoContent(String contentType, String sha256, InputStream content) {
     }
 
     /** Muitas tentativas a partir do mesmo IP: bloqueado até {@code until} (o controller responde 429). */

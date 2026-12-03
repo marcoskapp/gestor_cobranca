@@ -31,7 +31,37 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class PortalConfigurationIT extends PortalTestSupport {
 
-    static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 'I', 'H', 'D', 'R'};
+    /** PNG 1 × 1 válido e sem metadados (o envio confere a estrutura e tira os blocos fora da lista branca). */
+    static final byte[] PNG = png();
+
+    private static byte[] png() {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        out.writeBytes(new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A});
+        chunk(out, "IHDR", new byte[]{0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0});
+        chunk(out, "IDAT", new byte[]{0x78, (byte) 0x9C, 0x63, (byte) 0xF8, (byte) 0xCF, (byte) 0xC0, 0, 0, 3, 1, 1, 0});
+        chunk(out, "IEND", new byte[0]);
+        return out.toByteArray();
+    }
+
+    private static void chunk(java.io.ByteArrayOutputStream out, String type, byte[] data) {
+        byte[] name = type.getBytes(StandardCharsets.US_ASCII);
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(name);
+        crc.update(data);
+        for (int v : new int[]{data.length}) {
+            out.write(v >>> 24);
+            out.write(v >>> 16);
+            out.write(v >>> 8);
+            out.write(v);
+        }
+        out.writeBytes(name);
+        out.writeBytes(data);
+        int c = (int) crc.getValue();
+        out.write(c >>> 24);
+        out.write(c >>> 16);
+        out.write(c >>> 8);
+        out.write(c);
+    }
 
     @BeforeEach
     void setUp() {

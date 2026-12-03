@@ -128,8 +128,7 @@ export function awaitingReason(item: CreditorAwaitingItem): string | null {
  * Cada item leva à ficha (contestação, demonstrativo); o pagamento recusado leva à lista de pagamentos, com o próprio
  * pagamento destacado ({@link awaitingQuery}).
  */
-export function awaitingLink(item: CreditorAwaitingItem, slug: string): unknown[] {
-  const base = ['/credor', slug];
+export function awaitingLink(item: CreditorAwaitingItem, base: readonly string[]): unknown[] {
   switch (item.kind) {
     case 'DISPUTE':
       return [...base, 'contestacoes', item.id];

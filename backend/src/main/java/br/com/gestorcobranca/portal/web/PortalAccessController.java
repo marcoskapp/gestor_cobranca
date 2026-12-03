@@ -17,6 +17,7 @@ import br.com.gestorcobranca.shared.logging.access.AccessEventType;
 import br.com.gestorcobranca.shared.logging.access.AccessLogger;
 import br.com.gestorcobranca.shared.security.AuthenticationFailedException;
 import br.com.gestorcobranca.shared.web.ApiPaths;
+import br.com.gestorcobranca.shared.web.ConditionalGet;
 import br.com.gestorcobranca.shared.web.OriginPolicy;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.HttpServletRequest;
@@ -99,9 +100,16 @@ class PortalAccessController {
     ResponseEntity<InputStreamResource> logo(@PathVariable String slug, HttpServletRequest request) {
         limit(request);
         LogoContent logo = access.logo(slug);
+        CacheControl cache = CacheControl.maxAge(Duration.ofHours(1)).cachePublic();
+        if (ConditionalGet.notModified(request.getHeader(HttpHeaders.IF_NONE_MATCH), logo.sha256())) {
+            // 304: fecha o arquivo aberto no armazenamento (o corpo nunca é escrito — RC-01, decisão 1717)
+            ConditionalGet.close(logo.content());
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).cacheControl(cache).eTag("\"" + logo.sha256() + "\"")
+                    .build();
+        }
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(logo.contentType()))
-                .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePublic())
+                .cacheControl(cache)
                 .eTag("\"" + logo.sha256() + "\"")
                 .header("X-Content-Type-Options", "nosniff")
                 .header("Content-Security-Policy", "default-src 'none'; sandbox")

@@ -140,6 +140,29 @@ Pendências.
 - Revogação imediata, desativação por inatividade e recertificação periódica pela assessoria.
 - Anti-enumeração (login, "esqueci a senha" e busca respondem igual) e limite de uso por IP e por conta.
 
+## 7a. Marca própria do credor (02/12/2026)
+
+Pedido do responsável: o portal do credor é *whitelabel* — a pessoa do credor vê as cores e o logotipo **do credor**
+(não os da assessoria). Decisões do responsável:
+
+1. A marca é do credor. A assessoria cadastra na ficha do credor → **Portal do credor** → **Configurações do portal**
+   (popup com endereço, cores, logotipo, prévia ao vivo e "Abrir o portal"), com a mesma permissão que libera o portal
+   (`CREDITOR_PORTAL_MANAGE`).
+2. Endereço próprio: `/credor/<assessoria>/<credor>/entrar` (e todas as telas do portal sob ele), com a marca já na
+   entrada, na ativação, na recuperação de senha, nos e-mails (convite, nova senha e aviso de bloqueio) e na moldura. O
+   endereço por assessoria (`/credor/<assessoria>/entrar`) continua valendo, com marca neutra; quem entra por ele e tem
+   endereço próprio passa ao endereço do seu credor.
+3. Marca separada da do portal do devedor, com o botão **"Usar a marca do portal do devedor"**, que copia as cores e o
+   logotipo do mesmo credor quando existirem.
+
+Regras: cores com o contraste mínimo (primária 4,5:1 e destaque 3:1 com o branco — avisado antes de salvar) e as duas
+ou nenhuma; logotipo PNG, JPEG ou WebP até 256 KB e 2048 × 2048, sem os metadados da imagem (autor, local, programa);
+endereço sugerido com o nome do credor e um sufixo curto aleatório (editável; o popup avisa que o endereço revela o
+credor a quem o conhecer — decisão 1701 [revisar]); endereço que já foi de outro credor da assessoria nunca é reusado
+(endereço antigo responde com a marca neutra — decisão 1704); quem entra pelo endereço de outro credor recebe a mesma
+recusa da senha errada. Toda alteração fica na trilha de auditoria com o valor anterior e o novo. Desenho:
+[portal-credor.md §3h](../tecnico/desenho/portal-credor.md).
+
 ## 8. Fatiamento
 
 | Fase | Conteúdo |

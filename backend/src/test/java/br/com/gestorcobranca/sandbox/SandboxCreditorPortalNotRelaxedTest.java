@@ -36,7 +36,7 @@ class SandboxCreditorPortalNotRelaxedTest {
     @Test
     void creditorAuthenticationRecordsHideSecretsAndTokens() {
         ActivationStart start = new ActivationStart("Pessoa", "p***@x.test", "Banco", "Assessoria",
-                "JBSWY3DPEHPK3PXP", "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP");
+                "JBSWY3DPEHPK3PXP", "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP", null);
         assertThat(start.toString()).doesNotContain("JBSWY3DPEHPK3PXP").doesNotContain("otpauth").doesNotContain("p***");
         CreditorLoginResult result = new CreditorLoginResult(LoginStatus.AUTHENTICATED, "eyJ-acesso", Instant.EPOCH,
                 "refresh-opaco", Instant.EPOCH, "eyJ-etapa", null);

@@ -12,7 +12,7 @@ import { CreditorPayments } from './creditor-payments';
 
 function me(permissions: string[]): CreditorMe {
   return { userId: 'u1', name: 'Ana Souza', email: 'ana@banco.test', role: 'FINANCEIRO', roleLabel: 'Financeiro', permissions,
-    creditorId: 'c1', creditorName: 'Banco A', tenantSlug: 'aurora', tenantName: 'Aurora', lastLoginAt: null };
+    creditorId: 'c1', creditorName: 'Banco A', tenantSlug: 'aurora', tenantName: 'Aurora', lastLoginAt: null, siteSlug: null };
 }
 
 const REJECTED: CreditorReportedPayment = { id: 'p1', status: 'REJECTED', amount: 300, paidOn: '2026-11-20', method: 'PIX',
