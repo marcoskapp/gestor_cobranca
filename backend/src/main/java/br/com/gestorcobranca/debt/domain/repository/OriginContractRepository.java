@@ -29,6 +29,9 @@ public interface OriginContractRepository {
 
     List<OriginContract> findAllByIdIn(Collection<UUID> ids);
 
+    /** Referência de exibição dos contratos do credor, sem carregar a entidade ({@code debt :: references}). */
+    List<ContractDisplayRow> findDisplayRows(UUID creditorId, Collection<UUID> ids);
+
     /** Ids dos contratos de que o devedor é o devedor principal, em ordem de id (sem carregar a entidade). */
     List<UUID> findIdsByDebtorId(UUID debtorId);
 

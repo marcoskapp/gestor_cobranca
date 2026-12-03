@@ -6,7 +6,7 @@ import br.com.gestorcobranca.shared.domain.Money;
  * Natureza de um lançamento no razão do título. Convenção de sinal do valor:
  * <ul>
  *   <li><b>débito ao devedor</b> (positivo, aumenta o saldo): {@link #OPENING}, {@link #CHARGE},
- *       {@link #REVERSAL};</li>
+ *       {@link #REVERSAL}, {@link #DISCOUNT_REVERSAL};</li>
  *   <li><b>crédito ao devedor</b> (negativo, reduz o saldo): {@link #PAYMENT}, {@link #DISCOUNT},
  *       {@link #WRITE_OFF};</li>
  *   <li>{@link #ADJUSTMENT}: sinal da correção (positivo ou negativo, nunca zero).</li>
@@ -26,11 +26,16 @@ public enum LedgerEntryType {
     WRITE_OFF,
     PAYMENT,
     /** Estorno de pagamento: lançamento compensatório que espelha o pagamento original. */
-    REVERSAL;
+    REVERSAL,
+    /**
+     * Estorno do desconto concedido pelo pagamento do acordo que foi estornado (decisão do responsável de 02/12/2026):
+     * espelha o {@link #DISCOUNT} desse pagamento; o saldo do título volta inteiro.
+     */
+    DISCOUNT_REVERSAL;
 
     public boolean acceptsAmount(Money amount) {
         return switch (this) {
-            case OPENING, CHARGE, REVERSAL -> amount.isPositive();
+            case OPENING, CHARGE, REVERSAL, DISCOUNT_REVERSAL -> amount.isPositive();
             case PAYMENT, DISCOUNT, WRITE_OFF -> amount.isNegative();
             case ADJUSTMENT -> !amount.isZero();
         };

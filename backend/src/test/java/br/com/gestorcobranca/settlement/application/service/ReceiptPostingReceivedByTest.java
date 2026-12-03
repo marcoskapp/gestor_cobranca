@@ -38,7 +38,7 @@ class ReceiptPostingReceivedByTest {
     private final JsonCodec json = mock(JsonCodec.class);
     private final ReceiptPostingService service = new ReceiptPostingService(receipts,
             mock(SettlementFactRepository.class), lookups, mock(SettlementLocks.class), mock(RatingService.class),
-            mock(SettlementMetrics.class), json);
+            mock(SettlementMetrics.class), json, mock(MovementPosting.class), mock(MovementAvailability.class));
 
     @Test
     void eventSaysCreditorWhilePaymentFactsSayAgency() {

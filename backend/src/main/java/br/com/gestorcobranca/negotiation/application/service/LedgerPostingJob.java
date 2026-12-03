@@ -34,7 +34,8 @@ import java.util.function.Function;
  *       {@code agreement_payment}/pagamento); se o título ficou integralmente pago, os encargos brutos ainda
  *       não reconhecidos ({@code applyCharges}, referência {@code agreement}); o pagamento por componente
  *       ({@code applyPayment}); e o desconto concedido ({@code applyDiscount}), que quita o título;</li>
- *   <li>estornos de pagamentos já lançados: {@code reversePayment} (espelho no razão).</li>
+ *   <li>estornos de pagamentos já lançados: {@code reversePayment} (espelho no razão) e, se o pagamento concedeu
+ *       desconto, {@code reverseDiscount} (o desconto é estornado junto; o saldo do título volta inteiro).</li>
  * </ol>
  * Todos os lançamentos são idempotentes no razão (referência), então reexecutar o job não duplica.
  * Recusa do razão (regra de negócio) é permanente: o job vai para DEAD com alarme
@@ -136,9 +137,10 @@ class LedgerPostingJob implements JobHandler<LedgerPostingJob.Payload> {
             }
             ComponentAmounts discounts = amounts(lines, BucketPosting::part, BucketPosting::discount);
             if (discounts != null) {
+                // referenciado ao pagamento que concedeu: o estorno dele estorna o desconto junto (postReversal)
                 ledger.applyDiscount(new DebtLedgerPort.DiscountApplication(titleId, a.getId(),
                         DebtLedgerPort.ConcessionType.DISCOUNT, discounts, p.getPaidAt(),
-                        "Desconto concedido no acordo " + a.getId()));
+                        "Desconto concedido no acordo " + a.getId(), p.getPaymentId()));
             }
         });
     }
@@ -149,6 +151,11 @@ class LedgerPostingJob implements JobHandler<LedgerPostingJob.Payload> {
         group(LedgerLines.postings(json, p.getLedgerPostings()), BucketPosting::titleId).forEach((titleId, lines) -> {
             if (lines.stream().anyMatch(l -> l.payment().isPositive())) {
                 ledger.reversePayment(new DebtLedgerPort.PaymentReversal(titleId, p.getPaymentId(), at, reason));
+            }
+            // o desconto concedido por este pagamento é estornado junto (decisão do responsável de 02/12/2026): o saldo
+            // do título volta inteiro; idempotente no razão e sem efeito se o desconto não foi deste pagamento
+            if (lines.stream().anyMatch(l -> l.discount().isPositive())) {
+                ledger.reverseDiscount(new DebtLedgerPort.DiscountReversal(titleId, p.getPaymentId(), at, reason));
             }
         });
     }

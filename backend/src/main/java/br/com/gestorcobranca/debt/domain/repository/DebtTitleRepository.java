@@ -93,6 +93,9 @@ public interface DebtTitleRepository {
 
     List<DebtTitle> findAllByIdIn(Collection<UUID> ids);
 
+    /** Referência de exibição dos títulos do credor, sem carregar a entidade ({@code debt :: references}). */
+    List<TitleDisplayRow> findDisplayRows(UUID creditorId, Collection<UUID> ids);
+
     /** Títulos (parcelas) de um contrato de origem, por vencimento. */
     List<DebtTitle> findByOriginContractIdOrderByDueDateAsc(UUID originContractId);
 

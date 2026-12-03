@@ -116,5 +116,6 @@ export const GLOSSARY: readonly GlossaryTerm[] = [
   { id: 'chat-de-suporte', term: 'Chat de suporte', definition: 'Assistente com inteligência artificial para quem usa o sistema: explica telas e regras, consulta dados com as suas permissões e abre chamados com a sua confirmação.' },
   { id: 'portal-do-credor', term: 'Portal do credor', definition: 'Endereço em que as pessoas do credor acompanham o resultado, respondem demonstrativos e contestações e informam pagamentos recebidos diretamente. Usa a marca neutra da assessoria ou, no endereço próprio do credor, as cores e o logotipo dele.' },
   { id: 'codigo-de-integridade', term: 'Código de integridade', definition: 'Sequência calculada a partir do conteúdo de um arquivo. Se o arquivo mudar, o código muda: conferir o código prova que o arquivo baixado é o mesmo que foi enviado.' },
+  { id: 'arquivo-de-baixas', term: 'Arquivo de baixas', definition: 'Planilha que o credor baixa no portal com os pagamentos, estornos e descontos de um período, por título, para dar a baixa no próprio sistema de gestão.' },
   { id: 'tour', term: 'Tour', definition: 'Passeio curto pelos elementos da tela. Começa pelo objetivo da tela e pode ser refeito pela ajuda.' },
 ];

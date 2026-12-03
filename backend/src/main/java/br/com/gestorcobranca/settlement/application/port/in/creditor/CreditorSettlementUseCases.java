@@ -1,5 +1,7 @@
 package br.com.gestorcobranca.settlement.application.port.in.creditor;
 
+import br.com.gestorcobranca.shared.paging.PageQuery;
+
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -31,6 +33,24 @@ public interface CreditorSettlementUseCases {
 
     /** Arquivo do demonstrativo (CSV, XLSX ou PDF), com registro do download. */
     CreditorFileContent download(UUID statementId, UUID fileId);
+
+    /**
+     * O que entrou no demonstrativo, por movimento × título ({@code CREDITOR_PORTAL_OVERVIEW}): pagamentos, estornos,
+     * descontos e estornos de desconto, com componentes, acordo de origem, comissão e situação. Só demonstrativo enviado
+     * do credor do ator (404 + {@code SCOPE_DENIED} fora dele, RS-125).
+     *
+     * @param kind  PAYMENT, REVERSAL, DISCOUNT ou DISCOUNT_REVERSAL; nulo = todos
+     * @param focus movimento a mostrar: devolve a página que o contém (no filtro informado); movimento de fora deste
+     *              demonstrativo é ignorado, sem revelar nada; nulo = a página pedida
+     */
+    CreditorMovementPage statementMovements(UUID statementId, String kind, UUID focus, PageQuery page);
+
+    /**
+     * Arquivo de baixas do período (layout v1, {@code CREDITOR_RECONCILIATION_EXPORT}): movimentos disponibilizados de
+     * {@code from} a {@code to} (no máximo 366 dias), gerado sob demanda e não guardado, com {@code DATA_EXPORTED}.
+     * Acima do teto de linhas ou bytes → 422 {@code reconciliation.too_large}.
+     */
+    CreditorReconciliationFile reconciliationFile(LocalDate from, LocalDate to);
 
     /**
      * Confere, sem efeito, que a pessoa pode responder a este demonstrativo (tipo do ator, {@code CREDITOR_STATEMENT_RESPOND}
@@ -88,6 +108,65 @@ public interface CreditorSettlementUseCases {
     }
 
     record CreditorFileContent(String fileName, String contentType, long size, String sha256, InputStream content) {
+    }
+
+    /**
+     * @param rows          linhas de movimento do arquivo (sem o cabeçalho e os totais)
+     * @param layoutVersion versão do layout do arquivo (fonte única do cabeçalho {@code X-Layout-Version})
+     */
+    record CreditorReconciliationFile(String fileName, String contentType, long size, String sha256, int rows,
+                                      int layoutVersion, InputStream content) {
+    }
+
+    /**
+     * Página de movimentos do demonstrativo e os totais por tipo do demonstrativo inteiro (independentes do filtro e da
+     * página): pagamentos + estornos = recuperado.
+     *
+     * @param focusId o movimento pedido em {@code focus}, quando está nesta página (nulo se ignorado)
+     */
+    record CreditorMovementPage(List<CreditorMovement> content, int page, int size, long totalElements,
+                                int totalPages, CreditorMovementTotals totals, UUID focusId) {
+    }
+
+    record CreditorMovementTotals(BigDecimal payments, BigDecimal reversals, BigDecimal discounts,
+                                  BigDecimal discountReversals) {
+    }
+
+    /** Valores por componente (todos presentes; a soma é o total da linha). */
+    record CreditorComponents(BigDecimal principal, BigDecimal interest, BigDecimal fine, BigDecimal fees,
+                              BigDecimal honorarium) {
+    }
+
+    /**
+     * Movimento × título do demonstrativo (lista branca, RS-131): sem nome, documento, contato, pagador, texto livre,
+     * negociador, alçada, score ou retenção.
+     *
+     * @param id                       id do movimento (o mesmo {@code id_movimento} do arquivo de baixas)
+     * @param kind                     PAYMENT, REVERSAL, DISCOUNT ou DISCOUNT_REVERSAL
+     * @param reversesId               movimento estornado (estornos)
+     * @param reversedStatementId      demonstrativo (enviado) em que o movimento estornado foi prestado
+     * @param titleReference           identificação do título no credor (mascarada com o titular anonimizado)
+     * @param referenceMasked          o titular foi anonimizado ("dados do titular eliminados")
+     * @param components               nulo quando o pagamento não tem a divisão por componente
+     * @param agencyHonorarium         parte dos honorários do recebimento que fica com a assessoria (rateada)
+     * @param creditorHonorarium       parte dos honorários do recebimento repassada ao credor (rateada)
+     * @param commission               comissão rateada entre os títulos do recebimento
+     * @param commissionRate           percentual da comissão
+     * @param commissionRule           código da regra de comissão aplicada
+     * @param transferEffect           efeito no repasse (rateado); nulo em desconto
+     * @param titleStatusAfter         situação do título depois do pagamento (avulso)
+     * @param agreementStatusAfter     situação do acordo depois do pagamento (acordo)
+     * @param currentTitleStatus       situação atual do título
+     */
+    record CreditorMovement(UUID id, String kind, UUID reversesId, UUID reversedStatementId,
+                            Integer reversedStatementSequence, LocalDate occurredOn, LocalDate paidOn,
+                            String titleReference, boolean referenceMasked, String contractReference, UUID agreementId,
+                            BigDecimal agreementAmount, Integer agreementInstallmentCount,
+                            List<Integer> installmentNumbers, String method, String receivedBy,
+                            CreditorComponents components, BigDecimal total, BigDecimal agencyHonorarium,
+                            BigDecimal creditorHonorarium, BigDecimal commission, BigDecimal commissionRate,
+                            String commissionRule, BigDecimal fixedFee, BigDecimal transferEffect,
+                            String titleStatusAfter, String agreementStatusAfter, String currentTitleStatus) {
     }
 
     /**

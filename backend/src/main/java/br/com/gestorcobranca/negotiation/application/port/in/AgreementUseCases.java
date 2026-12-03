@@ -115,15 +115,31 @@ public interface AgreementUseCases {
     }
 
     /**
+     * Concessão dada a um título pelo pagamento (desconto que quitou o título junto com o pagamento), por componente.
+     * Só o valor: sem percentual de política, alçada ou quem negociou.
+     *
+     * @param component PRINCIPAL, INTEREST, FINE, FEES ou HONORARIUM
+     * @param type      DISCOUNT (desconto negociado) ou WRITE_OFF (perdão do saldo; não ocorre hoje)
+     */
+    record ConcessionShareView(UUID titleId, String component, String type, BigDecimal amount) {
+    }
+
+    /**
      * @param status           APPLIED, UNAPPLIED ou REVERSED (situação do pagamento no acordo)
      * @param installmentCount número de parcelas do acordo (1 = à vista)
      * @param maxDaysOverdue   maior atraso dos títulos do acordo na formalização
+     * @param concessions      descontos concedidos por este pagamento, por título e componente (vazio sem desconto)
      */
     record PaymentDistributionView(UUID agreementId, UUID paymentId, UUID creditorId, UUID debtorId, UUID portfolioId,
                                    String status, BigDecimal amount, BigDecimal appliedAmount, Instant paidAt,
                                    String source, String method, int installmentCount, long maxDaysOverdue,
                                    int renegotiationNumber, UUID replacedAgreementId,
-                                   List<InstallmentShareView> installments, List<ComponentShareView> components) {
+                                   List<InstallmentShareView> installments, List<ComponentShareView> components,
+                                   List<ConcessionShareView> concessions) {
+
+        public PaymentDistributionView {
+            concessions = concessions == null ? List.of() : List.copyOf(concessions);
+        }
     }
 
     /**

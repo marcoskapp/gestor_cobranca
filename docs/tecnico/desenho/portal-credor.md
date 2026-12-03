@@ -224,6 +224,26 @@ SEG-20261202-08) e a auditoria `portal.logo_changed` grava o SHA-256 anterior (S
 genérico, sem o endereço nem a marca do credor; o e-mail ainda não traz a cor de destaque nem adapta o tema escuro do
 cliente de e-mail.
 
+## 3i. Transparência da prestação de contas e arquivo de baixas (02/12/2026)
+
+Pedido e decisões do responsável de 02/12/2026; requisitos RS-125..141; decisões autônomas 1684–1699;
+[ADR-0013](../../arquitetura/adr/0013-settlement-le-referencia-do-titulo-pelo-debt.md). Layout em
+[layout-baixas-credor.md](../../negocio/layout-baixas-credor.md); fonte dos dados em
+[prestacao-de-contas.md](prestacao-de-contas.md) §4a.
+
+| Peça | Onde | O quê |
+| --- | --- | --- |
+| Ficha: o que entrou no demonstrativo | `CreditorSettlementUseCases#statementMovements(statementId, kind, focus, page)` → `GET /api/creditor/v1/statements/{id}/movements?kind=&page=&size=&focus=` | Resposta `MovementPage` com `totals` (pagamentos, estornos, descontos, estornos de desconto do demonstrativo inteiro; pagamentos + estornos = recuperado) e `focusId` (com `focus`, a página que contém o movimento; id de fora do demonstrativo é ignorado, sem revelar nada; decisões 1727–1728); `CREDITOR_PORTAL_OVERVIEW`; só demonstrativo enviado do credor do ator (404 + `SCOPE_DENIED`, RS-125); um item por movimento × título (`PAYMENT`, `REVERSAL`, `DISCOUNT`, `DISCOUNT_REVERSAL`) com componentes (ou nulo = sem divisão), acordo (valor, nº de parcelas, parcelas pagas), meio, quem recebeu, honorários (assessoria/credor), comissão com percentual e regra, valor fixo e efeito no repasse (rateados por linha), situação do título/acordo depois e a atual, estorno ligado ao movimento estornado e ao demonstrativo em que foi prestado; `CreditorPortalReadTimeout`; limitador 30/min (`statement_movements`) |
+| Arquivo de baixas | `CreditorSettlementUseCases#reconciliationFile(from, to)` → `GET /api/creditor/v1/reconciliation-file?from=&to=` (`CreditorReconciliationController`) | `CREDITOR_RECONCILIATION_EXPORT` (Gestão de recuperação e Financeiro; Consulta, Jurídico e Compliance → 403, RS-138); credor do ator; período ≤ 366 dias; gerado por `ReconciliationFileGenerator` (`settlement.application.service.reconciliation`) numa transação só leitura com `statement_timeout` de 15 s, contagem com `LIMIT teto+1` e tetos de 100 mil linhas / 20 MB → 422 `reconciliation.too_large`; não guardado (RS-134); `DATA_EXPORTED` (`origin`, `resource=reconciliation_file`, `from`, `to`, `rows`, `sha256`) e evento `creditor_portal.reconciliation_exported` (RS-139); anexo `conciliacao-<inicio>-a-<fim>.csv`, `no-store`, `nosniff`, `X-Content-SHA256`, `X-Layout-Version: 1` (RS-136, RS-140) |
+| Limites | `CreditorReadLimiter` (`reconciliation_export` 5/min por pessoa; `statement_download` 20/min no download atual) e `CreditorExportGate` | Até `app.creditor-portal.reconciliation-concurrency` (padrão 2) gerações por instância e uma por pessoa; sem vaga → 429 com `Retry-After` e `creditor_portal.reads.rejected{operation=reconciliation_export,reason=busy}` (RS-135) |
+| Referência do título | `debt :: references` (`TitleDisplayReferences`), lida pelo `MovementReader` em lotes de 1000 | Só `displayExternalId` (mascarada para titular anonimizado, `referenceMasked`/`referencia_mascarada`), contrato e situação atual; nunca `receipt.title_reference` (RS-130, `ArchitectureTest.reconciliationNeverReadsRawTitleReference`) |
+| Records | `creditorportal.application.port.in.CreditorStatementUseCases.Movement`/`Components` | Lista branca (RS-131), snapshot `contracts/creditor-portal/statement-movements.txt` |
+| Telas | `creditor-statement-movements.ts` (bloco "O que entrou neste demonstrativo" na ficha), `creditor-reconciliation-dialog.ts` (ação "Arquivo de baixas" na lista, oculta sem a permissão), `creditor-download.ts` (modo estrito: sem `X-Content-SHA256` não salva; `fetchGenerated` confere o conteúdo com o cabeçalho) | Filtro e página na URL (`tipo`, `mov-pagina`, `mov-tamanho`); período padrão "desde o último arquivo" (navegador) ou últimos 30 dias; tours "Conhecer a tela" |
+| Testes | `CreditorReconciliationIT`, `SettlementFlowIT`, `NegotiationAgreementIT`, `ReconciliationFileWriterTest`, `ReversalLineSplitTest`, `TitleLedgerDiscountReversalTest`, `ArchitectureTest`, specs do frontend | Escopo, permissão, anonimização com CPF fictício, não guardado, `DATA_EXPORTED`, soma da ficha = totais do demonstrativo, contrato da resposta, disponibilidade pela conciliação, estorno do desconto |
+
+Pendências: paridade na assessoria (D1) e na API pública (D2); correção monetária separada dos encargos (C4); trocar
+a leitura síncrona da conciliação do `SettlementStatementCalculator` pela `settlement.payment_reconciliation`.
+
 ## 4. Requisitos de segurança (checklist das próximas fatias)
 
 Da avaliação preventiva (RS-xx). Crítica ou Alta confirmada bloqueia o commit da fatia.

@@ -16,4 +16,10 @@ public interface SettlementLocks {
 
     /** Lock consultivo transacional pelo credor (cálculo do demonstrativo × apuração concorrente). */
     void lockCreditor(UUID creditorId);
+
+    /**
+     * Lock consultivo transacional pelo pagamento do payment (lançamento do recebimento × conciliação do pagamento).
+     * Ordem: sempre antes do {@link #lockAllocation} da mesma transação.
+     */
+    void lockPayment(UUID paymentId);
 }

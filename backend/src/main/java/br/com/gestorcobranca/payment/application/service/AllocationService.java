@@ -177,13 +177,19 @@ class AllocationService {
         LocalDate paidOn = payment.getPaidAt().atZone(TimeConfig.BUSINESS_ZONE).toLocalDate();
         List<PaymentConfirmed.Allocation> published = new ArrayList<>();
         for (PaymentAllocation.Line line : lines) {
-            Map<Component, Money> parts = postToLedger(allocation, line, payment);
+            Posted posted = postToLedger(allocation, line, payment);
+            Map<Component, Money> parts = posted.parts();
             TitleInfo info = byId.get(line.titleId());
             Money honorarium = parts.getOrDefault(Component.HONORARIUM, Money.ZERO);
             Integer daysPastDue = info == null || info.dueDate() == null ? null
                     : (int) Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(info.dueDate(), paidOn));
+            // decomposição e situação do título depois do lançamento: a prestação de contas mostra ao credor o que foi
+            // pago de principal, juros, multa, encargos e honorários (transparência, 02/12/2026)
             published.add(new PaymentConfirmed.Allocation(line.titleId(), null, line.amount().amount(),
-                    info == null ? null : info.reference(), daysPastDue, honorarium.amount()));
+                    info == null ? null : info.reference(), daysPastDue, honorarium.amount(),
+                    new PaymentConfirmed.Components(zero(parts, Component.PRINCIPAL), zero(parts, Component.INTEREST),
+                            zero(parts, Component.FINE), zero(parts, Component.FEES),
+                            zero(parts, Component.HONORARIUM)), posted.titleStatusAfter()));
         }
         payment.allocate(allocation.getAmount());
         events.publishEvent(new PaymentConfirmed(Ids.newId(), currentActor.tenantId(), Instant.now(clock),
@@ -288,8 +294,12 @@ class AllocationService {
         return payment.getInformedChannel() == null ? payment.getInformedBy() : null;
     }
 
-    /** Lança a linha no razão do título; devolve a distribuição por componente. */
-    private Map<Component, Money> postToLedger(PaymentAllocation allocation, PaymentAllocation.Line line, Payment payment) {
+    /** Distribuição por componente lançada no razão e a situação do título depois do lançamento. */
+    private record Posted(Map<Component, Money> parts, String titleStatusAfter) {
+    }
+
+    /** Lança a linha no razão do título; devolve a distribuição por componente e a situação do título. */
+    private Posted postToLedger(PaymentAllocation allocation, PaymentAllocation.Line line, Payment payment) {
         Map<String, Money> balances = new LinkedHashMap<>();
         titles.balance(line.titleId()).components()
                 .forEach(c -> balances.put(c.component(), Money.ofNullable(c.balance())));
@@ -301,7 +311,7 @@ class AllocationService {
                     amount(parts, Component.HONORARIUM)), payment.getPaidAt(),
                     payment.receivedByCreditor() ? DebtLedgerPort.Receiver.CREDITOR : DebtLedgerPort.Receiver.AGENCY));
             metrics.ledgerPosting("payment", result.applied() ? "applied" : "duplicate");
-            return parts;
+            return new Posted(parts, result.status());
         } catch (RuntimeException e) {
             metrics.ledgerPosting("payment", "failed");
             throw e;
@@ -338,6 +348,11 @@ class AllocationService {
             throw new BusinessRuleException("allocation.target_mismatch",
                     "O destino não pertence ao credor e devedor do pagamento");
         }
+    }
+
+    private static java.math.BigDecimal zero(Map<Component, Money> parts, Component component) {
+        Money value = parts.get(component);
+        return value == null ? java.math.BigDecimal.ZERO.setScale(2) : value.amount();
     }
 
     private static java.math.BigDecimal amount(Map<Component, Money> parts, Component component) {

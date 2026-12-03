@@ -241,7 +241,7 @@ class NegotiationAgreementIT extends NegotiationTestSupport {
                 () -> count("select count(*) from incentive.agreement_attribution where agreement_id = ?", agreement.id()) == 1);
 
         // pagamento integral → quitação; razão do título zerado (encargos reconhecidos + desconto)
-        pay(agreement, 1, agreement.totalAmount());
+        UUID settlingPayment = pay(agreement, 1, agreement.totalAmount());
         AgreementView settled = agreement(agreement.id());
         assertThat(settled.status()).isEqualTo("SETTLED");
         assertThat(settled.installments()).extracting(InstallmentView::status).containsExactly("PAID");
@@ -262,6 +262,148 @@ class NegotiationAgreementIT extends NegotiationTestSupport {
         assertThat(attributes).doesNotContain("Maria", "529", "Renda", "Cliente antigo");
         assertThat(count("select count(*) from shared.audit_event where action in ('proposal.approved', "
                 + "'agreement.formalized', 'agreement.payment_applied')")).isEqualTo(3);
+
+        // transparência da prestação de contas (02/12/2026): a distribuição do pagamento traz o desconto concedido por
+        // ele (só valor), o desconto no razão é referenciado ao pagamento e o settlement grava a linha DISCOUNT
+        AgreementUseCases.PaymentDistributionView distribution = asManager(
+                () -> agreements.paymentDistribution(agreement.id(), settlingPayment)).orElseThrow();
+        assertThat(distribution.concessions()).isNotEmpty()
+                .allSatisfy(c -> assertThat(c.type()).isEqualTo("DISCOUNT"));
+        assertThat(count("select count(*) from debt.title_ledger_entry where entry_type = 'DISCOUNT' "
+                + "and reference_type = 'agreement_payment' and reference_id = ?", settlingPayment)).isPositive();
+        awaitTrue("desconto na linha do recebimento", () -> count("select count(*) from settlement.receipt_line l "
+                + "join settlement.receipt r on r.id = l.receipt_id where r.allocation_id = ? and l.kind = 'DISCOUNT'",
+                settlingPayment) > 0);
+
+        // estorno do pagamento que quitou: o desconto é estornado junto e o saldo do título volta inteiro
+        BigDecimal principal60 = system(() -> debtTitles.get(title60)).principalAmount();
+        publishAndAwait(new PaymentReversed(Ids.newId(), tenant, Instant.now(), Ids.newId(), settlingPayment, debtor,
+                creditorA, portfolioA, agreement.id(), agreement.totalAmount(), "Chargeback"),
+                "negotiation.payment-reversed");
+        drainJobs("negotiation.");
+        assertThat(count("select count(*) from debt.title_ledger_entry where entry_type = 'DISCOUNT_REVERSAL' "
+                + "and reference_id = ?", settlingPayment)).isPositive();
+        assertThat(count("select count(*) from (select title_id from debt.title_ledger_entry where reference_id = ? "
+                + "and entry_type in ('DISCOUNT', 'DISCOUNT_REVERSAL') group by title_id having sum(amount) <> 0) x",
+                settlingPayment)).isZero();
+        assertThat(system(() -> debtTitles.get(title60)).openBalance()).isGreaterThanOrEqualTo(principal60);
+        // saldo exato: tudo o que foi lançado como débito (abertura e encargos reconhecidos), sem pagamento nem desconto
+        BigDecimal charged = system(() -> jdbcTemplate.queryForObject("select sum(amount) from debt.title_ledger_entry "
+                + "where title_id = ? and entry_type in ('OPENING', 'CHARGE', 'ADJUSTMENT')", BigDecimal.class, title60));
+        assertThat(system(() -> debtTitles.get(title60)).openBalance()).isEqualByComparingTo(charged);
+        assertThat(system(() -> debtTitles.get(title60)).status()).isEqualTo("OPEN");
+        assertThat(count("select count(*) from shared.audit_event where action = 'debt_title.discount_reversed'"))
+                .isPositive();
+        awaitTrue("estorno do desconto na prestação de contas", () -> count("select count(*) from settlement.receipt_line l "
+                + "join settlement.receipt r on r.id = l.receipt_id where r.allocation_id = ? "
+                + "and l.kind = 'DISCOUNT_REVERSAL'", settlingPayment) > 0);
+        assertThat(count("select count(*) from (select r.allocation_id from settlement.receipt_line l "
+                + "join settlement.receipt r on r.id = l.receipt_id where r.allocation_id = ? "
+                + "and l.kind in ('DISCOUNT', 'DISCOUNT_REVERSAL') group by r.allocation_id having sum(l.total) = 0) x",
+                settlingPayment)).isEqualTo(1);
+    }
+
+    /**
+     * RC-01 (decisão 1725): quitação com desconto, estorno de uma parcela que NÃO quitou e nova quitação — o desconto
+     * não é concedido de novo (o job do razão não vai para DEAD) e há um único DESCONTO no razão e na prestação de contas.
+     */
+    @Test
+    void reversingAnInstallmentThatDidNotSettleDoesNotGrantTheDiscountAgain() {
+        provisionTenant("rc01");
+        publishPolicy(creditorA, StandardPolicyTerms.marketDefault());
+        assignProfile(manager, "GESTOR");
+        UUID sim = simulation(2, WHY, new PlanInput(2, null, null));
+        ProposalView proposal = propose(sim, 2, honorarium("20"), new PlanInput(2, null, null), null);
+        if ("PENDING_APPROVAL".equals(proposal.status())) {
+            asManager(() -> proposals.approve(proposal.id(), "Conferido"));
+        }
+        AgreementView agreement = acceptAndFormalize(proposal.id());
+        BigDecimal first = agreement.installments().get(0).amount();
+        BigDecimal second = agreement.installments().get(1).amount();
+        UUID firstPayment = pay(agreement, 1, first);
+        UUID settling = pay(agreement, 2, second);
+        assertThat(agreement(agreement.id()).status()).isEqualTo("SETTLED");
+        long discounts = count("select count(*) from debt.title_ledger_entry where entry_type = 'DISCOUNT'");
+        assertThat(discounts).isPositive();
+
+        publishAndAwait(new PaymentReversed(Ids.newId(), tenant, Instant.now(), Ids.newId(), firstPayment, debtor,
+                creditorA, portfolioA, agreement.id(), first, "Chargeback"), "negotiation.payment-reversed");
+        drainJobs("negotiation.");
+        pay(agreement, 1, first);
+
+        assertThat(agreement(agreement.id()).status()).isEqualTo("SETTLED");
+        assertThat(count("select count(*) from shared.processing_job where type = 'negotiation.ledger_posting' "
+                + "and status = 'DEAD'")).isZero();
+        assertThat(asManager(() -> agreements.payments(agreement.id())))
+                .filteredOn(p -> "APPLIED".equals(p.status()))
+                .allSatisfy(p -> assertThat(p.ledgerStatus()).isEqualTo("POSTED"));
+        assertThat(count("select count(*) from debt.title_ledger_entry where entry_type = 'DISCOUNT'"))
+                .isEqualTo(discounts);
+        assertThat(count("select count(*) from debt.title_ledger_entry where entry_type = 'DISCOUNT' "
+                + "and reference_id <> ?", settling)).isZero();
+        assertThat(system(() -> debtTitles.get(title60)).status()).isEqualTo("SETTLED");
+        awaitTrue("recebimentos na prestação de contas", () -> count("select count(*) from settlement.receipt "
+                + "where agreement_id = ? and kind = 'PAYMENT'", agreement.id()) == 3);
+        assertThat(count("select count(distinct l.receipt_id) from settlement.receipt_line l "
+                + "join settlement.receipt r on r.id = l.receipt_id where r.agreement_id = ? and l.kind = 'DISCOUNT'",
+                agreement.id())).isEqualTo(1);
+    }
+
+    /**
+     * RC2-01 (decisão 1725): o preenchimento da V0759 só marca como concedido o desconto que um pagamento APPLIED já
+     * levou ao razão. Componente com desconto de 100% (multa; payable = 0) num acordo em curso não é marcado; depois da
+     * quitação, o razão tem o DISCOUNT desse componente, o título fica quitado e o preenchimento o marca.
+     */
+    @Test
+    void backfillOfV0759MarksOnlyTheDiscountAlreadyPosted() throws Exception {
+        provisionTenant("rc201");
+        publishPolicy(creditorA, StandardPolicyTerms.marketDefault());
+        assignProfile(manager, "GESTOR");
+        // 100% de desconto só cabe à vista na política de mercado: acordo de 1 parcela, paga em duas vezes
+        UUID sim = simulation(2, WHY, new PlanInput(1, null, null));
+        ComponentsView fullFine = new ComponentsView(null, null, null, new BigDecimal("100"), null, null);
+        ProposalView proposal = propose(sim, 2, fullFine, new PlanInput(1, null, null), null);
+        if ("PENDING_APPROVAL".equals(proposal.status())) {
+            asManager(() -> proposals.approve(proposal.id(), "Conferido"));
+        }
+        AgreementView agreement = acceptAndFormalize(proposal.id());
+        String fullDiscount = "select count(*) from negotiation.agreement_bucket where agreement_id = ? "
+                + "and part = 'FINE' and discount > 0 and payable = 0";
+        assertThat(count(fullDiscount, agreement.id())).as("componente com desconto de 100%").isPositive();
+
+        // acordo em curso (parcela paga em parte, título não quitado): o preenchimento não marca o desconto de 100%
+        BigDecimal total = agreement.installments().get(0).amount();
+        BigDecimal half = total.divide(new BigDecimal("2"), 2, java.math.RoundingMode.DOWN);
+        pay(agreement, 1, half);
+        assertThat(agreement(agreement.id()).status()).isNotEqualTo("SETTLED");
+        assertThat(system(() -> debtTitles.get(title60)).status()).isEqualTo("OPEN");
+        runV0759Backfill(agreement.id());
+        assertThat(count(fullDiscount + " and discount_granted", agreement.id())).isZero();
+
+        // quitação: o DISCOUNT da multa vai ao razão, o título fica quitado e o preenchimento passa a marcar
+        pay(agreement, 1, total.subtract(half));
+        assertThat(agreement(agreement.id()).status()).isEqualTo("SETTLED");
+        assertThat(count("select count(*) from debt.title_ledger_entry where title_id = ? and entry_type = 'DISCOUNT' "
+                + "and component = 'FINE'", title60)).isEqualTo(1);
+        assertThat(system(() -> debtTitles.get(title60)).status()).isEqualTo("SETTLED");
+        runV0759Backfill(agreement.id());
+        assertThat(count(fullDiscount + " and not discount_granted", agreement.id())).isZero();
+    }
+
+    /** Zera a marca do acordo e roda de novo o bloco de preenchimento da V0759, lido do próprio arquivo. */
+    private void runV0759Backfill(UUID agreementId) throws Exception {
+        String sql;
+        try (var in = getClass().getResourceAsStream(
+                "/db/migration/negotiation/V0759__negotiation_bucket_discount_granted.sql")) {
+            sql = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        String block = sql.substring(sql.indexOf("do $$"), sql.lastIndexOf("$$;") + 3);
+        system(() -> {
+            jdbcTemplate.update("update negotiation.agreement_bucket set discount_granted = false where agreement_id = ?",
+                    agreementId);
+            jdbcTemplate.execute(block);
+            return null;
+        });
     }
 
     @Test

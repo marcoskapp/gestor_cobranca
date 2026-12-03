@@ -43,6 +43,16 @@ interface OriginContractJpaRepository extends JpaRepository<OriginContract, UUID
     @Override
     List<OriginContract> findAllByIdIn(Collection<UUID> ids);
 
+    /** Mesma regra de {@code OriginContract#displayExternalId()}: a forma mascarada guardada, senão a gravada. */
+    @Override
+    @Query("""
+            select new br.com.gestorcobranca.debt.domain.repository.ContractDisplayRow(c.id, c.creditorId,
+                   coalesce(c.externalIdDisplay, c.externalId))
+              from OriginContract c where c.creditorId = :creditorId and c.id in :ids
+            """)
+    List<br.com.gestorcobranca.debt.domain.repository.ContractDisplayRow> findDisplayRows(UUID creditorId,
+                                                                                       Collection<UUID> ids);
+
     @Override
     @Query("select c.id from OriginContract c where c.debtorId = :debtorId order by c.id")
     List<UUID> findIdsByDebtorId(UUID debtorId);

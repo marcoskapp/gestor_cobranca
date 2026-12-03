@@ -175,7 +175,8 @@ public enum Permission {
     CREDITOR_STATEMENT_RESPOND("Portal do credor: aceitar ou contestar a prestação de contas"),
     CREDITOR_DISPUTE_RESPOND("Portal do credor: responder às contestações que aguardam o credor"),
     CREDITOR_PAYMENT_REPORT("Portal do credor: informar pagamento feito direto ao credor"),
-    CREDITOR_ACTIVITY_VIEW("Portal do credor: consultar a atividade dos usuários do próprio credor");
+    CREDITOR_ACTIVITY_VIEW("Portal do credor: consultar a atividade dos usuários do próprio credor"),
+    CREDITOR_RECONCILIATION_EXPORT("Portal do credor: baixar o arquivo de baixas para conciliação no sistema do credor");
 
     /**
      * Permissões exclusivas do operador da plataforma SaaS: só o perfil de sistema {@code PLATFORM_ADMIN} do tenant da
@@ -193,7 +194,7 @@ public enum Permission {
      */
     public static final java.util.Set<Permission> CREDITOR_ONLY = java.util.Collections.unmodifiableSet(
             java.util.EnumSet.of(CREDITOR_PORTAL_OVERVIEW, CREDITOR_STATEMENT_RESPOND, CREDITOR_DISPUTE_RESPOND,
-                    CREDITOR_PAYMENT_REPORT, CREDITOR_ACTIVITY_VIEW));
+                    CREDITOR_PAYMENT_REPORT, CREDITOR_ACTIVITY_VIEW, CREDITOR_RECONCILIATION_EXPORT));
 
     private final String description;
 

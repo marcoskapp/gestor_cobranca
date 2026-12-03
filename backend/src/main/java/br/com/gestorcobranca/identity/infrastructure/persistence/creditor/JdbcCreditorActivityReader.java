@@ -46,7 +46,7 @@ class JdbcCreditorActivityReader implements CreditorActivityReader {
                 from shared.access_log l
                 where l.actor_type = 'CREDITOR' and l.actor_id in (select id from people)
                   and l.event_type in (:accessEvents)
-                  and (l.event_type <> 'FILE_DOWNLOADED' or l.details ->> 'origin' = :downloadOrigin)
+                  and (l.event_type not in ('FILE_DOWNLOADED', 'DATA_EXPORTED') or l.details ->> 'origin' = :downloadOrigin)
                   and l.occurred_at >= cast(:since as timestamptz)
                   and l.occurred_at <= cast(:beforeAt as timestamptz)
                   and (l.occurred_at, l.id) < (cast(:beforeAt as timestamptz), cast(:beforeId as uuid))

@@ -158,6 +158,41 @@ class ErasedSubjectReturnIT extends IngestionTestSupport {
                 + "and action = 'debt_title.reversal_kept_settled'", ana.titleId())).isEqualTo(1);
     }
 
+    /**
+     * Estorno do desconto (decisão do responsável de 02/12/2026) num título quitado de titular eliminado: como o estorno
+     * do pagamento, o saldo volta, mas a cobrança não reabre (decisão 1603; RC-05 da revisão do arquivo de baixas).
+     */
+    @Test
+    void lateDiscountReversalOnSettledTitleOfErasedSubjectKeepsItSettled() {
+        ImportBatchView first = uploadCsv("R-42.csv", HEADER + "\n" + line(cpf(42), "Bia", "R-42", "90,00", null)
+                + "\n", "IMPORT");
+        runJobs();
+        UUID debtor = system(() -> jdbcTemplate.queryForObject("select debtor_id from ingestion.import_batch_row "
+                + "where batch_id = ? and debtor_id is not null", UUID.class, first.id()));
+        UUID title = system(() -> jdbcTemplate.queryForObject("select title_id from ingestion.import_batch_row "
+                + "where batch_id = ?", UUID.class, first.id()));
+        UUID payment = Ids.newId();
+        system(() -> ledger.applyPayment(new PaymentApplication(title, payment,
+                ComponentAmounts.principalOnly(new BigDecimal("80.00")), Instant.now())));
+        system(() -> ledger.applyDiscount(new DebtLedgerPort.DiscountApplication(title, Ids.newId(),
+                DebtLedgerPort.ConcessionType.DISCOUNT, ComponentAmounts.principalOnly(new BigDecimal("10.00")),
+                Instant.now(), "Desconto do acordo", payment)));
+        erase(debtor, cpf(42), "Bia");
+
+        system(() -> ledger.reversePayment(new PaymentReversal(title, payment, Instant.now(), "Pix devolvido")));
+        system(() -> ledger.reverseDiscount(new DebtLedgerPort.DiscountReversal(title, payment, Instant.now(),
+                "Pix devolvido")));
+
+        Map<String, Object> row = system(() -> jdbcTemplate.queryForMap("select status, open_balance "
+                + "from debt.debt_title where id = ?", title));
+        assertThat(row.get("status")).isEqualTo("SETTLED");
+        assertThat((BigDecimal) row.get("open_balance")).isEqualByComparingTo("90.00");
+        assertThat(count("select count(*) from shared.audit_event where entity_id = ? "
+                + "and action = 'debt_title.reversal_kept_settled'", title)).isEqualTo(2);
+        assertThat(count("select count(*) from shared.audit_event where entity_id = ? "
+                + "and action = 'debt_title.discount_reversed'", title)).isEqualTo(1);
+    }
+
     @Test
     void creditorOfTheContractWhereTheSubjectWasCoObligorIsNotified() {
         // Bia é avalista do contrato de Caio no credor A; o título de Caio está quitado

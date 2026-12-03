@@ -20,7 +20,9 @@ public final class CreditorActivityCatalog {
     /** Código curto exposto ao portal (o texto em linguagem do credor fica na tela). */
     public enum Activity {
         STATEMENT_ACKNOWLEDGED, STATEMENT_CONTESTED, DISPUTE_RESPONDED, PAYMENT_REPORTED, SIGNED_IN, SIGNED_OUT,
-        PASSWORD_CHANGED, MFA_ENROLLED, FILE_DOWNLOADED
+        PASSWORD_CHANGED, MFA_ENROLLED, FILE_DOWNLOADED,
+        /** Arquivo de baixas gerado no portal (SEG-20261202-13). */
+        FILE_EXPORTED
     }
 
     /** Ações de auditoria da própria pessoa do credor que aparecem. */
@@ -61,13 +63,17 @@ public final class CreditorActivityCatalog {
             "dispute.creditor_requested", "dispute.creditor_request_cancelled", "dispute.creditor_request_overdue",
             "creditor_authorization.requested", "creditor_authorization.decided");
 
-    /** Tipos do log de acesso da própria pessoa que aparecem ({@code FILE_DOWNLOADED} só com a origem do portal). */
+    /**
+     * Tipos do log de acesso da própria pessoa que aparecem ({@code FILE_DOWNLOADED} e {@code DATA_EXPORTED} só com a
+     * origem do portal: o arquivo de baixas, SEG-20261202-13).
+     */
     private static final Map<AccessEventType, Activity> ACCESS = new EnumMap<>(Map.of(
             AccessEventType.LOGIN_SUCCESS, Activity.SIGNED_IN,
             AccessEventType.LOGOUT, Activity.SIGNED_OUT,
             AccessEventType.PASSWORD_CHANGED, Activity.PASSWORD_CHANGED,
             AccessEventType.MFA_ENROLLED, Activity.MFA_ENROLLED,
-            AccessEventType.FILE_DOWNLOADED, Activity.FILE_DOWNLOADED));
+            AccessEventType.FILE_DOWNLOADED, Activity.FILE_DOWNLOADED,
+            AccessEventType.DATA_EXPORTED, Activity.FILE_EXPORTED));
 
     /**
      * Tipos do log de acesso que não aparecem: falhas e recusas (segurança, investigadas pela assessoria), renovação de
@@ -83,7 +89,7 @@ public final class CreditorActivityCatalog {
             AccessEventType.ROLE_CHANGED, AccessEventType.PERMISSION_CHANGED, AccessEventType.SCOPE_CHANGED,
             AccessEventType.ACCESS_DENIED, AccessEventType.SCOPE_DENIED, AccessEventType.UNAUTHENTICATED,
             AccessEventType.SENSITIVE_DATA_VIEWED, AccessEventType.PERSONAL_DATA_SEARCHED,
-            AccessEventType.COMPENSATION_DATA_VIEWED, AccessEventType.DATA_EXPORTED, AccessEventType.WEBHOOK_REJECTED,
+            AccessEventType.COMPENSATION_DATA_VIEWED, AccessEventType.WEBHOOK_REJECTED,
             AccessEventType.DISPUTE_LINK_REJECTED, AccessEventType.MALWARE_DETECTED,
             AccessEventType.INBOUND_MAIL_REJECTED, AccessEventType.PORTAL_LOGIN_SUCCESS,
             AccessEventType.PORTAL_LOGIN_FAILURE, AccessEventType.PORTAL_CODE_REQUESTED,
@@ -107,7 +113,7 @@ public final class CreditorActivityCatalog {
             "statement_export", "STATEMENT_FILE",
             "dispute_evidence", "DISPUTE_DOCUMENT");
 
-    /** Origem exigida no {@code FILE_DOWNLOADED} (downloads feitos no portal do credor). */
+    /** Origem exigida no {@code FILE_DOWNLOADED} e no {@code DATA_EXPORTED} (feitos no portal do credor). */
     public static final String PORTAL_ORIGIN = "creditor_portal";
 
     private CreditorActivityCatalog() {

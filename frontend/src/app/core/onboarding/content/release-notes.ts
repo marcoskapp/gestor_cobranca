@@ -3,6 +3,16 @@ import { ReleaseNote } from '../onboarding.models';
 /** Central de novidades, da mais recente para a mais antiga. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 49,
+    date: '2026-12-02',
+    title: 'Prestação de contas transparente e arquivo de baixas do credor',
+    items: [
+      { text: 'No portal do credor, a ficha do demonstrativo mostra o que entrou nele: cada pagamento, estorno e desconto por título, com o acordo, a divisão do valor (principal, juros, multa, encargos e honorários), os honorários, a comissão com o percentual e o efeito no repasse, com as somas por tipo para conferir com o Recuperado. O titular com dados eliminados aparece com o número mascarado.', route: '/prestacao-de-contas/demonstrativos' },
+      { text: 'Os perfis Financeiro e Gestão de recuperação do credor baixam o "Arquivo de baixas" do período que escolherem, para dar baixa no sistema deles: pagamentos confirmados (e conciliados, quando a carteira exige), estornos e descontos, cada linha com o demonstrativo em que o valor foi incluído ou em branco quando ainda vai entrar no próximo. O download aparece em "Minha atividade".', route: '/prestacao-de-contas/demonstrativos' },
+      { text: 'O estorno de um pagamento que concedeu desconto também estorna o desconto: no razão do título aparece o lançamento "Estorno do desconto" e o saldo volta inteiro.', route: '/titulos' },
+    ],
+  },
+  {
     version: 48,
     date: '2026-12-02',
     title: 'Portal do credor com a marca do credor',

@@ -47,4 +47,24 @@ class PaymentConfirmedCompatibilityTest {
         assertThat(read.receivedByInformed()).isFalse();
         assertThat(read.receivedByCreditor()).isFalse();
     }
+
+    @Test
+    void allocationKeepsComponentsAndStoredAllocationWithoutThemIsUnknown() {
+        PaymentConfirmed.Allocation detailed = new PaymentConfirmed.Allocation(UUID.randomUUID(), null,
+                new BigDecimal("100.00"), "T-1", 10, new BigDecimal("10.00"), new PaymentConfirmed.Components(
+                new BigDecimal("80.00"), new BigDecimal("5.00"), new BigDecimal("5.00"), BigDecimal.ZERO,
+                new BigDecimal("10.00")), "SETTLED");
+        PaymentConfirmed.Allocation read = mapper.readValue(mapper.writeValueAsString(detailed),
+                PaymentConfirmed.Allocation.class);
+        assertThat(read).isEqualTo(detailed);
+        assertThat(read.components().total()).isEqualByComparingTo("100.00");
+
+        String stored = """
+                {"titleId":"8d6f1c1e-0000-4000-8000-000000000006","agreementInstallmentId":null,"amount":10.00,
+                 "titleReference":"T-1","daysPastDue":3,"honorariumAmount":1.00}""";
+        PaymentConfirmed.Allocation old = mapper.readValue(stored, PaymentConfirmed.Allocation.class);
+        // sem a decomposição (evento anterior ao campo): a prestação de contas mostra "componentes não disponíveis"
+        assertThat(old.components()).isNull();
+        assertThat(old.titleStatusAfter()).isNull();
+    }
 }

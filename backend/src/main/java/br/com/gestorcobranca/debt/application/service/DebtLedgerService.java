@@ -87,8 +87,18 @@ class DebtLedgerService implements DebtLedgerPort {
         Guard.require(discount.type() != null, "ledger.discount_type_invalid", "Tipo de concessão obrigatório");
         LedgerEntryType type = discount.type() == ConcessionType.DISCOUNT ? LedgerEntryType.DISCOUNT : LedgerEntryType.WRITE_OFF;
         return post(discount.titleId(), title -> TitleLedger.applyDiscount(title, recorder.existingEntries(title), type,
-                discount.agreementId(), parts(discount.parts()), discount.occurredAt(), discount.reason()),
-                "debt_title.discount_applied", Trigger.DISCOUNT);
+                discount.agreementId(), discount.paymentId(), parts(discount.parts()), discount.occurredAt(),
+                discount.reason()), "debt_title.discount_applied", Trigger.DISCOUNT);
+    }
+
+    @Override
+    public LedgerResult reverseDiscount(DiscountReversal reversal) {
+        Guard.require(reversal.paymentId() != null, "ledger.payment_required", "Pagamento obrigatório");
+        // como o estorno do pagamento, pode reabrir título de titular eliminado: devedor travado antes (decisão 1602)
+        Optional<Debtor> holder = holderLock.lockForShare(reversal.titleId());
+        return post(reversal.titleId(), title -> TitleLedger.reverseDiscount(title, recorder.existingEntries(title),
+                reversal.paymentId(), reversal.reversedAt(), reversal.reason()), "debt_title.discount_reversed",
+                Trigger.DISCOUNT_REVERSAL, holder);
     }
 
     @Override

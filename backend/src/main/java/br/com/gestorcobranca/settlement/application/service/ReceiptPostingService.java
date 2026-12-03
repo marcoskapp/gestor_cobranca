@@ -44,6 +44,8 @@ import java.util.UUID;
  *   <li>{@code PaymentReversed} → compensação proporcional nos recebimentos da alocação; estorno que chega
  *       antes do recebimento fica guardado e é aplicado quando ele chegar.</li>
  * </ul>
+ * No mesmo lançamento grava as linhas movimento × título ({@link MovementPosting}) e a disponibilidade no arquivo de
+ * baixas do credor ({@link MovementAvailability}).
  */
 @Component
 class ReceiptPostingService {
@@ -57,9 +59,14 @@ class ReceiptPostingService {
     private final RatingService rating;
     private final SettlementMetrics metrics;
     private final JsonCodec json;
+    private final MovementPosting movementLines;
+    private final MovementAvailability availability;
 
     ReceiptPostingService(ReceiptRepository receipts, SettlementFactRepository facts, SettlementSources sources,
-                          SettlementLocks locks, RatingService rating, SettlementMetrics metrics, JsonCodec json) {
+                          SettlementLocks locks, RatingService rating, SettlementMetrics metrics, JsonCodec json,
+                          MovementPosting movementLines, MovementAvailability availability) {
+        this.movementLines = movementLines;
+        this.availability = availability;
         this.receipts = receipts;
         this.facts = facts;
         this.sources = sources;
@@ -87,8 +94,10 @@ class ReceiptPostingService {
             // recuperação de acordo = valor aplicado pelo negotiation (AgreementPaymentRecorded)
             return;
         }
-        locks.lockAllocation(e.paymentId());
         Optional<PaymentFacts> payment = lookups.paymentOfAllocation(e.paymentId());
+        // lock do pagamento antes do da alocação (a mesma ordem da conciliação, MovementAvailability)
+        payment.map(PaymentFacts::paymentId).ifPresent(locks::lockPayment);
+        locks.lockAllocation(e.paymentId());
         // quem recebeu vem do evento (fonte única, RS-102); evento no formato anterior ao campo (nulo) mantém a dedução
         // pela consulta ao payment (ADR-0004, decisão 1630)
         ReceivedBy receivedBy = receivedBy(e.receivedByInformed(), e.receivedByCreditor(), payment);
@@ -116,6 +125,8 @@ class ReceiptPostingService {
                     e.creditorId(), e.portfolioId(), null, null, e.debtorId(), Money.of(line.amount()), honorarium,
                     line.daysPastDue(), PaymentType.LUMP_SUM, receivedBy, false, e.method(), e.source(), paidOn,
                     json.toJson(detail))));
+            movementLines.titlePayment(receipt, line);
+            availability.posted(receipt, payment.map(PaymentFacts::reconciled).orElse(false));
             metrics.receipt(ReceiptKind.PAYMENT.name(), "recorded");
             created.add(receipt);
         }
@@ -132,6 +143,9 @@ class ReceiptPostingService {
             metrics.eventIgnored("agreement_payment_recorded", e.status() == null ? "unknown" : e.status().toLowerCase());
             return;
         }
+        Optional<PaymentFacts> payment = lookups.paymentOfAllocation(e.paymentId());
+        // lock do pagamento antes do da alocação (a mesma ordem da conciliação, MovementAvailability)
+        payment.map(PaymentFacts::paymentId).ifPresent(locks::lockPayment);
         locks.lockAllocation(e.paymentId());
         if (!receipts.findByAllocationIdAndKind(e.paymentId(), ReceiptKind.PAYMENT).isEmpty()) {
             metrics.receipt(ReceiptKind.PAYMENT.name(), "duplicate");
@@ -140,7 +154,6 @@ class ReceiptPostingService {
         AgreementPaymentFacts d = lookups.agreementPayment(e.agreementId(), e.paymentId())
                 .orElseThrow(() -> new IllegalStateException("Distribuição do pagamento " + e.paymentId()
                         + " não encontrada no acordo " + e.agreementId()));
-        Optional<PaymentFacts> payment = lookups.paymentOfAllocation(e.paymentId());
         // quem recebeu vem do evento do negotiation, que o repete do PaymentConfirmed (fonte única, RS-102); evento no
         // formato anterior ao campo (nulo) mantém a dedução pela consulta ao payment (ADR-0004, decisão 1630)
         ReceivedBy receivedBy = receivedBy(e.receivedByInformed(), e.receivedByCreditor(), payment);
@@ -163,6 +176,8 @@ class ReceiptPostingService {
                 null, e.agreementId(), e.debtorId(), applied, honorarium, (int) Math.min(Integer.MAX_VALUE,
                 d.maxDaysOverdue()), d.installmentCount() <= 1 ? PaymentType.LUMP_SUM : PaymentType.INSTALLMENTS,
                 receivedBy, d.renegotiationNumber() > 0, d.method(), d.source(), date(d.paidAt()), json.toJson(detail))));
+        movementLines.agreementPayment(receipt, d, e.agreementStatus());
+        availability.posted(receipt, payment.map(PaymentFacts::reconciled).orElse(false));
         metrics.receipt(ReceiptKind.PAYMENT.name(), "recorded");
         List<Receipt> created = new ArrayList<>(List.of(receipt));
         created.addAll(applyPendingNotices(e.paymentId()));
@@ -170,6 +185,11 @@ class ReceiptPostingService {
     }
 
     void paymentReversed(PaymentReversed e) {
+        // pagamento dos recebimentos já lançados (fato imutável, lido antes do lock): lock do pagamento antes do da
+        // alocação, a mesma ordem do lançamento e da conciliação; sem recebimento, o estorno fica guardado e é aplicado
+        // no lançamento (que já segura o lock do pagamento)
+        receipts.findByAllocationIdAndKind(e.paymentId(), ReceiptKind.PAYMENT).stream().map(Receipt::getPaymentId)
+                .filter(java.util.Objects::nonNull).findFirst().ifPresent(locks::lockPayment);
         locks.lockAllocation(e.paymentId());
         if (facts.findNotice(e.reversalId()).isPresent()) {
             metrics.receipt(ReceiptKind.REVERSAL.name(), "duplicate");
@@ -238,6 +258,8 @@ class ReceiptPostingService {
                     .divide(nets.get(i).amount(), 12, RoundingMode.HALF_EVEN));
             Receipt reversal = receipts.save(withBalance.get(i).reversal(share, honorarium, notice.getReversalId(),
                     notice.getReason(), notice.getReversedOn()));
+            movementLines.reversal(reversal, withBalance.get(i));
+            availability.posted(reversal, false);
             metrics.receipt(ReceiptKind.REVERSAL.name(), "recorded");
             created.add(reversal);
         }

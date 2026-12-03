@@ -124,6 +124,15 @@ class SettlementFlowIT extends SettlementTestSupport {
         assertThat(detail.detail().toString()).contains("INSTALLMENT", "T-60/1", "T-30/2");
         assertThat(count("select count(*) from shared.business_event where event_type = 'commission.accrued' "
                 + "and tenant_id = ?", tenant)).isEqualTo(1);
+        // linhas por título do recebimento do acordo (transparência, ADR 0013): T-60 e T-30, parcela 1, componentes
+        assertThat(count("select count(*) from settlement.receipt_line where receipt_id = ? and kind = 'PAYMENT' "
+                + "and components_known and installment_numbers = '{1}' and agreement_status_after is not null",
+                receipt.id())).isEqualTo(2);
+        assertThat(decimal("select sum(total) from settlement.receipt_line where receipt_id = ?", receipt.id()))
+                .isEqualByComparingTo(amount);
+        // carteira exige conciliação (decisão 106): ainda não sai no arquivo de baixas
+        assertThat(count("select count(*) from settlement.receipt_availability where receipt_id = ?", receipt.id()))
+                .isZero();
 
         // demonstrativo do período encerrado ontem: pagamento ainda não conciliado fica pendente
         LocalDate start = today.minusDays(10);
@@ -148,6 +157,11 @@ class SettlementFlowIT extends SettlementTestSupport {
                 "text/csv", bytes.length, new ByteArrayInputStream(bytes))));
         drainJobs("payment.");
         awaitTrue("pagamento conciliado", () -> "RECONCILED".equals(asFinance1(() -> payments.get(payment.id())).status()));
+        // a conciliação (PaymentReconciled) libera o recebimento no arquivo de baixas
+        awaitTrue("recebimento disponível pela conciliação", () -> count("select count(*) from "
+                + "settlement.receipt_availability where receipt_id = ? and basis = 'RECONCILED'", receipt.id()) == 1);
+        assertThat(count("select count(*) from settlement.payment_reconciliation where payment_id = ?", payment.id()))
+                .isEqualTo(1);
 
         StatementView calculated = asFinance1(() -> statements.calculate(created.id()));
         assertThat(calculated.totals().receipts()).isEqualTo(1);
@@ -269,6 +283,13 @@ class SettlementFlowIT extends SettlementTestSupport {
                 + "and kind = 'REVERSAL' and rating_status = 'RATED'", allocation) == 1);
         assertThat(count("select count(*) from shared.business_event where event_type = 'commission.reversed' "
                 + "and tenant_id = ?", tenant)).isEqualTo(1);
+        // estorno: linhas ESTORNO com o rateio gravado (soma = −valor) e disponíveis depois do original
+        assertThat(decimal("select sum(l.total) from settlement.receipt_line l join settlement.receipt r "
+                + "on r.id = l.receipt_id where r.allocation_id = ? and l.kind = 'REVERSAL' "
+                + "and l.reverses_line_id is not null", allocation)).isEqualByComparingTo(amount.negate());
+        assertThat(count("select count(*) from settlement.receipt_availability a join settlement.receipt r "
+                + "on r.id = a.receipt_id where r.allocation_id = ? and r.kind = 'REVERSAL' and a.basis = 'REVERSAL'",
+                allocation)).isEqualTo(1);
         // filtros do razão usados pelo drill-down do painel de recuperação: tipo (recebimento × estorno) e carteira
         assertThat(asFinance1(() -> ledger.receipts(new ReceiptFilter(creditorA, agreement.id(), null, null, null, null,
                 null, "REVERSAL"), PageQuery.of(0, 10))).content()).extracting(ReceiptView::kind).containsExactly("REVERSAL");

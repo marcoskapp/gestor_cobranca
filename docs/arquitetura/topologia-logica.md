@@ -126,6 +126,7 @@ flowchart BT
 | `DisputeStatusChanged` | collection | campaign, negotiation |
 | `AgreementStatusChanged`, `InstallmentStatusChanged` | negotiation | collection, campaign, settlement, portal |
 | `PaymentConfirmed`, `PaymentReversed` | payment | collection, campaign, settlement, scoring |
+| `PaymentReconciled` | payment | settlement (disponibilidade no arquivo de baixas do credor — ADR-0013) |
 | `PaymentInstructionStatusChanged` | payment | assistant (entrega do Pix gerado na conversa e conversão — ADR-0009) |
 | `MessageStatusChanged` | communication | collection, campaign, assistant |
 | `CallCompleted` | telephony | collection, scoring |

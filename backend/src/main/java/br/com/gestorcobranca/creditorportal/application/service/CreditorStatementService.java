@@ -10,11 +10,24 @@ import br.com.gestorcobranca.settlement.application.port.in.creditor.CreditorSet
 import br.com.gestorcobranca.settlement.application.port.in.creditor.CreditorSettlementUseCases.CreditorStatementDetail;
 import br.com.gestorcobranca.settlement.application.port.in.creditor.CreditorSettlementUseCases.CreditorStatementSummary;
 import br.com.gestorcobranca.settlement.application.port.in.creditor.CreditorSettlementUseCases.CreditorTotals;
+import br.com.gestorcobranca.settlement.application.port.in.creditor.CreditorSettlementUseCases.CreditorComponents;
+import br.com.gestorcobranca.settlement.application.port.in.creditor.CreditorSettlementUseCases.CreditorMovement;
+import br.com.gestorcobranca.settlement.application.port.in.creditor.CreditorSettlementUseCases.CreditorMovementPage;
+import br.com.gestorcobranca.settlement.application.port.in.creditor.CreditorSettlementUseCases.CreditorMovementTotals;
+import br.com.gestorcobranca.settlement.application.port.in.creditor.CreditorSettlementUseCases.CreditorReconciliationFile;
+import br.com.gestorcobranca.shared.domain.BusinessRuleException;
 import br.com.gestorcobranca.shared.domain.Guard;
+import br.com.gestorcobranca.shared.domain.TemporarilyUnavailableException;
+import br.com.gestorcobranca.shared.paging.PageQuery;
+import br.com.gestorcobranca.shared.security.ScopeAccessDeniedException;
 import br.com.gestorcobranca.shared.security.StepUpPurpose;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,10 +38,62 @@ class CreditorStatementService implements CreditorStatementUseCases {
 
     private final CreditorSettlementUseCases settlement;
     private final CreditorStepUp stepUp;
+    private final CreditorPortalMetrics metrics;
+    private final Clock clock;
 
-    CreditorStatementService(CreditorSettlementUseCases settlement, CreditorStepUp stepUp) {
+    CreditorStatementService(CreditorSettlementUseCases settlement, CreditorStepUp stepUp, CreditorPortalMetrics metrics,
+                             Clock clock) {
         this.settlement = settlement;
         this.stepUp = stepUp;
+        this.metrics = metrics;
+        this.clock = clock;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public MovementPage movements(UUID statementId, String kind, UUID focus, PageQuery page) {
+        CreditorMovementPage p = settlement.statementMovements(statementId, kind, focus, page);
+        CreditorMovementTotals t = p.totals();
+        return new MovementPage(p.content().stream().map(CreditorStatementService::movement).toList(), p.page(),
+                p.size(), p.totalElements(), p.totalPages(),
+                new MovementTotals(t.payments(), t.reversals(), t.discounts(), t.discountReversals()), p.focusId());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ReconciliationFile reconciliationFile(LocalDate from, LocalDate to) {
+        Instant start = Instant.now(clock);
+        try {
+            CreditorReconciliationFile f = settlement.reconciliationFile(from, to);
+            metrics.reconciliationExport("generated", Duration.between(start, Instant.now(clock)), f.rows());
+            return new ReconciliationFile(new FileContent(f.fileName(), f.contentType(), f.size(), f.sha256(),
+                    f.content()), f.layoutVersion());
+        } catch (BusinessRuleException e) {
+            metrics.reconciliationExport("reconciliation.too_large".equals(e.code()) ? "too_large" : "invalid",
+                    Duration.between(start, Instant.now(clock)), -1);
+            throw e;
+        } catch (ScopeAccessDeniedException e) {
+            metrics.reconciliationExport("denied", Duration.between(start, Instant.now(clock)), -1);
+            throw e;
+        } catch (TemporarilyUnavailableException e) {
+            // duração máxima da geração (503 reconciliation.timeout, AQ-07)
+            metrics.reconciliationExport("timeout", Duration.between(start, Instant.now(clock)), -1);
+            throw e;
+        } catch (RuntimeException e) {
+            metrics.reconciliationExport("failed", Duration.between(start, Instant.now(clock)), -1);
+            throw e;
+        }
+    }
+
+    private static Movement movement(CreditorMovement m) {
+        CreditorComponents c = m.components();
+        return new Movement(m.id(), m.kind(), m.reversesId(), m.reversedStatementId(), m.reversedStatementSequence(),
+                m.occurredOn(), m.paidOn(), m.titleReference(), m.referenceMasked(), m.contractReference(),
+                m.agreementId(), m.agreementAmount(), m.agreementInstallmentCount(), m.installmentNumbers(), m.method(),
+                m.receivedBy(), c == null ? null : new Components(c.principal(), c.interest(), c.fine(), c.fees(),
+                c.honorarium()), m.total(), m.agencyHonorarium(), m.creditorHonorarium(), m.commission(),
+                m.commissionRate(), m.commissionRule(), m.fixedFee(), m.transferEffect(), m.titleStatusAfter(),
+                m.agreementStatusAfter(), m.currentTitleStatus());
     }
 
     @Override

@@ -23,7 +23,10 @@ import java.util.UUID;
  *   <li>{@code payable} = gross − discount: quanto o devedor paga neste componente;</li>
  *   <li>{@code recognized}: quanto já está lançado como encargo no razão (inicialmente o reconhecido
  *       antes do acordo; cresce à medida que pagamentos exigem reconhecimento);</li>
- *   <li>{@code paid}: quanto dos pagamentos do acordo foi distribuído aqui.</li>
+ *   <li>{@code paid}: quanto dos pagamentos do acordo foi distribuído aqui;</li>
+ *   <li>{@code discountGranted}: o desconto já foi concedido (lançado com o pagamento que quitou o título). Fica
+ *       concedido enquanto esse pagamento não for estornado: o estorno de outra parcela não o desfaz e a nova quitação
+ *       não o concede de novo (decisão 1725).</li>
  * </ul>
  */
 @Entity
@@ -55,6 +58,9 @@ public class AgreementBucket extends TenantScopedEntity {
 
     @Column(name = "paid", nullable = false, precision = 19, scale = 2)
     private Money paid;
+
+    @Column(name = "discount_granted", nullable = false)
+    private boolean discountGranted;
 
     protected AgreementBucket() {
     }
@@ -99,6 +105,24 @@ public class AgreementBucket extends TenantScopedEntity {
         if (plannedCharge != null && plannedCharge.isPositive()) {
             recognized = recognized.minus(plannedCharge);
         }
+    }
+
+    /** Desconto a conceder na quitação do título: o valor na primeira vez, zero se já concedido (decisão 1725). */
+    Money grantDiscount() {
+        if (discountGranted || !discount.isPositive()) {
+            return Money.ZERO;
+        }
+        discountGranted = true;
+        return discount;
+    }
+
+    /** O pagamento que concedeu o desconto foi estornado: a próxima quitação concede de novo. */
+    void revokeDiscount() {
+        discountGranted = false;
+    }
+
+    public boolean isDiscountGranted() {
+        return discountGranted;
     }
 
     /** Encargo que falta reconhecer para que o razão mostre o valor bruto na quitação. */

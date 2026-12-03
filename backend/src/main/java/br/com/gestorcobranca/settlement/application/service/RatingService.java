@@ -50,10 +50,13 @@ class RatingService {
     private final BusinessEventLogger businessEvents;
     private final SettlementMetrics metrics;
     private final Clock clock;
+    private final MovementAvailability availability;
 
     RatingService(ReceiptRepository receipts, CommissionEntryRepository entries, CommissionRuleSetRepository ruleSets,
                   SettlementSources sources, SettlementLocks locks, RulesCodec codec, SettlementViews views,
-                  BusinessEventLogger businessEvents, SettlementMetrics metrics, Clock clock) {
+                  BusinessEventLogger businessEvents, SettlementMetrics metrics, Clock clock,
+                  MovementAvailability availability) {
+        this.availability = availability;
         this.receipts = receipts;
         this.entries = entries;
         this.ruleSets = ruleSets;
@@ -127,6 +130,8 @@ class RatingService {
         CommissionEntry entry = entries.save(CommissionEntry.accrual(r, ruleSet, rating, views.memoryJson(rating)));
         r.markRated(Instant.now(clock));
         receipts.save(r);
+        // com a regra conhecida, a exigência de conciliação decide quando o recebimento sai no arquivo de baixas
+        availability.rated(r, rules.reconciliationRequired());
         metrics.rating(r.getKind().name(), "rated");
         businessEvents.log(base(BusinessEventTypes.COMMISSION_ACCRUED, r, entry).amount(r.getAmount())
                 .attr("commission", rating.commission().amount()).attr("fixedFee", rating.fixedFee().amount())

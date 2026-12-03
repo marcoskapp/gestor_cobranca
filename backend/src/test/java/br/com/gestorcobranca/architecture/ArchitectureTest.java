@@ -346,6 +346,51 @@ class ArchitectureTest {
                 .check(classes);
     }
 
+    /**
+     * A referência de exibição dos títulos ({@code debt :: references}, ADR 0013) é só do settlement, para o arquivo de
+     * baixas e a ficha do demonstrativo no portal do credor (exceção à decisão 5 do settlement).
+     */
+    @Test
+    void onlySettlementReadsTitleDisplayReferences() {
+        noClasses().that().resideOutsideOfPackages(ROOT + ".settlement..", ROOT + ".debt..")
+                .should().dependOnClassesThat().resideInAPackage(ROOT + ".debt.application.port.in.references..")
+                .because("a referência do título só sai do debt para o arquivo de baixas do credor (ADR 0013)")
+                .check(classes);
+    }
+
+    /**
+     * O arquivo de baixas e a ficha do demonstrativo (RS-130) nunca leem a referência do título gravada no recebimento
+     * (pode ter o CPF do titular depois da anonimização): só a de exibição do debt. Nem reaproveitam a exportação do
+     * demonstrativo, que a lê.
+     */
+    @Test
+    void reconciliationNeverReadsRawTitleReference() {
+        noClasses().that().resideInAPackage(ROOT + ".settlement.application.service.reconciliation..")
+                .or().haveFullyQualifiedName(ROOT + ".settlement.infrastructure.persistence.JdbcReconciliationMovements")
+                .should().callMethod(ROOT + ".settlement.domain.model.Receipt", "getTitleReference")
+                .orShould().callMethod(ROOT + ".settlement.application.port.out.SettlementSources$ComponentShare",
+                        "titleReference")
+                .orShould().dependOnClassesThat().haveFullyQualifiedName(
+                        ROOT + ".settlement.application.service.SettlementExportService")
+                .because("a referência do título no arquivo de baixas vem só de debt :: references (RS-130)")
+                .check(classes);
+    }
+
+    /**
+     * O arquivo de baixas é gerado na hora e não guardado (RS-134), e nunca vira um arquivo do demonstrativo: não muda
+     * os arquivos nem os hashes vistos no aceite (RS-137).
+     */
+    @Test
+    void reconciliationFileIsNotASettlementExport() {
+        noClasses().that().resideInAPackage(ROOT + ".settlement.application.service.reconciliation..")
+                .should().dependOnClassesThat().haveFullyQualifiedName(ROOT + ".settlement.domain.model.SettlementExport")
+                .orShould().dependOnClassesThat().haveFullyQualifiedName(ROOT + ".shared.storage.FileStorage")
+                .orShould().dependOnClassesThat().haveFullyQualifiedName(
+                        ROOT + ".settlement.domain.repository.SettlementStatementRepository")
+                .because("o arquivo de baixas não é guardado nem entra nos arquivos do demonstrativo (RS-134, RS-137)")
+                .check(classes);
+    }
+
     @Test
     void springDataRepositoriesLiveInPersistence() {
         classes().that().areAssignableTo(org.springframework.data.repository.Repository.class)

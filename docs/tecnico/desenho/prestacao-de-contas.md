@@ -61,6 +61,57 @@ Quem recebeu o dinheiro (`ReceivedBy`) vem do evento (H07 parte 2b, RS-102; deci
 
 Serialização: lock consultivo por alocação (eventos da mesma alocação), por credor (apuração × cálculo do demonstrativo) e por acordo (valor fixo devido uma vez); índices únicos `(alocação, título)` e `(estorno, recebimento)`; `shared.consumed_event`. Recebimentos: colunas de fato imutáveis (gatilho `receipt_guard` + privilégio de coluna); `commission_entry` e `statement_export`: só `INSERT`.
 
+## 4a. Movimentos por título e disponibilidade no arquivo de baixas (`V0903`, 02/12/2026)
+
+Fonte da ficha do demonstrativo e do arquivo de baixas do portal do credor
+([portal-credor.md](portal-credor.md) §3i, [layout](../../negocio/layout-baixas-credor.md)); decisões 1684–1699;
+[ADR-0013](../../arquitetura/adr/0013-settlement-le-referencia-do-titulo-pelo-debt.md).
+
+- **`settlement.receipt_line`** (`ReceiptLine`, só inclusão: gatilho `shared.forbid_mutation` e `revoke update,
+  delete`): uma linha por movimento × título, gravada por `MovementPosting` **no mesmo lançamento** do recebimento
+  (`ReceiptPostingService`). Id = `id_movimento` do arquivo. `kind` = `PAYMENT`, `REVERSAL`, `DISCOUNT`,
+  `DISCOUNT_REVERSAL`, `WRITE_OFF` (reservado); `reverses_line_id` nos estornos; `title_id` obrigatório; `agreement_id`,
+  `installment_numbers int[]`; `principal`, `interest`, `fine`, `fees`, `honorarium` e `total` (`check`: total = soma
+  quando `components_known`; componentes nulos quando não); `title_status_after` (avulso), `agreement_status_after`
+  (acordo); `occurred_on`. Únicos `(tenant_id, receipt_id, title_id, kind)` e um `DISCOUNT_REVERSAL` por desconto.
+  - avulso: uma linha com `PaymentConfirmed.Allocation.components`/`titleStatusAfter` (evento antigo, ou componentes
+    que não somam o valor → `components_known = false`);
+  - acordo: uma linha por título com os componentes de `paymentDistribution` (correção em `FEES`, juros do parcelamento
+    em `INTEREST`), as parcelas pagas e `AgreementPaymentRecorded.agreementStatus`; uma linha `DISCOUNT` por título com
+    `paymentDistribution.concessions` (desconto concedido por este pagamento, só o valor) — herda o demonstrativo e a
+    disponibilidade do recebimento;
+  - estorno: `REVERSAL` rateado entre as linhas do original pelo saldo líquido e, dentro da linha, pelos componentes
+    (`ReversalLineSplit`, maiores restos), gravado uma vez; no primeiro estorno, `DISCOUNT_REVERSAL` de cada desconto
+    ainda não estornado (o desconto volta junto com o pagamento; no razão do título, `debt.md` §16).
+  Recebimentos lançados antes da versão não têm linhas (pré-produção, sem carga dos antigos).
+- **`settlement.payment_reconciliation`** (uma por pagamento, só inclusão): gravada pelo consumidor de `PaymentReconciled`
+  (`settlement.payment-reconciled`, idempotente).
+- **`settlement.receipt_availability`** (uma por recebimento, só inclusão; índice
+  `(tenant_id, creditor_id, available_on, receipt_id)`): o dia em que o recebimento passou a sair no arquivo, gravado
+  por `MovementAvailability` a partir do lançamento, da apuração (`RatingService`, depois de `markRated`) e da
+  conciliação: pago ao credor → `CREDITOR_RECEIVED`; regra sem exigência de conciliação → `NOT_REQUIRED`; com exigência
+  (ou regra pendente, conservador) → `RECONCILED`; estorno → `REVERSAL`, só depois do original (e os estornos que
+  aguardavam saem junto). `insert ... on conflict do nothing`; lock consultivo do pagamento
+  (`SettlementLocks#lockPayment`) antes do da alocação no lançamento, no estorno e na conciliação. Métrica
+  `settlement.movement.availability{basis}`.
+- **Leitura** (`settlement.application.service.reconciliation`): `JdbcReconciliationMovements` (porta
+  `ReconciliationMovements`, lista branca de colunas, nunca `title_reference`), `MovementReader` (referência do título
+  pelo `debt :: references` em lotes de 1000 e rateio por linha dos honorários — pelo componente de honorários —,
+  comissão, valor fixo e efeito no repasse do recebimento) e `ReconciliationFileGenerator`/`ReconciliationFileWriter` (layout v1, `SpreadsheetSafety`, tetos).
+  Nunca vira `SettlementExport` nem usa `FileStorage` (`ArchitectureTest.reconciliationFileIsNotASettlementExport`).
+- **Custo real da geração** (AQ-02): o arquivo é montado em memória (até `max-bytes`, 20 MB) com a leitura em lotes de
+  2.000 linhas; até 2 gerações por instância (`CreditorExportGate`, uma por pessoa); cada comando SQL com
+  `statement_timeout` de 15 s e a geração inteira com `app.settlement.reconciliation.max-duration` (60 s, conferido
+  só quando há próximo lote → 503 `reconciliation.timeout`, `outcome=timeout`). Pico por instância ≈ 2 × (20 MB + um lote).
+- **Concorrência** (RC-02, decisão 1726): `MovementAvailability` decide sob o lock do credor, o mesmo da apuração. Ordem
+  das travas do settlement: pagamento → alocação → credor → acordo/despesa; cada caminho pega só um prefixo dessa ordem
+  (as travas que pega estão sempre nessa ordem; AQ-10). Recebimento com `payment_id` nulo em carteira que exige
+  conciliação nunca fica disponível (WARN e `settlement.movement.unavailable{reason=no_payment}`, AQ-09).
+- **Ficha** (decisões 1727 e 1728): `statementMovements(statementId, kind, focus, page)` devolve a página que contém o
+  movimento em foco (id de fora do demonstrativo é ignorado) e os totais por tipo do demonstrativo inteiro.
+- **Dívida registrada**: o `SettlementStatementCalculator` continua lendo a conciliação do payment de forma síncrona
+  (uma leitura por alocação candidata), em vez de `settlement.payment_reconciliation`.
+
 ## 5. Demonstrativo (ciclo e cálculo)
 
 `DRAFT → CALCULATED → REVIEWED → APPROVED → SENT → ACKNOWLEDGED | CONTESTED` (`CONTESTED → ACKNOWLEDGED` após a correção); `DRAFT/CALCULATED/REVIEWED → CANCELLED`. No envio grava-se o **prazo para o credor responder** (`response_due_on`, V0902): data do envio no fuso de negócio + `app.settlement.statement-response-days` (padrão 10 dias corridos; só lembrete — vencido, continua `SENT`), exposto na ficha interna (`StatementView.responseDueOn`) e no portal do credor ([portal-credor.md](portal-credor.md) §3f; decisão 1534). O valor é validado na partida (`SettlementProperties` com `@Min(1) @Max(90)`). **Fase intermediária da constraint (expand/contract, decisão 1557)**: nesta versão o `ck_statement_response_due` aceita prazo nulo (a versão anterior, no ar durante a troca, envia sem prazo); o demonstrativo enviado sem prazo aparece sem prazo e nunca vencido. Uma **migration futura de settlement**, depois de uma versão em produção, preenche os enviados sem prazo (envio + 10 dias) e aperta o check para `(sent_at is null) = (response_due_on is null)`. Um demonstrativo em aberto por credor; períodos contíguos e sem sobreposição (`exclude using gist`); período de até 3 meses; só calculado depois de encerrado. Sem datas, o sistema sugere o ciclo seguinte ao último demonstrativo (ou o último ciclo encerrado) pelo `settlementDay` do contrato: ciclo do dia D do mês M−1 ao dia D−1 do mês M.
@@ -112,11 +163,11 @@ As leituras de pagamento e acordo são feitas como processo do sistema (`SystemS
 
 ## 9. Eventos, logs e métricas
 
-Integração: consome `PaymentConfirmed`, `PaymentReversed`, `AgreementPaymentRecorded`, `AgreementAttributionRecorded`, `AgreementStatusChanged`, `LegalExpenseChanged`; publica `SettlementClosed` (novo, `shared.events.settlement`).
+Integração: consome `PaymentConfirmed`, `PaymentReversed`, `PaymentReconciled` (02/12/2026), `AgreementPaymentRecorded`, `AgreementAttributionRecorded`, `AgreementStatusChanged`, `LegalExpenseChanged`; publica `SettlementClosed` (novo, `shared.events.settlement`).
 
 Negócio (atributos em [logs-e-metricas.md](../logs-e-metricas.md) §3.8): `commission.accrued`, `commission.reversed`, `commission.rules_published`, `settlement.receipt_pending_rules`, `settlement.calculated`, `settlement.adjusted`, `settlement.closed`, `settlement.exported`, `settlement.sent`, `settlement.acknowledged`, `settlement.contested`, `settlement.transfer_recorded`. Comissão da assessoria não é dado pessoal: os eventos levam valores; nunca nome ou documento do devedor.
 
-Métricas: `settlement.position.duration{cache}`, `settlement.position.requests{cache}`, `settlement.receipts{kind,outcome}`, `settlement.ratings{kind,outcome}`, `settlement.events.ignored{type,reason}`, `settlement.expenses{kind,effect}`, `settlement.statements.transitions{status}`, `settlement.statement.calculate.duration`, `settlement.statement.receipts`, `settlement.adjustments{status}`, `settlement.exports{format}`, `settlement.transfers{direction,outcome}`, `settlement.rules.published`.
+Métricas: `settlement.position.duration{cache}`, `settlement.position.requests{cache}`, `settlement.receipts{kind,outcome}`, `settlement.ratings{kind,outcome}`, `settlement.events.ignored{type,reason}`, `settlement.expenses{kind,effect}`, `settlement.statements.transitions{status}`, `settlement.statement.calculate.duration`, `settlement.statement.receipts`, `settlement.adjustments{status}`, `settlement.exports{format}`, `settlement.transfers{direction,outcome}`, `settlement.rules.published`, `settlement.movement.availability{basis}`. O arquivo de baixas registra `DATA_EXPORTED` e `creditor_portal.reconciliation_exported` (§4a).
 
 ## 10. REST (`/api/v1/settlement`)
 
@@ -136,6 +187,7 @@ Métricas: `settlement.position.duration{cache}`, `settlement.position.requests{
 - `PaymentConfirmed.Allocation` + `titleReference`, `daysPastDue`, `honorariumAmount` (construtor da assinatura original mantido); o payment preenche nas alocações a títulos (atraso na data do pagamento; honorários = parte distribuída ao componente `HONORARIUM`).
 - `AgreementUseCases#paymentDistribution(agreementId, paymentId)` (negotiation): parcelas, títulos (com identificação no credor) e componentes de um pagamento aplicado, número de parcelas, maior atraso e renegociação.
 - `LegalExpenseChanged` publicado pelo legal; `SettlementClosed` publicado pelo settlement.
+- (02/12/2026) `PaymentConfirmed.Allocation` + `components` e `titleStatusAfter` (construtores anteriores mantidos); `PaymentDistributionView` + `concessions` (`ConcessionShareView`: título, componente, `DISCOUNT`/`WRITE_OFF`, valor); evento novo `PaymentReconciled` (payment); interface `debt :: references` (`TitleDisplayReferences`, ADR 0013).
 
 ## 12. Decisões
 
@@ -145,7 +197,7 @@ Métricas: `settlement.position.duration{cache}`, `settlement.position.requests{
 | 2 | Comissão apurada por recebimento, no lançamento, com a versão vigente na data do pagamento | Calcular só no fechamento | Percentuais por recebimento (sem progressão por volume); memória por lançamento; demonstrativo é soma |
 | 3 | Sem publicação que alcance pagamento já apurado; pendentes são apurados na publicação | Recalcular lançamentos | Reprodutibilidade (RB08): lançamento nunca muda |
 | 4 | Recuperação de acordo = valor aplicado pelo negotiation (`AgreementPaymentRecorded`), detalhe por `paymentDistribution` | Valor do `PaymentConfirmed` | Valor não aplicado (acordo encerrado/excedente) não é recuperação e pode ser realocado |
-| 5 | Detalhe do título avulso no próprio `PaymentConfirmed` (campos novos) | Settlement → debt | Grafo não permite; o payment já calcula a distribuição |
+| 5 | Detalhe do título avulso no próprio `PaymentConfirmed` (campos novos). **Revista em 02/12/2026 ([ADR-0013](../../arquitetura/adr/0013-settlement-le-referencia-do-titulo-pelo-debt.md))**: exceção estreita `debt :: references`, só para a referência de exibição do título, o contrato e a situação atual no arquivo de baixas e na ficha do portal do credor; o restante continua vindo dos eventos | Settlement → debt | Grafo não permite; o payment já calcula a distribuição. A cópia gravada no recebimento não acompanha a anonimização do titular (RS-130) |
 | 6 | Honorários da assessoria fora da base; fração configurável; padrão 100% assessoria | Comissão sobre o total | Prática usual: honorários cobrados do devedor remuneram a assessoria, comissão incide sobre o que é do credor |
 | 7 | Valor fixo no primeiro recebimento do acordo; estornado só no estorno integral desse recebimento | Por acordo formalizado | "Acordo não pago não remunera" (RB08) |
 | 8 | Conciliação exigida por regra para dinheiro na conta da assessoria; pagamento ao credor dispensa | Sempre exigir; nunca exigir | Prestação de contas "conciliada" sem travar o recebido fora da conta da assessoria |

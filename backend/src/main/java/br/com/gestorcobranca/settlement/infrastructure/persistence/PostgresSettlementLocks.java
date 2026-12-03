@@ -42,6 +42,12 @@ class PostgresSettlementLocks implements SettlementLocks {
         lock("settlement.creditor:" + creditorId);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockPayment(UUID paymentId) {
+        lock("settlement.payment:" + paymentId);
+    }
+
     private void lock(String key) {
         jdbc.query("select pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> null, key);
     }

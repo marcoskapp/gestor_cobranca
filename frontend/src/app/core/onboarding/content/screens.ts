@@ -1249,8 +1249,35 @@ export const SCREENS: readonly ScreenGuide[] = [
   // portal do credor (moldura própria, fora do shell): o Início tem tour leve, iniciado pelo botão da tela e sem
   // gravar o desfecho; as novidades destas telas ainda não aparecem no portal
   { key: 'creditor.home', version: 1, path: '/credor/:slug/inicio', tourId: 'creditor.home' },
-  { key: 'creditor.statements', version: 1, path: '/credor/:slug/prestacao-de-contas' },
-  { key: 'creditor.statement', version: 1, path: '/credor/:slug/prestacao-de-contas/:id' },
+  {
+    key: 'creditor.statements',
+    version: 2,
+    path: '/credor/:slug/prestacao-de-contas',
+    tourId: 'creditor.statements',
+    changes: [
+      {
+        version: 2,
+        items: [
+          '"Arquivo de baixas" (perfis Financeiro e Gestão de recuperação): planilha dos pagamentos, estornos e descontos do período escolhido, para dar baixa no sistema do credor, com o código de integridade conferido no download.',
+          '"Conhecer a tela" apresenta o período em aberto, os demonstrativos e o arquivo de baixas.',
+        ],
+      },
+    ],
+  },
+  {
+    key: 'creditor.statement',
+    version: 2,
+    path: '/credor/:slug/prestacao-de-contas/:id',
+    tourId: 'creditor.statement',
+    changes: [
+      {
+        version: 2,
+        items: [
+          '"O que entrou neste demonstrativo": cada pagamento, estorno e desconto por título, com o acordo, a divisão do valor, os honorários, a comissão e o efeito no repasse; o estorno leva ao pagamento estornado.',
+        ],
+      },
+    ],
+  },
   { key: 'creditor.disputes', version: 1, path: '/credor/:slug/contestacoes' },
   { key: 'creditor.dispute', version: 1, path: '/credor/:slug/contestacoes/:id' },
   { key: 'creditor.payments', version: 1, path: '/credor/:slug/pagamentos' },

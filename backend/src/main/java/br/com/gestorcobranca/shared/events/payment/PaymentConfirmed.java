@@ -80,13 +80,40 @@ public record PaymentConfirmed(
      * @param daysPastDue            dias de atraso do título na data do pagamento (título avulso)
      * @param honorariumAmount       parte do valor distribuída ao componente de honorários do razão do
      *                               título (título avulso); nulo quando não se aplica
+     * @param components             decomposição do valor pelos componentes do razão do título (título avulso), a
+     *                               mesma lançada no razão; nulo = não informada (alocação a acordo, ou evento no
+     *                               formato anterior ao campo: o consumidor trata como "componentes não disponíveis")
+     * @param titleStatusAfter       situação do título depois do lançamento (OPEN, SETTLED...; título avulso); nulo =
+     *                               não informada
      */
     public record Allocation(UUID titleId, UUID agreementInstallmentId, BigDecimal amount, String titleReference,
-                             Integer daysPastDue, BigDecimal honorariumAmount) {
+                             Integer daysPastDue, BigDecimal honorariumAmount, Components components,
+                             String titleStatusAfter) {
 
         /** Assinatura original (alocação sem o detalhe do título). */
         public Allocation(UUID titleId, UUID agreementInstallmentId, BigDecimal amount) {
-            this(titleId, agreementInstallmentId, amount, null, null, null);
+            this(titleId, agreementInstallmentId, amount, null, null, null, null, null);
+        }
+
+        /** Assinatura anterior à decomposição por componente (transparência da prestação de contas, 02/12/2026). */
+        public Allocation(UUID titleId, UUID agreementInstallmentId, BigDecimal amount, String titleReference,
+                          Integer daysPastDue, BigDecimal honorariumAmount) {
+            this(titleId, agreementInstallmentId, amount, titleReference, daysPastDue, honorariumAmount, null, null);
+        }
+    }
+
+    /**
+     * Valor da alocação por componente do razão do título (nulos valem zero). A soma é o valor da alocação.
+     */
+    public record Components(BigDecimal principal, BigDecimal interest, BigDecimal fine, BigDecimal fees,
+                             BigDecimal honorarium) {
+
+        public BigDecimal total() {
+            return zero(principal).add(zero(interest)).add(zero(fine)).add(zero(fees)).add(zero(honorarium));
+        }
+
+        private static BigDecimal zero(BigDecimal value) {
+            return value == null ? BigDecimal.ZERO : value;
         }
     }
 }

@@ -241,4 +241,29 @@ class AgreementTest {
                 List.of(new Agreement.TitleParts(TITLE_A, gross, Map.of(), Map.of()))))
                 .hasMessageContaining("composição");
     }
+
+    /**
+     * RC-01 (decisão 1725): o desconto é concedido uma vez; estorno de uma parcela que não quitou seguido de nova
+     * quitação não o repete; estorno do pagamento que o concedeu o devolve para a próxima quitação.
+     */
+    @Test
+    void discountIsGrantedOnceAndOnlyTheGrantingReversalRevokesIt() {
+        Agreement a = agreement(2, 5);
+        List<BucketPosting> first = a.allocate(m("634.00"));
+        List<BucketPosting> settling = a.allocate(m("1000.00"));
+        assertThat(discount(settling)).isEqualTo(m("10.00"));
+
+        // estorno da primeira parcela (não quitou): o desconto continua concedido
+        a.deallocate(first, true);
+        List<BucketPosting> again = a.allocate(m("634.00"));
+        assertThat(discount(again)).isEqualTo(Money.ZERO);
+
+        // estorno do pagamento que concedeu: a próxima quitação concede de novo
+        a.deallocate(settling, true);
+        assertThat(discount(a.allocate(m("1000.00")))).isEqualTo(m("10.00"));
+    }
+
+    private static Money discount(List<BucketPosting> postings) {
+        return postings.stream().map(BucketPosting::discount).reduce(Money.ZERO, Money::plus);
+    }
 }

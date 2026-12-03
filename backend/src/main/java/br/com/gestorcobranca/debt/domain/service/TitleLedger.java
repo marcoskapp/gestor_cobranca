@@ -180,10 +180,47 @@ public final class TitleLedger {
      */
     public static Posting applyDiscount(DebtTitle title, Collection<TitleLedgerEntry> existing, LedgerEntryType type,
                                         UUID agreementId, Map<LedgerComponent, Money> parts, Instant at, String reason) {
+        return applyDiscount(title, existing, type, agreementId, null, parts, at, reason);
+    }
+
+    /**
+     * Desconto ou baixa concedidos pelo pagamento {@code paymentId} do acordo: referenciado ao pagamento
+     * ({@link TitleLedgerEntry#REF_AGREEMENT_PAYMENT}), para que o estorno desse pagamento estorne o desconto junto
+     * ({@link #reverseDiscount}) e um novo pagamento que volte a quitar o acordo conceda o desconto de novo. Sem
+     * pagamento, a referência é o acordo (forma anterior).
+     */
+    public static Posting applyDiscount(DebtTitle title, Collection<TitleLedgerEntry> existing, LedgerEntryType type,
+                                        UUID agreementId, UUID paymentId, Map<LedgerComponent, Money> parts, Instant at,
+                                        String reason) {
         Guard.require(type == LedgerEntryType.DISCOUNT || type == LedgerEntryType.WRITE_OFF, "ledger.discount_type_invalid",
                 "Tipo de concessão inválido");
         Guard.require(reason != null && !reason.isBlank(), "ledger.discount_reason_required", "Informe o motivo da concessão");
+        if (paymentId != null) {
+            return creditEntries(title, existing, type, TitleLedgerEntry.REF_AGREEMENT_PAYMENT, paymentId, parts, at,
+                    reason, null);
+        }
         return creditEntries(title, existing, type, TitleLedgerEntry.REF_AGREEMENT, agreementId, parts, at, reason, null);
+    }
+
+    /**
+     * Estorno do desconto concedido pelo pagamento do acordo {@code paymentId} (decisão do responsável de 02/12/2026):
+     * espelha, com sinal invertido, os {@code DISCOUNT} referenciados a esse pagamento, que permanecem no razão. Sem
+     * desconto desse pagamento no título, nada é lançado (não é erro: o estorno do pagamento é que manda). Idempotente
+     * como as demais operações (tipo, referência).
+     */
+    public static Posting reverseDiscount(DebtTitle title, Collection<TitleLedgerEntry> existing, UUID paymentId,
+                                          Instant at, String reason) {
+        Guard.require(paymentId != null, "ledger.payment_required", "Pagamento obrigatório");
+        Guard.require(reason != null && !reason.isBlank(), "ledger.reversal_reason_required", "Informe o motivo do estorno");
+        Map<LedgerComponent, Money> granted = amountsOf(existing, LedgerEntryType.DISCOUNT,
+                TitleLedgerEntry.REF_AGREEMENT_PAYMENT, paymentId);
+        if (granted.isEmpty()) {
+            return new Posting(List.of(), title.getStatus(), title.getOpenBalance(), title.getCreditorPaidTotal());
+        }
+        Map<LedgerComponent, Money> mirrored = new EnumMap<>(LedgerComponent.class);
+        granted.forEach((component, amount) -> mirrored.put(component, amount.negate()));
+        return post(title, existing, LedgerEntryType.DISCOUNT_REVERSAL, mirrored, at,
+                TitleLedgerEntry.REF_AGREEMENT_PAYMENT, paymentId, reason);
     }
 
     private static Posting creditEntries(DebtTitle title, Collection<TitleLedgerEntry> existing, LedgerEntryType type,

@@ -21,6 +21,7 @@ export type StatusDomain =
   | 'creditorPortalUser'
   | 'creditorStatement'
   | 'creditorFileCheck'
+  | 'creditorMovement'
   | 'creditorDispute'
   | 'creditorPayment'
   | 'tenant'
@@ -149,6 +150,13 @@ const STATUS: Record<StatusDomain, Record<string, StatusDescriptor>> = {
   creditorFileCheck: {
     OK: { label: 'Conferido no download', tone: 'success' },
     MISMATCH: { label: 'Não confere', tone: 'danger' },
+  },
+  // movimento que entrou no demonstrativo do credor (o estorno em destaque)
+  creditorMovement: {
+    PAYMENT: { label: 'Pagamento', tone: 'success' },
+    REVERSAL: { label: 'Estorno', tone: 'danger' },
+    DISCOUNT: { label: 'Desconto', tone: 'neutral' },
+    DISCOUNT_REVERSAL: { label: 'Estorno do desconto', tone: 'neutral' },
   },
   tenant: {
     ACTIVE: { label: 'Ativa', tone: 'success' },

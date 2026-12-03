@@ -17,6 +17,28 @@ class SettlementMetrics {
         this.registry = registry;
     }
 
+    /** Recebimento que passou a sair no arquivo de baixas do credor ({@code settlement.movement.availability{basis}}). */
+    void movementAvailable(String basis) {
+        Counter.builder("settlement.movement.availability").tag("basis", basis).register(registry).increment();
+    }
+
+    /**
+     * Linhas por título gravadas fora do esperado ({@code settlement.movement.lines{outcome}}): {@code mismatch} quando a
+     * distribuição do acordo por título não soma o valor aplicado, {@code components_unknown} quando o avulso chega sem
+     * a decomposição (ou com uma que não soma o valor).
+     */
+    void movementLines(String outcome) {
+        Counter.builder("settlement.movement.lines").tag("outcome", outcome).register(registry).increment();
+    }
+
+    /**
+     * Recebimento que não pode sair no arquivo de baixas ({@code settlement.movement.unavailable{reason}}):
+     * {@code no_payment} = carteira exige conciliação e o pagamento não é conhecido no payment.
+     */
+    void movementUnavailable(String reason) {
+        Counter.builder("settlement.movement.unavailable").tag("reason", reason).register(registry).increment();
+    }
+
     /** @param outcome recorded, duplicate, ignored */
     void receipt(String kind, String outcome) {
         Counter.builder("settlement.receipts").tag("kind", kind).tag("outcome", outcome).register(registry).increment();

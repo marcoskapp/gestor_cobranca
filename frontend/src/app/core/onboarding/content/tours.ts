@@ -1894,6 +1894,27 @@ export const TOURS: readonly TourDefinition[] = [
       { anchor: 'creditor-home-account', title: 'Sua conta', body: 'Credor, perfil e acesso anterior, com o atalho para a sua atividade. Se notar algo que não fez, avise a assessoria.' },
     ],
   },
+  {
+    id: 'creditor.statements',
+    version: 1,
+    title: 'Prestação de contas (portal do credor)',
+    summary: 'O período em aberto, os demonstrativos enviados e o arquivo de baixas para o seu sistema.',
+    steps: [
+      { anchor: 'creditor-reconciliation-file', title: 'Arquivo de baixas', body: 'Planilha com pagamentos, estornos e descontos do período, para dar baixa no seu sistema. Só para os perfis Financeiro e Gestão de recuperação.' },
+      { anchor: 'creditor-open-period', title: 'Período em aberto', body: 'Estimativa do recuperado e do repasse até agora. O valor final sai no demonstrativo do fechamento.' },
+      { anchor: 'creditor-statement-list', title: 'Demonstrativos enviados', body: 'Do mais recente ao mais antigo, com o prazo de resposta e o que falta pagar. Cada um abre a ficha.' },
+    ],
+  },
+  {
+    id: 'creditor.statement',
+    version: 1,
+    title: 'Demonstrativo (portal do credor)',
+    summary: 'Valores, o que entrou no demonstrativo, os arquivos e a resposta: aceitar ou contestar.',
+    steps: [
+      { anchor: 'creditor-statement-respond', title: 'Responder', body: 'Confira os valores e os arquivos e aceite, com o código do autenticador, ou conteste com o motivo.' },
+      { anchor: 'creditor-statement-movements', title: 'O que entrou', body: 'Cada pagamento, estorno e desconto por título, com a divisão do valor, honorários, comissão e efeito no repasse. Filtre pelo tipo.' },
+    ],
+  },
 ];
 
 export function findTour(id: string): TourDefinition | undefined {

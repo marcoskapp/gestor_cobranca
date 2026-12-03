@@ -31,7 +31,8 @@ import java.util.UUID;
  *   <li>estorno que torna o saldo positivo num título quitado → {@code OPEN} (com o titular eliminado, o título fica
  *       quitado com o saldo: {@link #keepSettledAfterErasure});</li>
  *   <li>títulos {@code SETTLED}, {@code CANCELLED} e {@code RETURNED} não aceitam pagamentos nem
- *       encargos; estornos são aceitos em qualquer status (o dinheiro devolvido precisa constar).</li>
+ *       encargos; estornos (de pagamento e de desconto) são aceitos em qualquer status (o dinheiro devolvido precisa
+ *       constar).</li>
  * </ul>
  */
 @Entity
@@ -307,7 +308,7 @@ public class DebtTitle extends TenantScopedEntity {
 
     /** Verifica se o título aceita um lançamento do tipo informado. */
     public void requireAcceptsPosting(LedgerEntryType type) {
-        if (type == LedgerEntryType.REVERSAL) {
+        if (type == LedgerEntryType.REVERSAL || type == LedgerEntryType.DISCOUNT_REVERSAL) {
             return;
         }
         Guard.requireState(status.acceptsPostings(), "title.not_accepting_postings",

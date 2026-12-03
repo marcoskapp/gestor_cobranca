@@ -172,25 +172,36 @@ class AgreementService implements AgreementUseCases {
         List<InstallmentShareView> installments = new ArrayList<>();
         LedgerLines.allocations(json, p.getInstallmentAllocations()).forEach((id, value) ->
                 installments.add(new InstallmentShareView(id, numbers.getOrDefault(id, 0), value.amount())));
-        Map<String, Money> byComponent = new LinkedHashMap<>();
-        Map<String, UUID> titleOf = new HashMap<>();
+        Map<ComponentKey, Money> byComponent = new LinkedHashMap<>();
+        Map<ComponentKey, Money> discountByComponent = new LinkedHashMap<>();
         for (Agreement.BucketPosting posting : LedgerLines.postings(json, p.getLedgerPostings())) {
+            ComponentKey key = new ComponentKey(posting.titleId(), posting.part().name());
             if (posting.payment().isPositive()) {
-                String key = posting.titleId() + "|" + posting.part().name();
                 byComponent.merge(key, posting.payment(), Money::plus);
-                titleOf.put(key, posting.titleId());
+            }
+            if (posting.discount().isPositive()) {
+                discountByComponent.merge(key, posting.discount(), Money::plus);
             }
         }
-        Map<UUID, String> references = titleOf.values().stream().distinct()
+        // desconto concedido por este pagamento (o mesmo lançado no razão pelo LedgerPostingJob): só o valor
+        List<ConcessionShareView> concessions = discountByComponent.entrySet().stream()
+                .map(e -> new ConcessionShareView(e.getKey().titleId(), e.getKey().part(), "DISCOUNT",
+                        e.getValue().amount()))
+                .toList();
+        Map<UUID, String> references = byComponent.keySet().stream().map(ComponentKey::titleId).distinct()
                 .collect(Collectors.toMap(Function.identity(), id -> reference(titles.get(id))));
         List<ComponentShareView> components = byComponent.entrySet().stream()
-                .map(e -> new ComponentShareView(titleOf.get(e.getKey()), references.get(titleOf.get(e.getKey())),
-                        e.getKey().substring(e.getKey().indexOf('|') + 1), e.getValue().amount()))
+                .map(e -> new ComponentShareView(e.getKey().titleId(), references.get(e.getKey().titleId()),
+                        e.getKey().part(), e.getValue().amount()))
                 .toList();
         return Optional.of(new PaymentDistributionView(a.getId(), p.getPaymentId(), a.getCreditorId(), a.getDebtorId(),
                 a.getPortfolioId(), p.getStatus().name(), p.getAmount().amount(), p.getAppliedAmount().amount(),
                 p.getPaidAt(), p.getSource(), p.getMethod(), a.getInstallmentCount(), a.getMaxDaysOverdue(),
-                a.getRenegotiationNumber(), a.getReplacedAgreementId(), installments, components));
+                a.getRenegotiationNumber(), a.getReplacedAgreementId(), installments, components, concessions));
+    }
+
+    /** Título e componente de uma parte da distribuição do pagamento. */
+    private record ComponentKey(UUID titleId, String part) {
     }
 
     private static String reference(TitleView t) {

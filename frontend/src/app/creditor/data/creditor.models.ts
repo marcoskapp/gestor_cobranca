@@ -66,6 +66,7 @@ export const CreditorPermission = {
   DISPUTE_RESPOND: 'CREDITOR_DISPUTE_RESPOND',
   PAYMENT_REPORT: 'CREDITOR_PAYMENT_REPORT',
   ACTIVITY_VIEW: 'CREDITOR_ACTIVITY_VIEW',
+  RECONCILIATION_EXPORT: 'CREDITOR_RECONCILIATION_EXPORT',
 } as const;
 
 /** Situação do demonstrativo visível ao credor (só os já enviados). */
@@ -266,7 +267,8 @@ export type CreditorActivityAction =
   | 'SIGNED_OUT'
   | 'PASSWORD_CHANGED'
   | 'MFA_ENROLLED'
-  | 'FILE_DOWNLOADED';
+  | 'FILE_DOWNLOADED'
+  | 'FILE_EXPORTED';
 export type CreditorActivityReference = 'STATEMENT' | 'DISPUTE' | 'PAYMENT' | 'STATEMENT_FILE' | 'DISPUTE_DOCUMENT';
 
 export interface CreditorActivityItem {
@@ -433,3 +435,96 @@ export const CREDITOR_REJECTION_REASON_LABELS: Record<CreditorRejectionReason, s
   DUPLICATE: 'Este pagamento já estava registrado.',
   OTHER: 'A assessoria não pôde confirmar o pagamento. Fale com a assessoria para os detalhes.',
 };
+
+// ---------------------------------------------------------------- o que entrou no demonstrativo e arquivo de baixas
+
+/** Tipo de movimento prestado ao credor (pagamento, estorno, desconto concedido no pagamento e o estorno dele). */
+export type CreditorMovementKind = 'PAYMENT' | 'REVERSAL' | 'DISCOUNT' | 'DISCOUNT_REVERSAL';
+export type CreditorTitleStatus = 'OPEN' | 'SETTLED' | 'SUSPENDED' | 'CANCELLED' | 'RETURNED';
+export type CreditorAgreementStatus = 'FORMALIZED' | 'IN_PAYMENT' | 'SETTLED' | 'BROKEN' | 'CANCELLED' | 'RENEGOTIATED';
+
+export const CREDITOR_MOVEMENT_KINDS: readonly CreditorMovementKind[] = ['PAYMENT', 'REVERSAL', 'DISCOUNT', 'DISCOUNT_REVERSAL'];
+
+export const CREDITOR_MOVEMENT_KIND_LABELS: Record<CreditorMovementKind, string> = {
+  PAYMENT: 'Pagamento',
+  REVERSAL: 'Estorno',
+  DISCOUNT: 'Desconto',
+  DISCOUNT_REVERSAL: 'Estorno do desconto',
+};
+
+/** Divisão do valor entre os componentes do título. */
+export interface CreditorMovementComponents {
+  principal: number;
+  interest: number;
+  fine: number;
+  /** Encargos (inclui a correção monetária). */
+  fees: number;
+  honorarium: number;
+}
+
+/**
+ * Um movimento × título de um demonstrativo (`GET /statements/{id}/movements`). O `id` é o mesmo `id_movimento` do
+ * arquivo de baixas. Os valores da apuração (honorários, comissão, tarifa, efeito no repasse) vêm nulos no desconto e
+ * enquanto a apuração não saiu.
+ */
+export interface CreditorMovement {
+  id: string;
+  kind: CreditorMovementKind;
+  /** Movimento estornado (no estorno e no estorno do desconto). */
+  reversesId: string | null;
+  /** Demonstrativo em que o movimento estornado foi prestado. */
+  reversedStatementId: string | null;
+  reversedStatementSequence: number | null;
+  /** Data do pagamento ou do estorno. */
+  occurredOn: string;
+  paidOn: string;
+  titleReference: string | null;
+  /** Titular anonimizado: a referência não é mostrada. */
+  referenceMasked: boolean;
+  contractReference: string | null;
+  agreementId: string | null;
+  agreementAmount: number | null;
+  agreementInstallmentCount: number | null;
+  /** Parcelas do acordo pagas por este movimento. */
+  installmentNumbers: number[];
+  method: CreditorPaymentMethod | null;
+  receivedBy: 'AGENCY' | 'CREDITOR';
+  /** Nulo quando a divisão não está disponível ("valor total, sem divisão"). */
+  components: CreditorMovementComponents | null;
+  /** Negativo nos estornos. */
+  total: number;
+  agencyHonorarium: number | null;
+  creditorHonorarium: number | null;
+  commission: number | null;
+  /** Percentual (10.0000 = 10%). */
+  commissionRate: number | null;
+  commissionRule: string | null;
+  fixedFee: number | null;
+  /** Efeito do movimento no repasse. */
+  transferEffect: number | null;
+  /** Situação do título avulso logo depois do movimento. */
+  titleStatusAfter: CreditorTitleStatus | null;
+  /** Situação do acordo logo depois do movimento. */
+  agreementStatusAfter: CreditorAgreementStatus | null;
+  currentTitleStatus: CreditorTitleStatus | null;
+}
+
+/** Somas do demonstrativo inteiro por tipo (independentes do filtro e da página); pagamentos + estornos = recuperado. */
+export interface CreditorMovementTotals {
+  payments: number;
+  reversals: number;
+  discounts: number;
+  discountReversals: number;
+}
+
+/** Página de movimentos com as somas do demonstrativo e o movimento achado pelo `focus` (nulo se não está nele). */
+export interface CreditorMovementPage {
+  content: CreditorMovement[];
+  /** Página efetivamente devolvida (com `focus`, a que contém o movimento). */
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  totals: CreditorMovementTotals;
+  focusId: string | null;
+}

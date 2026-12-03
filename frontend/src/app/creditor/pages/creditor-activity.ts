@@ -31,6 +31,7 @@ export const ACTIVITY_ACTION_LABELS: Record<CreditorActivityAction, string> = {
   PASSWORD_CHANGED: 'Trocou a senha',
   MFA_ENROLLED: 'Ativou o autenticador',
   FILE_DOWNLOADED: 'Baixou um arquivo',
+  FILE_EXPORTED: 'Baixou o arquivo de baixas',
 };
 
 export function activityText(item: CreditorActivityItem): string {

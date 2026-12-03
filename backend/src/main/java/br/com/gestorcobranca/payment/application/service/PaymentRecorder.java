@@ -14,6 +14,7 @@ import br.com.gestorcobranca.shared.audit.AuditTrail;
 import br.com.gestorcobranca.shared.domain.Ids;
 import br.com.gestorcobranca.shared.domain.Money;
 import br.com.gestorcobranca.shared.events.payment.PaymentInstructionStatusChanged;
+import br.com.gestorcobranca.shared.events.payment.PaymentReconciled;
 import br.com.gestorcobranca.shared.logging.business.BusinessEvent;
 import br.com.gestorcobranca.shared.logging.business.BusinessEventLogger;
 import br.com.gestorcobranca.shared.logging.business.BusinessEventTypes;
@@ -173,6 +174,11 @@ class PaymentRecorder {
         auditTrail.record(AuditEntry.of("payment.reconciled", AllocationService.RESOURCE, p.getId())
                 .creditor(p.getCreditorId()).change("status", "CONFIRMED", "RECONCILED").meta("mode", mode)
                 .meta("statementLineId", p.getStatementLineId()));
+        // na mesma transação: com a carteira exigindo conciliação, o movimento entra no arquivo de baixas do credor na
+        // data da conciliação (settlement, AQ-01)
+        Instant reconciledAt = p.getReconciledAt() == null ? Instant.now(clock) : p.getReconciledAt();
+        events.publishEvent(new PaymentReconciled(Ids.newId(), p.getTenantId(), Instant.now(clock), p.getId(),
+                p.getCreditorId(), reconciledAt));
     }
 
     void reversed(Payment p, PaymentReversal r) {

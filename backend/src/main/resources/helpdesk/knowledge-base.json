@@ -1,6 +1,6 @@
 {
  "generatedBy": "frontend/scripts/export-knowledge-base.mjs",
- "contentVersion": "aef2813c95e8eda2",
+ "contentVersion": "60a1bdb4b98f7aa4",
  "schemaVersion": 2,
  "profiles": {
   "TODOS": "Todos os usuários",
@@ -884,14 +884,16 @@
     "A pessoa do credor vê só o próprio credor; nada de outro credor aparece nem nas contagens.",
     "Quem decide a contestação é a assessoria: o credor dá a posição e envia documentos.",
     "Demonstrativo enviado não muda: o credor aceita (com o código do autenticador) ou contesta, e a correção entra como ajuste no período seguinte.",
-    "Pagamento informado pelo credor só baixa os títulos depois que a assessoria confere o comprovante."
+    "Pagamento informado pelo credor só baixa os títulos depois que a assessoria confere o comprovante.",
+    "O arquivo de baixas sai na hora, não fica guardado e cada download fica registrado; só os perfis Financeiro e Gestão de recuperação o baixam."
    ],
    "terms": [
     "portal-do-credor",
     "demonstrativo",
     "repasse",
     "contestacao",
-    "codigo-de-integridade"
+    "codigo-de-integridade",
+    "arquivo-de-baixas"
    ]
   },
   {
@@ -6863,7 +6865,8 @@
    "objective": "Acompanhar o período em aberto e os demonstrativos enviados pela assessoria, do mais recente ao mais antigo.",
    "purpose": [
     "O período em aberto é uma estimativa calculada na hora, com o gráfico do recuperado acumulado dia a dia comparado com o período anterior; o valor final sai no demonstrativo do fechamento. Cada demonstrativo enviado leva à ficha, onde o credor confere os arquivos e responde.",
-    "A lista mostra o prazo para aceitar ou contestar cada demonstrativo ainda sem resposta (10 dias do envio, só lembrete: vencido, o demonstrativo segue aguardando) e quanto do líquido já foi pago e quanto falta."
+    "A lista mostra o prazo para aceitar ou contestar cada demonstrativo ainda sem resposta (10 dias do envio, só lembrete: vencido, o demonstrativo segue aguardando) e quanto do líquido já foi pago e quanto falta.",
+    "Arquivo de baixas (layout versão 1), só para os perfis Financeiro e Gestão de recuperação: planilha CSV do período escolhido (até 366 dias), uma linha por título, com os pagamentos confirmados (e conciliados no banco, quando a carteira exige), os estornos e os descontos. Cada linha entra no dia em que ficou disponível e traz o número do demonstrativo em que o valor foi incluído (em branco: ainda vai entrar no próximo). O arquivo só é salvo se o código de integridade conferir. As colunas e os códigos estão em \"Colunas do arquivo\", na própria janela do arquivo de baixas."
    ],
    "profiles": [
     "CREDOR"
@@ -6872,7 +6875,8 @@
     "Demonstrativos aprovados e enviados ao credor; posição do período em aberto."
    ],
    "outputs": [
-    "Ficha do demonstrativo para conferir e responder."
+    "Ficha do demonstrativo para conferir e responder.",
+    "Arquivo de baixas para o sistema de gestão do credor."
    ],
    "related": [
     {
@@ -6886,7 +6890,9 @@
    ],
    "terms": [
     "demonstrativo",
-    "repasse"
+    "repasse",
+    "arquivo-de-baixas",
+    "codigo-de-integridade"
    ],
    "path": "/credor/:slug/prestacao-de-contas",
    "access": {
@@ -6901,13 +6907,14 @@
    "objective": "Conferir os valores e os arquivos de um demonstrativo enviado e aceitar ou contestar.",
    "purpose": [
     "O download confere o código de integridade de cada arquivo. O aceite pede o código do autenticador e guarda o código de integridade dos arquivos vistos; a contestação pede o motivo.",
-    "Enquanto aguarda a resposta, a ficha mostra o prazo para aceitar ou contestar e avisa quando venceu. Nos valores, o medidor mostra quanto do líquido já foi pago."
+    "Enquanto aguarda a resposta, a ficha mostra o prazo para aceitar ou contestar e avisa quando venceu. Nos valores, o medidor mostra quanto do líquido já foi pago.",
+    "\"O que entrou neste demonstrativo\" lista cada pagamento, estorno e desconto por título: o acordo (valor, parcelas e as pagas), a data, o meio e quem recebeu, o valor, os honorários e a comissão (com o percentual e a regra do contrato) e o efeito no repasse. \"Divisão e código\" mostra a divisão em principal, juros, multa, encargos (com a correção monetária) e honorários — ou \"Valor total (sem divisão)\" — e o código do movimento, o mesmo do arquivo de baixas. Acima da lista, as somas por tipo conferem com o Recuperado. O estorno leva ao movimento estornado, nesta lista ou no demonstrativo em que foi incluído; o titular com dados eliminados aparece com o número mascarado. Tipo, página e linha em destaque ficam no endereço."
    ],
    "profiles": [
     "CREDOR"
    ],
    "inputs": [
-    "Demonstrativo enviado pela assessoria, com os arquivos."
+    "Demonstrativo enviado pela assessoria, com os arquivos e os pagamentos, estornos e descontos prestados nele."
    ],
    "outputs": [
     "Aceite ou contestação registrados no demonstrativo da assessoria."
@@ -7050,7 +7057,7 @@
    "title": "Minha atividade (portal do credor)",
    "objective": "Conferir o que a pessoa (e, na Gestão de recuperação e no Compliance, o time do credor) fez no portal em 90 dias.",
    "purpose": [
-    "Mostra aceites e contestações de demonstrativos, respostas a contestações, pagamentos informados, downloads, entradas e saídas, troca de senha e ativação do autenticador, do mais recente ao mais antigo, com o link para o registro quando o portal abre a ficha. \"Carregar mais\" traz as ações mais antigas.",
+    "Mostra aceites e contestações de demonstrativos, respostas a contestações, pagamentos informados, downloads (inclusive do arquivo de baixas), entradas e saídas, troca de senha e ativação do autenticador, do mais recente ao mais antigo, com o link para o registro quando o portal abre a ficha. \"Carregar mais\" traz as ações mais antigas.",
     "A aba \"Do seu time\" só aparece para quem tem a permissão de ver a atividade do time; consultar o time fica registrado. Ações da assessoria sobre o credor não aparecem aqui."
    ],
    "profiles": [
@@ -8447,6 +8454,11 @@
    "id": "codigo-de-integridade",
    "term": "Código de integridade",
    "definition": "Sequência calculada a partir do conteúdo de um arquivo. Se o arquivo mudar, o código muda: conferir o código prova que o arquivo baixado é o mesmo que foi enviado."
+  },
+  {
+   "id": "arquivo-de-baixas",
+   "term": "Arquivo de baixas",
+   "definition": "Planilha que o credor baixa no portal com os pagamentos, estornos e descontos de um período, por título, para dar a baixa no próprio sistema de gestão."
   },
   {
    "id": "tour",

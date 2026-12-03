@@ -1,5 +1,7 @@
 package br.com.gestorcobranca.creditorportal.application.port.in;
 
+import br.com.gestorcobranca.shared.paging.PageQuery;
+
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -20,6 +22,20 @@ public interface CreditorStatementUseCases {
     OpenPeriod openPeriod();
 
     FileContent download(UUID statementId, UUID fileId);
+
+    /**
+     * O que entrou no demonstrativo, por movimento × título (paginado).
+     *
+     * @param kind  PAYMENT, REVERSAL, DISCOUNT ou DISCOUNT_REVERSAL; nulo = todos
+     * @param focus movimento a mostrar: a resposta é a página que o contém (id de fora do demonstrativo é ignorado)
+     */
+    MovementPage movements(UUID statementId, String kind, UUID focus, PageQuery page);
+
+    /**
+     * Arquivo de baixas do período (layout v1, só Financeiro e Gestão de recuperação), gerado sob demanda e não
+     * guardado, com o SHA-256 para conferência.
+     */
+    ReconciliationFile reconciliationFile(LocalDate from, LocalDate to);
 
     /** Confere o código do autenticador e aceita, na mesma transação (sem sessão elevada reutilizável). */
     StatementDetail acknowledge(UUID statementId, AcknowledgeCommand command);
@@ -76,5 +92,49 @@ public interface CreditorStatementUseCases {
     }
 
     record FileContent(String fileName, String contentType, long size, String sha256, InputStream content) {
+    }
+
+    /** Arquivo de baixas: o conteúdo e a versão do layout ({@code X-Layout-Version}). */
+    record ReconciliationFile(FileContent file, int layoutVersion) {
+    }
+
+    /**
+     * Página de movimentos com os totais por tipo do demonstrativo inteiro (pagamentos + estornos = recuperado).
+     *
+     * @param focusId o movimento pedido, quando está nesta página
+     */
+    record MovementPage(List<Movement> content, int page, int size, long totalElements, int totalPages,
+                        MovementTotals totals, UUID focusId) {
+    }
+
+    record MovementTotals(BigDecimal payments, BigDecimal reversals, BigDecimal discounts,
+                          BigDecimal discountReversals) {
+    }
+
+    /** Valores por componente (a soma é o total). */
+    record Components(BigDecimal principal, BigDecimal interest, BigDecimal fine, BigDecimal fees,
+                      BigDecimal honorarium) {
+    }
+
+    /**
+     * Movimento × título do demonstrativo (lista de campos permitidos ao credor, RS-131).
+     *
+     * @param kind                 PAYMENT (pagamento), REVERSAL (estorno), DISCOUNT (desconto) ou DISCOUNT_REVERSAL
+     *                             (estorno do desconto)
+     * @param reversesId           movimento estornado
+     * @param reversedStatementId  demonstrativo em que o movimento estornado foi prestado (enviado ao credor)
+     * @param referenceMasked      titular anonimizado: a referência é a forma mascarada ("dados do titular eliminados")
+     * @param components           nulo quando o pagamento não tem a divisão por componente
+     * @param receivedBy           AGENCY (assessoria) ou CREDITOR (pago diretamente ao credor)
+     * @param transferEffect       efeito no repasse; nulo em desconto
+     */
+    record Movement(UUID id, String kind, UUID reversesId, UUID reversedStatementId, Integer reversedStatementSequence,
+                    LocalDate occurredOn, LocalDate paidOn, String titleReference, boolean referenceMasked,
+                    String contractReference, UUID agreementId, BigDecimal agreementAmount,
+                    Integer agreementInstallmentCount, List<Integer> installmentNumbers, String method,
+                    String receivedBy, Components components, BigDecimal total, BigDecimal agencyHonorarium,
+                    BigDecimal creditorHonorarium, BigDecimal commission, BigDecimal commissionRate,
+                    String commissionRule, BigDecimal fixedFee, BigDecimal transferEffect, String titleStatusAfter,
+                    String agreementStatusAfter, String currentTitleStatus) {
     }
 }

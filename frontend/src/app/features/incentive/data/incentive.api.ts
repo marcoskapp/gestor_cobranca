@@ -1,8 +1,9 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, from, map, switchMap, throwError } from 'rxjs';
 import { API_V1 } from '../../../core/config/api';
 import { silentErrorContext } from '../../../core/http/http-context';
+import { problemFromBlob } from '../../../core/http/problem';
 import { toHttpParams } from '../../../core/http/http-params';
 import { FileDownloadService, fileNameFrom } from '../../../shared/data/file-download';
 import { PageRequest, PageResponse } from '../../../shared/models/page';
@@ -171,19 +172,6 @@ export class CommissionStatementsApi {
 export interface PayrollDownload {
   fileName: string;
   verified: boolean;
-}
-
-/** Erro de resposta `blob`: o Problem Details chega como Blob; converte para JSON (código da recusa). */
-export async function problemFromBlob(err: unknown): Promise<unknown> {
-  if (!(err instanceof HttpErrorResponse) || !(err.error instanceof Blob)) {
-    return err;
-  }
-  try {
-    const body: unknown = JSON.parse(await err.error.text());
-    return new HttpErrorResponse({ error: body, headers: err.headers, status: err.status, statusText: err.statusText, url: err.url ?? undefined });
-  } catch {
-    return err;
-  }
 }
 
 /** Exportação para a folha (`COMMISSION_STATEMENT_APPROVE`). */

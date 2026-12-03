@@ -48,7 +48,7 @@ Datas `AAAA-MM-DD`, valores com ponto decimal e duas casas, negativos com `-`. C
 | 9 | `acordo_id` | acordo, quando o pagamento foi de parcela |
 | 10 | `parcela` | número(s) da parcela do acordo (`1`, `1\|2`) |
 | 11 | `titulo_credor` | identificação do título no credor (`contrato/parcela`, como na carga); vários separados por `\|` |
-| 12 | `componente` | no `DETALHE`: `INSTALLMENT` (parcela) ou componente do título (`PRINCIPAL`, `INTEREST`, `FINE`, `FEES`, `HONORARIUM`); na `DESPESA`: tipo da custa; no `AJUSTE`: categoria |
+| 12 | `componente` | no `DETALHE`: `INSTALLMENT` (parcela) ou componente do título (`PRINCIPAL`, `INTEREST`, `FINE`, `FEES`, `HONORARIUM`) — só no recebimento de acordo; o título avulso sai com **um** `DETALHE` de componente `TOTAL` (o valor inteiro, sem divisão; a divisão por componente do avulso está no [arquivo de baixas](layout-baixas-credor.md)); na `DESPESA`: tipo da custa; no `AJUSTE`: categoria |
 | 13–14 | `data_pagamento`, `data_competencia` | data do pagamento; data em que entrou na prestação de contas (estorno: data do estorno) |
 | 15 | `recebido_por` | `AGENCY` (conta da assessoria) ou `CREDITOR` (pago direto ao credor); na `DESPESA`, quem adiantou |
 | 16–18 | `meio`, `tipo_recebimento`, `dias_atraso` | meio do pagamento; `LUMP_SUM` (à vista) ou `INSTALLMENTS` (parcelado); atraso considerado na regra |

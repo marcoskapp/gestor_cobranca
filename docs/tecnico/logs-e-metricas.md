@@ -42,7 +42,7 @@ Definido em `shared/logging/business/BusinessEventTypes`. Os nomes são contrato
 | Telefonia (telephony) | `call.dialed`, `call.blocked`, `call.completed`, `call.abandoned`, `call.tabulated`, `call.recording_stored`, `dialer.campaign_activated`, `dialer.campaign_paused`, `dialer.campaign_finished`, `agent.presence_changed` |
 | Assistente de IA (assistant) | `assistant.replied`, `assistant.handoff` (publicado pelo communication na transferência), `assistant.handoff_triggered`, `assistant.draft_proposed`, `assistant.approval_requested`, `assistant.guardrail_blocked`, `assistant.reply_blocked`, `assistant.turn_failed`, `assistant.policy_retired`, `assistant.portfolio_disabled`, `assistant.review_recorded`, `assistant.pix_issued`, `assistant.pix_denied`, `assistant.pix_suggested`, `assistant.pix_delivery`, `assistant.pix_paid`; `policy.published` com `policyKind = assistant` |
 | Portal de autonegociação (portal) | `portal.accessed`, `portal.simulated`, `portal.agreement_formalized`, `portal.pix_issued`, `portal.payment_confirmed`, `portal.service_requested`, `portal.dispute_registered`, `portal.representative_declared`, `portal.configuration_changed` (§3.10) |
-| Portal do credor (identity) | `creditor_portal.toggled`, `creditor_portal.user_invited`, `creditor_portal.user_activated`, `creditor_portal.user_revoked`, `creditor_portal.login` (§3.16) |
+| Portal do credor (identity) | `creditor_portal.toggled`, `creditor_portal.user_invited`, `creditor_portal.user_activated`, `creditor_portal.user_revoked`, `creditor_portal.login`, `creditor_portal.reconciliation_exported` (settlement) (§3.16) |
 | Chat de suporte (helpdesk) | `helpdesk.question_answered`, `helpdesk.question_unanswered`, `helpdesk.feedback_recorded`, `helpdesk.ticket_drafted`, `helpdesk.ticket_opened`, `helpdesk.ticket_cancelled` (§3.12) |
 | Score (scoring) | `score.calculated`, `score.batch_completed`, `score.training_completed`, `score.model_promoted`, `score.model_rejected`, `score.drift_detected`, `score.cohort_measured`, `score.reviewed` |
 | Minhas pendências (pendingwork) | `pending_work.observed` (§3.11) |
@@ -102,6 +102,8 @@ Nenhum evento leva placa, RENAVAM, chassi, matrícula, documento ou nome: apenas
 | `title.prescription_approaching` | varredura diária: data estimada entrou na janela da regra (uma vez por data) | `claim` (`EXECUTION`/`COLLECTION`), `instrumentType`, `executiveTitle`, `estimatedDate`, `daysRemaining`, `ruleValidated`, `titleStatus`; `amount` = saldo em aberto |
 
 Auditoria da carga do credor (H07 parte 2b, `V0314`): `debt_title.settled_by_import` (a redução de principal da carga zerou o saldo: `status` antes e depois, `settledByImportBatchId`, `importBatchId`), `debt_title.suspended_by_creditor_report` (o credor informou o título como pago ou cancelado; entrada única da transição, no lugar do `debt_title.suspended`: `status` antes e depois, `suspensionReasonCode`, `suspensionImportBatchId`; ator sistema — decisão 1632) e, quando o título sai da situação, a mudança de `settledByImportBatchId` ou de `suspensionImportBatchId` (no lançamento do razão que o reabre ou tira da suspensão, `TitleLedger.Posting`, ou na transição manual). Só ids e enums.
+
+Estorno do desconto (02/12/2026, `V0318`, decisão 1690): auditoria `debt_title.discount_reversed` (`entryType = DISCOUNT_REVERSAL`, `referenceType = agreement_payment`, `referenceId` = pagamento do acordo, status e saldo antes e depois, valor por componente); o `title.status_changed` causado por ele leva `trigger = DISCOUNT_REVERSAL`. Só ids, enums e valores.
 
 Auditoria da correção de valor (decisão 810): `title_amount.requested`, `adjusted`, `applied`, `rejected`, `cancelled`, `divergence_detected`, `divergence_resolved`; do limite da assessoria: `title_amount.settings_updated` (redução ou manutenção do limite, que vale na hora; `discardedProposal` quando descarta uma proposta de aumento em aberto), `title_amount.settings_proposed` (aumento proposto, que **não** muda o limite vigente: antes e depois de `proposedThreshold`, mais `approvalThreshold` vigente), `title_amount.settings_confirmed` (outra pessoa confirmou: antes e depois de `approvalThreshold`, `proposedBy`) e `title_amount.settings_proposal_expired` (job diário `debt.amount_threshold_proposal_expiry`, ator sistema: proposta vencida sem confirmação descartada; antes e depois de `proposedThreshold`, mais `approvalThreshold` vigente, `proposedBy` e `proposedAt`). `title_amount.requested` leva `cumulativeLimit` (limite acumulado por título).
 
@@ -549,6 +551,7 @@ Sem nome, e-mail ou IP da pessoa do credor: só o credor, o perfil e contagens.
 | `creditor_portal.user_activated` | convite usado: senha e autenticador cadastrados | `role`, `hoursSinceInvite` |
 | `creditor_portal.user_revoked` | acesso revogado pela assessoria | `role` |
 | `creditor_portal.login` | sessão aberta (depois do MFA) | `role` |
+| `creditor_portal.reconciliation_exported` | arquivo de baixas gerado pela pessoa do credor (settlement, 02/12/2026; decisão 1686) | `from`, `to`, `days`, `rows`, `bytes`, `layoutVersion`, `origin` (`creditor_portal`); nunca referência de título, nome ou documento. O mesmo download grava `DATA_EXPORTED` no log de acesso (`origin`, `resource=reconciliation_file`, `from`, `to`, `rows`, `sha256`) |
 
 Auditoria: `creditor_portal.enabled`, `creditor_portal.disabled` (`sessionsRevoked`), `creditor_user.invited`,
 `creditor_user.invite_refused` (`reason=internal_user_email`), `creditor_user.invitation_issued`,
@@ -610,7 +613,7 @@ decisão 1563); `USER_DIRECTORY_QUERIED` (`detail.scope=creditor_team`, `origin=
 consulta da atividade do time; `ACCESS_DENIED` (`permission=CREDITOR_ACTIVITY_VIEW`) quando o perfil sem a permissão pede
 o time, e (`resource=creditor_indicators` ou `creditor_activity`, `actorType`) quando outro tipo de ator chama as portas
 do credor. A própria "Minha atividade" lê a auditoria (`actor_type=CREDITOR`) e o log de acesso das pessoas do credor
-(`LOGIN_SUCCESS`, `LOGOUT`, `PASSWORD_CHANGED`, `MFA_ENROLLED` e `FILE_DOWNLOADED` com `origin=creditor_portal`) pela
+(`LOGIN_SUCCESS`, `LOGOUT`, `PASSWORD_CHANGED`, `MFA_ENROLLED` e `FILE_DOWNLOADED` e `DATA_EXPORTED` — este como `FILE_EXPORTED`, o arquivo de baixas, SEG-20261202-13 — com `origin=creditor_portal`) pela
 lista branca de `identity.domain.service.CreditorActivityCatalog`. Log técnico: WARN "Início do portal do credor lento"
 acima de 2 s, só com `durationMs`; WARN "Fonte do Início do portal do credor indisponível" com `source`
 (`INDICATORS`, `TRANSFER`, `DISPUTES`, `STATEMENTS`, `PAYMENTS`) e a classe do erro, só para falha técnica (indisponível,
@@ -749,7 +752,10 @@ fields @timestamp, tenantId, callId, instance, process
 | `publicapi.document_uploads.rejected{operation}` | envios com documentos recusados pelo limite próprio por token (429) |
 | `creditor_portal.document_uploads.rejected{operation}` | envios com documentos do portal do credor recusados pelo limite por pessoa do credor (429; `operation=dispute_response`) |
 | `creditor_portal.overview.duration{cache}` (p50/p95/p99) | tempo do Início do portal do credor (indicadores + repasse estimado); `cache=hit`/`miss` do cache curto dos indicadores (60 s, por assessoria, credor e período), `none` quando os indicadores estão fora do ar |
-| `creditor_portal.reads.rejected{operation,reason}` | leituras do Início e da atividade recusadas pelo limite por pessoa do credor (429; `operation=overview\|awaiting\|activity`, `reason=rate_limited`) |
+| `creditor_portal.reads.rejected{operation,reason}` | leituras do portal do credor recusadas (429): pelo limite por pessoa (`reason=rate_limited`; `operation=overview\|awaiting\|activity\|statement_movements\|statement_download\|reconciliation_export`) ou, no arquivo de baixas, pelo portão de gerações simultâneas (`operation=reconciliation_export`, `reason=busy`: 2 por instância e 1 por pessoa) |
+| `creditor_portal.reconciliation.exports{format,outcome}` | arquivos de baixas pedidos (`format=csv`; `outcome=generated\|too_large\|invalid\|denied\|timeout\|failed`; `timeout` = 503 `reconciliation.timeout` da duração máxima, que também conta no alarme de 5xx do ALB); `failed` ou `timeout` contínuos pedem atenção, `too_large` frequente sugere rever os tetos |
+| `creditor_portal.reconciliation.duration{outcome}` (p50/p95/p99) | tempo da geração do arquivo de baixas (acima de 2 s, WARN com a duração) |
+| `creditor_portal.reconciliation.rows` | linhas de movimento por arquivo gerado (distribuição) |
 | `creditor_portal.activity.requests{scope}` | consultas de "Minha atividade" (`scope=own\|team`) |
 | `creditor_portal.sources.unavailable{source}` | fonte do Início ou do "Aguardando você" fora do ar numa resposta por falha técnica, inclusive o tempo limite de 2 s por fonte (`indicators`, `transfer`, `disputes`, `statements`, `payments`); a seção fica indisponível e o restante responde — contínuo pede atenção |
 | `collection.disputes.evidence_link{outcome}` | downloads do link de evidências (`served`, `expired`, `exhausted`, `unknown`, `malformed`, `rate_limited`) — recusas em alta podem indicar varredura |
@@ -879,6 +885,9 @@ fields @timestamp, tenantId, callId, instance, process
 | `settlement.events.ignored{type,reason}` | eventos sem efeito (ex.: `agreement_payment_recorded`/`unapplied`, `legal_expense`/`reimbursed_after_statement` — possível reembolso em duplicidade, investigar) |
 | `settlement.expenses{kind,effect}` | custas do jurídico materializadas (`CHARGE`/`CANCELLATION` × `DEDUCT`/`INFORMATIVE`) |
 | `settlement.statements.transitions{status}`, `settlement.statement.calculate.duration`, `settlement.statement.receipts` | ciclo dos demonstrativos, duração e volume do cálculo |
+| `settlement.movement.availability{basis}` | recebimentos que passaram a sair no arquivo de baixas do credor (`basis=NOT_REQUIRED\|RECONCILED\|CREDITOR_RECEIVED\|REVERSAL`); `RECONCILED` parado com conciliação acontecendo indica falha no consumo de `PaymentReconciled` |
+| `settlement.movement.lines{outcome}` | linhas por título gravadas fora do esperado: `mismatch` (distribuição do acordo por título não soma o valor aplicado) e `components_unknown` (avulso sem a decomposição); `mismatch` diferente de zero pede atenção (alarme sugerido, decisão 1728) |
+| `settlement.movement.unavailable{reason}` | recebimentos que não podem sair no arquivo de baixas: `no_payment` = carteira exige conciliação e o pagamento não é conhecido no payment (com WARN técnico só com `receiptId` e `creditorId`); diferente de zero pede correção manual (decisão 1726) |
 | `settlement.position.duration{cache}`, `settlement.position.requests{cache}` | posição do repasse em tempo real (simulação do demonstrativo): tempo e leituras, `cache` = `hit` ou `miss` (cache de 60 s por credor com marca de alterações) |
 | `settlement.adjustments{status}`, `settlement.exports{format}`, `settlement.transfers{direction,outcome}`, `settlement.rules.published` | ajustes (aplicados, pendentes de segunda aprovação, recusados), exportações, repasses (`registered`/`cancelled`) e publicações de regras |
 | `communication.messages{channel,direction,sender,status}` | mudanças de status de mensagens (inclui `QUEUED` e `RECEIVED`) |

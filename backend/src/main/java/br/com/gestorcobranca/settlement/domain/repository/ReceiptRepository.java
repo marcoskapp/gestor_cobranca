@@ -22,6 +22,9 @@ public interface ReceiptRepository {
 
     List<Receipt> findByReversesReceiptId(UUID receiptId);
 
+    /** Recebimentos (e estornos) de um pagamento do payment — a conciliação é por pagamento. */
+    List<Receipt> findByPaymentId(UUID paymentId);
+
     List<Receipt> findByCreditorIdAndRatingStatus(UUID creditorId, RatingStatus status);
 
     List<Receipt> findByRatingStatus(RatingStatus status);

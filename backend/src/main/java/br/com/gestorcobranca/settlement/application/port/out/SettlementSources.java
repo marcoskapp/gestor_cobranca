@@ -31,10 +31,20 @@ public interface SettlementSources {
 
     List<ContractFacts> contracts(UUID creditorId);
 
-    /** Identificação do credor para o demonstrativo (razão social e CNPJ). */
+    /** Identificação do credor para o demonstrativo (razão social e CNPJ) e o nome de exibição (nome fantasia). */
     Optional<CreditorFacts> creditor(UUID creditorId);
 
-    record CreditorFacts(UUID id, String legalName, String document) {
+    /** @param tradeName nome de exibição (nome fantasia; nulo se não cadastrado) */
+    record CreditorFacts(UUID id, String legalName, String document, String tradeName) {
+
+        public CreditorFacts(UUID id, String legalName, String document) {
+            this(id, legalName, document, null);
+        }
+
+        /** Nome de exibição: o fantasia, senão a razão social. */
+        public String displayName() {
+            return tradeName == null || tradeName.isBlank() ? legalName : tradeName;
+        }
     }
 
     /**
@@ -60,10 +70,20 @@ public interface SettlementSources {
     record ComponentShare(UUID titleId, String titleReference, String component, BigDecimal amount) {
     }
 
+    /** @param type DISCOUNT ou WRITE_OFF */
+    record ConcessionShare(UUID titleId, String component, String type, BigDecimal amount) {
+    }
+
+    /** @param concessions descontos concedidos por este pagamento, por título e componente */
     record AgreementPaymentFacts(UUID agreementId, UUID creditorId, UUID debtorId, UUID portfolioId, String status,
                                  BigDecimal appliedAmount, Instant paidAt, String source, String method,
                                  int installmentCount, long maxDaysOverdue, int renegotiationNumber,
-                                 List<InstallmentShare> installments, List<ComponentShare> components) {
+                                 List<InstallmentShare> installments, List<ComponentShare> components,
+                                 List<ConcessionShare> concessions) {
+
+        public AgreementPaymentFacts {
+            concessions = concessions == null ? List.of() : List.copyOf(concessions);
+        }
     }
 
     record OpenDivergence(UUID id, String type, UUID paymentId, BigDecimal amount, LocalDate occurredOn) {

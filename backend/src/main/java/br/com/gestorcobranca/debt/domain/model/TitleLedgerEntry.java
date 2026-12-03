@@ -29,6 +29,8 @@ public class TitleLedgerEntry extends TenantScopedEntity {
 
     public static final String REF_PAYMENT = "payment";
     public static final String REF_AGREEMENT = "agreement";
+    /** Pagamento aplicado a um acordo (desconto concedido por ele e o estorno desse desconto). */
+    public static final String REF_AGREEMENT_PAYMENT = "agreement_payment";
     public static final String REF_IMPORT_BATCH = "import_batch";
 
     @Column(name = "title_id", nullable = false, updatable = false)

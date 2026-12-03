@@ -32,6 +32,10 @@ class CreditorReadLimiter {
     static final int READ_LIMIT_PER_MINUTE = 30;
     /** "Aguardando você" (também o contador do menu, lido a cada navegação). */
     static final int AWAITING_LIMIT_PER_MINUTE = 60;
+    /** Downloads dos arquivos do demonstrativo (por pessoa e minuto). */
+    static final int DOWNLOAD_LIMIT_PER_MINUTE = 20;
+    /** Arquivo de baixas (gerado na hora; RS-135). */
+    static final int EXPORT_LIMIT_PER_MINUTE = 5;
 
     private final CurrentActor currentActor;
     private final AccessLogger accessLogger;

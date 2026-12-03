@@ -456,3 +456,31 @@ transação do estorno e antes de publicar os `PaymentReversed`, uma retenção 
   partir desta versão). Antes de um rollback: listar as retenções `PENDING` na aba "Estornos em conferência", avisar o
   financeiro e, se o rollback for inevitável, suspender manualmente o contato desses pares (restrição de contato do
   credor). Antes da produção, reavaliar um deploy anterior só com a tolerância.
+
+## 16. Estorno do desconto e referência do título para o settlement (`V0318`, 02/12/2026)
+
+Transparência da prestação de contas e arquivo de baixas do portal do credor; decisões 1684, 1690;
+[ADR-0013](../../arquitetura/adr/0013-settlement-le-referencia-do-titulo-pelo-debt.md).
+
+- **Desconto referenciado ao pagamento**: `DebtLedgerPort.DiscountApplication` ganhou `paymentId` (construtor antigo
+  mantido, referência = acordo). Com ele, `TitleLedger.applyDiscount` grava o `DISCOUNT` com
+  `reference_type = 'agreement_payment'` (`TitleLedgerEntry.REF_AGREEMENT_PAYMENT`) e o id do pagamento do acordo; o
+  `LedgerPostingJob` do negotiation passa sempre o pagamento. Um novo pagamento que volte a quitar o acordo concede o
+  desconto de novo (outra referência; o índice único `uk_title_ledger_reference` não barra).
+- **Estorno do desconto** (decisão do responsável de 02/12/2026): novo tipo `LedgerEntryType.DISCOUNT_REVERSAL`
+  (débito, positivo; checks `ck_title_ledger_type`/`ck_title_ledger_sign` na `V0318`), `TitleLedger.reverseDiscount`
+  (espelha os `DISCOUNT` do pagamento; sem desconto desse pagamento, nada é lançado) e
+  `DebtLedgerPort#reverseDiscount(DiscountReversal(titleId, paymentId, reversedAt, reason))`. O `LedgerPostingJob`
+  chama depois do `reversePayment` do mesmo pagamento: o saldo do título volta inteiro. Aceito em qualquer situação do
+  título (`DebtTitle#requireAcceptsPosting`, como o `REVERSAL`), com o devedor travado antes (decisões 1602/1603: título
+  de titular eliminado continua quitado); idempotente por (tipo, referência). `TitleBalance` desconta o estorno de
+  `discounted`; não entra no total pago. Auditoria `debt_title.discount_reversed`; gatilho `DISCOUNT_REVERSAL` no
+  `TitleStatusChanged`/`title.status_changed`. Desconto lançado antes desta versão (referência = acordo) não é
+  estornado. Testes: `TitleLedgerDiscountReversalTest`, `NegotiationAgreementIT`.
+- **`debt :: references`** (`application.port.in.references.TitleDisplayReferences`, `TitleDisplayReferenceService`):
+  em lote (≤ 1000), só títulos do credor informado (outro credor ou credor fora do escopo → omitido), devolve
+  `displayReference` (`displayExternalId` + `/parcela`), `titleReference`, `installmentNumber`, `masked`
+  (identificador trocado na anonimização), `contractReference` (forma de exibição do contrato, também mascarada) e
+  `currentStatus`. Lê por projeção só de leitura (`TitleDisplayRow`, `ContractDisplayRow`, sem carregar entidades;
+  `coalesce(external_id_display, external_id)` = a regra de `displayExternalId`, decisão 1729). Só o settlement usa
+  (`ArchitectureTest.onlySettlementReadsTitleDisplayReferences`).

@@ -261,7 +261,7 @@ export interface TitleBalanceView {
   snapshots: BalanceSnapshotView[];
 }
 
-export type LedgerEntryType = 'OPENING' | 'CHARGE' | 'ADJUSTMENT' | 'DISCOUNT' | 'WRITE_OFF' | 'PAYMENT' | 'REVERSAL';
+export type LedgerEntryType = 'OPENING' | 'CHARGE' | 'ADJUSTMENT' | 'DISCOUNT' | 'DISCOUNT_REVERSAL' | 'WRITE_OFF' | 'PAYMENT' | 'REVERSAL';
 
 export interface LedgerEntryView {
   id: string;

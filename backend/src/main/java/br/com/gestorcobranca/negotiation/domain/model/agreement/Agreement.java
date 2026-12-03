@@ -359,13 +359,15 @@ public class Agreement extends TenantScopedEntity {
             }
             for (AgreementBucket b : titleBuckets) {
                 Money settlementCharge = b.settleCharges();
-                if (!settlementCharge.isPositive() && !b.getDiscount().isPositive()) {
+                // desconto concedido uma vez: a nova quitação depois do estorno de outra parcela não o repete (1725)
+                Money discount = b.grantDiscount();
+                if (!settlementCharge.isPositive() && !discount.isPositive()) {
                     continue;
                 }
                 BucketPosting current = postings.getOrDefault(b,
                         new BucketPosting(titleId, b.getPart(), Money.ZERO, Money.ZERO));
                 postings.put(b, new BucketPosting(titleId, b.getPart(), current.payment(), current.charge(),
-                        settlementCharge, b.getDiscount()));
+                        settlementCharge, discount));
             }
         }
         return List.copyOf(postings.values());
@@ -379,8 +381,14 @@ public class Agreement extends TenantScopedEntity {
      */
     public void deallocate(List<BucketPosting> postings, boolean posted) {
         for (BucketPosting p : postings) {
-            bucket(p.titleId(), p.part()).orElseThrow(() -> new IllegalStateException("Componente inexistente"))
-                    .unpay(p.payment(), posted ? null : p.charge().plus(p.settlementCharge()));
+            AgreementBucket b = bucket(p.titleId(), p.part())
+                    .orElseThrow(() -> new IllegalStateException("Componente inexistente"));
+            b.unpay(p.payment(), posted ? null : p.charge().plus(p.settlementCharge()));
+            if (p.discount().isPositive()) {
+                // estornado o pagamento que concedeu o desconto: ele é estornado junto (LedgerPostingJob) e volta a
+                // ser concedido na próxima quitação
+                b.revokeDiscount();
+            }
         }
     }
 

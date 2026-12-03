@@ -124,6 +124,8 @@ describe('minha atividade no portal do credor', () => {
   it('textos das ações e links só para o que o portal abre', () => {
     expect(activityText(entry('FILE_DOWNLOADED', { referenceType: 'STATEMENT_FILE', referenceId: 'f1' }))).toBe('Baixou um arquivo de demonstrativo');
     expect(activityText(entry('FILE_DOWNLOADED', { referenceType: 'DISPUTE_DOCUMENT', referenceId: 'e1' }))).toBe('Baixou um documento de contestação');
+    expect(activityText(entry('FILE_EXPORTED'))).toBe('Baixou o arquivo de baixas');
+    expect(activityLink(entry('FILE_EXPORTED'), ['/credor', 'aurora'])).toBeNull();
     expect(activityText(entry('MFA_ENROLLED'))).toBe('Ativou o autenticador');
     expect(activityLink(entry('FILE_DOWNLOADED', { referenceType: 'STATEMENT_FILE', referenceId: 'f1' }), ['/credor', 'aurora'])).toBeNull();
     const payment = activityLink(entry('PAYMENT_REPORTED', { referenceType: 'PAYMENT', referenceId: 'p1' }), ['/credor', 'aurora'])!;

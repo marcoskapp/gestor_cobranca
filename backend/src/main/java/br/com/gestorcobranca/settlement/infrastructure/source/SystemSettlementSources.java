@@ -120,7 +120,7 @@ class SystemSettlementSources implements SettlementSources {
     public Optional<CreditorFacts> creditor(UUID creditorId) {
         return find(() -> {
             CreditorUseCases.CreditorView c = creditors.get(creditorId);
-            return new CreditorFacts(c.id(), c.legalName(), c.document());
+            return new CreditorFacts(c.id(), c.legalName(), c.document(), c.tradeName());
         });
     }
 
@@ -130,6 +130,8 @@ class SystemSettlementSources implements SettlementSources {
                 d.renegotiationNumber(),
                 d.installments().stream().map(i -> new InstallmentShare(i.installmentId(), i.number(), i.amount())).toList(),
                 d.components().stream().map(c -> new ComponentShare(c.titleId(), c.titleReference(), c.component(),
+                        c.amount())).toList(),
+                d.concessions().stream().map(c -> new ConcessionShare(c.titleId(), c.component(), c.type(),
                         c.amount())).toList());
     }
 

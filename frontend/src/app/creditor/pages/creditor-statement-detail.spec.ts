@@ -44,6 +44,16 @@ describe('ficha do demonstrativo no portal do credor', () => {
 
   afterEach(() => TestBed.inject(NgbModal).dismissAll());
 
+  /** A ficha pede também "O que entrou neste demonstrativo": responde vazio para a ficha estabilizar. */
+  async function flushMovements(harness: RouterTestingHarness): Promise<void> {
+    const req = await vi.waitFor(() => {
+      harness.detectChanges();
+      return http.expectOne((r) => r.url === '/api/creditor/v1/statements/s1/movements');
+    });
+    req.flush({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0, focusId: null,
+      totals: { payments: 0, reversals: 0, discounts: 0, discountReversals: 0 } });
+  }
+
   function login(permissions: string[]): void {
     TestBed.inject(CreditorSession).start({ status: 'AUTHENTICATED', accessToken: 't', accessTokenExpiresAt: null, stepToken: null,
       me: me(permissions) });
@@ -53,6 +63,7 @@ describe('ficha do demonstrativo no portal do credor', () => {
     login(['CREDITOR_PORTAL_OVERVIEW']);
     const harness = await RouterTestingHarness.create('/credor/aurora/prestacao-de-contas/s1');
     http.expectOne('/api/creditor/v1/statements/s1').flush(detail());
+    await flushMovements(harness);
     await harness.fixture.whenStable();
     harness.detectChanges();
     const root = harness.routeNativeElement!;
@@ -73,6 +84,7 @@ describe('ficha do demonstrativo no portal do credor', () => {
     late.transferred = 410;
     late.outstanding = 410;
     http.expectOne('/api/creditor/v1/statements/s1').flush(late);
+    await flushMovements(harness);
     await harness.fixture.whenStable();
     harness.detectChanges();
     const root = harness.routeNativeElement!;
@@ -85,6 +97,7 @@ describe('ficha do demonstrativo no portal do credor', () => {
     login(['CREDITOR_PORTAL_OVERVIEW', 'CREDITOR_STATEMENT_RESPOND']);
     const harness = await RouterTestingHarness.create('/credor/aurora/prestacao-de-contas/s1');
     http.expectOne('/api/creditor/v1/statements/s1').flush(detail());
+    await flushMovements(harness);
     await harness.fixture.whenStable();
     harness.detectChanges();
     const root = harness.routeNativeElement!;
@@ -111,6 +124,7 @@ describe('ficha do demonstrativo no portal do credor', () => {
     login(['CREDITOR_PORTAL_OVERVIEW', 'CREDITOR_STATEMENT_RESPOND']);
     const harness = await RouterTestingHarness.create('/credor/aurora/prestacao-de-contas/s1');
     http.expectOne('/api/creditor/v1/statements/s1').flush(detail());
+    await flushMovements(harness);
     await harness.fixture.whenStable();
     harness.detectChanges();
     const root = harness.routeNativeElement!;
@@ -140,6 +154,7 @@ describe('ficha do demonstrativo no portal do credor', () => {
     const save = vi.spyOn(TestBed.inject(FileDownloadService), 'saveBlob').mockImplementation(() => undefined);
     const harness = await RouterTestingHarness.create('/credor/aurora/prestacao-de-contas/s1');
     http.expectOne('/api/creditor/v1/statements/s1').flush(detail());
+    await flushMovements(harness);
     await harness.fixture.whenStable();
     harness.detectChanges();
     const root = harness.routeNativeElement!;

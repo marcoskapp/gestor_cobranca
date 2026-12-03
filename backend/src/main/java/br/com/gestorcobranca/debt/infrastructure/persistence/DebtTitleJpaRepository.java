@@ -206,6 +206,18 @@ interface DebtTitleJpaRepository extends JpaRepository<DebtTitle, UUID>, JpaSpec
     @Override
     List<DebtTitle> findAllByIdIn(Collection<UUID> ids);
 
+    /** Mesma regra de {@code DebtTitle#displayExternalId()}: a forma mascarada guardada, senão o gravado. */
+    @Override
+    @Query("""
+            select new br.com.gestorcobranca.debt.domain.repository.TitleDisplayRow(t.id, t.creditorId,
+                   coalesce(t.externalIdDisplay, t.externalId),
+                   case when t.externalIdDisplay is not null then true else false end,
+                   t.installmentNumber, t.status, t.originContractId)
+              from DebtTitle t where t.creditorId = :creditorId and t.id in :ids
+            """)
+    List<br.com.gestorcobranca.debt.domain.repository.TitleDisplayRow> findDisplayRows(UUID creditorId,
+                                                                                    Collection<UUID> ids);
+
     @Override
     List<DebtTitle> findByOriginContractIdOrderByDueDateAsc(UUID originContractId);
 

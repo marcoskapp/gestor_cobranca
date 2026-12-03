@@ -28,7 +28,7 @@ item 15) e uma fila "Pedidos dos credores" na assessoria.
 | Persona (lado do credor) | Perguntas | Ações típicas |
 | --- | --- | --- |
 | Gestor de recuperação | Quanto está em cobrança? Quanto foi recuperado? Os acordos estão sendo cumpridos? | Acompanhar, pedir suspensão ou devolução |
-| Financeiro | Quanto recebo neste período? O demonstrativo bate com meu extrato? O repasse saiu? | Aceitar ou contestar o demonstrativo, informar pagamento direto |
+| Financeiro | Quanto recebo neste período? O demonstrativo bate com meu extrato? O repasse saiu? Que títulos baixo no meu sistema? | Aceitar ou contestar o demonstrativo, informar pagamento direto, baixar o arquivo de baixas |
 | Jurídico | Que contestações esperam minha posição, e até quando? | Responder contestação com documentos, pedir evidências |
 | Compliance / DPO | Há reclamações contra minha marca? Quem do meu time acessou o quê? | Ver conformidade agregada e a atividade do próprio time |
 
@@ -75,7 +75,10 @@ Estados de carregando, vazio e erro com próximo passo ("Nada depende de você a
 **Mostra** (agregado e posição do próprio credor por padrão; detalhe só quando a ação exige):
 carteira e saldo, recuperação, qualidade dos acordos (1ª parcela, quebra), repasse em aberto, demonstrativos enviados com
 arquivos e hash, repasses e comprovantes, contestações aguardando o credor, os próprios pedidos e pagamentos informados,
-reclamações e conformidade agregadas, importações.
+reclamações e conformidade agregadas, importações. Na ficha do demonstrativo, o que entrou nele **título a título**
+(pagamento, estorno, desconto e estorno do desconto, com principal, juros, multa, encargos e honorários, acordo de
+origem, comissão e situação do título e do acordo — 02/12/2026, decisões 1684–1699); o desconto só pelo valor, sem
+política nem alçada.
 
 **Linha do tempo do caso em linguagem do credor**, sem enums nem nomes internos: "Caso recebido da carteira X",
 "Devedor atendido pela assessoria" (no máximo uma linha por dia, sem canal nem conteúdo), "Acordo fechado em 6
@@ -103,6 +106,7 @@ negócio sem dado pessoal e aparece em "Minha atividade".
 | --- | --- | --- | --- |
 | Aceitar demonstrativo | **Na hora** | Nova verificação do MFA; termo com SHA-256 dos arquivos, usuário, IP e instante; correções só no período seguinte | `settlement` (hoje registrado pela assessoria) |
 | Contestar demonstrativo | **Na hora** no estado; correção por **pedido** | Motivo, itens e anexos; nunca altera valores — a assessoria corrige por ajuste (decisões 108 e 109) | `settlement` |
+| Baixar o arquivo de baixas (02/12/2026) | **Na hora** (leitura) | Só Financeiro e Gestão de recuperação (`CREDITOR_RECONCILIATION_EXPORT`); período de até 366 dias; um registro por movimento × título (pagamento, estorno, desconto, estorno do desconto) com componentes, acordo e o demonstrativo em que foi prestado ([layout](layout-baixas-credor.md)); gerado na hora, não guardado, registrado como exportação de dados | `settlement` (ADR 0013) |
 | Informar pagamento direto | **Pedido** | Títulos ou parcelas, valor (`appMoney`), data não futura, comprovante obrigatório, `Idempotency-Key`; enquanto em análise a cobrança desses títulos pausa e a quebra do acordo fica suspensa; confirmado → baixa, parcela aplicada e recebimento "pago ao credor" (o credor deve a comissão) | `payment` §5 (`CREDITOR_DIRECT`) |
 | Suspender cobrança | **Na hora** (protege o devedor); retomar é **pedido** | Motivo; com acordo em vigor, avisa que as parcelas continuam devidas | `debt` (suspender/reativar) |
 | Baixa ou devolução de título/caso | **Pedido** | Motivo; impacto mostrado (acordo em dia, pagamento em trânsito, contestação); confirmação digitando o contrato | `debt` (cancelar, devolver) |

@@ -68,7 +68,7 @@ shared ◄── organization ◄── identity
               │       ▲
               ├── payment            (→ negotiation [usecases e spi, ADR-0010], debt [usecases e reversal-hold: criação da retenção no estorno, só o payment], organization)
               │       ▲
-              ├── settlement         (→ payment, negotiation, organization)
+              ├── settlement         (→ payment, negotiation, organization; debt só por `debt :: references`, ADR 0013)
               ├── communication      (→ collection [usecases e spi, ADR-0010], debt, compliance, identity [atribuíveis], organization)
               ├── campaign           (→ communication, collection, negotiation, portal [link de acesso], debt, compliance, organization)
               ├── telephony          (→ collection, compliance, debt, identity [operador habilitável], organization)
@@ -95,7 +95,7 @@ Todo módulo pode depender de `shared`. A dependência é declarada em `package-
 `analytics :: creditor` (indicadores do Início, só do credor do ator, sem as consultas da assessoria) e, no
 `identity :: creditor`, `CreditorActivityQueries` ("Minha atividade"). Fora do dono, só o `creditorportal`
 depende de `application.port.in.creditor` (`ArchitectureTest.creditorPortsAreUsedOnlyByTheCreditorPortalAndTheirOwners`),
-e nenhum endpoint do portal recebe o credor do cliente (`creditorPortalEndpointsNeverTakeACreditorId`). A alocação de pagamentos lê acordos por `negotiation :: allocation`, declarada só pelo payment (decisão 1435).
+e nenhum endpoint do portal recebe o credor do cliente (`creditorPortalEndpointsNeverTakeACreditorId`). A alocação de pagamentos lê acordos por `negotiation :: allocation`, declarada só pelo payment (decisão 1435). O settlement lê só a referência de exibição dos títulos por `debt :: references` (`TitleDisplayReferences`), declarada só por ele, para o arquivo de baixas e a ficha do demonstrativo do portal do credor (ADR 0013; a exclusividade é garantida pela regra `ArchitectureTest.onlySettlementReadsTitleDisplayReferences`, porque `debt :: usecases` se propaga aos subpacotes de `port.in`); a conciliação do pagamento chega ao settlement pelo evento `PaymentReconciled` (`shared.events.payment`, 02/12/2026).
 
 **Reações no sentido contrário ao grafo** (ex.: `collection` precisa saber que um pagamento foi confirmado) acontecem **somente** por *eventos de integração* definidos em `shared.events` (linguagem publicada). Nunca se cria dependência cíclica para isso.
 

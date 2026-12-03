@@ -73,6 +73,7 @@ export const LEDGER_ENTRY_LABELS: Record<LedgerEntryType, string> = {
   CHARGE: 'Encargo reconhecido',
   ADJUSTMENT: 'Ajuste do credor',
   DISCOUNT: 'Desconto',
+  DISCOUNT_REVERSAL: 'Estorno do desconto',
   WRITE_OFF: 'Baixa',
   PAYMENT: 'Pagamento',
   REVERSAL: 'Estorno',

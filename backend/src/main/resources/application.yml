@@ -724,6 +724,8 @@ app:
     # tempo limite de cada consulta das fontes do Início do portal do credor (statement_timeout local à transação);
     # a fonte que passar dele aparece como indisponível, sem derrubar as outras
     source-timeout: PT2S
+    # gerações simultâneas do arquivo de baixas por instância (uma por pessoa; sem vaga → 429)
+    reconciliation-concurrency: 2
   settlement:
     # ajuste de demonstrativo acima deste valor (absoluto) exige segunda aprovação (SETTLEMENT_APPROVE)
     adjustment-dual-approval-threshold: 1000.00
@@ -731,6 +733,13 @@ app:
     evidence-max-size-bytes: 10485760
     # dias corridos, a partir do envio, para o credor aceitar ou contestar o demonstrativo (só lembrete; 1 a 90)
     statement-response-days: 10
+    # arquivo de baixas do portal do credor (layout v1, gerado na hora e não guardado; RS-134)
+    reconciliation:
+      max-rows: 100000
+      max-bytes: 20971520
+      statement-timeout: PT15S
+      # duração total da geração (conferida entre os lotes; passou → 503 reconciliation.timeout)
+      max-duration: PT60S
   legal:
     # varredura diária: vencimentos, alertas e prazos perdidos, indicação pelas regras, captura automática
     daily-cron: "0 40 5 * * *"

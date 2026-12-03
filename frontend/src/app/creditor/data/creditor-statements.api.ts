@@ -1,10 +1,18 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { silentErrorContext } from '../../core/http/http-context';
 import { CREDITOR_API } from './creditor.api';
-import { CreditorVerifiedDownload } from './creditor-download';
-import { CreditorOpenPeriod, CreditorStatementDetail, CreditorStatementFile, CreditorStatementItem } from './creditor.models';
+import { PageRequest } from '../../shared/models/page';
+import { CreditorDownloadResult, CreditorVerifiedDownload } from './creditor-download';
+import {
+  CreditorMovementKind,
+  CreditorMovementPage,
+  CreditorOpenPeriod,
+  CreditorStatementDetail,
+  CreditorStatementFile,
+  CreditorStatementItem,
+} from './creditor.models';
 
 /** Prestação de contas no portal do credor (`/api/creditor/v1/statements`). O credor vem sempre da sessão. */
 @Injectable({ providedIn: 'root' })
@@ -40,5 +48,30 @@ export class CreditorStatementsApi {
   download(statementId: string, file: CreditorStatementFile): Observable<{ verified: boolean }> {
     return this.downloads.fetch(`${this.base}/${encodeURIComponent(statementId)}/files/${encodeURIComponent(file.id)}/content`,
       file.sha256, file.fileName);
+  }
+
+  /**
+   * O que entrou no demonstrativo, por movimento × título (página do servidor; `kind` filtra pelo tipo). Com `focus`, o
+   * servidor devolve a página que contém esse movimento (e `focusId`); id de fora do demonstrativo é ignorado.
+   */
+  movements(id: string, kind: CreditorMovementKind | null, page: PageRequest, focus: string | null = null): Observable<CreditorMovementPage> {
+    let params = new HttpParams().set('page', page.page).set('size', page.size);
+    if (kind) {
+      params = params.set('kind', kind);
+    }
+    if (focus) {
+      params = params.set('focus', focus);
+    }
+    return this.http.get<CreditorMovementPage>(`${this.base}/${encodeURIComponent(id)}/movements`,
+      { params, context: silentErrorContext() });
+  }
+
+  /**
+   * Arquivo de baixas do período (`from`/`to` em `AAAA-MM-DD`), gerado na hora: só salva se o SHA-256 do conteúdo
+   * conferir com o cabeçalho `X-Content-SHA256` (obrigatório).
+   */
+  reconciliationFile(from: string, to: string): Observable<CreditorDownloadResult> {
+    return this.downloads.fetchGenerated(`${CREDITOR_API}/reconciliation-file`, `conciliacao-${from}-a-${to}.csv`,
+      new HttpParams().set('from', from).set('to', to));
   }
 }

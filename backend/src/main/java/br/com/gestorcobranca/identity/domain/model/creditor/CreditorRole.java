@@ -9,6 +9,7 @@ import static br.com.gestorcobranca.shared.security.Permission.CREDITOR_ACTIVITY
 import static br.com.gestorcobranca.shared.security.Permission.CREDITOR_DISPUTE_RESPOND;
 import static br.com.gestorcobranca.shared.security.Permission.CREDITOR_PAYMENT_REPORT;
 import static br.com.gestorcobranca.shared.security.Permission.CREDITOR_PORTAL_OVERVIEW;
+import static br.com.gestorcobranca.shared.security.Permission.CREDITOR_RECONCILIATION_EXPORT;
 import static br.com.gestorcobranca.shared.security.Permission.CREDITOR_STATEMENT_RESPOND;
 
 /**
@@ -17,11 +18,15 @@ import static br.com.gestorcobranca.shared.security.Permission.CREDITOR_STATEMEN
  */
 public enum CreditorRole {
 
-    /** Gestão de recuperação: vê tudo e age em contestações e pagamentos; vê a atividade do time. */
+    /**
+     * Gestão de recuperação: vê tudo e age em contestações e pagamentos; vê a atividade do time; baixa o arquivo de
+     * baixas.
+     */
     GESTOR("Gestão de recuperação", EnumSet.of(CREDITOR_PORTAL_OVERVIEW, CREDITOR_DISPUTE_RESPOND, CREDITOR_PAYMENT_REPORT,
-            CREDITOR_ACTIVITY_VIEW)),
-    /** Financeiro: aceita ou contesta a prestação de contas e informa pagamento direto. */
-    FINANCEIRO("Financeiro", EnumSet.of(CREDITOR_PORTAL_OVERVIEW, CREDITOR_STATEMENT_RESPOND, CREDITOR_PAYMENT_REPORT)),
+            CREDITOR_ACTIVITY_VIEW, CREDITOR_RECONCILIATION_EXPORT)),
+    /** Financeiro: aceita ou contesta a prestação de contas, informa pagamento direto e baixa o arquivo de baixas. */
+    FINANCEIRO("Financeiro", EnumSet.of(CREDITOR_PORTAL_OVERVIEW, CREDITOR_STATEMENT_RESPOND, CREDITOR_PAYMENT_REPORT,
+            CREDITOR_RECONCILIATION_EXPORT)),
     /** Jurídico: responde às contestações que aguardam o credor. */
     JURIDICO("Jurídico", EnumSet.of(CREDITOR_PORTAL_OVERVIEW, CREDITOR_DISPUTE_RESPOND)),
     /** Compliance: acompanha e vê a atividade dos usuários do próprio credor. */

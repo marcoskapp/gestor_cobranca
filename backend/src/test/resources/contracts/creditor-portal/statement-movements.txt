@@ -1,0 +1,47 @@
+# Contrato de GET /api/creditor/v1/statements/{id}/movements (transparência da prestação de contas, 02/12/2026).
+# Lista branca (RS-131): sem nome, documento, contato, pagador, texto livre, negociador, alçada, score ou retenção.
+# Campo novo só com decisão (RS-26). focusId (UX-02) e totals (UX-05): decisões 1727 e 1728.
+content
+content[].agencyHonorarium
+content[].agreementAmount
+content[].agreementId
+content[].agreementInstallmentCount
+content[].agreementStatusAfter
+content[].commission
+content[].commissionRate
+content[].commissionRule
+content[].components
+content[].components.fees
+content[].components.fine
+content[].components.honorarium
+content[].components.interest
+content[].components.principal
+content[].contractReference
+content[].creditorHonorarium
+content[].currentTitleStatus
+content[].fixedFee
+content[].id
+content[].installmentNumbers
+content[].kind
+content[].method
+content[].occurredOn
+content[].paidOn
+content[].receivedBy
+content[].referenceMasked
+content[].reversedStatementId
+content[].reversedStatementSequence
+content[].reversesId
+content[].titleReference
+content[].titleStatusAfter
+content[].total
+content[].transferEffect
+focusId
+page
+size
+totalElements
+totalPages
+totals
+totals.discountReversals
+totals.discounts
+totals.payments
+totals.reversals

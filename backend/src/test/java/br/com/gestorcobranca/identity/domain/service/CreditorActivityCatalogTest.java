@@ -38,6 +38,9 @@ class CreditorActivityCatalogTest {
         assertThat(CreditorActivityCatalog.audit("qualquer.outra")).isEmpty();
         assertThat(CreditorActivityCatalog.access(AccessEventType.LOGIN_SUCCESS)).contains(Activity.SIGNED_IN);
         assertThat(CreditorActivityCatalog.access(AccessEventType.MFA_FAILURE)).isEmpty();
+        // arquivo de baixas do portal (SEG-20261202-13): aparece, sem referência
+        assertThat(CreditorActivityCatalog.access(AccessEventType.DATA_EXPORTED)).contains(Activity.FILE_EXPORTED);
+        assertThat(CreditorActivityCatalog.reference("reconciliation_file")).isEmpty();
         assertThat(CreditorActivityCatalog.reference("settlement_statement")).contains("STATEMENT");
         assertThat(CreditorActivityCatalog.reference("debtor")).isEmpty();
         assertThat(CreditorActivityCatalog.reference(null)).isEmpty();

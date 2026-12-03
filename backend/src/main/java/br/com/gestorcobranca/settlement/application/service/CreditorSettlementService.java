@@ -1,6 +1,16 @@
 package br.com.gestorcobranca.settlement.application.service;
 
 import br.com.gestorcobranca.settlement.application.port.in.creditor.CreditorSettlementUseCases;
+import br.com.gestorcobranca.debt.application.port.in.references.TitleDisplayReferences.TitleDisplay;
+import br.com.gestorcobranca.settlement.application.port.out.ReconciliationMovements;
+import br.com.gestorcobranca.settlement.application.port.out.ReconciliationMovements.MovementRow;
+import br.com.gestorcobranca.settlement.application.port.out.SettlementSources;
+import br.com.gestorcobranca.settlement.application.service.reconciliation.MovementReader;
+import br.com.gestorcobranca.settlement.application.service.reconciliation.MovementReader.MovementLine;
+import br.com.gestorcobranca.settlement.application.service.reconciliation.ReconciliationFileGenerator;
+import br.com.gestorcobranca.settlement.application.service.reconciliation.ReconciliationFileGenerator.GeneratedFile;
+import br.com.gestorcobranca.settlement.application.service.reconciliation.ReconciliationFileWriter;
+import br.com.gestorcobranca.shared.paging.PageQuery;
 import br.com.gestorcobranca.settlement.application.port.in.SettlementPositionUseCases.DailyPoint;
 import br.com.gestorcobranca.settlement.application.port.in.SettlementPositionUseCases.PositionView;
 import br.com.gestorcobranca.settlement.domain.model.ResponseOrigin;
@@ -36,6 +46,7 @@ import br.com.gestorcobranca.shared.storage.FileStorage;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.ByteArrayInputStream;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -61,6 +72,9 @@ class CreditorSettlementService implements CreditorSettlementUseCases {
     private static final String RESOURCE = SettlementStatementService.RESOURCE;
     private static final Set<StatementStatus> VISIBLE = Set.of(StatementStatus.SENT, StatementStatus.ACKNOWLEDGED,
             StatementStatus.CONTESTED);
+    private static final Set<String> MOVEMENT_KINDS = Set.of("PAYMENT", "REVERSAL", "DISCOUNT", "DISCOUNT_REVERSAL");
+    /** Período máximo do arquivo de baixas (RS-134). */
+    static final int MAX_PERIOD_DAYS = 366;
 
     private final SettlementStatementRepository statements;
     private final SettlementPositionService positions;
@@ -75,12 +89,22 @@ class CreditorSettlementService implements CreditorSettlementUseCases {
     private final Clock clock;
     private final StepUpProofs stepUpProofs;
     private final CreditorPortalReadTimeout readTimeout;
+    private final ReconciliationMovements movements;
+    private final MovementReader movementReader;
+    private final ReconciliationFileGenerator reconciliationFiles;
+    private final SettlementSources sources;
 
     CreditorSettlementService(SettlementStatementRepository statements, SettlementPositionService positions,
                               FileStorage storage, AccessScope accessScope, CurrentActor currentActor,
                               AccessLogger accessLogger, AuditTrail auditTrail, BusinessEventLogger businessEvents,
                               SettlementMetrics metrics, JsonCodec json, Clock clock, StepUpProofs stepUpProofs,
-                              CreditorPortalReadTimeout readTimeout) {
+                              CreditorPortalReadTimeout readTimeout, ReconciliationMovements movements,
+                              MovementReader movementReader, ReconciliationFileGenerator reconciliationFiles,
+                              SettlementSources sources) {
+        this.movements = movements;
+        this.movementReader = movementReader;
+        this.reconciliationFiles = reconciliationFiles;
+        this.sources = sources;
         this.statements = statements;
         this.positions = positions;
         this.storage = storage;
@@ -160,6 +184,85 @@ class CreditorSettlementService implements CreditorSettlementUseCases {
                         "category", FileCategory.SETTLEMENT_STATEMENT.name(), "origin", "creditor_portal")));
         return new CreditorFileContent(export.getFileName(), export.getContentType(), export.getFileSize(),
                 export.getSha256(), storage.open(export.getFileKey()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CreditorMovementPage statementMovements(UUID statementId, String kind, UUID focus, PageQuery page) {
+        UUID creditorId = creditor(Permission.CREDITOR_PORTAL_OVERVIEW);
+        SettlementStatement s = load(statementId, creditorId, false);
+        Guard.require(kind == null || MOVEMENT_KINDS.contains(kind), "statement.movement_kind_invalid",
+                "Tipo de movimento inválido");
+        readTimeout.apply();
+        long total = movements.countInStatement(s.getId(), kind);
+        int pageNumber = page.page();
+        UUID focusId = null;
+        if (focus != null) {
+            // só linhas deste demonstrativo (visível ao credor): de fora, o pedido é ignorado, sem revelar nada
+            java.util.Optional<Long> position = movements.positionInStatement(s.getId(), kind, focus);
+            if (position.isPresent()) {
+                pageNumber = (int) (position.get() / page.size());
+                focusId = focus;
+            }
+        }
+        List<MovementRow> rows = movements.inStatement(s.getId(), kind, (long) pageNumber * page.size(), page.size());
+        List<CreditorMovement> content = movementReader.complete(creditorId, rows).stream()
+                .map(CreditorSettlementService::movement).toList();
+        Map<String, java.math.BigDecimal> byKind = movements.totalsInStatement(s.getId());
+        CreditorMovementTotals totals = new CreditorMovementTotals(sum(byKind, "PAYMENT"), sum(byKind, "REVERSAL"),
+                sum(byKind, "DISCOUNT"), sum(byKind, "DISCOUNT_REVERSAL"));
+        return new CreditorMovementPage(content, pageNumber, page.size(), total,
+                (int) ((total + page.size() - 1) / page.size()), totals, focusId);
+    }
+
+    private static java.math.BigDecimal sum(Map<String, java.math.BigDecimal> byKind, String kind) {
+        return byKind.getOrDefault(kind, java.math.BigDecimal.ZERO.setScale(2));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CreditorReconciliationFile reconciliationFile(LocalDate from, LocalDate to) {
+        UUID creditorId = creditor(Permission.CREDITOR_RECONCILIATION_EXPORT);
+        Guard.require(from != null && to != null, "reconciliation.period_required", "Informe o período (de e até)");
+        Guard.require(!from.isAfter(to), "reconciliation.period_invalid", "A data inicial é depois da final");
+        Guard.require(ChronoUnit.DAYS.between(from, to) < MAX_PERIOD_DAYS, "reconciliation.period_too_long",
+                "Escolha um período de até %d dias".formatted(MAX_PERIOD_DAYS));
+        String creditorName = sources.creditor(creditorId).map(SettlementSources.CreditorFacts::displayName).orElse("");
+        GeneratedFile file = reconciliationFiles.generate(creditorId, creditorName, from, to, Instant.now(clock));
+        Map<String, String> details = new LinkedHashMap<>();
+        details.put("origin", "creditor_portal");
+        details.put("resource", "reconciliation_file");
+        details.put("from", from.toString());
+        details.put("to", to.toString());
+        details.put("rows", String.valueOf(file.rows()));
+        details.put("sha256", file.sha256());
+        accessLogger.log(AccessEvent.of(AccessEventType.DATA_EXPORTED, currentActor.get(), details));
+        businessEvents.log(BusinessEvent.of(BusinessEventTypes.CREDITOR_RECONCILIATION_EXPORTED).creditor(creditorId)
+                .attr("from", from.toString()).attr("to", to.toString())
+                .attr("days", ChronoUnit.DAYS.between(from, to) + 1).attr("rows", file.rows())
+                .attr("bytes", file.content().length).attr("layoutVersion", ReconciliationFileWriter.LAYOUT_VERSION)
+                .attr("origin", "creditor_portal"));
+        return new CreditorReconciliationFile(file.fileName(), "text/csv;charset=UTF-8", file.content().length,
+                file.sha256(), file.rows(), ReconciliationFileWriter.LAYOUT_VERSION,
+                new ByteArrayInputStream(file.content()));
+    }
+
+    private static CreditorMovement movement(MovementLine line) {
+        MovementRow r = line.row();
+        TitleDisplay title = line.title();
+        boolean discount = "DISCOUNT".equals(r.kind()) || "DISCOUNT_REVERSAL".equals(r.kind());
+        return new CreditorMovement(r.lineId(), r.kind(), r.reversesLineId(), r.reversedStatementId(),
+                r.reversedStatementSequence(), r.occurredOn(), r.paidOn(),
+                title == null ? null : title.displayReference(), title != null && title.masked(),
+                title == null ? null : title.contractReference(), r.agreementId(),
+                r.agreementId() == null ? null : r.agreementAmount(),
+                r.agreementId() == null ? null : r.agreementInstallmentCount(), r.installmentNumbers(), r.method(),
+                r.receivedBy(), r.componentsKnown() ? new CreditorComponents(r.principal(), r.interest(), r.fine(),
+                r.fees(), r.honorarium()) : null, r.total(), discount ? null : line.agencyHonorarium(),
+                discount ? null : line.creditorHonorarium(), discount ? null : line.commission(),
+                discount ? null : r.rate(), discount ? null : r.ruleCode(), discount ? null : line.fixedFee(),
+                discount ? null : line.transferEffect(), r.titleStatusAfter(), r.agreementStatusAfter(),
+                title == null ? null : title.currentStatus());
     }
 
     @Override

@@ -113,11 +113,15 @@ Exportar consumo ou extrato exige também `REPORT_EXPORT`. Ver [`api-publica.md`
 
 O portal do credor ([portal-credor.md](portal-credor.md)) tem usuários próprios, **fora** dos perfis da assessoria: a
 pessoa do credor recebe só as permissões do portal (`CREDITOR_PORTAL_OVERVIEW`, `CREDITOR_STATEMENT_RESPOND`,
-`CREDITOR_DISPUTE_RESPOND`, `CREDITOR_PAYMENT_REPORT`, `CREDITOR_ACTIVITY_VIEW`), e **nenhum perfil da assessoria** —
+`CREDITOR_DISPUTE_RESPOND`, `CREDITOR_PAYMENT_REPORT`, `CREDITOR_ACTIVITY_VIEW`, `CREDITOR_RECONCILIATION_EXPORT`), e **nenhum perfil da assessoria** —
 nem o administrador — pode recebê-las (o cadastro de perfis recusa). Liberar o portal para um credor e convidar,
 mudar o perfil ou revogar os usuários do credor exige `CREDITOR_PORTAL_MANAGE`, que vem nos perfis **Administrador** e
 **Gestor**; o Financeiro não a recebe, porque quem envia a prestação de contas não deve criar quem a aceita
 (decisão 1394).
+
+`CREDITOR_RECONCILIATION_EXPORT` (baixar o [arquivo de baixas](layout-baixas-credor.md), 02/12/2026) vem só nos perfis
+do credor **Gestão de recuperação** e **Financeiro**; Jurídico, Compliance e Consulta veem a ficha do demonstrativo com
+o detalhe por título, mas não baixam o arquivo (a ação nem aparece).
 
 ## Criar perfis
 

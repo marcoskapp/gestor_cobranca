@@ -30,7 +30,7 @@ public record TitleBalance(Map<LedgerComponent, ComponentBalance> components, Mo
 
     /**
      * @param charged    abertura, encargos reconhecidos e ajustes (débitos)
-     * @param discounted descontos e baixas concedidos (valor positivo)
+     * @param discounted descontos e baixas concedidos, líquidos dos estornos de desconto (valor positivo)
      * @param paid       pagamentos brutos (valor positivo)
      * @param reversed   estornos de pagamento (valor positivo)
      * @param balance    {@code charged - discounted - paid + reversed}
@@ -43,7 +43,8 @@ public record TitleBalance(Map<LedgerComponent, ComponentBalance> components, Mo
             Money newBalance = balance.plus(amount);
             return switch (type) {
                 case OPENING, CHARGE, ADJUSTMENT -> new ComponentBalance(charged.plus(amount), discounted, paid, reversed, newBalance);
-                case DISCOUNT, WRITE_OFF -> new ComponentBalance(charged, discounted.minus(amount), paid, reversed, newBalance);
+                case DISCOUNT, WRITE_OFF, DISCOUNT_REVERSAL ->
+                        new ComponentBalance(charged, discounted.minus(amount), paid, reversed, newBalance);
                 case PAYMENT -> new ComponentBalance(charged, discounted, paid.minus(amount), reversed, newBalance);
                 case REVERSAL -> new ComponentBalance(charged, discounted, paid, reversed.plus(amount), newBalance);
             };

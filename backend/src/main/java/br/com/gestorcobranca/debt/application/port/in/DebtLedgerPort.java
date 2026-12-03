@@ -36,6 +36,14 @@ public interface DebtLedgerPort {
     LedgerResult applyDiscount(DiscountApplication discount);
 
     /**
+     * Estorno do desconto concedido pelo pagamento do acordo que foi estornado (decisão do responsável de 02/12/2026):
+     * espelha os descontos referenciados a esse pagamento ({@link DiscountApplication#paymentId()}); o saldo do título
+     * volta inteiro. Sem desconto desse pagamento no título, {@code applied = false}. Chamado depois do
+     * {@link #reversePayment} do mesmo pagamento.
+     */
+    LedgerResult reverseDiscount(DiscountReversal reversal);
+
+    /**
      * Vincula títulos a uma contestação (F21). Com {@code blocksCollection}, os títulos saem de
      * réguas e negociações até a resolução.
      */
@@ -86,8 +94,22 @@ public interface DebtLedgerPort {
                              Instant occurredAt, String reason) {
     }
 
+    /**
+     * @param paymentId pagamento do acordo que concedeu o desconto (referência do lançamento, para o estorno junto com
+     *                  o do pagamento); nulo = referência ao acordo (forma anterior, sem estorno do desconto)
+     */
     record DiscountApplication(UUID titleId, UUID agreementId, ConcessionType type, ComponentAmounts parts,
-                               Instant occurredAt, String reason) {
+                               Instant occurredAt, String reason, UUID paymentId) {
+
+        /** Concessão referenciada ao acordo (sem o pagamento que a concedeu). */
+        public DiscountApplication(UUID titleId, UUID agreementId, ConcessionType type, ComponentAmounts parts,
+                                   Instant occurredAt, String reason) {
+            this(titleId, agreementId, type, parts, occurredAt, reason, null);
+        }
+    }
+
+    /** @param paymentId pagamento do acordo estornado (o mesmo de {@link DiscountApplication#paymentId()}) */
+    record DiscountReversal(UUID titleId, UUID paymentId, Instant reversedAt, String reason) {
     }
 
     enum ConcessionType {

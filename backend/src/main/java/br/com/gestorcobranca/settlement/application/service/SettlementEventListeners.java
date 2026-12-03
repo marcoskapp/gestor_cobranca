@@ -9,6 +9,7 @@ import br.com.gestorcobranca.shared.events.negotiation.AgreementAttributionRecor
 import br.com.gestorcobranca.shared.events.negotiation.AgreementPaymentRecorded;
 import br.com.gestorcobranca.shared.events.negotiation.AgreementStatusChanged;
 import br.com.gestorcobranca.shared.events.payment.PaymentConfirmed;
+import br.com.gestorcobranca.shared.events.payment.PaymentReconciled;
 import br.com.gestorcobranca.shared.events.payment.PaymentReversed;
 import br.com.gestorcobranca.shared.tenancy.TenantExecution;
 import org.springframework.scheduling.annotation.Async;
@@ -31,9 +32,11 @@ class SettlementEventListeners extends TenantEventListener {
     private final SettlementFactIngestion facts;
     private final SettlementSources sources;
     private final TenantExecution tenantExecution;
+    private final MovementAvailability availability;
 
     SettlementEventListeners(ReceiptPostingService posting, SettlementFactIngestion facts, SettlementSources sources,
-                             TenantExecution tenantExecution) {
+                             TenantExecution tenantExecution, MovementAvailability availability) {
+        this.availability = availability;
         this.posting = posting;
         this.facts = facts;
         this.sources = sources;
@@ -70,6 +73,13 @@ class SettlementEventListeners extends TenantEventListener {
     @TransactionalEventListener
     void on(PaymentReversed event) {
         handleOnce(event, "settlement.payment-reversed", () -> posting.paymentReversed(event));
+    }
+
+    /** Conciliação do pagamento: libera no arquivo de baixas os recebimentos que a aguardavam (AQ-01). */
+    @Async(AsyncConfig.EVENT_EXECUTOR)
+    @TransactionalEventListener
+    void on(PaymentReconciled event) {
+        handleOnce(event, "settlement.payment-reconciled", () -> availability.reconciled(event));
     }
 
     @Async(AsyncConfig.EVENT_EXECUTOR)

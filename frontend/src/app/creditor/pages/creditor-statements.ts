@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Amount } from '../../shared/components/amount/amount';
@@ -9,11 +9,16 @@ import { Icon } from '../../shared/components/icon/icon';
 import { PageHeader } from '../../shared/components/page-header/page-header';
 import { Skeleton } from '../../shared/components/skeleton/skeleton';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
+import { DialogService } from '../../shared/dialog/dialog.service';
 import { AppDatePipe } from '../../shared/pipes/date-time.pipe';
+import { groupedHash } from '../../shared/util/hash';
+import { CreditorSession } from '../data/creditor-session';
+import { CreditorTour } from '../data/creditor-tour';
 import { CreditorStatementsApi } from '../data/creditor-statements.api';
 import { statementDeadlineText } from '../data/creditor-awaiting';
 import { cumulativeRows, cumulativeSummary } from '../data/creditor-indicators';
-import { CreditorOpenPeriod, CreditorStatementItem, TransferDirection } from '../data/creditor.models';
+import { CreditorOpenPeriod, CreditorPermission, CreditorStatementItem, TransferDirection } from '../data/creditor.models';
+import { CreditorReconciliationDialog, ReconciliationDownloaded } from './creditor-reconciliation-dialog';
 
 /** Texto de "quem paga quem" para o credor (o valor vem sempre positivo na tela). */
 export function directionText(direction: TransferDirection, estimated = false): string {
@@ -36,7 +41,24 @@ export function directionText(direction: TransferDirection, estimated = false): 
   imports: [RouterLink, Amount, AppDatePipe, CumulativeChart, CellDef, DataTable, Icon, PageHeader, Skeleton, StatusChip],
   template: `
     <app-page-header title="Prestação de contas"
-                     subtitle="O que a assessoria recebeu, o que ficou com ela e o valor a repassar, por período." />
+                     subtitle="O que a assessoria recebeu, o que ficou com ela e o valor a repassar, por período.">
+      <button class="btn btn-outline-secondary" type="button" (click)="tour.start()">
+        <app-icon name="signpost" /> Conhecer a tela
+      </button>
+      @if (canExport()) {
+        <button class="btn btn-outline-primary" type="button" (click)="reconciliation()" data-tour="creditor-reconciliation-file">
+          <app-icon name="download" /> Arquivo de baixas
+        </button>
+      }
+    </app-page-header>
+    <div aria-live="polite">
+      @if (downloaded(); as f) {
+        <div class="alert alert-success d-flex align-items-start gap-2">
+          <app-icon name="check-circle" />
+          <span>{{ f.fileName }} baixado. O código de integridade confere: <span class="cs-hash">{{ hash(f.sha256) }}</span></span>
+        </div>
+      }
+    </div>
 
     <section class="app-card" aria-labelledby="cs-aberto" data-tour="creditor-open-period">
       <h2 class="app-card__title" id="cs-aberto">Período em aberto</h2>
@@ -71,7 +93,7 @@ export function directionText(direction: TransferDirection, estimated = false): 
       }
     </section>
 
-    <section aria-labelledby="cs-lista">
+    <section aria-labelledby="cs-lista" data-tour="creditor-statement-list">
       <h2 class="app-section-title" id="cs-lista">Demonstrativos enviados</h2>
       <app-data-table
         caption="Demonstrativos enviados pela assessoria"
@@ -127,6 +149,10 @@ export function directionText(direction: TransferDirection, estimated = false): 
     .cs-chart {
       margin-top: var(--app-space-3);
     }
+    .cs-hash {
+      font-family: var(--bs-font-monospace);
+      word-break: break-all;
+    }
     .cs-late {
       font-weight: var(--app-weight-semibold);
       color: var(--app-danger-fg);
@@ -135,6 +161,13 @@ export function directionText(direction: TransferDirection, estimated = false): 
 })
 export class CreditorStatements {
   private readonly api = inject(CreditorStatementsApi);
+  private readonly dialog = inject(DialogService);
+  private readonly session = inject(CreditorSession);
+  protected readonly tour = inject(CreditorTour);
+  /** Arquivo de baixas: só Financeiro e Gestão de recuperação (sem a permissão, a ação não aparece). */
+  protected readonly canExport = computed(() => this.session.has(CreditorPermission.RECONCILIATION_EXPORT));
+  protected readonly downloaded = signal<ReconciliationDownloaded | null>(null);
+  protected readonly hash = groupedHash;
   protected readonly list = rxResource({ stream: () => this.api.list() });
   protected readonly open = rxResource({ stream: () => this.api.openPeriod() });
   protected readonly rows = computed(() => this.list.value() ?? []);
@@ -152,4 +185,15 @@ export class CreditorStatements {
     { key: 'outstanding', header: 'Falta pagar', align: 'end' },
     { key: 'sentAt', header: 'Enviado em' },
   ];
+
+  protected reconciliation(): void {
+    this.dialog
+      .open<CreditorReconciliationDialog, void, ReconciliationDownloaded>(CreditorReconciliationDialog, { size: 'lg' })
+      .afterClosed()
+      .subscribe((file) => {
+        if (file) {
+          this.downloaded.set(file);
+        }
+      });
+  }
 }

@@ -17,10 +17,12 @@ import { AppDatePipe } from '../../shared/pipes/date-time.pipe';
 import { groupedHash } from '../../shared/util/hash';
 import { AppValidators } from '../../shared/validation/validators';
 import { CreditorSession } from '../data/creditor-session';
+import { CreditorTour } from '../data/creditor-tour';
 import { CreditorStatementsApi } from '../data/creditor-statements.api';
 import { CreditorPermission, CreditorStatementDetail, CreditorStatementFile } from '../data/creditor.models';
 import { directionText } from './creditor-statements';
 import { injectCreditorAddress } from '../data/creditor-address';
+import { CreditorStatementMovements } from './creditor-statement-movements';
 
 const FORMAT_LABELS: Record<CreditorStatementFile['format'], string> = { CSV: 'Planilha CSV', XLSX: 'Planilha Excel', PDF: 'PDF' };
 
@@ -233,7 +235,7 @@ export class CreditorContestDialog {
  */
 @Component({
   selector: 'app-creditor-statement-detail',
-  imports: [RouterLink, Amount, AppDatePipe, EmptyState, Icon, Skeleton, StatusChip],
+  imports: [RouterLink, Amount, AppDatePipe, EmptyState, Icon, Skeleton, StatusChip, CreditorStatementMovements],
   template: `
     <nav aria-label="Trilha">
       <ol class="breadcrumb">
@@ -270,6 +272,9 @@ export class CreditorContestDialog {
             Período de {{ d.statement.periodStart | appDate: 'date' }} a {{ d.statement.periodEnd | appDate: 'date' }} · enviado em
             {{ d.statement.sentAt | appDate }}
           </p>
+        </div>
+        <div class="app-page-header__actions" data-tour="page-actions">
+          <button class="btn btn-outline-secondary" type="button" (click)="tour.start()"><app-icon name="signpost" /> Conhecer a tela</button>
         </div>
       </header>
       <div aria-live="polite">
@@ -367,6 +372,8 @@ export class CreditorContestDialog {
         </p>
       </section>
 
+      <app-creditor-statement-movements />
+
       <section class="app-card" aria-labelledby="csd-arquivos">
         <h2 class="app-card__title" id="csd-arquivos">Arquivos</h2>
         @for (f of d.files; track f.id) {
@@ -425,6 +432,7 @@ export class CreditorStatementDetailPage {
   private readonly session = inject(CreditorSession);
   private readonly route = inject(ActivatedRoute);
   protected readonly address = injectCreditorAddress(this.route);
+  protected readonly tour = inject(CreditorTour);
   private readonly id = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), { initialValue: '' });
   protected readonly detail = rxResource({ params: () => this.id(), stream: ({ params }) => this.api.get(params) });
   private readonly updated = signal<CreditorStatementDetail | null>(null);

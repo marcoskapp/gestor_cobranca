@@ -1,6 +1,7 @@
 package br.com.gestorcobranca.creditorportal.application.service;
 
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
@@ -37,6 +38,28 @@ class CreditorPortalMetrics {
     /** @param scope {@code own} ou {@code team} */
     void activity(String scope) {
         Counter.builder("creditor_portal.activity.requests").tag("scope", scope).register(registry).increment();
+    }
+
+    /**
+     * Arquivo de baixas ({@code creditor_portal.reconciliation.exports{format,outcome}}, duração e linhas).
+     *
+     * @param outcome {@code generated}, {@code too_large}, {@code invalid}, {@code denied}, {@code timeout} (503
+     *                {@code reconciliation.timeout}, duração máxima) ou {@code failed}; a recusa sem vaga (429) é
+     *                contada em {@code creditor_portal.reads.rejected{reason=busy}}
+     * @param rows    linhas de movimento do arquivo gerado (negativo = não gerado)
+     */
+    void reconciliationExport(String outcome, Duration elapsed, int rows) {
+        Counter.builder("creditor_portal.reconciliation.exports").tag("format", "csv").tag("outcome", outcome)
+                .register(registry).increment();
+        Timer.builder("creditor_portal.reconciliation.duration").tag("outcome", outcome)
+                .publishPercentiles(0.5, 0.95, 0.99).register(registry).record(elapsed);
+        if (rows >= 0) {
+            DistributionSummary.builder("creditor_portal.reconciliation.rows").register(registry).record(rows);
+        }
+        if (elapsed.compareTo(SLOW) > 0) {
+            LOG.atWarn().addKeyValue("durationMs", elapsed.toMillis()).addKeyValue("outcome", outcome)
+                    .log("Arquivo de baixas do portal do credor lento");
+        }
     }
 
     /** Fonte do Início fora do ar nesta resposta (a seção fica indisponível). */

@@ -248,6 +248,11 @@ public final class BusinessEventTypes {
     public static final String CREDITOR_USER_REVOKED = "creditor_portal.user_revoked";
     /** Sessão aberta no portal do credor ({@code role}). */
     public static final String CREDITOR_PORTAL_LOGIN = "creditor_portal.login";
+    /**
+     * Arquivo de baixas gerado pela pessoa do credor ({@code from}, {@code to}, {@code days}, {@code rows},
+     * {@code bytes}, {@code layoutVersion}; sem nome, documento ou referência de título).
+     */
+    public static final String CREDITOR_RECONCILIATION_EXPORTED = "creditor_portal.reconciliation_exported";
 
     // Portal, score, IA
     public static final String PORTAL_ACCESSED = "portal.accessed";

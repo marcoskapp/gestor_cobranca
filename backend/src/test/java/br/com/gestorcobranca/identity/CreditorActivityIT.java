@@ -114,6 +114,10 @@ class CreditorActivityIT extends IntegrationTest {
         access(AccessEventType.MFA_FAILURE, ana, Map.of("purpose", "statement_acknowledge"));
         // Bia (revogada, credor A): a resposta à contestação continua na atividade do time
         audit(creditor(bia, creditorA), "dispute.creditor_responded", "dispute", dispute, creditorA);
+        // arquivo de baixas gerado pela Bia no portal aparece (SEG-20261202-13); exportação sem a origem do portal, não
+        access(AccessEventType.DATA_EXPORTED, bia, Map.of("origin", "creditor_portal", "resource", "reconciliation_file",
+                "rows", "3"));
+        access(AccessEventType.DATA_EXPORTED, bia, Map.of("dataset", "audit_trail"));
         // Caio (credor B) numa ação marcada com o credor A: não aparece para o credor A (o filtro é pela pessoa)
         audit(creditor(caio, creditorB), "settlement_statement.contested", "settlement_statement", statement, creditorA);
         access(AccessEventType.LOGIN_SUCCESS, caio, Map.of("portal", "creditor"));
@@ -173,7 +177,9 @@ class CreditorActivityIT extends IntegrationTest {
         assertThat(team.scope()).isEqualTo("TEAM");
         assertThat(team.items()).extracting(ActivityItem::personName).containsOnly("Ana do Banco", "Bia do Banco");
         assertThat(team.items()).extracting(ActivityItem::action).containsExactlyInAnyOrder("STATEMENT_ACKNOWLEDGED",
-                "PAYMENT_REPORTED", "SIGNED_IN", "FILE_DOWNLOADED", "DISPUTE_RESPONDED");
+                "PAYMENT_REPORTED", "SIGNED_IN", "FILE_DOWNLOADED", "DISPUTE_RESPONDED", "FILE_EXPORTED");
+        assertThat(team.items()).filteredOn(i -> i.action().equals("FILE_EXPORTED")).singleElement()
+                .satisfies(i -> assertThat(i.referenceType()).isNull());
         assertThat(team.items()).noneMatch(ActivityItem::mine);
         assertThat(count("select count(*) from shared.access_log where event_type = 'USER_DIRECTORY_QUERIED' "
                 + "and tenant_id = ? and details ->> 'scope' = 'creditor_team' and details ->> 'origin' = 'creditor_portal'"))

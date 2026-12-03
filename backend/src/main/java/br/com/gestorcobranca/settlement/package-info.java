@@ -8,11 +8,14 @@
  * lá, quanto o <em>negociador</em> recebe da assessoria. A base de ambos é a recuperação confirmada.
  * <p>
  * Dependências: {@code payment} (situação de conciliação e origem do pagamento), {@code negotiation}
- * (distribuição do pagamento no acordo), {@code organization} (contratos e carteiras). Custas do
- * jurídico chegam por evento ({@code LegalExpenseChanged}).
+ * (distribuição do pagamento no acordo), {@code organization} (contratos e carteiras) e {@code debt :: references}
+ * (só a referência de exibição dos títulos, para o arquivo de baixas e a ficha do demonstrativo no portal do credor —
+ * ADR 0013, exceção à decisão 5). Custas do jurídico chegam por evento ({@code LegalExpenseChanged}); a conciliação do
+ * pagamento, por {@code PaymentReconciled}.
  */
 @ApplicationModule(displayName = "Settlement",
-        allowedDependencies = {"shared", "payment :: usecases", "negotiation :: usecases", "organization :: usecases"})
+        allowedDependencies = {"shared", "payment :: usecases", "negotiation :: usecases", "organization :: usecases",
+                "debt :: references"})
 package br.com.gestorcobranca.settlement;
 
 import org.springframework.modulith.ApplicationModule;
