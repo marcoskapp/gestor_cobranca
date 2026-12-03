@@ -117,5 +117,6 @@ locals {
     aws_cloudwatch_metric_alarm.inbox_sla_breaches.arn,
     aws_cloudwatch_metric_alarm.inbox_realtime_listener.arn,
     aws_cloudwatch_metric_alarm.telephony_bridge_interrupted.arn,
+    aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.arn,
   ]
 }

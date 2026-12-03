@@ -447,7 +447,9 @@ O original de cada lote (CSV, XLSX, registros da API em JSON e o CSV canônico g
   ir para os mortos. Assim a remoção pendente do arquivo deixa de ficar travada pelo lote aberto. Métrica
   `ingestion.batches.stalled{outcome}`. Até o job rodar, o lote fica FAILED sem bloqueio: o arquivo pode ser baixado e reprocessado
   (SEG-20261202-04; o reprocessamento recusa a linha no bloco e estende o bloqueio ao original). Job morto de
-  `ingestion.subject-recheck` = reconferência não rodou: reenfileirar o job ou reprocessar o lote. Métrica `ingestion.subject.recheck{outcome}`.
+  `ingestion.subject-recheck` = reconferência não rodou: alarme próprio `ingestion-subject-recheck-dead` (o `jobs-dead`
+  conta o total de jobs mortos e não notifica de novo) e runbook em logs-e-metricas.md §6.5 — corrigir a causa,
+  reenfileirar o job (ainda sem caminho de operação em produção) ou, se a assessoria quiser a carga, reprocessar o lote. Métrica `ingestion.subject.recheck{outcome}`.
   - **Ordem de travas:** nenhuma transação que segure trava de devedor trava `import_batch` (a reconferência só lê no
     debt; o `RowWriter` usa transação própria, separada do fim do bloco). Reconsultar com trava no fim de cada bloco foi
     descartado por isso (impasse com a carga que trava devedor e coobrigado fora da ordem de id).

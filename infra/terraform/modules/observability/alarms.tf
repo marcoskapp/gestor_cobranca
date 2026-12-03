@@ -449,3 +449,32 @@ resource "aws_cloudwatch_metric_alarm" "telephony_bridge_interrupted" {
     EOT
   }
 }
+
+# --- Importação (ingestion) -------------------------------------------------------------------
+
+# Reconferência adiada do titular anonimizado que não rodou (SEG-20261202-04, decisão 1626): o lote foi encerrado como
+# falho sem a reconferência e o job ingestion.subject-recheck, que bloquearia o lote se achasse linha do titular, esgotou
+# as tentativas. Até alguém agir, o lote fica FAILED sem bloqueio (arquivo baixável e reprocessável). Alarme próprio
+# porque o jobs-dead olha o total de jobs em DEAD, que fica acima de zero enquanto houver qualquer job morto antigo, e
+# não notifica de novo. Contador com as tags type e outcome: a consulta filtra o tipo e o desfecho, só neste ambiente.
+resource "aws_cloudwatch_metric_alarm" "ingestion_subject_recheck_dead" {
+  alarm_name          = "${local.alarm_prefix}-ingestion-subject-recheck-dead"
+  alarm_description   = "Reconferencia adiada do titular anonimizado esgotou as tentativas (job ingestion.subject-recheck em DEAD, SEG-20261202-04): o lote encerrado como falho ficou sem bloqueio, com o arquivo baixavel e reprocessavel. Tratar no mesmo dia. Runbook: docs/tecnico/logs-e-metricas.md 6.5."
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 0
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+
+  metric_query {
+    id          = "dead"
+    label       = "jobs.executed ingestion.subject-recheck/dead"
+    period      = 300
+    return_data = true
+    expression  = <<-EOT
+      SELECT SUM("jobs.executed.count") FROM SCHEMA("${var.metrics_namespace}", application, env, type, outcome) WHERE application = '${var.application_name}' AND env = '${var.environment}' AND type = 'ingestion.subject-recheck' AND outcome = 'dead'
+    EOT
+  }
+}

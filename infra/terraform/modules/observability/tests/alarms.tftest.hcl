@@ -34,6 +34,12 @@ override_resource {
   values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:jobs-dead" }
 }
 
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:ingestion-subject-recheck-dead" }
+}
+
 variables {
   name_prefix              = "gestor-cobranca-homologacao"
   environment              = "homologacao"
@@ -87,7 +93,7 @@ run "alarme_da_conexao_interrompida" {
     && aws_cloudwatch_query_definition.telephony_bridge_interrupted.log_group_names == tolist(["/gestor-cobranca/homologacao/technical"]))
     error_message = "consulta salva do runbook sobre o log técnico"
   }
-  # O mock não gera o ARN dos alarmes no plano: os quatro conferidos recebem ARNs distintos pelos override_resource
+  # O mock não gera o ARN dos alarmes no plano: os cinco conferidos recebem ARNs distintos pelos override_resource
   # do início do arquivo, e cada um precisa aparecer no widget de alarmes do painel.
   assert {
     condition = alltrue([for arn in [
@@ -95,8 +101,46 @@ run "alarme_da_conexao_interrompida" {
       aws_cloudwatch_metric_alarm.inbox_sla_breaches.arn,
       aws_cloudwatch_metric_alarm.inbox_realtime_listener.arn,
       aws_cloudwatch_metric_alarm.jobs_dead.arn,
+      aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.arn,
     ] : strcontains(aws_cloudwatch_dashboard.operational.dashboard_body, arn)])
     error_message = "os alarmes da aplicação e da telefonia aparecem no painel operacional"
+  }
+}
+
+# SEG-20261202-04: a reconferência adiada do titular anonimizado que esgotou as tentativas dispara na hora, mesmo com
+# outros jobs mortos antigos mantendo o jobs-dead em alarme.
+run "alarme_da_reconferencia_adiada_morta" {
+  command = plan
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.alarm_name == "gestor-cobranca-homologacao-ingestion-subject-recheck-dead"
+    error_message = "nome no padrão gestor-cobranca-<env>-<alarme>"
+  }
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.comparison_operator == "GreaterThanThreshold"
+      && aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.threshold == 0
+      && aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.evaluation_periods == 1
+    && aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.treat_missing_data == "notBreaching")
+    error_message = "um único job morto num período dispara; sem dado (nenhum job morto) não é alarme"
+  }
+  assert {
+    condition     = one([for q in aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.metric_query : q.period if q.return_data]) == 300
+    error_message = "janela de 5 minutos"
+  }
+  assert {
+    condition = alltrue([for fragment in [
+      "SUM(\"jobs.executed.count\")",
+      "SCHEMA(\"GestorCobranca\", application, env, type, outcome)",
+      "application = 'gestor-cobranca'",
+      "env = 'homologacao'",
+      "type = 'ingestion.subject-recheck'",
+      "outcome = 'dead'",
+    ] : strcontains(one(aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.metric_query).expression, fragment)])
+    error_message = "a consulta soma jobs.executed{type=ingestion.subject-recheck,outcome=dead}, só neste ambiente"
+  }
+  assert {
+    condition     = strcontains(aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.alarm_description, "logs-e-metricas.md 6.5")
+    error_message = "a descrição aponta o runbook"
   }
 }
 
@@ -115,6 +159,11 @@ run "alarmes_notificam_pelo_canal_existente" {
   assert {
     condition     = aws_cloudwatch_metric_alarm.jobs_dead.alarm_actions == aws_cloudwatch_metric_alarm.telephony_bridge_interrupted.alarm_actions
     error_message = "mesmas ações do alarme jobs-dead (compensação da conexão que falhou)"
+  }
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.alarm_actions == toset([aws_sns_topic.alarms[0].arn])
+    && aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.ok_actions == toset([aws_sns_topic.alarms[0].arn]))
+    error_message = "o alarme da reconferência adiada usa o mesmo tópico SNS dos demais alarmes"
   }
 }
 
