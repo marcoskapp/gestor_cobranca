@@ -35,9 +35,14 @@ class PortalConfigurationIT extends PortalTestSupport {
     static final byte[] PNG = png();
 
     private static byte[] png() {
+        return png(1);
+    }
+
+    /** PNG de {@code width} × 1, com {@code width} até 127 (a largura muda o conteúdo e o SHA-256). */
+    static byte[] png(int width) {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         out.writeBytes(new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A});
-        chunk(out, "IHDR", new byte[]{0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0});
+        chunk(out, "IHDR", new byte[]{0, 0, 0, (byte) width, 0, 0, 0, 1, 8, 2, 0, 0, 0});
         chunk(out, "IDAT", new byte[]{0x78, (byte) 0x9C, 0x63, (byte) 0xF8, (byte) 0xCF, (byte) 0xC0, 0, 0, 3, 1, 1, 0});
         chunk(out, "IEND", new byte[0]);
         return out.toByteArray();
@@ -110,6 +115,21 @@ class PortalConfigurationIT extends PortalTestSupport {
         assertThat(logo.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
         assertThat(logo.body()).isEqualTo(PNG);
         assertThat(get("/api/portal/v1/sites/" + slug, null).json().get("hasLogo").asBoolean()).isTrue();
+    }
+
+    /** SEG-20261202-07: a troca do logotipo audita o SHA-256 do anterior (antes ficava nulo). */
+    @Test
+    void replacingTheLogoAuditsThePreviousSha() throws Exception {
+        asAdmin(() -> portalConfigurations.uploadLogo(portal.id(), new LogoUpload("a.png", "image/png", PNG.length,
+                new ByteArrayInputStream(PNG))));
+        byte[] second = png(2);
+        asAdmin(() -> portalConfigurations.uploadLogo(portal.id(), new LogoUpload("b.png", "image/png", second.length,
+                new ByteArrayInputStream(second))));
+        String first = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(PNG));
+        String next = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(second));
+        assertThat(count("select count(*) from shared.audit_event where action = 'portal.logo_changed' "
+                + "and before_state ->> 'logoSha256' = ? and after_state ->> 'logoSha256' = ?", first, next))
+                .isEqualTo(1);
     }
 
     @Test
