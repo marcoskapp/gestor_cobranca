@@ -319,7 +319,7 @@ export const TOURS: readonly TourDefinition[] = [
   },
   {
     id: 'debt.debtor-detail',
-    version: 3,
+    version: 4,
     title: 'Ficha do devedor',
     summary: 'Posição, dados, títulos, contatos, interações e vínculos em um só lugar.',
     steps: [
@@ -334,14 +334,14 @@ export const TOURS: readonly TourDefinition[] = [
         body: 'Exibir o documento completo exige permissão e fica registrado no log de acesso. Use só quando necessário.',
       },
       {
-        anchor: 'debtor-open-case',
-        title: 'Abrir caso',
-        body: 'Leva ao caso em cobrança do devedor. Com mais de um (credores ou carteiras diferentes), escolha qual abrir.',
-      },
-      {
         anchor: 'related-records',
         title: 'Relacionados',
         body: 'Casos, acordos, pagamentos, contestações, casos jurídicos e conversas do devedor. Só aparece o que o seu perfil pode abrir.',
+      },
+      {
+        anchor: 'debtor-company-qualification',
+        title: 'Situação da empresa',
+        body: 'Só empresas: resumo com motivo e verificações públicas, com fonte e data. Consulte a fonte no navegador e use "Registrar verificação". Vale 180 dias.',
       },
       {
         anchor: 'debtor-tabs',
@@ -352,7 +352,7 @@ export const TOURS: readonly TourDefinition[] = [
       {
         anchor: 'page-actions',
         title: 'Ações da ficha',
-        body: 'Simule uma negociação, edite os dados cadastrais e, em "Mais ações", envie o link do portal ou baixe o dossiê de contato.',
+        body: 'Abra o caso, simule uma negociação, edite os dados e, em "Mais ações", envie o link do portal ou baixe o dossiê de contato.',
       },
     ],
   },
@@ -502,6 +502,19 @@ export const TOURS: readonly TourDefinition[] = [
         anchor: 'page-actions',
         title: 'Registrar base legal',
         body: 'Informe a base do art. 7º, o contrato, o responsável jurídico e o prazo de retenção.',
+      },
+    ],
+  },
+  {
+    id: 'compliance.company-qualification',
+    version: 1,
+    title: 'Verificação de empresas',
+    summary: 'Base legal para registrar a situação pública das empresas devedoras.',
+    steps: [
+      {
+        anchor: 'company-qualification-legal-basis',
+        title: 'Base legal',
+        body: 'Registre proteção do crédito ou legítimo interesse, com a referência da avaliação. Desligar esconde o registro novo; as verificações feitas continuam visíveis.',
       },
     ],
   },

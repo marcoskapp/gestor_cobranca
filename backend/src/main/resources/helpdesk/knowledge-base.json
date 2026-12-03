@@ -1,6 +1,6 @@
 {
  "generatedBy": "frontend/scripts/export-knowledge-base.mjs",
- "contentVersion": "60a1bdb4b98f7aa4",
+ "contentVersion": "0f4bb1fc774c9dd2",
  "schemaVersion": 2,
  "profiles": {
   "TODOS": "Todos os usuários",
@@ -2095,7 +2095,7 @@
    "purpose": [
     "Contatos podem ser confirmados ou marcados como inválidos (o recebido numa nova carga mostra o selo \"Novo\" até a primeira tentativa, e a dica diz quando o credor o confirmou) e trazer a pessoa com quem se fala, o papel dela (financeiro, contas a pagar, sócio, jurídico ou outro) e se ela decide pelo devedor — também para pessoa física, como um recado com um parente. O nome aparece mascarado, como o número, e completo ao exibir o contato; ver o documento ou o contato completo exige permissão e fica registrado. Em \"Mais ações\" você envia o link do portal de autonegociação e baixa o dossiê de contato.",
     "\"Abrir caso\" leva ao caso em cobrança (com mais de um, você escolhe o credor e a carteira) e \"Simular\" abre o simulador já com o credor, o devedor e o caso; aberta pela estação (painel lateral), a ficha não mostra os dois. A aba Interações reúne os 50 contatos mais recentes de todos os casos e o cartão \"Relacionados\" lista casos, acordos, pagamentos, contestações, casos jurídicos e conversas — só o que o seu perfil pode abrir. A aba \"Acordos\" resume todos os acordos do devedor nos credores do seu escopo (acordos, em vigor, cumprimento e total pago) e lista cada um com o credor, a situação e as parcelas; o link abre o acordo numa aba nova. Aberta pela estação, as listas que não cabem no painel viram linhas com o resumo e \"Mais detalhes\", sem rolagem lateral.",
-    "Empresas mostram o nome fantasia (usado nas mensagens com a variável nome_fantasia), se é a matriz ou uma filial, o atalho \"Outras unidades da empresa\" e a aba \"Representantes\": quem pode negociar pela empresa (sócio administrador, procurador ou outro), com validade e evidência. O representante não é devedor (não entra em listas, filas, campanhas nem no score); no portal, o acordo da empresa só fecha sozinho com um representante com poder e dentro da validade — sem ele, um atendente conclui. O CPF aparece mascarado; incluir, editar e encerrar exigem permissão de cadastro. Empresa em recuperação judicial ou falência: quem edita devedores registra o processo (número no padrão do CNJ e a origem da informação), convola em falência e encerra; enquanto ele estiver em curso, a cobrança da empresa fica suspensa em todos os credores."
+    "Empresas mostram o nome fantasia (usado nas mensagens com a variável nome_fantasia), se é a matriz ou uma filial, o atalho \"Outras unidades da empresa\" e a aba \"Representantes\": quem pode negociar pela empresa (sócio administrador, procurador ou outro), com validade e evidência. O representante não é devedor (não entra em listas, filas, campanhas nem no score); no portal, o acordo da empresa só fecha sozinho com um representante com poder e dentro da validade — sem ele, um atendente conclui. O CPF aparece mascarado; incluir, editar e encerrar exigem permissão de cadastro. Empresa em recuperação judicial ou falência: quem edita devedores registra o processo (número no padrão do CNJ e a origem da informação), convola em falência e encerra; enquanto ele estiver em curso, a cobrança da empresa fica suspensa em todos os credores. O bloco \"Situação da empresa\" mostra o resumo com o motivo (com alerta, verificada, verificação parcial ou não verificada) e as verificações públicas, cada uma com resultado, fonte e data; quem tem permissão consulta a fonte no navegador e usa \"Registrar verificação\", depois que a assessoria registra a base legal. A verificação vale 180 dias e não entra no score; recuperação judicial ou falência encontrada vai para o registro do processo. Em MEI ou empresário individual, registre só a situação cadastral e não escreva observação sobre a pessoa."
    ],
    "profiles": [
     "OPERADOR",
@@ -2131,7 +2131,8 @@
     "razao-do-titulo",
     "restricao-de-contato",
     "recuperacao-judicial",
-    "contato-novo"
+    "contato-novo",
+    "situacao-da-empresa"
    ],
    "path": "/devedores/:id",
    "access": {
@@ -6041,6 +6042,48 @@
    }
   },
   {
+   "id": "compliance.company-qualification",
+   "module": "compliance",
+   "title": "Verificação de empresas devedoras",
+   "objective": "Base legal que libera o registro da situação pública das empresas devedoras na ficha do devedor.",
+   "purpose": [
+    "Com a base legal registrada (proteção do crédito ou legítimo interesse), quem tem permissão registra na ficha da empresa o que consultou em fontes públicas: situação do CNPJ, endereço, telefone comercial, presença comercial e reputação, com fonte e data. Nada disso entra no score.",
+    "Para legítimo interesse, informe a referência da avaliação aprovada pelo encarregado de dados; o roteiro aparece no formulário: finalidade, necessidade, expectativa do titular e salvaguardas.",
+    "Desligar esconde o registro de verificações novas; as já registradas continuam visíveis na ficha."
+   ],
+   "profiles": [
+    "COMPLIANCE",
+    "ADMIN"
+   ],
+   "inputs": [
+    "Parecer ou avaliação de legítimo interesse aprovada pelo encarregado de dados."
+   ],
+   "outputs": [
+    "Registro de verificações liberado na ficha do devedor pessoa jurídica."
+   ],
+   "related": [
+    {
+     "screen": "debt.debtor-detail",
+     "why": "Bloco \"Situação da empresa\" na ficha."
+    },
+    {
+     "screen": "compliance.legal-bases",
+     "why": "Bases legais por credor."
+    }
+   ],
+   "terms": [
+    "base-legal",
+    "situacao-da-empresa"
+   ],
+   "path": "/compliance/verificacao-de-empresas",
+   "access": {
+    "kind": "MENU",
+    "permissions": [
+     "DEBTOR_QUALIFY_MANAGE"
+    ]
+   }
+  },
+  {
    "id": "compliance.requests",
    "module": "compliance",
    "title": "Solicitações de titulares",
@@ -7969,6 +8012,11 @@
    "id": "regime-da-carteira",
    "term": "Regime da carteira",
    "definition": "Consumo (padrão, Código de Defesa do Consumidor) ou empresarial (dívida entre empresas, regida pelo contrato). Define o alerta de multa na revisão da carga e se cabe superendividamento."
+  },
+  {
+   "id": "situacao-da-empresa",
+   "term": "Situação da empresa",
+   "definition": "Resumo das verificações públicas de uma empresa devedora (situação do CNPJ, endereço, telefone comercial, presença comercial e reputação), cada uma com fonte e data. Não é nota: \"Com alerta\", \"Verificada\", \"Verificação parcial\" ou \"Não verificada\", sempre com o motivo. Vale por 180 dias e não entra no score."
   },
   {
    "id": "recuperacao-judicial",

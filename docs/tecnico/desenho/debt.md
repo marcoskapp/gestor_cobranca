@@ -484,3 +484,42 @@ Transparência da prestação de contas e arquivo de baixas do portal do credor;
   `currentStatus`. Lê por projeção só de leitura (`TitleDisplayRow`, `ContractDisplayRow`, sem carregar entidades;
   `coalesce(external_id_display, external_id)` = a regra de `displayExternalId`, decisão 1729). Só o settlement usa
   (`ArchitectureTest.onlySettlementReadsTitleDisplayReferences`).
+## 17. Qualificação do devedor pessoa jurídica — F1 (`V0319`)
+
+Regra de produto em [qualificacao-devedor-pj.md](../../negocio/qualificacao-devedor-pj.md) (decisões 1760–1767). Nesta
+fase o operador consulta as fontes públicas no próprio navegador e só **registra** o que viu; o sistema não faz
+nenhuma chamada externa.
+
+- **Tabelas**: `debt.company_verification` (uma linha por verificação: `kind`, `source`, `result`, `verified_on`,
+  `reputation_score`/`complaint_count` só na reputação registrada, `note` até 280; imutável) e
+  `debt.company_qualification_settings` (uma linha por assessoria: base legal `CREDIT_PROTECTION`/
+  `LEGITIMATE_INTEREST`, referência obrigatória para legítimo interesse). RLS e `check` nos catálogos e na reputação.
+- **Domínio**: `CompanyVerificationRules` (combinações tipo × fonte × resultado, validade de 180 dias; a data da
+  consulta fica entre hoje − 180 dias e hoje) e `CompanyQualificationCalculator` (resumo `ALERT`/`VERIFIED`/
+  `PARTIAL`/`NOT_VERIFIED` com os motivos e `stale`; vale a verificação mais recente de cada tipo).
+- **Recuperação judicial e falência** não têm registro próprio: o resumo lê o marcador de insolvência (§7, empresa
+  inteira) e a ficha leva ao registro do marcador quando o ator pode registrá-lo (`canRegisterInsolvency`).
+- **Caso de uso** `CompanyQualificationUseCases` (`CompanyQualificationService`, `CompanyQualificationController`):
+  `GET /debtors/{id}/company-qualification` (`DEBTOR_QUALIFY_VIEW`, devedor visível; acesso no log como
+  `SENSITIVE_DATA_VIEWED` com `resource=company_qualification`; a observação só com `DEBTOR_VIEW`),
+  `POST …/verifications` (`DEBTOR_QUALIFY`, só PJ, base legal registrada, devedor não anonimizado) e
+  `GET|PUT|DELETE /company-qualification/settings[/legal-basis]` (`DEBTOR_QUALIFY_MANAGE`).
+- **Rastreabilidade**: auditoria `company_verification.recorded` (sem a observação),
+  `company_qualification.legal_basis_registered|cleared` e `company_verification.anonymized`; eventos de negócio
+  `company.verification_recorded` e `company.qualification_legal_basis_changed`; métrica
+  `debt.company_verification.recorded{kind,result}` ([logs-e-metricas.md](../logs-e-metricas.md)).
+- **Anonimização**: `CompanyQualificationAnonymizationListener` apaga as verificações do devedor
+  (`debt.company-qualification-anonymized`). O registro trava o devedor com trava exclusiva e releitura
+  (`refreshForUpdate`, decisões 1481/1602) antes de conferir se ele foi anonimizado e de contar o teto, e a ficha de
+  devedor anonimizado sai vazia.
+- **Volume** (decisão 1768): no máximo 20 registros por devedor em 24 horas (`company_qualification.daily_limit`,
+  contado sob a trava); a ficha lê a mais recente de cada tipo (até cinco linhas) e as 50 últimas do histórico.
+- **Fora do score e da oferta**: nenhum outro módulo consome a qualificação nesta fase (decisão 1761).
+- **Testes**: `CompanyQualificationCalculatorTest` (critério e combinações), `CompanyQualificationServiceTest` (trava
+  antes da conferência da anonimização e da contagem do teto) e `CompanyQualificationIT` (base legal, só PJ, escopo por
+  credor, insolvência no resumo, auditoria, log de acesso, teto diário, leitura limitada, anonimização).
+- **Pendências para a F2** (parecer do `arquiteto`, 02/12/2026): migration nova com `origin` (`MANUAL`/`AUTOMATIC`) e
+  `source_snapshot` (data da base da Receita) em `company_verification`, com a precedência entre manual e automático
+  no `CompanyQualificationCalculator`; e uma ADR, antes de começar, sobre onde guardar a base aberta do CNPJ (tabela
+  global de referência × arquivo no S3 com carga filtrada), com custo, job mensal com trava e minimização do quadro de
+  sócios.

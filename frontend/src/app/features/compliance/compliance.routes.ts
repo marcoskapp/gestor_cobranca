@@ -41,6 +41,14 @@ export const COMPLIANCE_ROUTES: Routes = [
     loadComponent: () => import('./legal-bases/legal-basis-list').then((m) => m.LegalBasisList),
   },
   {
+    // base legal da qualificação do devedor PJ (o caso de uso é do módulo de dívida; a configuração é de conformidade)
+    path: 'verificacao-de-empresas',
+    title: 'Verificação de empresas devedoras',
+    canActivate: [permissionGuard],
+    data: { permissions: [Permission.DEBTOR_QUALIFY_MANAGE] },
+    loadComponent: () => import('../debt/settings/company-qualification-settings').then((m) => m.CompanyQualificationSettingsPage),
+  },
+  {
     path: 'operadores',
     title: 'Operadores e suboperadores',
     canActivate: [permissionGuard],

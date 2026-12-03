@@ -327,6 +327,7 @@ export const NAVIGATION: readonly NavSection[] = [
       },
       { label: 'Avisos aos credores', icon: 'person-x', route: '/compliance/avisos-credores', permissions: [P.DATA_SUBJECT_REQUEST_MANAGE], allCreditors: true },
       { label: 'Bases legais', icon: 'shield', route: '/compliance/bases-legais', permissions: [P.DATA_SUBJECT_REQUEST_MANAGE] },
+      { label: 'Verificação de empresas', icon: 'search', route: '/compliance/verificacao-de-empresas', permissions: [P.DEBTOR_QUALIFY_MANAGE] },
       { label: 'Operadores e suboperadores', icon: 'share', route: '/compliance/operadores', permissions: [P.DATA_SUBJECT_REQUEST_MANAGE] },
       { label: 'Retenção de dados', icon: 'trash3', route: '/compliance/retencao', permissions: [P.RETENTION_MANAGE] },
       { label: 'Reclamações', icon: 'exclamation-triangle', route: '/compliance/reclamacoes', permissions: [P.COMPLAINT_REGISTER, P.COMPLAINT_MANAGE] },

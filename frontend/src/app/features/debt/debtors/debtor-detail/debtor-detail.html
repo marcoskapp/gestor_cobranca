@@ -145,6 +145,16 @@
     </dl>
   </section>
 
+  <!-- situação da empresa (só PJ e com DEBTOR_QUALIFY_VIEW): verificações públicas com fonte e data -->
+  @if (d.personType === 'COMPANY') {
+    <app-company-qualification-card
+      [debtorId]="d.id"
+      [personType]="d.personType"
+      [company]="{ name: d.name, maskedDocument: d.maskedDocument }"
+      [insolvencyShortcut]="!embedded && active()"
+    />
+  }
+
   <app-related-records [records]="related()" />
 
   <section class="app-card" aria-label="Títulos, contatos e histórico">

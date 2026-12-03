@@ -64,6 +64,7 @@ import { DebtorInteractions } from '../debtor-interactions/debtor-interactions';
 import { CompanyRepresentatives } from '../representatives/company-representatives';
 import { VulnerabilityBadge } from '../../../compliance/vulnerability/vulnerability-badge';
 import { InsolvencyNotice } from '../../components/insolvency-notice';
+import { CompanyQualificationCard } from '../../components/company-qualification-card';
 import { AgreementHistory } from '../../../negotiation/agreements/agreement-history';
 import { ContactProfileCard } from '../../../scoring/contact/contact-profile-card';
 
@@ -80,7 +81,7 @@ import { ContactProfileCard } from '../../../scoring/contact/contact-profile-car
  */
 @Component({
   selector: 'app-debtor-detail',
-  imports: [TabsMore, VulnerabilityBadge, ContactNoveltyBadge, InsolvencyNotice, FormsModule, RouterLink, PageHeader, StatusChip, DocumentDisplay, Skeleton, EmptyState, DataTable, CellDef, Amount, AppDatePipe, OverdueBadge, TitleLedger, TitleOwnership, DebtorCompliance, OriginContracts, DebtorGuarantees, Icon, NgbTooltip, ...FORM_FIELD, NgbDropdownModule, NgbNavModule, KpiCard, MoreActions, RelatedRecords, DebtorInteractions, ContactProfileCard, CompanyRepresentatives, AgreementHistory],
+  imports: [TabsMore, VulnerabilityBadge, ContactNoveltyBadge, InsolvencyNotice, CompanyQualificationCard, FormsModule, RouterLink, PageHeader, StatusChip, DocumentDisplay, Skeleton, EmptyState, DataTable, CellDef, Amount, AppDatePipe, OverdueBadge, TitleLedger, TitleOwnership, DebtorCompliance, OriginContracts, DebtorGuarantees, Icon, NgbTooltip, ...FORM_FIELD, NgbDropdownModule, NgbNavModule, KpiCard, MoreActions, RelatedRecords, DebtorInteractions, ContactProfileCard, CompanyRepresentatives, AgreementHistory],
   templateUrl: './debtor-detail.html',
   styleUrl: '../../debt.scss',
 })

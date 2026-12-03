@@ -83,6 +83,24 @@ export const MANUAL: ModuleManual = {
       terms: ['base-legal'],
     },
     {
+      id: 'compliance.company-qualification',
+      title: 'Verificação de empresas devedoras',
+      objective: 'Base legal que libera o registro da situação pública das empresas devedoras na ficha do devedor.',
+      purpose: [
+        'Com a base legal registrada (proteção do crédito ou legítimo interesse), quem tem permissão registra na ficha da empresa o que consultou em fontes públicas: situação do CNPJ, endereço, telefone comercial, presença comercial e reputação, com fonte e data. Nada disso entra no score.',
+        'Para legítimo interesse, informe a referência da avaliação aprovada pelo encarregado de dados; o roteiro aparece no formulário: finalidade, necessidade, expectativa do titular e salvaguardas.',
+        'Desligar esconde o registro de verificações novas; as já registradas continuam visíveis na ficha.',
+      ],
+      profiles: ['COMPLIANCE', 'ADMIN'],
+      inputs: ['Parecer ou avaliação de legítimo interesse aprovada pelo encarregado de dados.'],
+      outputs: ['Registro de verificações liberado na ficha do devedor pessoa jurídica.'],
+      related: [
+        { screen: 'debt.debtor-detail', why: 'Bloco "Situação da empresa" na ficha.' },
+        { screen: 'compliance.legal-bases', why: 'Bases legais por credor.' },
+      ],
+      terms: ['base-legal', 'situacao-da-empresa'],
+    },
+    {
       id: 'compliance.requests',
       title: 'Solicitações de titulares',
       objective: 'Fila de pedidos LGPD dos titulares, com o prazo legal em destaque.',

@@ -50,6 +50,10 @@ public final class BusinessEventTypes {
     public static final String DEBTOR_INSOLVENCY_CONVERTED = "debtor.insolvency_converted";
     /** Processo de insolvência encerrado: a cobrança volta a ser avaliada. */
     public static final String DEBTOR_INSOLVENCY_ENDED = "debtor.insolvency_ended";
+    /** Verificação pública da empresa devedora registrada (tipo, fonte, resultado e resumo; sem texto livre). */
+    public static final String COMPANY_VERIFICATION_RECORDED = "company.verification_recorded";
+    /** Base legal da qualificação de empresas registrada ou retirada pela assessoria. */
+    public static final String COMPANY_QUALIFICATION_LEGAL_BASIS_CHANGED = "company.qualification_legal_basis_changed";
     /** Devedor já existente recebeu contato novo numa carga (quantidade por tipo, sem valor). */
     public static final String CONTACT_RECEIVED_NEW = "contact.received_new";
     /** Primeira tentativa por um contato (novo × antigo, efetivo ou não). */

@@ -43,6 +43,7 @@ describe('conteúdo do onboarding', () => {
     expect(findScreen('/titulos/t-1')?.key).toBe('debt.title-detail');
     expect(findScreen('/compliance/solicitacoes-titulares/q-1')?.key).toBe('compliance.request-detail');
     expect(findScreen('/compliance/retencao')?.key).toBe('compliance.retention');
+    expect(findScreen('/compliance/verificacao-de-empresas')?.tourId).toBe('compliance.company-qualification');
   });
 
   it('itens de checklist de telas publicadas no menu apontam para telas registradas', () => {
@@ -79,7 +80,7 @@ describe('conteúdo do onboarding', () => {
       ...guarded('/assistente', ASSISTANT_ROUTES),
     ]);
     const items = NAVIGATION.flatMap((s) => s.items).filter((i) => routePermissions.has(i.route));
-    expect(items.length).toBe(71);
+    expect(items.length).toBe(72);
     for (const item of items) {
       expect([...routePermissionsOf(item)].sort(), item.route).toEqual([...routePermissions.get(item.route)!].sort());
     }

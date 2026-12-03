@@ -196,7 +196,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'debt.debtor-detail',
-    version: 13,
+    version: 14,
     path: '/devedores/:id',
     tourId: 'debt.debtor-detail',
     changes: [
@@ -233,6 +233,13 @@ export const SCREENS: readonly ScreenGuide[] = [
       { version: 11, items: ['Aba "Acordos": resumo de todos os acordos do devedor (acordos, em vigor, cumprimento e total pago) e cada acordo com o credor, a situação e as parcelas; o link abre o acordo numa aba nova.', 'Empresa: a recuperação judicial, extrajudicial ou falência aparece no selo de atenção especial, e "Marcar atenção especial" oferece essas situações a quem pode registrar o processo.', 'Aberta pela estação, as listas que não cabem no painel viram linhas com o resumo e "Mais detalhes", sem rolagem lateral.'] },
       { version: 12, items: ['Títulos com parte paga diretamente ao credor mostram o selo "Pago ao credor".'] },
       { version: 13, items: ['Selo "Estorno em conferência" na aba Títulos: um pagamento informado como recebido pelo credor foi estornado e a cobrança desse credor fica parada até o financeiro conferir com o credor.'] },
+      {
+        version: 14,
+        items: [
+          'Empresas: bloco "Situação da empresa" com o resumo e o motivo (com alerta, verificada, verificação parcial ou não verificada) e as verificações públicas, cada uma com resultado, fonte e data. O histórico abre em "Histórico de verificações".',
+          '"Registrar verificação" (ou "Registrar" na linha do tipo): consulte a fonte no seu navegador e registre a fonte, o resultado e a data (hoje já vem preenchido). Recuperação judicial ou falência: "Registrar o processo".',
+        ],
+      },
     ],
   },
   {
@@ -1066,6 +1073,12 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'compliance.contact-policy', version: 1, path: '/compliance/politica-de-contato', tourId: 'compliance.contact-policy' },
   { key: 'compliance.holidays', version: 1, path: '/compliance/feriados' },
   { key: 'compliance.legal-bases', version: 1, path: '/compliance/bases-legais', tourId: 'compliance.legal-bases' },
+  {
+    key: 'compliance.company-qualification',
+    version: 1,
+    path: '/compliance/verificacao-de-empresas',
+    tourId: 'compliance.company-qualification',
+  },
   { key: 'compliance.processors', version: 1, path: '/compliance/operadores', tourId: 'compliance.processors' },
   {
     key: 'compliance.requests',

@@ -2,7 +2,7 @@
 
 Pedido do responsável (02/12/2026): qualificar o devedor com dados públicos para saber se ele existe, opera e está
 posicionado no mercado, e enriquecer o cadastro com o que for útil à cobrança. Escopo, fontes e fases aprovados pelo
-responsável em 02/12/2026 (decisões 1760–1766). Este documento é a regra de produto; o desenho técnico de cada fase
+responsável em 02/12/2026 (decisões 1760–1767). Este documento é a regra de produto; o desenho técnico de cada fase
 entra em `docs/tecnico/desenho/` quando a fase for construída.
 
 ## 1. Para que serve — e para que não serve
@@ -69,7 +69,7 @@ alerta"); nome empresarial, endereço e telefone da Receita não são copiados, 
 | Fase | O que entrega | Depende de |
 | --- | --- | --- |
 | **F0** | Este documento, decisões 1760–1766, issues de aprovação (#38, #39, #40) e decisões da #31 | — (concluída em 02/12/2026) |
-| **F1** | Verificação pública **manual** na ficha do devedor PJ: o operador consulta as fontes no próprio navegador e registra fonte (lista fechada), data, resultado e observação curta; resumo do §4; auditoria; apagamento na anonimização | nada (sem custo) |
+| **F1** | Verificação pública **manual** na ficha do devedor PJ: o operador consulta as fontes no próprio navegador e registra fonte (lista fechada), data, resultado e observação curta; resumo do §4; auditoria; apagamento na anonimização. A verificação não se edita nem se apaga: uma nova do mesmo tipo passa a valer, e o histórico fica | nada (sem custo); construída em 02/12/2026 ([debt.md](../tecnico/desenho/debt.md) §17) |
 | **F2** | Consulta automática do CNPJ (situação, CNAE, endereço, data de abertura, nomes do quadro de sócios) na carga e sob demanda; sugestões do §1; critério de fila/segmento; corte PF/PJ nos indicadores; agregado no portal do credor | issue #31 (fonte: dados abertos da Receita, decisão 1764) e parecer do `arquiteto` |
 | **F3** | Perfil da Empresa no Google e reputação por API oficial ou parceria | issues #38 e #39 |
 | **F4** | Atualização de contatos por bureau (PF e PJ): contato novo entra **não confirmado** e fora da régua até ser confirmado | issue #40 |
@@ -113,8 +113,10 @@ de cada uma.
   F2–F4, quando aprovados) e o país de processamento.
 * **Sócios e representantes** são pessoas naturais: do quadro de sócios guarda-se só o nome, para sugerir representante
   que o operador confirma (nunca cadastro automático), e nada é propagado a outros devedores.
-* **Guarda**: mesmo prazo dos dados do devedor; apagado na anonimização. Pedido do titular (acesso, correção) inclui as
-  verificações.
+* **Guarda**: mesmo prazo dos dados do devedor; apagado na anonimização. A verificação de empresa não é dado pessoal;
+  a exceção é o MEI e o empresário individual, que o sistema só reconhece com a natureza jurídica vinda da Receita
+  (F2). Até lá, o manual orienta o operador a não registrar observação sobre a pessoa, e o pedido de acesso do titular
+  passa a incluir as verificações junto com a F2 (decisão 1767).
 * **Explicação**: todo resumo mostra as verificações e a regra que o produziu; o titular pode pedir revisão.
 
 ## 9. Indicadores (a incluir em [indicadores.md](indicadores.md) com a F2)

@@ -1,0 +1,267 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import { API_V1 } from '../../../core/config/api';
+import { silentErrorContext } from '../../../core/http/http-context';
+
+/**
+ * Situação da empresa devedora (qualificação do devedor PJ, fase F1 — docs/negocio/qualificacao-devedor-pj.md): a
+ * pessoa consulta as fontes públicas no próprio navegador e registra fonte (lista fechada), data, resultado e uma
+ * observação curta. O resumo é calculado pelo servidor por regra fixa (§4) e nunca entra no score.
+ */
+export type VerificationKind = 'REGISTRATION_STATUS' | 'ADDRESS' | 'PHONE' | 'COMMERCIAL_PRESENCE' | 'REPUTATION';
+
+export type VerificationSource =
+  | 'RECEITA_FEDERAL'
+  | 'COMMERCIAL_REGISTRY'
+  | 'GOOGLE_BUSINESS_PROFILE'
+  | 'COMPANY_WEBSITE'
+  | 'COMPANY_SOCIAL_PAGE'
+  | 'RECLAME_AQUI';
+
+export type VerificationResult =
+  | 'ACTIVE'
+  | 'CLOSED'
+  | 'UNFIT'
+  | 'SUSPENDED'
+  | 'NULL_REGISTRATION'
+  | 'MATCHES'
+  | 'DIVERGES'
+  | 'NOT_FOUND'
+  | 'FOUND'
+  | 'PERMANENTLY_CLOSED'
+  | 'RECORDED';
+
+export type QualificationStatus = 'ALERT' | 'VERIFIED' | 'PARTIAL' | 'NOT_VERIFIED';
+
+export type QualificationReason =
+  | 'REGISTRATION_CLOSED'
+  | 'REGISTRATION_UNFIT'
+  | 'REGISTRATION_SUSPENDED'
+  | 'REGISTRATION_NULL'
+  | 'INSOLVENCY_ACTIVE'
+  | 'PERMANENTLY_CLOSED'
+  | 'ADDRESS_MATCHES'
+  | 'PHONE_MATCHES'
+  | 'REGISTRATION_ACTIVE';
+
+export type CompanyQualificationLegalBasis = 'CREDIT_PROTECTION' | 'LEGITIMATE_INTEREST';
+
+/** `VerificationView` */
+export interface VerificationView {
+  id: string;
+  kind: VerificationKind;
+  source: VerificationSource;
+  result: VerificationResult;
+  /** Data da consulta à fonte (`LocalDate`). */
+  verifiedOn: string;
+  /** Mais de 180 dias: a verificação venceu. */
+  stale: boolean;
+  /** Nula para quem não tem `DEBTOR_VIEW`. */
+  note: string | null;
+  reputationScore: number | null;
+  complaintCount: number | null;
+  recordedAt: string;
+}
+
+export interface QualificationCheck {
+  kind: VerificationKind;
+  /** Nulo: nunca verificado. */
+  latest: VerificationView | null;
+}
+
+/** `CompanyQualificationView` */
+export interface CompanyQualificationView {
+  debtorId: string;
+  /** `false` para pessoa física: a ficha não mostra o bloco. */
+  company: boolean;
+  /** Base legal registrada pela assessoria; sem ela, ninguém registra verificação nova. */
+  enabled: boolean;
+  canRecord: boolean;
+  /** Mesmo critério do marcador de insolvência (`DEBTOR_MANAGE` com escopo total). */
+  canRegisterInsolvency: boolean;
+  insolvencyActive: boolean;
+  summary: { status: QualificationStatus; reasons: QualificationReason[]; stale: boolean };
+  /** Sempre os 5 tipos, na ordem de exibição. */
+  checks: QualificationCheck[];
+  /** Mais recente primeiro, até 50. */
+  history: VerificationView[];
+}
+
+export interface RecordVerificationRequest {
+  kind: VerificationKind;
+  source: VerificationSource;
+  result: VerificationResult;
+  verifiedOn: string;
+  note: string | null;
+  reputationScore: number | null;
+  complaintCount: number | null;
+}
+
+export interface CompanyQualificationSettings {
+  enabled: boolean;
+  legalBasis: CompanyQualificationLegalBasis | null;
+  legalBasisReference: string | null;
+  registeredAt: string | null;
+}
+
+export interface CompanyQualificationLegalBasisRequest {
+  legalBasis: CompanyQualificationLegalBasis;
+  /** Até 500; obrigatória para legítimo interesse (referência da avaliação). */
+  reference: string | null;
+}
+
+/** Validade de uma verificação (dias): mais antiga não pode ser registrada e, registrada, vence. */
+export const VERIFICATION_VALIDITY_DAYS = 180;
+export const VERIFICATION_NOTE_MAX = 280;
+export const LEGAL_BASIS_REFERENCE_MAX = 500;
+
+/** Combinações aceitas pelo servidor (fora delas, 422 `company_qualification.invalid_combination`). */
+const PUBLIC_PROFILE_SOURCES: readonly VerificationSource[] = ['RECEITA_FEDERAL', 'GOOGLE_BUSINESS_PROFILE', 'COMPANY_WEBSITE', 'COMPANY_SOCIAL_PAGE'];
+export const VERIFICATION_COMBINATIONS: Readonly<Record<VerificationKind, { sources: readonly VerificationSource[]; results: readonly VerificationResult[] }>> = {
+  REGISTRATION_STATUS: { sources: ['RECEITA_FEDERAL', 'COMMERCIAL_REGISTRY'], results: ['ACTIVE', 'CLOSED', 'UNFIT', 'SUSPENDED', 'NULL_REGISTRATION'] },
+  ADDRESS: { sources: PUBLIC_PROFILE_SOURCES, results: ['MATCHES', 'DIVERGES', 'NOT_FOUND'] },
+  PHONE: { sources: PUBLIC_PROFILE_SOURCES, results: ['MATCHES', 'DIVERGES', 'NOT_FOUND'] },
+  COMMERCIAL_PRESENCE: { sources: ['GOOGLE_BUSINESS_PROFILE', 'COMPANY_WEBSITE', 'COMPANY_SOCIAL_PAGE'], results: ['FOUND', 'PERMANENTLY_CLOSED', 'NOT_FOUND'] },
+  REPUTATION: { sources: ['RECLAME_AQUI'], results: ['RECORDED', 'NOT_FOUND'] },
+};
+
+export const VERIFICATION_KINDS: readonly VerificationKind[] = ['REGISTRATION_STATUS', 'ADDRESS', 'PHONE', 'COMMERCIAL_PRESENCE', 'REPUTATION'];
+
+export const VERIFICATION_KIND_LABELS: Record<VerificationKind, string> = {
+  REGISTRATION_STATUS: 'Situação cadastral',
+  ADDRESS: 'Endereço',
+  PHONE: 'Telefone comercial',
+  COMMERCIAL_PRESENCE: 'Presença comercial',
+  REPUTATION: 'Reputação',
+};
+
+export const VERIFICATION_SOURCE_LABELS: Record<VerificationSource, string> = {
+  RECEITA_FEDERAL: 'Receita Federal (comprovante do CNPJ)',
+  COMMERCIAL_REGISTRY: 'Junta comercial',
+  GOOGLE_BUSINESS_PROFILE: 'Perfil da Empresa no Google',
+  COMPANY_WEBSITE: 'Site da empresa',
+  COMPANY_SOCIAL_PAGE: 'Página da empresa em rede social',
+  RECLAME_AQUI: 'Reclame Aqui',
+};
+
+export const VERIFICATION_RESULT_LABELS: Record<VerificationResult, string> = {
+  ACTIVE: 'Ativa',
+  CLOSED: 'Baixada',
+  UNFIT: 'Inapta',
+  SUSPENDED: 'Suspensa',
+  NULL_REGISTRATION: 'Nula',
+  MATCHES: 'Confere',
+  DIVERGES: 'Diverge',
+  NOT_FOUND: 'Não encontrado',
+  FOUND: 'Encontrada',
+  PERMANENTLY_CLOSED: 'Fechada permanentemente',
+  RECORDED: 'Registrada',
+};
+
+export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+
+/** Divergência e "não encontrado" não são alerta (empresa pequena pode não ter presença na internet, §4). */
+export const VERIFICATION_RESULT_TONES: Record<VerificationResult, Tone> = {
+  ACTIVE: 'success',
+  CLOSED: 'danger',
+  UNFIT: 'danger',
+  SUSPENDED: 'danger',
+  NULL_REGISTRATION: 'danger',
+  MATCHES: 'success',
+  DIVERGES: 'neutral',
+  NOT_FOUND: 'neutral',
+  FOUND: 'success',
+  PERMANENTLY_CLOSED: 'danger',
+  RECORDED: 'neutral',
+};
+
+export const QUALIFICATION_STATUS: Record<QualificationStatus, { label: string; tone: Tone; icon: string }> = {
+  ALERT: { label: 'Com alerta', tone: 'danger', icon: 'exclamation-triangle' },
+  VERIFIED: { label: 'Verificada', tone: 'success', icon: 'check-circle' },
+  PARTIAL: { label: 'Verificação parcial', tone: 'info', icon: 'info-circle' },
+  NOT_VERIFIED: { label: 'Não verificada', tone: 'neutral', icon: 'dash-circle' },
+};
+
+export const QUALIFICATION_REASON_LABELS: Record<QualificationReason, string> = {
+  REGISTRATION_CLOSED: 'CNPJ baixado',
+  REGISTRATION_UNFIT: 'CNPJ inapto',
+  REGISTRATION_SUSPENDED: 'CNPJ suspenso',
+  REGISTRATION_NULL: 'CNPJ nulo',
+  INSOLVENCY_ACTIVE: 'Recuperação judicial ou falência registrada',
+  PERMANENTLY_CLOSED: 'Fechada permanentemente',
+  ADDRESS_MATCHES: 'Endereço confere',
+  PHONE_MATCHES: 'Telefone confere',
+  REGISTRATION_ACTIVE: 'CNPJ ativo',
+};
+
+export const COMPANY_QUALIFICATION_LEGAL_BASIS_LABELS: Record<CompanyQualificationLegalBasis, string> = {
+  CREDIT_PROTECTION: 'Proteção do crédito (LGPD, art. 7º, X)',
+  LEGITIMATE_INTEREST: 'Legítimo interesse (LGPD, art. 7º, IX)',
+};
+
+export const COMPANY_QUALIFICATION_ERROR_LABELS: Record<string, string> = {
+  'company_qualification.not_company': 'A verificação vale só para empresa (pessoa jurídica).',
+  'company_qualification.disabled': 'A assessoria ainda não habilitou a verificação de empresas.',
+  'company_qualification.debtor_anonymized': 'Os dados deste devedor foram eliminados: não há o que verificar.',
+  'company_qualification.invalid_combination': 'Essa fonte ou esse resultado não vale para o tipo escolhido. Revise os campos.',
+  'company_qualification.reputation_required': 'Informe a nota (0 a 10) e o número de reclamações.',
+  'company_qualification.verified_on_invalid': 'A data da consulta precisa estar entre os últimos 180 dias e hoje.',
+  'company_qualification.fields_required': 'Preencha o tipo, a fonte, o resultado e a data da consulta.',
+  'company_qualification.reputation_score_invalid': 'Informe a nota de 0 a 10 com até uma casa decimal (ex.: 7,5).',
+  'company_qualification.complaint_count_invalid': 'Informe o número de reclamações: um número inteiro, zero ou mais.',
+  'company_qualification.reputation_not_applicable': 'Nota e número de reclamações valem só para a reputação registrada.',
+  'company_qualification.note_too_long': 'A observação pode ter até 280 caracteres.',
+  'company_qualification.legal_basis_invalid': 'Escolha proteção do crédito ou legítimo interesse.',
+  'company_qualification.legal_basis_reference_required': 'Informe a referência da avaliação de legítimo interesse.',
+  'company_qualification.legal_basis_reference_too_long': 'A referência pode ter até 500 caracteres.',
+  'company_qualification.daily_limit': 'Limite de 20 verificações desta empresa em 24 horas atingido. Tente de novo amanhã.',
+};
+
+/** Data `yyyy-MM-dd` de `days` dias antes de `today` (mesmo formato). */
+export function daysBefore(today: string, days: number): string {
+  const [y, m, d] = today.split('-').map(Number);
+  const date = new Date(y, m - 1, d - days);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`;
+}
+
+/** "Nota 7,5 · 12 reclamações" (reputação registrada); nulo quando não há o que mostrar. */
+export function reputationText(v: Pick<VerificationView, 'result' | 'reputationScore' | 'complaintCount'>): string | null {
+  if (v.result !== 'RECORDED' || v.reputationScore === null || v.complaintCount === null) {
+    return null;
+  }
+  const score = v.reputationScore.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const count = v.complaintCount.toLocaleString('pt-BR');
+  return `Nota ${score} · ${count} ${v.complaintCount === 1 ? 'reclamação' : 'reclamações'}`;
+}
+
+@Injectable({ providedIn: 'root' })
+export class CompanyQualificationApi {
+  private readonly http = inject(HttpClient);
+
+  /** Silenciosa: o bloco mostra o próprio estado de erro com "Tentar novamente". */
+  ofDebtor(debtorId: string): Observable<CompanyQualificationView> {
+    return this.http.get<CompanyQualificationView>(`${API_V1}/debtors/${debtorId}/company-qualification`, { context: silentErrorContext() });
+  }
+
+  record(debtorId: string, request: RecordVerificationRequest): Observable<VerificationView> {
+    return this.http.post<VerificationView>(`${API_V1}/debtors/${debtorId}/company-qualification/verifications`, request, {
+      context: silentErrorContext(),
+    });
+  }
+
+  settings(): Observable<CompanyQualificationSettings> {
+    return this.http.get<CompanyQualificationSettings>(`${API_V1}/company-qualification/settings`, { context: silentErrorContext() });
+  }
+
+  registerLegalBasis(request: CompanyQualificationLegalBasisRequest): Observable<CompanyQualificationSettings> {
+    return this.http.put<CompanyQualificationSettings>(`${API_V1}/company-qualification/settings/legal-basis`, request, {
+      context: silentErrorContext(),
+    });
+  }
+
+  removeLegalBasis(): Observable<CompanyQualificationSettings> {
+    return this.http.delete<CompanyQualificationSettings>(`${API_V1}/company-qualification/settings/legal-basis`, { context: silentErrorContext() });
+  }
+}

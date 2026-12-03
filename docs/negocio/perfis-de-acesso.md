@@ -59,6 +59,17 @@ assessoria inteira, então alterá-los exige acesso a todos os credores (custo f
 Quem não vê todos os credores vê a margem só dos próprios credores, sem os valores da assessoria sem credor. Detalhes em
 [margem-por-carteira.md](../tecnico/desenho/margem-por-carteira.md).
 
+## Qualificação do devedor pessoa jurídica
+
+| Permissão | O que libera | Perfis padrão |
+| --- | --- | --- |
+| `DEBTOR_QUALIFY` | registrar a verificação pública da empresa devedora na ficha (só com a base legal registrada) | Operador (e quem herda dele), Analista de carteiras, Jurídico |
+| `DEBTOR_QUALIFY_VIEW` | ver a situação da empresa e as verificações na ficha do devedor (acesso registrado) | todos os perfis que consultam devedores |
+| `DEBTOR_QUALIFY_MANAGE` | registrar ou retirar a base legal da qualificação de empresas | Compliance, Administrador |
+
+A consulta em lote (`DEBTOR_QUALIFY_BATCH`) chega com a consulta automática do CNPJ (F2). Regras em
+[qualificacao-devedor-pj.md](qualificacao-devedor-pj.md).
+
 ## Como os perfis se mantêm atualizados
 
 - **Assessoria nova:** recebe todos os perfis acima no provisionamento.
