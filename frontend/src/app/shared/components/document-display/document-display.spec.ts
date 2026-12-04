@@ -30,6 +30,17 @@ describe('DocumentDisplay', () => {
     expect(el.textContent).toContain('11.222.333/0001-81');
   });
 
+  it('CNPJ com letras: mascara e exibe completo sem perder as letras (issue #41)', () => {
+    const masked = render('12ABC34501DE35').nativeElement as HTMLElement;
+    expect(masked.textContent).toContain('CNPJ');
+    expect(masked.textContent).toContain('**.ABC.345/01DE-**');
+    const server = render('**.T7B.469/50S4-**').nativeElement as HTMLElement;
+    expect(server.textContent).toContain('CNPJ');
+    const full = render('93T7B46950S490', { masked: false }).nativeElement as HTMLElement;
+    expect(full.textContent).toContain('CNPJ');
+    expect(full.textContent).toContain('93.T7B.469/50S4-90');
+  });
+
   it('pedido de exibição completa é delegado à tela (acesso registrado no servidor)', () => {
     const fixture = render('52998224725', { revealable: true });
     const reveal = vi.fn();

@@ -59,7 +59,8 @@ class DebtorController {
     @PostMapping("/search")
     @PreAuthorize("hasAuthority('SCOPE_debtors:read')")
     @Operation(summary = "Localizar devedor pelo CPF/CNPJ", description = "POST para o documento não trafegar na URL "
-            + "(logs de proxy). 404 se não houver devedor com títulos no credor.")
+            + "(logs de proxy). CPF ou CNPJ, numérico ou alfanumérico (12 caracteres A–Z/0–9 e 2 dígitos verificadores), "
+            + "com ou sem máscara; letras minúsculas são aceitas. 404 se não houver devedor com títulos no credor.")
     DebtorDto search(@Valid @RequestBody DocumentRequest r) {
         return debtors.findByDocument(r.document()).map(DebtorDto::of)
                 .filter(d -> hasTitlesInCreditor(d.id()))

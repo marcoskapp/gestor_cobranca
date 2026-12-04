@@ -27,9 +27,16 @@ export function errorMessage(errors: ValidationErrors | null | undefined): strin
     case 'pattern':
       return 'Formato inválido.';
     case 'document':
-      return info['letters']
-        ? 'CNPJ com letras ainda não é aceito pelo sistema. Use só os números e os separadores.'
-        : `${String(info['type'])} inválido: verifique os dígitos.`;
+      if (info['characters']) {
+        return info['type'] === 'CPF' ? 'CPF tem só números: apague as letras.' : 'Use só letras, números, ponto, barra e traço.';
+      }
+      if (info['cpfLetters']) {
+        return 'CPF tem só números: apague as letras.';
+      }
+      if (info['alphanumeric']) {
+        return 'CNPJ inválido: confira letras e números.';
+      }
+      return `${String(info['type'])} inválido: verifique os dígitos.`;
     case 'maxDigits':
       return `Use no máximo ${String(info['max'])} dígitos.`;
     case 'passwordTooShort':

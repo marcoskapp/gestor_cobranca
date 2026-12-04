@@ -1,7 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { Icon } from '../icon/icon';
-import { documentType, formatDocument, maskDocument, onlyDigits } from '../../validation/document';
+import { displayDocument, documentType, maskDocument } from '../../validation/document';
 
 /**
  * CPF/CNPJ do devedor exibido **mascarado por padrão** (LGPD, minimização). Quando a tela
@@ -76,7 +76,7 @@ export class DocumentDisplay {
     if (this.masked()) {
       return /[*•]/.test(value) ? value : maskDocument(value);
     }
-    const digits = onlyDigits(value);
-    return digits.length === 11 || digits.length === 14 ? formatDocument(digits) : value;
+    // CPF, CNPJ numérico ou alfanumérico (letras nunca descartadas); outro texto segue como está
+    return displayDocument(value);
   });
 }

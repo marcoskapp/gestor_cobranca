@@ -179,7 +179,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'admin.units', version: 1, path: '/admin/unidades' },
   {
     key: 'debt.debtors',
-    version: 4,
+    version: 5,
     path: '/devedores',
     tourId: 'debt.debtors',
     changes: [
@@ -192,6 +192,13 @@ export const SCREENS: readonly ScreenGuide[] = [
         ],
       },
       { version: 4, items: ['Abaixo do filtro "Com contato novo", o atalho "Ajustar o prazo do selo “Novo”" abre a seção Contatos recebidos das Configurações (para quem edita devedores).'] },
+      {
+        version: 5,
+        items: [
+          'CNPJ com letras (novo formato da Receita Federal): a busca encontra a empresa pelo CNPJ completo, com letras e números; incompleto ou com algum caractere errado, a lista avisa e não busca.',
+          'Em "Cadastrar devedor", o campo CPF ou CNPJ aceita as letras do CNPJ e as mostra em maiúsculas.',
+        ],
+      },
     ],
   },
   {
@@ -941,7 +948,15 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'legal.matters', version: 1, path: '/juridico/casos' },
   { key: 'legal.matter-detail', version: 3, path: '/juridico/casos/:id', tourId: 'legal.matter-detail', changes: [{ version: 2, items: ['Abas sem ícones e valores do caso em cartões; "Custas e despesas" fica em vermelho quando passa do orçamento.'] }, { version: 3, items: ['Responsável por prazo: o servidor aplica a mesma regra da lista (acesso ao jurídico e ao credor; escritório parceiro só entre colegas).'] }] },
   { key: 'legal.rules', version: 1, path: '/juridico/regras' },
-  { key: 'legal.firms', version: 2, path: '/juridico/escritorios', changes: [{ version: 2, items: ['Vincular advogado: só quem tem acesso ao jurídico e ainda não pertence a outro escritório.'] }] },
+  {
+    key: 'legal.firms',
+    version: 3,
+    path: '/juridico/escritorios',
+    changes: [
+      { version: 2, items: ['Vincular advogado: só quem tem acesso ao jurídico e ainda não pertence a outro escritório.'] },
+      { version: 3, items: ['O CNPJ do escritório aceita letras (novo formato da Receita Federal).'] },
+    ],
+  },
   { key: 'legal.settings', version: 1, path: '/juridico/parametros' },
   {
     key: 'negotiation.policies',
@@ -1084,12 +1099,13 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'compliance.processors', version: 1, path: '/compliance/operadores', tourId: 'compliance.processors' },
   {
     key: 'compliance.requests',
-    version: 3,
+    version: 4,
     path: '/compliance/solicitacoes-titulares',
     tourId: 'compliance.requests',
     changes: [
       { version: 2, items: ['Vinda da ficha do devedor ou de uma solicitação, a fila mostra só os pedidos daquele titular; "Ver todas as solicitações" volta à fila completa.'] },
       { version: 3, items: ['"Eliminados enviados de novo" filtra as eliminações cuja pessoa a importação ou o cadastro tentou trazer de volta, à espera da revisão.'] },
+      { version: 4, items: ['O filtro "CPF/CNPJ do titular" aceita o CNPJ com letras (novo formato da Receita Federal).'] },
     ],
   },
   {
@@ -1174,7 +1190,13 @@ export const SCREENS: readonly ScreenGuide[] = [
     tourId: 'compliance.complaint-config',
   },
   { key: 'compliance.complaint-detail', version: 1, path: '/compliance/reclamacoes/:id', tourId: 'compliance.complaint-detail' },
-  { key: 'organization.creditors', version: 1, path: '/organizacao/credores', tourId: 'organization.creditors' },
+  {
+    key: 'organization.creditors',
+    version: 2,
+    path: '/organizacao/credores',
+    tourId: 'organization.creditors',
+    changes: [{ version: 2, items: ['O campo "CNPJ ou CPF" aceita o CNPJ com letras (novo formato da Receita Federal).'] }],
+  },
   {
     key: 'organization.creditor-detail',
     version: 5,
@@ -1242,12 +1264,13 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'account.sessions', version: 1, path: '/conta/sessoes' },
   {
     key: 'platform.tenants',
-    version: 3,
+    version: 4,
     path: '/plataforma/assessorias',
     tourId: 'platform.tenants',
     changes: [
       { version: 2, items: ['Reenviar o convite do administrador inicial enquanto a assessoria não tiver administrador ativo.'] },
       { version: 3, items: ['Editar dados: corrigir razão social, nome fantasia e CNPJ com motivo; o identificador de acesso, só antes do primeiro uso. A assessoria vê a correção na auditoria e recebe aviso por e-mail.', 'Tour guiado da tela.'] },
+      { version: 4, items: ['O CNPJ da assessoria aceita letras (novo formato da Receita Federal).'] },
     ],
   },
   {

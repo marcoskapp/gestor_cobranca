@@ -3,6 +3,16 @@ import { ReleaseNote } from '../onboarding.models';
 /** Central de novidades, da mais recente para a mais antiga. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 50,
+    date: '2026-12-04',
+    title: 'CNPJ com letras',
+    items: [
+      { text: 'O sistema aceita o CNPJ com letras, novo formato da Receita Federal: 12 letras ou números e os 2 dígitos finais. A busca de devedores encontra a empresa pelo CNPJ completo, e os cadastros de devedor, credor, escritório parceiro e assessoria aceitam o novo formato. As letras aparecem sempre em maiúsculas, mesmo digitadas em minúsculas.', route: '/devedores' },
+      { text: 'Na fila de solicitações de titulares, o filtro "CPF/CNPJ do titular" aceita o CNPJ com letras.', route: '/compliance/solicitacoes-titulares' },
+      { text: 'No portal do devedor, a empresa entra com o CNPJ com letras; no celular, o campo abre o teclado com letras.', route: '/autonegociacao' },
+    ],
+  },
+  {
     version: 49,
     date: '2026-12-02',
     title: 'Prestação de contas transparente e arquivo de baixas do credor',

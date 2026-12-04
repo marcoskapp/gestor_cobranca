@@ -1,6 +1,6 @@
 {
  "generatedBy": "frontend/scripts/export-knowledge-base.mjs",
- "contentVersion": "baa75cf4e057c116",
+ "contentVersion": "688b271d96f1f876",
  "schemaVersion": 2,
  "profiles": {
   "TODOS": "Todos os usuários",
@@ -2042,9 +2042,9 @@
    "title": "Devedores",
    "objective": "Encontre um devedor por nome ou documento e abra a ficha com títulos, contatos e histórico.",
    "purpose": [
-    "Mostra pessoas e empresas com títulos nos credores que você atende. O documento é enviado de forma protegida, fora do endereço da página.",
+    "Mostra pessoas e empresas com títulos nos credores que você atende. O documento é enviado de forma protegida, fora do endereço da página. O CNPJ pode ter letras nas 12 primeiras posições (novo formato da Receita Federal): digite-o completo, com letras e números, em maiúsculas ou minúsculas; incompleto ou com algum caractere errado, a lista avisa e não busca.",
     "De qualquer tela, a busca rápida (Ctrl + K) também encontra devedor e caso: nome (3 letras ou mais), CPF/CNPJ ou telefone completos, ou o código do título no credor. Mostra no máximo 10 devedores e o caso de cada um; busca por CPF/CNPJ ou telefone fica registrada no log de acesso, e nada do que você digita vai para o endereço da página. Os \"Recentes\" ficam só enquanto a sessão estiver aberta.",
-    "Empresas mostram abaixo da razão social o nome fantasia e se são a matriz ou uma filial. Aberta pelo atalho \"Outras unidades da empresa\" da ficha, a lista traz só as unidades com a mesma raiz do CNPJ (os 8 primeiros números) nos credores que você atende; o endereço leva só o identificador da ficha, nunca o CNPJ. \"Com contato novo\" mostra quem recebeu telefone, e-mail ou endereço numa nova carga e ainda não foi tentado por ele. Aberta pelo relatório da importação, a lista mostra os devedores que receberam contato novo naquela carga."
+    "Empresas mostram abaixo da razão social o nome fantasia e se são a matriz ou uma filial. Aberta pelo atalho \"Outras unidades da empresa\" da ficha, a lista traz só as unidades com a mesma raiz do CNPJ (os 8 primeiros caracteres, que podem ter letras) nos credores que você atende; o endereço leva só o identificador da ficha, nunca o CNPJ. \"Com contato novo\" mostra quem recebeu telefone, e-mail ou endereço numa nova carga e ainda não foi tentado por ele. Aberta pelo relatório da importação, a lista mostra os devedores que receberam contato novo naquela carga."
    ],
    "profiles": [
     "OPERADOR",

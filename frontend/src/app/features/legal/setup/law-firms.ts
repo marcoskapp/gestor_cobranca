@@ -162,7 +162,7 @@ export class LawFirms {
         submitLabel: f ? 'Salvar' : 'Cadastrar',
         fields: [
           { key: 'name', label: 'Nome', type: 'text', required: true, maxLength: 150, value: f?.name, wide: true },
-          { key: 'cnpj', label: 'CNPJ', type: 'text', maxLength: 20, value: f?.cnpj, validate: (v) => (isValidCnpj(String(v)) ? null : 'CNPJ inválido.') },
+          { key: 'cnpj', label: 'CNPJ', type: 'document', documentType: 'CNPJ', maxLength: 18, value: f?.cnpj, validate: (v) => (isValidCnpj(String(v)) ? null : 'CNPJ inválido: confira letras e números.') },
           { key: 'oabRegistration', label: 'Registro na OAB', type: 'text', maxLength: 40, value: f?.oabRegistration },
           {
             key: 'contactEmail',

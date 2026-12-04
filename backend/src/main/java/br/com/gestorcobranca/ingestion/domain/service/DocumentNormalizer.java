@@ -28,10 +28,10 @@ public final class DocumentNormalizer {
      * @throws BusinessRuleException ({@code document.invalid}) se não for CPF/CNPJ válido
      */
     public static Result normalize(String raw, Boolean company) {
-        // falha fechada (issue #41, fatia 0): letra não é descartada nem completada com zeros — um CNPJ alfanumérico não
-        // pode virar o CPF ou CNPJ de outra pessoa
+        // CNPJ alfanumérico (issue #41): validado como está, nunca completado com zeros nem com as letras descartadas —
+        // não pode virar o CPF ou CNPJ de outra pessoa
         if (raw != null && !Document.hasOnlyMaskCharacters(raw)) {
-            throw new BusinessRuleException("document.invalid", "Documento com caractere não aceito");
+            return new Result(Document.parse(raw), false);
         }
         String digits = raw == null ? "" : raw.replaceAll("\\D", "");
         if (digits.length() < MIN_PADDABLE || digits.length() > CNPJ_LENGTH) {

@@ -5,6 +5,7 @@ import { provideBootstrapDefaults } from '../../../core/config/bootstrap.config'
 import { provideBootstrapComponentDefaults } from '../../../core/config/bootstrap-components.config';
 import { DIALOG_DATA, DialogRef } from '../../../shared/dialog/dialog-ref';
 import { cnjValid } from '../data/legal.rules';
+import { isValidCnpj } from '../../../shared/validation/document';
 import { FormDialog, FormDialogData } from './form-dialog';
 
 describe('FormDialog', () => {
@@ -42,6 +43,24 @@ describe('FormDialog', () => {
     el(f).querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     f.detectChanges();
   };
+
+  it('campo de documento: CNPJ com máscara e letras em maiúsculas, teclado de texto (issue #41)', () => {
+    const fixture = render({
+      title: 'Escritório',
+      fields: [{ key: 'cnpj', label: 'CNPJ', type: 'document', documentType: 'CNPJ', value: '93t7b46950s490', validate: (v) => (isValidCnpj(String(v)) ? null : 'CNPJ inválido: confira letras e números.') }],
+    });
+    const input = el(fixture).querySelector<HTMLInputElement>('input')!;
+    expect(input.getAttribute('inputmode')).toBe('text');
+    expect(input.getAttribute('autocapitalize')).toBe('characters');
+    expect(input.getAttribute('maxlength')).toBe('18');
+    expect(input.value).toBe('93.T7B.469/50S4-90');
+    input.value = '12abc34501de35';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(input.value).toBe('12.ABC.345/01DE-35');
+    submit(fixture);
+    expect(submitted).toEqual({ cnpj: '12.ABC.345/01DE-35' });
+  });
 
   it('campos condicionais aparecem conforme o valor e o oculto não é enviado', () => {
     const fixture = render({

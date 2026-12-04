@@ -66,4 +66,15 @@ class QuickSearchTermTest {
                         e -> assertThat(e.code()).isEqualTo("debtor.quick_search_too_long"));
         assertThat(QuickSearchTerm.of("529.982.247-25").toString()).doesNotContain("529").doesNotContain("247");
     }
+
+    @Test
+    void alphanumericCnpjIsSearchedByTheDocumentNotAsTitleCode() {
+        // issue #41: CNPJ alfanumérico fictício, com ou sem máscara, em minúsculas
+        QuickSearchTerm term = QuickSearchTerm.of("12.abc.345/01de-35");
+        assertThat(term.document()).hasValueSatisfying(d -> assertThat(d.number()).isEqualTo("12ABC34501DE35"));
+        assertThat(term.titleCode()).isEmpty();
+        // com DV errado não é documento: continua podendo ser código de título
+        assertThat(QuickSearchTerm.of("12ABC34501DE36").document()).isEmpty();
+        assertThat(QuickSearchTerm.of("12ABC34501DE36").titleCode()).isPresent();
+    }
 }

@@ -87,6 +87,34 @@ describe('PortalEntry', () => {
     expect(el.textContent).toContain('Data de nascimento');
   });
 
+  it('aceita CNPJ com letras: teclado de texto, maiúsculas e envio com as letras (issue #41)', async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    const input = el.querySelector('input') as HTMLInputElement;
+    expect(input.getAttribute('inputmode')).toBe('text');
+    expect(input.getAttribute('autocapitalize')).toBe('characters');
+    expect(input.getAttribute('autocorrect')).toBe('off');
+    input.value = '12abc34501de35';
+    input.dispatchEvent(new Event('input'));
+    expect(input.value).toBe('12.ABC.345/01DE-35');
+    (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    const req = http.expectOne('/api/portal/v1/sites/banco-a/access/code');
+    expect(req.request.body).toEqual({ document: '12.ABC.345/01DE-35', channel: 'WHATSAPP' });
+    req.flush({ challengeId: 'c1', expiresAt: new Date().toISOString(), channel: 'WHATSAPP', knowledgeChallenge: 'BIRTH_DATE', codeRequired: true, codeLength: 6 });
+  });
+
+  it('CNPJ com letras e dígito verificador errado não é enviado', async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    const input = el.querySelector('input') as HTMLInputElement;
+    input.value = '12ABC34501DE36';
+    input.dispatchEvent(new Event('input'));
+    (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    http.expectNone('/api/portal/v1/sites/banco-a/access/code');
+    expect(el.textContent).toContain('Confira o CPF ou CNPJ');
+  });
+
   it('bloqueio progressivo vira mensagem de espera em minutos', () => {
     const error = new HttpErrorResponse({ status: 429, error: { code: 'portal.access_locked', retryAfterSeconds: 900 } });
     expect(lockMessage(error)).toContain('15 minutos');

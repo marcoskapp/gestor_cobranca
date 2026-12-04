@@ -6,6 +6,7 @@ import { toApiError } from '../../../../core/http/problem';
 import { NotificationService } from '../../../../core/notification/notification.service';
 import { DocumentMask } from '../../../../shared/directives/document-mask';
 import { toDateStruct, toLocalDate } from '../../../../shared/models/dates';
+import { documentType } from '../../../../shared/validation/document';
 import { errorMessage } from '../../../../shared/validation/error-messages';
 import { applyServerErrors } from '../../../../shared/validation/server-errors';
 import { AppValidators, Limits } from '../../../../shared/validation/validators';
@@ -91,9 +92,9 @@ export class DebtorForm {
     tradeName: this.fb.nonNullable.control(this.debtor?.tradeName ?? '', [Validators.maxLength(200)]),
   });
   private readonly documentValue = toSignal(this.form.controls.document.valueChanges, { initialValue: '' });
-  /** Empresa: pelo cadastro na edição; no cadastro novo, pelo documento digitado (CNPJ tem 14 dígitos). */
+  /** Empresa: pelo cadastro na edição; no cadastro novo, pelo documento digitado (CNPJ: 14 caracteres, com ou sem letras). */
   protected readonly company = computed(() =>
-    this.debtor ? this.debtor.personType === 'COMPANY' : (this.documentValue() ?? '').replace(/\D/g, '').length === 14,
+    this.debtor ? this.debtor.personType === 'COMPANY' : documentType(this.documentValue() ?? '') === 'CNPJ',
   );
 
   protected message(field: Field): string {

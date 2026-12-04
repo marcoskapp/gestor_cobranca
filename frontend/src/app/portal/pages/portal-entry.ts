@@ -46,8 +46,9 @@ const RESTORE_PATIENCE_MS = 8000;
           </div>
         }
         <form (submit)="$event.preventDefault(); requestCode()" novalidate>
-          <app-field class="portal-field" label="CPF ou CNPJ" hint="Só os números já bastam" error="Confira o CPF ou CNPJ">
-            <input appInput class="form-control-lg" [formControl]="document" inputmode="numeric" autocomplete="off" maxlength="18" (input)="onDocumentInput()" />
+          <app-field class="portal-field" label="CPF ou CNPJ" hint="Pontos, barra e traço são opcionais" error="Confira o CPF ou CNPJ">
+            <!-- teclado de texto: o CNPJ pode ter letras (issue #41), que já aparecem em maiúsculas -->
+            <input appInput class="form-control-lg" [formControl]="document" inputmode="text" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" maxlength="18" (input)="onDocumentInput()" />
           </app-field>
           @if (channels().length > 1) {
             <fieldset class="portal-fieldset">

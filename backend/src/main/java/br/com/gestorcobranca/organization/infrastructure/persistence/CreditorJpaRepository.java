@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.organization.infrastructure.persistence;
 
+import br.com.gestorcobranca.shared.domain.Document;
 import br.com.gestorcobranca.organization.domain.model.Creditor;
 import br.com.gestorcobranca.organization.domain.model.CreditorStatus;
 import br.com.gestorcobranca.organization.domain.repository.CreditorRepository;
@@ -40,11 +41,17 @@ interface CreditorJpaRepository extends JpaRepository<Creditor, UUID>, JpaSpecif
             // "%01%" (parte do nome, código "HZN-01", nome "Loja 1") casaria com quase todo CNPJ e a busca não filtraria
             String digits = text.replaceAll("\\D", "");
             boolean byDocument = digits.length() >= MIN_DOCUMENT_DIGITS && text.chars().noneMatch(Character::isLetter);
+            // CNPJ alfanumérico completo (issue #41): busca exata pela forma canônica (maiúsculas, sem máscara)
+            String alphanumeric = byDocument ? null : Document.detect(text.trim())
+                    .filter(d -> d.number().chars().anyMatch(Character::isLetter)).map(Document::number).orElse(null);
             spec = spec.and((root, query, cb) -> {
                 var byText = cb.or(
                         cb.like(cb.lower(root.get("legalName")), like),
                         cb.like(cb.lower(root.get("tradeName")), like),
                         cb.like(cb.lower(root.get("externalCode")), like));
+                if (alphanumeric != null) {
+                    return cb.or(byText, cb.equal(root.get("document"), alphanumeric));
+                }
                 return byDocument ? cb.or(byText, cb.like(root.get("document"), "%" + digits + "%")) : byText;
             });
         }

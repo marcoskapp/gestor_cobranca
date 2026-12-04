@@ -18,7 +18,7 @@ conformidade supõem pessoa física.
 
 | # | Área | Hoje | Entrega |
 | --- | --- | --- | --- |
-| B1 | Cadastro da empresa | só nome e documento | **nome fantasia**; **matriz e filiais** pela raiz do CNPJ (8 primeiros dígitos, blind index próprio) com atalho "Outras unidades da empresa" na ficha |
+| B1 | Cadastro da empresa | só nome e documento | **nome fantasia**; **matriz e filiais** pela raiz do CNPJ (8 primeiros caracteres — dígitos ou, no CNPJ alfanumérico, letras —, blind index próprio) com atalho "Outras unidades da empresa" na ficha |
 | B2 | Pessoa de contato | contato sem pessoa | contato com **nome da pessoa** (criptografado) e **papel** (`FINANCE`, `ACCOUNTS_PAYABLE`, `OWNER_PARTNER`, `LEGAL`, `OTHER`) e indicação de quem decide |
 | B3 | Representantes | só coobrigados (avalista, fiador, codevedor) | **representantes da empresa** (sócio administrador, procurador, outro) com **poder para negociar** e validade |
 | B4 | Portal | desafio por data de nascimento não existe para PJ (a verificação falha sempre) | desafio próprio de PJ e **aceite por representante** identificado |

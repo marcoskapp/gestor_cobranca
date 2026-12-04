@@ -290,4 +290,17 @@ class RowValidatorTest {
         assertThat(result.errors()).extracting(RowIssue::code)
                 .contains("row.external_id_invalid", "row.contract_number_invalid");
     }
+
+    @Test
+    void alphanumericCnpjFollowsThePersonTypeAndIsNeverPadded() {
+        // issue #41: CNPJ alfanumérico fictício
+        Map<CanonicalField, String> values = valid();
+        values.put(DEBTOR_DOCUMENT, "12.abc.345/01de-35");
+        values.put(PERSON_TYPE, "F");
+        assertThat(validate(values).hasCode("row.person_type_mismatch")).isTrue();
+        values.put(PERSON_TYPE, "J");
+        RowValidationAssert ok = validate(values);
+        assertThat(ok.validation().valid()).isPresent();
+        assertThat(ok.hasCode("row.document_padded")).isFalse();
+    }
 }

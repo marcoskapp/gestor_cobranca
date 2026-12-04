@@ -48,7 +48,7 @@ type Field = 'document' | 'name' | 'role' | 'validUntil' | 'evidenceNote';
         <div class="app-form-grid gap-3">
           @if (!data.representative) {
             <app-field label="CPF" [error]="form.controls.document.invalid ? message('document') : undefined">
-              <input appInput formControlName="document" appDocumentMask maxlength="14" inputmode="numeric" autocomplete="off" />
+              <input appInput formControlName="document" appDocumentMask="CPF" maxlength="14" autocomplete="off" />
             </app-field>
           }
           <app-field [class.app-span-all]="!!data.representative" label="Papel" [error]="form.controls.role.invalid ? message('role') : undefined">
@@ -96,7 +96,7 @@ export class RepresentativeForm {
 
   private readonly fb = inject(FormBuilder).nonNullable;
   protected readonly form = this.fb.group({
-    document: ['', this.data.representative ? [] : [AppValidators.notBlank, AppValidators.document()]],
+    document: ['', this.data.representative ? [] : [AppValidators.notBlank, AppValidators.document('CPF')]],
     name: [this.data.representative?.name ?? '', [AppValidators.notBlank, Validators.maxLength(200)]],
     role: this.fb.control<RepresentativeRole>(this.data.representative?.role ?? 'MANAGING_PARTNER'),
     canNegotiate: [this.data.representative?.canNegotiate ?? true],

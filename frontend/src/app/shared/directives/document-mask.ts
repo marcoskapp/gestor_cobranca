@@ -4,13 +4,18 @@ import { DocumentType, formatDocument } from '../validation/document';
 
 /**
  * Máscara de CPF/CNPJ enquanto o usuário digita (`<input appDocumentMask="CNPJ">`). O valor do
- * controle fica formatado; o backend normaliza para dígitos (`Document.parse`).
+ * controle fica formatado, com as letras do CNPJ alfanumérico em maiúsculas; o backend normaliza
+ * (`Document.parse`). Teclado de texto com maiúsculas automáticas, porque o CNPJ pode ter letras
+ * (issue #41); campo só de CPF (`appDocumentMask="CPF"`) continua com o teclado numérico.
  */
 @Directive({
   selector: 'input[appDocumentMask]',
   host: {
-    inputmode: 'numeric',
     autocomplete: 'off',
+    spellcheck: 'false',
+    autocorrect: 'off',
+    '[attr.inputmode]': "type() === 'CPF' ? 'numeric' : 'text'",
+    '[attr.autocapitalize]': "type() === 'CPF' ? 'off' : 'characters'",
     '(input)': 'onInput()',
   },
 })

@@ -21,7 +21,7 @@ Obrigatórias em **negrito**. "Pessoal" indica dado do devedor: no relatório de
 
 | Coluna | Conteúdo | Formato | Problema → efeito |
 | --- | --- | --- | --- |
-| **documento** | CPF ou CNPJ do devedor (pessoal) | com ou sem máscara; zeros à esquerda perdidos pela planilha são recompostos (aviso `row.document_padded`) | inválido → erro; letra ou rótulo junto ao número (ex.: "CPF 529...") → erro: o CNPJ com letras ainda não é aceito (decisão 1775) |
+| **documento** | CPF ou CNPJ do devedor (pessoal) | com ou sem máscara; CNPJ alfanumérico aceito (12 letras/números e 2 dígitos verificadores; minúsculas viram maiúsculas); zeros à esquerda perdidos pela planilha são recompostos só no documento numérico (aviso `row.document_padded`); formate a coluna como texto (a planilha pode converter um CNPJ com "E" em número) | inválido → erro; rótulo junto ao número (ex.: "CPF 529...") ou letra no dígito verificador → erro |
 | **nome** | nome/razão social (pessoal) | até 200 caracteres | ausente, longo ou com fórmula → erro |
 | tipo_pessoa | `F`/`PF`/`FISICA` ou `J`/`PJ`/`JURIDICA` | — | não confere com o documento → erro |
 | data_nascimento | (pessoal) | data | inválida/futura → aviso, ignorada; em linha de CNPJ → aviso `row.birth_date_company`, ignorada (empresa não tem nascimento) |

@@ -22,7 +22,8 @@ import { syncFormWithUrl, urlParam } from '../../../../shared/data/url-state';
 import { HasPermission } from '../../../../shared/directives/has-permission';
 import { PageRequest, PageResponse, emptyPage } from '../../../../shared/models/page';
 import { AppDatePipe } from '../../../../shared/pipes/date-time.pipe';
-import { isValidDocument, looksLikeAlphanumericCnpjInput, onlyDigits } from '../../../../shared/validation/document';
+import { isValidDocument, onlyDigits } from '../../../../shared/validation/document';
+import { ALPHANUMERIC_CNPJ_INCOMPLETE, alphanumericDocumentTerm } from '../../data/debt.lookups';
 import { CreditorLookup, PortfolioLookup } from '../../../organization/data/organization.lookups';
 import { DebtorsApi } from '../../data/debt.api';
 import { PERSON_TYPE_LABELS } from '../../data/debt.labels';
@@ -49,13 +50,13 @@ export type DebtorQuery =
       newContactBatchId: string | null;
     }
   | { mode: 'document'; document: string }
-  | { mode: 'incomplete' }
-  | { mode: 'letters' }
+  /** Documento incompleto ou inválido (`alphanumeric`: com letras, como CNPJ alfanumérico): não consulta nada. */
+  | { mode: 'incomplete'; alphanumeric?: true }
   /** "Outras unidades da empresa" (`?mesmaEmpresa=<id do devedor>`): matriz e filiais pela raiz do CNPJ. */
   | { mode: 'company'; debtorId: string };
 
 /**
- * Interpreta o texto digitado: só dígitos/pontuação de documento → busca por documento (exige
+ * Interpreta o texto digitado: só dígitos/pontuação de documento ou CNPJ com letras → busca por documento (exige
  * CPF/CNPJ completo e válido, para nunca mandar documento parcial na URL); senão → nome.
  */
 export function parseDebtorQuery(
@@ -66,9 +67,10 @@ export function parseDebtorQuery(
   newContactBatchId: string | null = null,
 ): DebtorQuery {
   const value = text.trim();
-  if (looksLikeAlphanumericCnpjInput(value)) {
-    // CNPJ com letras (completo ou não): nunca vai como nome na URL da API (issue #41, decisão 1776)
-    return { mode: 'letters' };
+  const alphanumeric = alphanumericDocumentTerm(value);
+  if (alphanumeric !== null) {
+    // CNPJ com letras: o completo e válido vai para o lookup (POST); o resto nunca vai como nome na URL (decisão 1776)
+    return alphanumeric === 'invalid' ? { mode: 'incomplete', alphanumeric: true } : { mode: 'document', document: alphanumeric };
   }
   if (value && DOCUMENT_LIKE.test(value)) {
     const digits = onlyDigits(value);
@@ -222,12 +224,17 @@ export class DebtorList {
     { initialValue: this.current(), equal: sameValue },
   );
   protected readonly searchMode = computed(() => this.filter().mode);
+  /** O documento incompleto ou inválido tem letras (CNPJ alfanumérico). */
+  private readonly alphanumericIncomplete = computed(() => {
+    const filter = this.filter();
+    return filter.mode === 'incomplete' && !!filter.alphanumeric;
+  });
   protected readonly searchHint = computed(() =>
     this.searchMode() === 'incomplete'
-      ? 'Informe o CPF ou CNPJ completo e válido.'
-      : this.searchMode() === 'letters'
-        ? 'CNPJ com letras ainda não é aceito pelo sistema.'
-        : this.searchMode() === 'document'
+      ? this.alphanumericIncomplete()
+        ? ALPHANUMERIC_CNPJ_INCOMPLETE
+        : 'Informe o CPF ou CNPJ completo e válido.'
+      : this.searchMode() === 'document'
           ? 'Busca exata pelo documento.'
           : undefined,
   );
@@ -238,9 +245,9 @@ export class DebtorList {
 
   protected readonly emptyMessage = computed(() =>
     this.searchMode() === 'incomplete'
-      ? 'Digite o CPF ou CNPJ completo para buscar pelo documento.'
-      : this.searchMode() === 'letters'
-        ? 'CNPJ com letras ainda não é aceito pelo sistema; busque pelo nome da empresa.'
+      ? this.alphanumericIncomplete()
+        ? 'Digite o CNPJ completo, com letras e números. Para buscar pelo nome, separe as palavras com espaço (ex.: Casa 2024).'
+        : 'Digite o CPF ou CNPJ completo para buscar pelo documento.'
       : this.searchMode() === 'document'
         ? 'Nenhum devedor com este documento no seu escopo.'
         : this.searchMode() === 'company'
@@ -288,7 +295,6 @@ export class DebtorList {
   private load(filter: DebtorQuery, page: PageRequest): Observable<PageResponse<DebtorView>> {
     switch (filter.mode) {
       case 'incomplete':
-      case 'letters':
         return of(emptyPage<DebtorView>(page.size));
       case 'document':
         return this.api.lookup(filter.document).pipe(

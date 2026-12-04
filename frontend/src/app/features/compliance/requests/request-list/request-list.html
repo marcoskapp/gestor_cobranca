@@ -67,7 +67,7 @@
       }
     </select>
   </app-field>
-  <app-field label="CPF/CNPJ do titular" [hint]="incomplete() ? 'Informe o documento completo e válido.' : undefined">
+  <app-field label="CPF/CNPJ do titular" [hint]="documentHint()">
     <input appInput formControlName="document" appDocumentMask maxlength="18" autocomplete="off" />
   </app-field>
   <div class="form-check form-switch cmp-toggle">

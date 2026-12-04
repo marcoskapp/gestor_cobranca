@@ -114,7 +114,8 @@ final class PublicApiModels {
         }
     }
 
-    @Schema(name = "Debtor", description = "Devedor — dados mínimos, documento sempre mascarado")
+    @Schema(name = "Debtor", description = "Devedor — dados mínimos, documento sempre mascarado (o CNPJ alfanumérico "
+            + "aparece com letras, em maiúsculas: **.ABC.345/01DE-**)")
     record DebtorDto(UUID id, @Schema(allowableValues = {"INDIVIDUAL", "COMPANY"}) String personType, String name,
                      String maskedDocument, @Schema(allowableValues = {"ACTIVE", "ANONYMIZED"}) String status) {
         static DebtorDto of(DebtorView v) {

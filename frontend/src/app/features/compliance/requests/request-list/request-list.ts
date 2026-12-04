@@ -19,7 +19,7 @@ import { DocumentMask } from '../../../../shared/directives/document-mask';
 import { PageRequest, PageResponse, emptyPage } from '../../../../shared/models/page';
 import { AppDatePipe } from '../../../../shared/pipes/date-time.pipe';
 import { statusOptions } from '../../../../shared/status/status';
-import { isValidDocument, onlyDigits } from '../../../../shared/validation/document';
+import { isValidDocument, normalizeDocument } from '../../../../shared/validation/document';
 import { DataSubjectRequestsApi } from '../../data/compliance.api';
 import { REQUEST_CHANNEL_LABELS, REQUEST_TYPE_LABELS, daysUntil, dueText } from '../../data/compliance.labels';
 import { DataSubjectRequestView } from '../../data/compliance.models';
@@ -41,6 +41,8 @@ export interface RequestQueueFilter {
   document: string | null;
   /** Documento digitado mas incompleto/ inválido: não consulta. */
   incomplete: boolean;
+  /** O documento incompleto ou inválido tem letras (CNPJ alfanumérico). */
+  alphanumeric: boolean;
 }
 
 export function toQueueFilter(v: {
@@ -51,17 +53,18 @@ export function toQueueFilter(v: {
   debtor?: string;
   returnPending?: boolean;
 }): RequestQueueFilter {
-  // valida o texto como digitado: com letra não vira documento (issue #41; nunca descartar letras)
-  const digits = onlyDigits(v.document);
-  const complete = (digits.length === 11 || digits.length === 14) && isValidDocument(v.document);
+  // forma canônica (sem máscara, letras em maiúsculas): o CNPJ alfanumérico mantém as letras (issue #41)
+  const canonical = normalizeDocument(v.document);
+  const complete = isValidDocument(v.document);
   return {
     status: v.status || null,
     type: v.type || null,
     overdue: v.overdue ? true : null,
     returnPending: v.returnPending ? true : null,
     debtorId: v.debtor || null,
-    document: complete ? digits : null,
-    incomplete: digits.length > 0 && !complete,
+    document: complete ? canonical : null,
+    incomplete: canonical.length > 0 && !complete,
+    alphanumeric: canonical.length > 0 && !complete && /[A-Z]/.test(canonical),
   };
 }
 
@@ -120,6 +123,13 @@ export class RequestList {
     { initialValue: toQueueFilter(this.filters.getRawValue()), equal: sameValue },
   );
   protected readonly incomplete = computed(() => this.filter().incomplete);
+  protected readonly documentHint = computed(() =>
+    !this.filter().incomplete
+      ? undefined
+      : this.filter().alphanumeric
+        ? 'CNPJ incompleto ou inválido: confira letras e números.'
+        : 'Informe o documento completo e válido.',
+  );
   protected readonly debtorId = computed(() => this.filter().debtorId);
   protected readonly canOpenDebtor = computed(() => this.auth.hasPermission(Permission.DEBTOR_VIEW));
   protected readonly debtorNames = nameMap(inject(DebtorNames), () => [this.canOpenDebtor() ? this.debtorId() : null]);

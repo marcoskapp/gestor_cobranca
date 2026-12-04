@@ -128,9 +128,9 @@ class HelpdeskDataTools {
         String document = state.placeholders.resolve(query);
         List<DebtorView> found;
         if (document != null) {
-            // CNPJ alfanumérico só é aceito pelo cadastro na fatia C da issue #41: até lá, não encontrado
-            found = Document.hasOnlyMaskCharacters(document)
-                    ? debtors.findByDocument(document).map(List::of).orElse(List.of()) : List.of();
+            // forma canônica (CPF, CNPJ numérico ou alfanumérico); documento com DV errado → não encontrado
+            found = Document.detect(document).flatMap(d -> debtors.findByDocument(d.number()))
+                    .map(List::of).orElse(List.of());
         } else {
             if (query.length() < 3 || query.contains("[")) {
                 throw new ToolArgumentException("texto_curto", "Informe ao menos 3 letras do nome ou o marcador [DOCn]");

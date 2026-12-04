@@ -38,10 +38,13 @@ class DocumentNormalizerTest {
 
     @Test
     void alphanumericCnpjIsRejectedNotPaddedIntoAnotherDocument() {
-        // issue #41, fatia 0: sem a recusa, as letras sumiam e os zeros à esquerda faziam um CPF válido de outra pessoa
-        assertThatThrownBy(() -> DocumentNormalizer.normalize("AGZ20E5X000177", null))
-                .isInstanceOf(BusinessRuleException.class).extracting("code").isEqualTo("document.invalid");
-        assertThatThrownBy(() -> DocumentNormalizer.normalize("12ABC34501DE35", true))
+        // issue #41: o CNPJ alfanumérico entra como está — sem completar com zeros nem descartar letras (antes, as letras
+        // sumiam e os zeros à esquerda faziam um CPF válido de outra pessoa)
+        DocumentNormalizer.Result alnum = DocumentNormalizer.normalize("AGZ20E5X000177", null);
+        assertThat(alnum.document().number()).isEqualTo("AGZ20E5X000177");
+        assertThat(alnum.padded()).isFalse();
+        assertThat(DocumentNormalizer.normalize("12.abc.345/01de-35", true).document().number()).isEqualTo("12ABC34501DE35");
+        assertThatThrownBy(() -> DocumentNormalizer.normalize("12ABC34501DE36", true))
                 .isInstanceOf(BusinessRuleException.class).extracting("code").isEqualTo("document.invalid");
     }
 }

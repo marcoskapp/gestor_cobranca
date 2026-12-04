@@ -9,9 +9,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Documento de identificação fiscal brasileiro (CPF ou CNPJ), normalizado apenas com dígitos
- * e com dígitos verificadores validados. É a chave principal de identidade de um devedor
- * (RB01): nomes iguais nunca bastam para consolidar pessoas.
+ * Documento de identificação fiscal brasileiro (CPF ou CNPJ) na forma canônica (ADR 0015): CPF com 11 dígitos; CNPJ
+ * com 14 caracteres, numérico ou alfanumérico ({@code [0-9A-Z]{12}} e 2 dígitos verificadores), sempre em maiúsculas,
+ * com os dígitos verificadores validados. É a chave principal de identidade de um devedor (RB01): nomes iguais nunca
+ * bastam para consolidar pessoas.
  */
 public record Document(DocumentType type, String number) {
 
@@ -30,10 +31,10 @@ public record Document(DocumentType type, String number) {
         if (raw == null) {
             throw new BusinessRuleException("document.required", "Documento obrigatório");
         }
-        // falha fechada (issue #41, fatia 0): letra ou outro caractere fora dos separadores nunca é descartado — senão um
-        // CNPJ alfanumérico viraria, sem aviso, o CPF ou CNPJ de outra pessoa (RB01)
+        // largura total e formas compatíveis viram ASCII antes de tudo (mesma regra para CPF, CNPJ numérico e alfanumérico)
+        raw = Normalizer.normalize(raw, Normalizer.Form.NFKC);
         if (!hasOnlyMaskCharacters(raw)) {
-            throw new BusinessRuleException("document.invalid", "Documento com caractere não aceito");
+            return parseAlphanumeric(raw);
         }
         String digits = raw.replaceAll("\\D", "");
         return switch (digits.length()) {
@@ -44,6 +45,55 @@ public record Document(DocumentType type, String number) {
     }
 
     private static final Pattern DOCUMENT_TEXT = Pattern.compile("[\\d.\\-/\\s]+");
+    /** Separadores da máscara e espaços (o mesmo conjunto de {@link #DOCUMENT_INPUT}, sem os dígitos). */
+    private static final Pattern MASK_SEPARATORS = Pattern.compile("[.\\-/\\s\\p{Zs}\\u2028\\u2029\\uFEFF]+");
+    /** CNPJ alfanumérico sem máscara: 12 caracteres ASCII alfanuméricos e 2 dígitos verificadores. */
+    private static final Pattern ALPHANUMERIC_CNPJ = Pattern.compile("[0-9A-Za-z]{12}[0-9]{2}");
+    /** CNPJ alfanumérico com cada separador opcional só na sua posição da máscara ({@code XX.XXX.XXX/XXXX-NN}). */
+    private static final Pattern MASKED_ALPHANUMERIC_CNPJ = Pattern.compile(
+            "[0-9A-Za-z]{2}[.\\s\\p{Zs}]?[0-9A-Za-z]{3}[.\\s\\p{Zs}]?[0-9A-Za-z]{3}[/\\s\\p{Zs}]?[0-9A-Za-z]{4}"
+                    + "[-\\s\\p{Zs}]?[0-9]{2}");
+    /** Rótulo "CPF" colado a 11 dígitos (forma de CNPJ alfanumérico). */
+    private static final Pattern LABELED_CPF = Pattern.compile("CPF(\\d{11})");
+    private static final Pattern CPF_FORM = Pattern.compile("\\d{11}");
+    private static final Pattern CNPJ_FORM = Pattern.compile("[0-9A-Z]{12}\\d{2}");
+
+    /**
+     * CNPJ alfanumérico (issue #41, fatia C; Receita, desde 31/07/2026): largura total vira ASCII (NFKC), os separadores
+     * da máscara saem e as letras vão para maiúsculas com {@link java.util.Locale#ROOT} antes de conferir o dígito
+     * verificador e de qualquer índice — "ab…" e "AB…" são o mesmo CNPJ. Qualquer outro caractere (letra de outro
+     * alfabeto, rótulo, pontuação estranha) é recusado: nunca descartado (decisão 1775).
+     */
+    private static Document parseAlphanumeric(String raw) {
+        String canonical = canonicalAlphanumeric(raw)
+                .orElseThrow(() -> new BusinessRuleException("document.invalid", "Documento com caractere não aceito"));
+        return new Document(DocumentType.CNPJ, canonical);
+    }
+
+    /**
+     * Forma canônica de um candidato a CNPJ alfanumérico, sem validar o dígito verificador; vazio se não tiver a forma
+     * ou se for um CPF válido com o rótulo "CPF" colado — essa combinação tem a forma de CNPJ alfanumérico e em cerca de
+     * 0,26% dos casos passaria no dígito verificador do CNPJ: é recusada como rótulo, nunca lida como o CNPJ de outra
+     * empresa (RB01).
+     */
+    private static Optional<String> canonicalAlphanumeric(String raw) {
+        String text = Normalizer.normalize(raw, Normalizer.Form.NFKC).strip();
+        // separador só nas posições da máscara (SEG-20261204-14): um rótulo com espaço ou pontuação antes de um CPF
+        // ("CPF 529…", "CIC 529…") nunca vira um candidato de 14 caracteres
+        if (!MASKED_ALPHANUMERIC_CNPJ.matcher(text).matches()) {
+            return Optional.empty();
+        }
+        String compact = MASK_SEPARATORS.matcher(text).replaceAll("");
+        if (!ALPHANUMERIC_CNPJ.matcher(compact).matches()) {
+            return Optional.empty();
+        }
+        String canonical = compact.toUpperCase(java.util.Locale.ROOT);
+        Matcher labeled = LABELED_CPF.matcher(canonical);
+        if (labeled.matches() && validCpf(labeled.group(1))) {
+            return Optional.empty();
+        }
+        return Optional.of(canonical);
+    }
     /**
      * Entrada aceita por {@link #parse}: dígitos ASCII, os separadores da máscara ({@code . - /}) e qualquer espaço — o
      * mesmo conjunto do {@code \s} do JavaScript ({@code hasNonMaskCharacters} no frontend): ASCII, separadores Unicode
@@ -92,7 +142,12 @@ public record Document(DocumentType type, String number) {
      * verificadores corretos). Vazio para qualquer outro texto.
      */
     public static Optional<Document> detect(String text) {
-        if (text == null || !DOCUMENT_TEXT.matcher(text.trim()).matches()) {
+        if (text != null && !DOCUMENT_TEXT.matcher(text.trim()).matches()) {
+            // CNPJ alfanumérico (issue #41): o texto inteiro, com ou sem máscara, com dígito verificador correto
+            return canonicalAlphanumeric(text.trim()).filter(n -> isValid(DocumentType.CNPJ, n))
+                    .map(n -> new Document(DocumentType.CNPJ, n));
+        }
+        if (text == null) {
             return Optional.empty();
         }
         String digits = NON_DIGIT.matcher(text).replaceAll("");
@@ -172,13 +227,17 @@ public record Document(DocumentType type, String number) {
         }
     }
 
-    public static boolean isValid(DocumentType type, String digits) {
-        if (digits == null || !digits.matches("\\d+")) {
+    /**
+     * @param number forma canônica: CPF só com dígitos; CNPJ com dígitos ou alfanumérico (12 caracteres {@code [0-9A-Z]},
+     *               em maiúsculas, e 2 dígitos verificadores calculados sobre o código ASCII − 48)
+     */
+    public static boolean isValid(DocumentType type, String number) {
+        if (number == null) {
             return false;
         }
         return switch (type) {
-            case CPF -> validCpf(digits);
-            case CNPJ -> validCnpj(digits);
+            case CPF -> CPF_FORM.matcher(number).matches() && validCpf(number);
+            case CNPJ -> CNPJ_FORM.matcher(number).matches() && validCnpj(number);
         };
     }
 
@@ -191,14 +250,14 @@ public record Document(DocumentType type, String number) {
     }
 
     /**
-     * Raiz do CNPJ: os 8 primeiros dígitos, comuns à matriz e às filiais da mesma empresa. Vazio para CPF. O agrupamento
+     * Raiz do CNPJ: os 8 primeiros caracteres (dígitos ou, no CNPJ alfanumérico, letras), comuns à matriz e às filiais da mesma empresa. Vazio para CPF. O agrupamento
      * por grupo econômico além da raiz depende de consulta cadastral externa (issue #31).
      */
     public java.util.Optional<String> cnpjRoot() {
         return type == DocumentType.CNPJ ? java.util.Optional.of(number.substring(0, 8)) : java.util.Optional.empty();
     }
 
-    /** Número do estabelecimento do CNPJ (4 dígitos depois da raiz: {@code 0001} é a matriz). Vazio para CPF. */
+    /** Número do estabelecimento do CNPJ (4 caracteres depois da raiz: {@code 0001} é a matriz). Vazio para CPF. */
     public java.util.Optional<String> cnpjBranch() {
         return type == DocumentType.CNPJ ? java.util.Optional.of(number.substring(8, 12)) : java.util.Optional.empty();
     }

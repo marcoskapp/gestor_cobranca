@@ -67,6 +67,14 @@ describe('rótulos e regras de tela do módulo debt', () => {
     expect(parseDebtorQuery('529.982.247-25', 'c-1', null)).toEqual({ mode: 'document', document: '52998224725' });
     expect(parseDebtorQuery('529.982', null, null)).toEqual({ mode: 'incomplete' });
     expect(parseDebtorQuery('111.111.111-11', null, null)).toEqual({ mode: 'incomplete' });
+    // CNPJ com letras (issue #41): completo e válido vai para o lookup na forma canônica; o resto não consulta
+    expect(parseDebtorQuery('12.abc.345/01de-35', null, null)).toEqual({ mode: 'document', document: '12ABC34501DE35' });
+    expect(parseDebtorQuery('93T7B46950S490', null, null)).toEqual({ mode: 'document', document: '93T7B46950S490' });
+    expect(parseDebtorQuery('12ABC34501DE36', null, null)).toEqual({ mode: 'incomplete', alphanumeric: true });
+    expect(parseDebtorQuery('12ABC34501DE3A', null, null)).toEqual({ mode: 'incomplete', alphanumeric: true });
+    expect(parseDebtorQuery('12ABC345', null, null)).toEqual({ mode: 'incomplete', alphanumeric: true });
+    expect(parseDebtorQuery('12 ABC 345 01DE 36', null, null)).toEqual({ mode: 'incomplete', alphanumeric: true });
+    expect(parseDebtorQuery('12 ABC 345 01DE 35', null, null)).toEqual({ mode: 'document', document: '12ABC34501DE35' });
     expect(parseDebtorQuery('  Maria ', 'c-1', 'p-1')).toEqual({ mode: 'name', q: 'Maria', creditorId: 'c-1', portfolioId: 'p-1', newContact: false, newContactBatchId: null });
     expect(parseDebtorQuery('', null, null)).toEqual({ mode: 'name', q: null, creditorId: null, portfolioId: null, newContact: false, newContactBatchId: null });
     expect(parseDebtorQuery('', null, null, true, 'b-1')).toEqual({

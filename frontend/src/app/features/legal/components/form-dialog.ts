@@ -11,8 +11,10 @@ import { FORM_FIELD } from '../../../shared/forms/field';
 import { DIALOG_DATA, DialogRef } from '../../../shared/dialog/dialog-ref';
 import { DIALOG_DIRECTIVES } from '../../../shared/dialog/dialog.directives';
 import { DialogConfig, DialogService } from '../../../shared/dialog/dialog.service';
+import { DocumentMask } from '../../../shared/directives/document-mask';
+import { DocumentType, displayDocument } from '../../../shared/validation/document';
 
-export type FieldType = 'text' | 'textarea' | 'number' | 'money' | 'date' | 'datetime' | 'select' | 'multiselect' | 'checkbox' | 'entity' | 'file';
+export type FieldType = 'text' | 'document' | 'textarea' | 'number' | 'money' | 'date' | 'datetime' | 'select' | 'multiselect' | 'checkbox' | 'entity' | 'file';
 
 export interface FieldOption {
   value: string;
@@ -39,6 +41,8 @@ export interface FormField {
   showIf?: (values: Record<string, unknown>) => boolean;
   /** Ocupa a linha inteira (textos longos). */
   wide?: boolean;
+  /** Campo `document`: CPF ou CNPJ (padrão: CNPJ, com letras — issue #41). */
+  documentType?: DocumentType;
 }
 
 export interface FormDialogData<R = unknown> {
@@ -81,6 +85,8 @@ function initial(field: FormField): unknown {
       return typeof v === 'number' ? v : null;
     case 'file':
       return null;
+    case 'document':
+      return v === null || v === undefined ? '' : displayDocument(String(v));
     default:
       return v === null || v === undefined ? '' : String(v);
   }
@@ -124,7 +130,7 @@ export function apiValue(field: FormField, raw: unknown): unknown {
  */
 @Component({
   selector: 'app-form-dialog',
-  imports: [ReactiveFormsModule, NgbInputDatepicker, ...DIALOG_DIRECTIVES, ...FORM_FIELD, EntityPicker, Icon],
+  imports: [ReactiveFormsModule, NgbInputDatepicker, ...DIALOG_DIRECTIVES, ...FORM_FIELD, EntityPicker, Icon, DocumentMask],
   template: `
     <div class="modal-header">
       <h2 appDialogTitle class="h5 mb-0">{{ data.title }}</h2>
@@ -231,7 +237,10 @@ export function apiValue(field: FormField, raw: unknown): unknown {
               }
               @default {
                 <app-field [class.fd-wide]="f.wide" [label]="f.label" [hint]="f.hint" [error]="error(f)">
-                  @if (f.type === 'money') {
+                  @if (f.type === 'document') {
+                    <!-- máscara de CPF/CNPJ com as letras do CNPJ em maiúsculas (mesma diretiva das outras telas) -->
+                    <input appInput [appDocumentMask]="f.documentType ?? 'CNPJ'" [attr.ngbAutofocus]="first ? '' : null" [formControl]="c" [required]="!!f.required" maxlength="18" />
+                  } @else if (f.type === 'money') {
                     <!-- limites validados no FormControl (Validators.min/max), em reais -->
                     <div class="input-group">
                       <span class="input-group-text" aria-hidden="true">R$</span>

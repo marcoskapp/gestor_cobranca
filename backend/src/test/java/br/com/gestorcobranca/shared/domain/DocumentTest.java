@@ -91,10 +91,14 @@ class DocumentTest {
 
     @Test
     void lettersAreNeverDroppedSilently() {
-        // issue #41, fatia 0: CNPJs alfanuméricos fictícios com DV correto; descartar as letras daria outro documento
-        // (AGZ20E5X000177 → 00205000177, um CPF válido de outra pessoa)
-        for (String raw : List.of("AGZ20E5X000177", "12ABC34501DE35", "93T7B46950S490", "12.ABC.345/01DE-35", "CPF 529.982.247-25",
-                "52998224725\u00A0x")) {
+        // issue #41: CNPJs alfanuméricos fictícios com DV correto são aceitos como estão — descartar as letras daria
+        // outro documento (AGZ20E5X000177 → 00205000177, um CPF válido de outra pessoa)
+        assertThat(Document.parse("AGZ20E5X000177")).isEqualTo(new Document(Document.DocumentType.CNPJ, "AGZ20E5X000177"));
+        assertThat(Document.parse("93T7B46950S490").type()).isEqualTo(Document.DocumentType.CNPJ);
+        assertThat(Document.parse("12.abc.345/01de-35").number()).isEqualTo("12ABC34501DE35");
+        // rótulo, letra fora do CNPJ, DV errado, letra no DV, CPF com letra, outro alfabeto (A cirílico): recusados
+        for (String raw : List.of("CPF 529.982.247-25", "52998224725\u00A0x", "12ABC34501DE36", "12ABC34501DE3A",
+                "5299822472A", "12\u0410BC34501DE35")) {
             assertThatThrownBy(() -> Document.parse(raw)).isInstanceOf(BusinessRuleException.class)
                     .extracting("code").isEqualTo("document.invalid");
         }
@@ -124,5 +128,48 @@ class DocumentTest {
         assertThat(Document.keyHasDigit(Document.canonicalKey("N/A"))).isFalse();
         assertThat(Document.keyHasDigit(Document.canonicalKey("não informado"))).isFalse();
         assertThat(Document.keyHasDigit(Document.canonicalKey("12ABC34501DE35"))).isTrue();
+    }
+
+    @Test
+    void cpfLabelGluedToAValidCpfIsNeverReadAsAlphanumericCnpj() {
+        // um CPF válido cujo "CPF" + CPF passaria no DV do CNPJ (procurado, sem fixar um CPF que pareça real)
+        // as colisões se concentram em faixas: sorteio com semente fixa (determinístico, poucas centenas de tentativas)
+        java.util.Random random = new java.util.Random(1);
+        String colliding = null;
+        for (int attempt = 0; attempt < 100_000 && colliding == null; attempt++) {
+            String base = String.valueOf(100_000_000 + random.nextInt(900_000_000));
+            for (int dv = 0; dv < 100 && colliding == null; dv++) {
+                String cpf = base + "%02d".formatted(dv);
+                if (Document.isValid(Document.DocumentType.CPF, cpf)
+                        && Document.isValid(Document.DocumentType.CNPJ, "CPF" + cpf)) {
+                    colliding = cpf;
+                }
+            }
+        }
+        assertThat(colliding).as("um CPF que colide com o rótulo").isNotNull();
+        String found = colliding;
+        // qualquer rótulo com espaço ou pontuação cai fora pela posição dos separadores (SEG-20261204-14)
+        for (String raw : List.of("CPF " + found, "cpf-" + found, "CPF" + found, "CIC " + found, "DOC " + found,
+                "NIT " + found, "C.P.F. " + found)) {
+            assertThatThrownBy(() -> Document.parse(raw)).isInstanceOf(BusinessRuleException.class)
+                    .extracting("code").isEqualTo("document.invalid");
+        }
+        assertThat(Document.detect("CPF " + found)).isEmpty();
+        assertThat(Document.detect("CIC " + found)).isEmpty();
+        // formas válidas com e sem máscara continuam aceitas
+        for (String raw : List.of("12 ABC 345 0001 88", "12.abc.345/0001-88", "12ABC345000188")) {
+            assertThat(Document.parse(raw).number()).isEqualTo("12ABC345000188");
+        }
+    }
+
+    @Test
+    void detectRecognizesTheWholeAlphanumericCnpj() {
+        assertThat(Document.detect(" 12.abc.345/01de-35 ")).hasValueSatisfying(d -> assertThat(d.number())
+                .isEqualTo("12ABC34501DE35"));
+        assertThat(Document.detect("12ABC34501DE36")).isEmpty();
+        assertThat(Document.maskIfDocument("12ABC34501DE35")).isEqualTo("**.ABC.345/01DE-**");
+        // CPF em largura total vale como o ASCII (NFKC antes de tudo)
+        String fullWidthCpf = "５２９９８２２４７２５";
+        assertThat(Document.parse(fullWidthCpf).number()).isEqualTo("52998224725");
     }
 }

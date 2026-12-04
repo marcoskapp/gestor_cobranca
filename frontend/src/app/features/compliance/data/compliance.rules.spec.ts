@@ -164,6 +164,7 @@ describe('regras de tela do módulo compliance', () => {
         debtorId: null,
         document: null,
         incomplete: false,
+        alphanumeric: false,
       });
       // "Minhas pendências": titular eliminado enviado de novo (decisão 1604)
       expect(toQueueFilter({ status: '', type: '', overdue: false, document: '', returnPending: true }).returnPending).toBe(true);

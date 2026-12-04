@@ -129,10 +129,20 @@ describe('RequestList', () => {
 });
 
 describe('filtro da fila de solicitações por documento', () => {
-  it('texto com letra nunca vira o documento de outra pessoa (issue #41)', () => {
-    const base = { status: '', type: '', overdue: false };
-    // CNPJ alfanumérico fictício cujos dígitos formariam um CPF válido
-    expect(toQueueFilter({ ...base, document: '93T7B46950S490' }).document).toBeNull();
+  const base = { status: '', type: '', overdue: false };
+
+  it('CNPJ alfanumérico completo vai na forma canônica, com as letras (issue #41)', () => {
+    // CNPJ alfanumérico fictício cujos dígitos, sem as letras, formariam um CPF válido: as letras nunca somem
+    expect(toQueueFilter({ ...base, document: '93T7B46950S490' }).document).toBe('93T7B46950S490');
+    expect(toQueueFilter({ ...base, document: '12.abc.345/01de-35' })).toMatchObject({ document: '12ABC34501DE35', incomplete: false });
     expect(toQueueFilter({ ...base, document: '529.982.247-25' }).document).toBe('52998224725');
+  });
+
+  it('documento incompleto ou com dígito verificador errado não consulta', () => {
+    expect(toQueueFilter({ ...base, document: '12ABC34501DE36' })).toMatchObject({ document: null, incomplete: true, alphanumeric: true });
+    expect(toQueueFilter({ ...base, document: '12ABC34501DE3A' })).toMatchObject({ document: null, incomplete: true });
+    expect(toQueueFilter({ ...base, document: '12.ABC.345' })).toMatchObject({ document: null, incomplete: true });
+    expect(toQueueFilter({ ...base, document: '' })).toMatchObject({ document: null, incomplete: false, alphanumeric: false });
+    expect(toQueueFilter({ ...base, document: '529.982.247-24' })).toMatchObject({ incomplete: true, alphanumeric: false });
   });
 });

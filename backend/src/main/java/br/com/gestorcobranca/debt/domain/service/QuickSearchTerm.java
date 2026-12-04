@@ -66,11 +66,17 @@ public final class QuickSearchTerm {
                 document = Document.parse(digits);
             }
             phone = parsePhone(text);
+        } else {
+            // CNPJ alfanumérico (issue #41): o texto inteiro, com letra e dígito verificador conferido; um código de
+            // título com essa forma é tratado como documento (coincidência de 1 em 121 nos 2 últimos dígitos)
+            document = Document.detect(text).orElse(null);
         }
         // documento e telefone completos não viram código de título (o texto não é repetido em outra consulta)
         String titleCode = document == null && phone == null && !text.contains(" ") && text.length() >= MIN_NAME_LENGTH
                 ? text : null;
-        String name = HAS_LETTER.matcher(text).find() && significantLength(text) >= MIN_NAME_LENGTH ? text : null;
+        // documento completo (inclusive CNPJ alfanumérico) não vira busca por nome
+        String name = document == null && HAS_LETTER.matcher(text).find() && significantLength(text) >= MIN_NAME_LENGTH
+                ? text : null;
         return new QuickSearchTerm(text, document, phone, titleCode, name);
     }
 

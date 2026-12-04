@@ -703,7 +703,7 @@
         "type" : "object"
       },
       "Debtor" : {
-        "description" : "Devedor — dados mínimos, documento sempre mascarado",
+        "description" : "Devedor — dados mínimos, documento sempre mascarado (o CNPJ alfanumérico aparece com letras, em maiúsculas: **.ABC.345/01DE-**)",
         "properties" : {
           "id" : {
             "format" : "uuid",
@@ -3102,7 +3102,7 @@
     },
     "/public-api/v1/debtors/search" : {
       "post" : {
-        "description" : "POST para o documento não trafegar na URL (logs de proxy). 404 se não houver devedor com títulos no credor.",
+        "description" : "POST para o documento não trafegar na URL (logs de proxy). CPF ou CNPJ, numérico ou alfanumérico (12 caracteres A–Z/0–9 e 2 dígitos verificadores), com ou sem máscara; letras minúsculas são aceitas. 404 se não houver devedor com títulos no credor.",
         "operationId" : "search",
         "requestBody" : {
           "content" : {

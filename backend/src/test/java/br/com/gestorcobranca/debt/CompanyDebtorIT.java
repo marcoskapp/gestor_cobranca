@@ -222,6 +222,31 @@ class CompanyDebtorIT extends IntegrationTest {
     }
 
     @Test
+    void alphanumericCnpjIsOneCompanyWithItsBranchesAndNeverAnotherDocument() {
+        // issue #41, fatia G: CNPJs alfanuméricos fictícios (DV pela regra da Receita), matriz e filial da mesma raiz
+        UUID headOffice = companyWithTitle("12.abc.345/0001-88", "Alfa Fictícia Ltda", creditorA, portfolioA, "T-A1");
+        UUID branch = companyWithTitle("12ABC345000269", "Alfa Fictícia Ltda", creditorA, portfolioA, "T-A2");
+        companyWithTitle("ZQ7K1M2N000148", "Outra Fictícia Ltda", creditorA, portfolioA, "T-A3");
+        // minúsculas e máscara: o mesmo devedor (forma canônica em maiúsculas antes do blind index)
+        assertThat(system(() -> ingestion.upsertDebtor(new DebtorRecord("12ABC345000188", "Alfa Fictícia Ltda", null,
+                List.of())).id())).isEqualTo(headOffice);
+        DebtorView found = system(() -> debtors.findByDocument("12abc345000188")).orElseThrow();
+        assertThat(found.id()).isEqualTo(headOffice);
+        assertThat(found.maskedDocument()).isEqualTo("**.ABC.345/0001-**");
+        assertThat(system(() -> jdbcTemplate.queryForObject("select count(*) from debt.debtor where tenant_id = ? "
+                + "and person_type = 'COMPANY'", Long.class, tenant))).isEqualTo(3L);
+        // matriz e filial pela raiz alfanumérica
+        assertThat(system(() -> debtors.otherUnits(headOffice, PageQuery.of(0, 50))).content())
+                .extracting(DebtorView::id).containsExactly(branch);
+        assertThat(system(() -> debtors.get(branch)).establishment()).isEqualTo("Filial 0002");
+        // credor com CNPJ alfanumérico e busca exata pela forma canônica
+        UUID creditor = system(() -> creditors.create(new CreditorCommand("Credor Fictício S.A.", "Credor", "zq7k1m2n000148",
+                null, null)).id());
+        assertThat(system(() -> creditors.search("ZQ.7K1.M2N/0001-48", null, PageQuery.of(0, 10))).content())
+                .extracting(CreditorUseCases.CreditorView::id).containsExactly(creditor);
+    }
+
+    @Test
     void documentRootOfOlderCompaniesIsFilledOnTheNextImport() {
         UUID id = system(() -> ingestion.upsertDebtor(new DebtorRecord(HEAD_OFFICE, "Comercial", null, List.of())).id());
         UUID branch = system(() -> ingestion.upsertDebtor(new DebtorRecord(BRANCH_2, "Comercial", null, List.of())).id());

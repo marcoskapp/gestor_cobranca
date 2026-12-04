@@ -1,5 +1,5 @@
 import { Pipe, PipeTransform } from '@angular/core';
-import { formatDocument, maskDocument, onlyDigits } from '../validation/document';
+import { displayDocument, maskDocument } from '../validation/document';
 
 /** Formata CPF/CNPJ. `| document:'masked'` exibe a forma mascarada usada em listagens. */
 @Pipe({ name: 'document' })
@@ -11,7 +11,7 @@ export class DocumentPipe implements PipeTransform {
     if (mode === 'masked') {
       return maskDocument(value);
     }
-    const digits = onlyDigits(value);
-    return digits.length === 11 || digits.length === 14 ? formatDocument(digits) : value;
+    // CPF, CNPJ numérico ou alfanumérico (letras nunca descartadas); outro texto segue como está
+    return displayDocument(value);
   }
 }

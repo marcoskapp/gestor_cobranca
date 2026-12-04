@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
-import { DEBTOR_NAMES_BATCH, DEBTOR_SEARCH_PLACEHOLDER, DebtorLookup, DebtorNames } from './debt.lookups';
+import { ALPHANUMERIC_CNPJ_INCOMPLETE, DEBTOR_NAMES_BATCH, DEBTOR_SEARCH_PLACEHOLDER, DebtorLookup, DebtorNames } from './debt.lookups';
 
 describe('DebtorNames', () => {
   it('resolve nomes em lote pelo endpoint leve (sem documento) e declara o tamanho do lote', async () => {
@@ -33,12 +33,50 @@ describe('DebtorLookup', () => {
 
   afterEach(() => http.verify());
 
-  it('CNPJ com letras não consulta nada nem vai como nome na URL (issue #41)', async () => {
-    expect(await firstValueFrom(lookup.search('12ABC34501DE35'))).toEqual([]);
-    expect(await firstValueFrom(lookup.search('12.abc.345/01de-35'))).toEqual([]);
+  it('CNPJ com letras incompleto ou inválido não consulta nada nem vai como nome na URL (issue #41)', async () => {
     expect(await firstValueFrom(lookup.search('12ABC34501DE'))).toEqual([]);
+    expect(await firstValueFrom(lookup.search('12ABC34501DE36'))).toEqual([]);
+    expect(await firstValueFrom(lookup.search('12ABC34501DE3A'))).toEqual([]);
     http.expectNone(() => true);
-    expect(lookup.emptyReason('12ABC34501DE35')).toBe('CNPJ com letras ainda não é aceito pelo sistema.');
+    expect(lookup.emptyReason('12ABC34501DE')).toBe(ALPHANUMERIC_CNPJ_INCOMPLETE);
+    expect(lookup.emptyReason('12ABC34501DE36')).toBe(ALPHANUMERIC_CNPJ_INCOMPLETE);
+    expect(lookup.emptyReason('12ABC34501DE35')).toBeNull();
+    expect(ALPHANUMERIC_CNPJ_INCOMPLETE).toContain('Se for nome, separe as palavras com espaço');
+  });
+
+  it('CNPJ com letras digitado com espaços nunca vira busca por nome na URL', async () => {
+    expect(await firstValueFrom(lookup.search('12 ABC 345 01DE 36'))).toEqual([]);
+    expect(await firstValueFrom(lookup.search('12 abc.345 01de-36'))).toEqual([]);
+    http.expectNone(() => true);
+    expect(lookup.emptyReason('12 ABC 345 01DE 36')).toBe(ALPHANUMERIC_CNPJ_INCOMPLETE);
+    // completo e válido com espaços: consulta pelo lookup, na forma canônica
+    const result = firstValueFrom(lookup.search('12 ABC 345 01DE 35'));
+    const req = http.expectOne('/api/v1/debtors/lookup');
+    expect(req.request.body).toEqual({ document: '12ABC34501DE35' });
+    req.flush(debtor);
+    await result;
+    // nome com espaço continua sendo nome
+    const name = firstValueFrom(lookup.search('Casa 2024'));
+    http.expectOne((r) => r.url === '/api/v1/debtors' && r.params.get('q') === 'Casa 2024').flush({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 });
+    await name;
+  });
+
+  it('CNPJ com letras completo e válido vai no corpo do POST, em maiúsculas e com as letras (issue #41)', async () => {
+    const result = firstValueFrom(lookup.search(' 12.abc.345/01de-35 '));
+    const req = http.expectOne('/api/v1/debtors/lookup');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ document: '12ABC34501DE35' });
+    expect(req.request.urlWithParams).not.toMatch(/ABC|abc/);
+    req.flush({ ...debtor, maskedDocument: '**.ABC.345/01DE-**' });
+    expect(await result).toEqual([{ value: 'd-1', label: 'Ana Paula Ribeiro (**.ABC.345/01DE-**)' }]);
+  });
+
+  it('as letras nunca somem: CNPJ cujos dígitos formariam um CPF válido é consultado como CNPJ', async () => {
+    const result = firstValueFrom(lookup.search('93T7B46950S490'));
+    const req = http.expectOne('/api/v1/debtors/lookup');
+    expect(req.request.body).toEqual({ document: '93T7B46950S490' });
+    req.flush(debtor);
+    await result;
   });
 
   it('documento parcial não consulta nada (nem vai para a URL)', async () => {
@@ -81,7 +119,7 @@ describe('DebtorLookup', () => {
     expect(lookup.emptyReason('529.982.247-24')).toContain('CPF inválido');
     expect(lookup.emptyReason('11.222.333/0001')).toContain('CNPJ incompleto');
     expect(lookup.emptyReason('11.222.333/0001-82')).toContain('CNPJ inválido');
-    expect(lookup.emptyReason('112223330001819')).toContain('dígitos a mais');
+    expect(lookup.emptyReason('112223330001819')).toContain('caracteres a mais');
   });
 
   it('documento válido ou nome sem resultados ficam com a mensagem padrão', () => {

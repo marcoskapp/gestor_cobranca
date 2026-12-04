@@ -1,5 +1,5 @@
 import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
-import { DocumentType, hasNonMaskCharacters, isValidCnpj, isValidCpf, isValidDocument, onlyDigits } from './document';
+import { DocumentType, isValidCnpj, isValidCpf, isValidDocument, normalizeDocument, onlyDigits } from './document';
 
 /** Regras espelhadas do backend (Bean Validation e políticas de domínio). */
 export const Limits = {
@@ -65,12 +65,20 @@ export class AppValidators {
       if (!value) {
         return null;
       }
-      if (hasNonMaskCharacters(value)) {
-        // CNPJ alfanumérico ainda não aceito (issue #41, decisão 1775): motivo próprio, não "verifique os dígitos"
-        return { document: { type: type ?? 'CPF/CNPJ', letters: true } };
-      }
       const valid = type === 'CPF' ? isValidCpf(value) : type === 'CNPJ' ? isValidCnpj(value) : isValidDocument(value);
-      return valid ? null : { document: { type: type ?? 'CPF/CNPJ' } };
+      if (valid) {
+        return null;
+      }
+      // motivo próprio para cada caso (issue #41): "verifique os dígitos" não ajuda quem digitou letra
+      const canonical = normalizeDocument(value);
+      if (/[^0-9A-Z]/.test(canonical)) {
+        return { document: { type: type ?? 'CPF/CNPJ', characters: true } };
+      }
+      if (/[A-Z]/.test(canonical)) {
+        // letra só existe no CNPJ alfanumérico
+        return { document: type === 'CPF' ? { type, cpfLetters: true } : { type: 'CNPJ', alphanumeric: true } };
+      }
+      return { document: { type: type ?? 'CPF/CNPJ' } };
     };
   }
 

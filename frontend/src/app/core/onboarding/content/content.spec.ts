@@ -326,4 +326,23 @@ describe('conteúdo do onboarding', () => {
     const ids = CHECKLISTS.flatMap((c) => c.items.map((i) => `${c.id}/${i.id}`));
     expect(new Set(ids).size).toBe(ids.length);
   });
+
+  it('CNPJ com letras (issue #41): novidade na busca de devedores e nota de versão', () => {
+    const debtors = findScreen('/devedores')!;
+    expect(debtors.version).toBe(5);
+    expect(debtors.changes?.find((c) => c.version === 5)?.items.join(' ')).toContain('CNPJ com letras');
+    const note = RELEASE_NOTES.find((n) => n.version === 50)!;
+    expect(note.title).toBe('CNPJ com letras');
+    expect(note.items.map((i) => i.route)).toEqual(['/devedores', '/compliance/solicitacoes-titulares', '/autonegociacao']);
+    for (const [path, version] of [
+      ['/compliance/solicitacoes-titulares', 4],
+      ['/juridico/escritorios', 3],
+      ['/organizacao/credores', 2],
+      ['/plataforma/assessorias', 4],
+    ] as const) {
+      const screen = findScreen(path)!;
+      expect(screen.version, path).toBe(version);
+      expect(screen.changes?.find((c) => c.version === version)?.items.join(' '), path).toContain('letras');
+    }
+  });
 });
