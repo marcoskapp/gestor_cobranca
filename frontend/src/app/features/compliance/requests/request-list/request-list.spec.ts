@@ -8,7 +8,7 @@ import { AuthenticatedUser } from '../../../../core/auth/auth.models';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { PageResponse } from '../../../../shared/models/page';
 import { DataSubjectRequestView } from '../../data/compliance.models';
-import { RequestList } from './request-list';
+import { RequestList, toQueueFilter } from './request-list';
 
 const BASE = '/api/v1/compliance/data-subject-requests';
 
@@ -125,5 +125,14 @@ describe('RequestList', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Solicitações do titular');
     expect(fixture.nativeElement.textContent).not.toContain('exige acesso a todos os credores');
+  });
+});
+
+describe('filtro da fila de solicitações por documento', () => {
+  it('texto com letra nunca vira o documento de outra pessoa (issue #41)', () => {
+    const base = { status: '', type: '', overdue: false };
+    // CNPJ alfanumérico fictício cujos dígitos formariam um CPF válido
+    expect(toQueueFilter({ ...base, document: '93T7B46950S490' }).document).toBeNull();
+    expect(toQueueFilter({ ...base, document: '529.982.247-25' }).document).toBe('52998224725');
   });
 });

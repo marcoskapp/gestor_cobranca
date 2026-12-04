@@ -88,9 +88,7 @@ public interface ImportBatchUseCases {
 
     /**
      * Arquivo original do lote (contém dados pessoais em claro): exige {@code DEBTOR_SENSITIVE_VIEW}
-     * e registra {@code FILE_DOWNLOADED}. Recusado ({@code import_batch.file_on_hold}) enquanto o lote espera a
-     * reconferência do titular anonimizado no mesmo conteúdo ({@link ImportBatchView#fileOnHold()}). O chamador fecha
-     * o stream.
+     * e registra {@code FILE_DOWNLOADED}. O chamador fecha o stream.
      */
     DownloadableFile originalFile(UUID batchId);
 
@@ -169,11 +167,6 @@ public interface ImportBatchUseCases {
      * @param issuesTruncated  há mais ocorrências do que as gravadas (limite por lote)
      * @param reviewId         conferência que acompanha a prévia ou que gerou a importação
      * @param numberFormat     interpretação aplicada às colunas monetárias (coluna → COMMA, DOT, PER_VALUE_*)
-     * @param fileOnHold       arquivo retido: um lote com o mesmo conteúdo (este, a prévia ou o lote da mesma conferência,
-     *                         ou o reenvio do mesmo arquivo) espera a reconferência do titular anonimizado (decisão
-     *                         1626), e o download fica recusado até ela terminar (SEG-20261202-04, decisão 1791). Regra
-     *                         completa só em {@link ImportBatchUseCases#get}; na lista e nas respostas de comando, só a
-     *                         marca do próprio lote
      */
     record ImportBatchView(UUID id, UUID creditorId, UUID portfolioId, UUID layoutId, String layoutCode,
                            int layoutVersion, String source, String mode, String status, String statusReason,
@@ -182,7 +175,7 @@ public interface ImportBatchUseCases {
                            boolean issuesTruncated, Long totalRows, Integer progressPercent, long lastProcessedRow,
                            Instant cancelRequestedAt, UUID requestedBy, Instant createdAt, Instant startedAt,
                            Instant finishedAt, UUID reviewId, Map<String, String> numberFormat,
-                           Instant fileDeletedAt, String blockedReason, Instant blockedAt, boolean fileOnHold) {
+                           Instant fileDeletedAt, String blockedReason, Instant blockedAt) {
     }
 
     /**

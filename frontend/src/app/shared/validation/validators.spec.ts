@@ -6,6 +6,16 @@ import { tokenLifetimeMs, renewalDelayMs } from '../../core/auth/token-lifetime'
 import { fakeJwt } from '../../../testing/auth-fixtures';
 
 describe('documentos (mesmas regras de shared.domain.Document)', () => {
+  it('não descarta letras: CNPJ alfanumérico nunca vira outro documento (issue #41)', () => {
+    // CNPJ alfanumérico fictício cujos dígitos, sem as letras, formariam um CPF válido
+    expect(formatDocument('93T7B46950S490')).toBe('93T7B46950S490');
+    expect(isValidCpf('93T7B46950S490')).toBe(false);
+    expect(isValidCnpj('12ABC34501DE35')).toBe(false);
+    // espaço estreito (U+202F) e BOM (U+FEFF) aceitos como no backend
+    expect(isValidCpf(String.fromCharCode(0xfeff) + '529.982.247' + String.fromCharCode(0x202f) + '25')).toBe(true);
+    expect(formatDocument('529.982.247-25\u00A0')).toBe('529.982.247-25');
+  });
+
   it('valida CPF pelos dígitos verificadores', () => {
     expect(isValidCpf('529.982.247-25')).toBe(true);
     expect(isValidCpf('52998224726')).toBe(false);

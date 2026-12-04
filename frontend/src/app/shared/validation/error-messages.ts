@@ -27,7 +27,9 @@ export function errorMessage(errors: ValidationErrors | null | undefined): strin
     case 'pattern':
       return 'Formato inválido.';
     case 'document':
-      return `${String(info['type'])} inválido: verifique os dígitos.`;
+      return info['letters']
+        ? 'CNPJ com letras ainda não é aceito pelo sistema. Use só os números e os separadores.'
+        : `${String(info['type'])} inválido: verifique os dígitos.`;
     case 'maxDigits':
       return `Use no máximo ${String(info['max'])} dígitos.`;
     case 'passwordTooShort':

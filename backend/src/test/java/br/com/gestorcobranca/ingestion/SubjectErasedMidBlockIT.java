@@ -15,7 +15,6 @@ import br.com.gestorcobranca.ingestion.domain.model.ParsedRow;
 import br.com.gestorcobranca.ingestion.domain.model.TitleSituation;
 import br.com.gestorcobranca.organization.application.port.in.TenantAdministration;
 import br.com.gestorcobranca.shared.domain.BusinessRuleException;
-import br.com.gestorcobranca.shared.domain.ConflictException;
 import br.com.gestorcobranca.shared.domain.Document;
 import br.com.gestorcobranca.shared.domain.Ids;
 import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
@@ -385,19 +384,6 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
         assertErasedMidBlock();
         assertThat(count("select count(*) from ingestion.import_batch where id = ? and status = 'FAILED' "
                 + "and subject_recheck_pending_since is not null and blocked_reason is null", batch.id())).isEqualTo(1);
-        // SEG-20261202-04 (decisão 1791): com a reconferência pendente, o arquivo fica retido, sem registro de download
-        assertThat(batch(batch.id()).fileOnHold()).isTrue();
-        assertThatThrownBy(() -> system(() -> batches.originalFile(batch.id())))
-                .isInstanceOfSatisfying(ConflictException.class,
-                        e -> assertThat(e.code()).isEqualTo("import_batch.file_on_hold"));
-        assertThat(count("select count(*) from shared.access_log where tenant_id = ? and event_type = 'FILE_DOWNLOADED' "
-                + "and details ->> 'resourceId' = ?", tenant, batch.id().toString())).isZero();
-        // a retenção é do conteúdo: o mesmo arquivo reenviado (outra chave, mesmo conteúdo) também fica retido
-        ImportBatchView copy = uploadCsv("k49-copia.csv", csv.toString(), "VALIDATE_ONLY");
-        assertThat(batch(copy.id()).fileOnHold()).isTrue();
-        assertThatThrownBy(() -> system(() -> batches.originalFile(copy.id())))
-                .isInstanceOfSatisfying(ConflictException.class,
-                        e -> assertThat(e.code()).isEqualTo("import_batch.file_on_hold"));
 
         // o job esgotou as tentativas
         String recheckJobs = "select count(*) from shared.processing_job where tenant_id = ? "
@@ -442,11 +428,6 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
         assertThat(count("select count(*) from ingestion.import_batch where id = ? "
                 + "and subject_recheck_pending_since is null", batch.id())).isEqualTo(1);
         assertThat(IngestionTestHooks.runSubjectRecheckRearmSweep(context, tenant)).isZero();
-        // a reconferência achou a linha: o arquivo deixa de estar retido e fica recusado pelo bloqueio
-        assertThat(batch(batch.id()).fileOnHold()).isFalse();
-        assertThatThrownBy(() -> system(() -> batches.originalFile(batch.id())))
-                .isInstanceOfSatisfying(ConflictException.class,
-                        e -> assertThat(e.code()).isEqualTo("import_batch.blocked_subject_anonymized"));
     }
 
     /** Eliminação a pedido e espera do consumidor do ingestion, que procura antes do registro das linhas do bloco. */

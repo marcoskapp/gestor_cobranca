@@ -110,7 +110,6 @@ class PdfImportService implements PdfImportUseCases {
     private final PdfMapRevisionRepository revisions;
     private final PdfLayoutTemplateRepository templates;
     private final BatchCreation creation;
-    private final ImportFileHold fileHold;
     private final PdfDocumentReader reader;
     private final PdfAnalysis analysis;
     private final PdfMapApplier applier;
@@ -134,8 +133,7 @@ class PdfImportService implements PdfImportUseCases {
     private final TransactionTemplate shortTx;
 
     PdfImportService(PdfImportRepository imports, PdfMapRevisionRepository revisions,
-                     PdfLayoutTemplateRepository templates, BatchCreation creation, ImportFileHold fileHold,
-                     PdfDocumentReader reader,
+                     PdfLayoutTemplateRepository templates, BatchCreation creation, PdfDocumentReader reader,
                      PdfAnalysis analysis, PdfMapApplier applier, PdfMapProposer proposer, ImportReviewUseCases reviews,
                      CanonicalFileWriter fileWriter, FileStorage storage, JobQueue jobQueue, PdfImportViews views,
                      AccessScope accessScope, CurrentActor currentActor, AccessLogger accessLogger,
@@ -145,7 +143,6 @@ class PdfImportService implements PdfImportUseCases {
         this.revisions = revisions;
         this.templates = templates;
         this.creation = creation;
-        this.fileHold = fileHold;
         this.reader = reader;
         this.analysis = analysis;
         this.applier = applier;
@@ -341,21 +338,15 @@ class PdfImportService implements PdfImportUseCases {
     @Transactional(readOnly = true)
     public PdfImportView get(UUID id) {
         PdfImport pdf = loadVisible(id);
-        boolean onHold = fileHold.isOnHold(pdf);
-        // retido: sem a leitura do PDF (os títulos lidos trariam a linha do titular); o resumo gravado fica
-        return view(pdf, analyzable(pdf) && !onHold ? analysis.analyze(pdf) : null, onHold);
+        return view(pdf, analyzable(pdf) ? analysis.analyze(pdf) : null);
     }
 
     private PdfImportView view(PdfImport pdf, PdfAnalysis.Result result) {
-        return view(pdf, result, fileHold.isOnHold(pdf));
-    }
-
-    private PdfImportView view(PdfImport pdf, PdfAnalysis.Result result, boolean onHold) {
         RecordDecisions decisions = analysis.decisions(pdf);
         PdfAnalysis.Summary summary = result != null ? analysis.summary(result, decisions) : analysis.parseSummary(pdf.getSummary());
         PdfLayoutTemplate template = pdf.getTemplateId() == null ? null : templates.findById(pdf.getTemplateId()).orElse(null);
         return views.full(pdf, result, decisions, summary, revisions.findByPdfImportIdOrderByRevisionAsc(pdf.getId()),
-                template, blockers(pdf, result, decisions), onHold);
+                template, blockers(pdf, result, decisions));
     }
 
     /** Há o que analisar: mapa presente, arquivo (ou leitura visual) guardado e importação não descartada. */
@@ -394,7 +385,6 @@ class PdfImportService implements PdfImportUseCases {
     @Transactional(readOnly = true)
     public PageResponse<PdfRecordView> records(UUID id, RecordFilter filter, PageQuery page) {
         PdfImport pdf = loadVisible(id);
-        fileHold.requireNotOnHold(pdf);
         Guard.requireState(analyzable(pdf) && pdf.getMap() != null, "pdf_import.no_records",
                 "A importação ainda não tem títulos para mostrar");
         PdfAnalysis.Result result = analysis.analyze(pdf);
@@ -422,7 +412,6 @@ class PdfImportService implements PdfImportUseCases {
     @Transactional(readOnly = true)
     public RecordFacets recordFacets(UUID id, RecordFilter filter) {
         PdfImport pdf = loadVisible(id);
-        fileHold.requireNotOnHold(pdf);
         Guard.requireState(analyzable(pdf) && pdf.getMap() != null, "pdf_import.no_records",
                 "A importação ainda não tem títulos para mostrar");
         boolean unmasked = canSeeValues();
@@ -454,7 +443,6 @@ class PdfImportService implements PdfImportUseCases {
             accessScope.requirePermission(Permission.DEBTOR_SENSITIVE_VIEW);
         }
         Guard.require(page >= 1 && page <= pdf.getPageCount(), "pdf_import.page_not_found", "Página inexistente");
-        fileHold.requireNotOnHold(pdf);
         RenderedPage rendered = reader.render(analysis.content(pdf), page, properties.screenDpi());
         accessLogger.log(AccessEvent.of(AccessEventType.SENSITIVE_DATA_VIEWED, currentActor.get(), Map.of(
                 "resource", RESOURCE, "resourceId", id.toString(), "field", "page_image", "page", String.valueOf(page))));
@@ -467,7 +455,6 @@ class PdfImportService implements PdfImportUseCases {
         PdfImport pdf = loadVisible(id);
         accessScope.requirePermission(Permission.DEBTOR_SENSITIVE_VIEW);
         Guard.require(pdf.getFileKey() != null, "pdf_import.file_deleted", "O arquivo já foi descartado pela retenção");
-        fileHold.requireNotOnHold(pdf);
         accessLogger.log(AccessEvent.of(AccessEventType.FILE_DOWNLOADED, currentActor.get(),
                 Map.of("resource", RESOURCE, "resourceId", id.toString(), "category", FileCategory.IMPORT.name())));
         return new DownloadableFile(pdf.getFileName(), "application/pdf", pdf.getFileSize(), storage.open(pdf.getFileKey()));

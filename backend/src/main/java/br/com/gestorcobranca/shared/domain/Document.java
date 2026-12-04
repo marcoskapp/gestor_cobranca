@@ -30,6 +30,11 @@ public record Document(DocumentType type, String number) {
         if (raw == null) {
             throw new BusinessRuleException("document.required", "Documento obrigatório");
         }
+        // falha fechada (issue #41, fatia 0): letra ou outro caractere fora dos separadores nunca é descartado — senão um
+        // CNPJ alfanumérico viraria, sem aviso, o CPF ou CNPJ de outra pessoa (RB01)
+        if (!hasOnlyMaskCharacters(raw)) {
+            throw new BusinessRuleException("document.invalid", "Documento com caractere não aceito");
+        }
         String digits = raw.replaceAll("\\D", "");
         return switch (digits.length()) {
             case 11 -> new Document(DocumentType.CPF, digits);
@@ -39,6 +44,20 @@ public record Document(DocumentType type, String number) {
     }
 
     private static final Pattern DOCUMENT_TEXT = Pattern.compile("[\\d.\\-/\\s]+");
+    /**
+     * Entrada aceita por {@link #parse}: dígitos ASCII, os separadores da máscara ({@code . - /}) e qualquer espaço — o
+     * mesmo conjunto do {@code \s} do JavaScript ({@code hasNonMaskCharacters} no frontend): ASCII, separadores Unicode
+     * ({@code \p{Zs}}, como o NBSP e o espaço estreito de planilhas e PDFs), U+2028/U+2029 e o BOM.
+     */
+    private static final Pattern DOCUMENT_INPUT = Pattern.compile("[0-9.\\-/\\s\\p{Zs}\\u2028\\u2029\\uFEFF]*");
+
+    /**
+     * O texto só tem dígitos e separadores da máscara. Quem normaliza documento por conta própria confere isto antes de
+     * descartar o que não é dígito (issue #41): letra nunca é descartada em silêncio.
+     */
+    public static boolean hasOnlyMaskCharacters(String raw) {
+        return raw != null && DOCUMENT_INPUT.matcher(raw).matches();
+    }
     private static final Pattern NON_DIGIT = Pattern.compile("\\D");
     /**
      * Trecho numérico: dígitos com qualquer separador que não seja letra entre eles (pontuação, espaço, tabulação,

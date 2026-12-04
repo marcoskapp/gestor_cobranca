@@ -88,16 +88,14 @@ class ImportBatchService implements ImportBatchUseCases {
     private final IngestionProperties properties;
     private final Clock clock;
     private final DebtIngestionPort debt;
-    private final ImportFileHold fileHold;
 
     ImportBatchService(ImportBatchRepository batches, ImportRowIssueRepository issues, ImportIssueExport issueExport,
                        IssueReportWriter reportWriter, BatchCreation creation, FileStorage fileStorage, JobQueue jobQueue,
                        IdempotencyService idempotency, JsonCodec json, AccessScope accessScope,
                        CurrentActor currentActor, AuditTrail auditTrail, AccessLogger accessLogger,
                        BusinessEventLogger businessEvents, IngestionMetrics metrics, IngestionProperties properties,
-                       Clock clock, DebtIngestionPort debt, ImportFileHold fileHold) {
+                       Clock clock, DebtIngestionPort debt) {
         this.debt = debt;
-        this.fileHold = fileHold;
         this.batches = batches;
         this.issues = issues;
         this.issueExport = issueExport;
@@ -249,8 +247,7 @@ class ImportBatchService implements ImportBatchUseCases {
     @Override
     @Transactional(readOnly = true)
     public ImportBatchView get(UUID batchId) {
-        ImportBatch batch = loadVisible(batchId);
-        return ImportViews.batch(batch, json, fileHold.isOnHold(batch));
+        return ImportViews.batch(loadVisible(batchId), json);
     }
 
     @Override
@@ -336,8 +333,6 @@ class ImportBatchService implements ImportBatchUseCases {
         ImportBatch batch = loadVisible(batchId);
         accessScope.requirePermission(Permission.DEBTOR_SENSITIVE_VIEW);
         BatchCreation.requireFile(batch);
-        // reconferência do titular anonimizado pendente no conteúdo: pode trazer a linha dele (SEG-20261202-04)
-        fileHold.requireNotOnHold(batch);
         accessLogger.log(AccessEvent.of(AccessEventType.FILE_DOWNLOADED, currentActor.get(),
                 Map.of("resource", RESOURCE, "resourceId", batchId.toString(), "category", FileCategory.IMPORT.name())));
         return new DownloadableFile(batch.getFileName(),

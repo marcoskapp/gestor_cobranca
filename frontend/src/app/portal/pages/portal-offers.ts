@@ -13,6 +13,7 @@ import { PortalSite } from '../layout/portal-site';
 import { Observable, catchError, of, switchMap } from 'rxjs';
 import { PortalFlow } from '../data/portal-flow';
 import { Icon } from '../../shared/components/icon/icon';
+import { isValidCpf, onlyDigits } from '../../shared/validation/document';
 
 type Step = 'choose' | 'review' | 'done';
 
@@ -219,7 +220,7 @@ export class PortalOffers {
     if (!c?.required) {
       return true;
     }
-    return (c.declared || (this.repName.trim().length > 0 && this.repCpf.replace(/\D/g, '').length === 11)) && !!this.channelOrDefault();
+    return (c.declared || (this.repName.trim().length > 0 && isValidCpf(this.repCpf))) && !!this.channelOrDefault();
   }
 
   private channelOrDefault(): PortalChannel | null {
@@ -262,7 +263,7 @@ export class PortalOffers {
     // empresa: primeiro quem está negociando (mesma resposta quando o CPF confere e quando não confere)
     const declared: Observable<unknown> =
       company?.required && !company.declared
-        ? this.api.declareRepresentative({ cpf: this.repCpf.replace(/\D/g, ''), name: this.repName.trim() })
+        ? this.api.declareRepresentative({ cpf: onlyDigits(this.repCpf), name: this.repName.trim() })
         : of(null);
     declared
       .pipe(

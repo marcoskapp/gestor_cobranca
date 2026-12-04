@@ -445,16 +445,8 @@ O original de cada lote (CSV, XLSX, registros da API em JSON e o CSV canônico g
   titular ou a adiada; até 200 lotes por assessoria por execução, entre 1.000 candidatos (índice parcial `ix_import_batch_open_updated`, V2311). A seleção roda noutra transação: o `fail` confere de novo, com o lote travado, que ele continua parado (invariante: lote aberto só avança com job ativo). Todo job de processamento leva a chave `batch:<id>:<fatia>`: job sem chave seria invisível à varredura. A falha permanente do job (`PermanentJobFailure`:
   layout ausente, arquivo descartado) também encerra o lote como falho (`import.processing_unavailable`) antes de o job
   ir para os mortos. Assim a remoção pendente do arquivo deixa de ficar travada pelo lote aberto. Métrica
-  `ingestion.batches.stalled{outcome}`. Até o job rodar, o lote fica FAILED sem bloqueio e com o **arquivo retido**
-  (SEG-20261202-04, decisão 1791). A retenção é do **conteúdo** (`ImportFileHold`): o download é recusado
-  (`import_batch.file_on_hold`) no lote marcado, na prévia e nos lotes da mesma conferência e em todo lote do credor com o
-  mesmo SHA-256 (reenvio, reprocessamento, nova conferência); o PDF de origem de uma conferência cujo lote, ou lote do
-  mesmo conteúdo, está marcado recusa o arquivo, a imagem das páginas e os títulos lidos (`pdf_import.file_on_hold`), e a
-  consulta dele não lê o PDF (fica o resumo gravado). O detalhe do lote traz `fileOnHold` pela regra completa; a lista e
-  as respostas de comando, só pela marca do próprio lote. As telas do lote e do PDF mostram o motivo no lugar do download,
-  das páginas e dos títulos. O reprocessamento continua liberado (o lote novo nasce retido, recusa a linha no bloco e
-  estende o bloqueio ao original). O bloqueio estendido aos lotes do mesmo conteúdo põe na remoção também o PDF de origem
-  deles (SEG-20261204-02). Job morto de
+  `ingestion.batches.stalled{outcome}`. Até o job rodar, o lote fica FAILED sem bloqueio: o arquivo pode ser baixado e reprocessado
+  (SEG-20261202-04; o reprocessamento recusa a linha no bloco e estende o bloqueio ao original). Job morto de
   `ingestion.subject-recheck` = reconferência não rodou: alarme próprio `ingestion-subject-recheck-dead` (o `jobs-dead`
   conta o total de jobs mortos e não notifica de novo) e runbook em logs-e-metricas.md §6.5. O lote fica marcado (`subject_recheck_pending_since`, V2312) até a
   reconferência rodar até o fim — o job limpa a marca na mesma transação —, e a **varredura de rearme**

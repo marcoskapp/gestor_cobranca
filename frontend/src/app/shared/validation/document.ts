@@ -2,11 +2,24 @@
 
 export type DocumentType = 'CPF' | 'CNPJ';
 
+/**
+ * O texto tem algo além de dígitos e dos separadores da máscara (`. - /` e espaço). Letra nunca é descartada em silêncio
+ * (issue #41): um CNPJ alfanumérico sem as letras pode virar o CPF ou CNPJ de outra pessoa. Quem recebe esse texto o
+ * mantém como está, para o servidor recusar.
+ */
+export function hasNonMaskCharacters(value: string | null | undefined): boolean {
+  // \s do JavaScript j\u00E1 cobre NBSP, \p{Zs}, U+2028/2029 e o BOM (mesmo conjunto de Document.DOCUMENT_INPUT)
+  return /[^0-9.\-/\s]/.test(value ?? '');
+}
+
 export function onlyDigits(value: string | null | undefined): string {
   return (value ?? '').replace(/\D/g, '');
 }
 
 export function isValidCpf(value: string): boolean {
+  if (hasNonMaskCharacters(value)) {
+    return false;
+  }
   const cpf = onlyDigits(value);
   if (cpf.length !== 11 || new Set(cpf).size === 1) {
     return false;
@@ -15,6 +28,9 @@ export function isValidCpf(value: string): boolean {
 }
 
 export function isValidCnpj(value: string): boolean {
+  if (hasNonMaskCharacters(value)) {
+    return false;
+  }
   const cnpj = onlyDigits(value);
   if (cnpj.length !== 14 || new Set(cnpj).size === 1) {
     return false;
@@ -26,6 +42,9 @@ export function isValidCnpj(value: string): boolean {
 
 /** Tipo inferido pelo número de dígitos, como `Document.parse` no backend. */
 export function documentType(value: string): DocumentType | null {
+  if (hasNonMaskCharacters(value)) {
+    return null;
+  }
   const digits = onlyDigits(value);
   if (digits.length === 11) {
     return 'CPF';
@@ -43,6 +62,10 @@ export function isValidDocument(value: string): boolean {
 
 /** Aplica a máscara progressivamente enquanto o usuário digita. */
 export function formatDocument(value: string | null | undefined, type?: DocumentType): string {
+  if (hasNonMaskCharacters(value)) {
+    // com letra, o texto segue como está: a validação acusa e o servidor recusa (nunca vira outro documento)
+    return value ?? '';
+  }
   const digits = onlyDigits(value);
   const kind = type ?? (digits.length > 11 ? 'CNPJ' : 'CPF');
   if (kind === 'CPF') {

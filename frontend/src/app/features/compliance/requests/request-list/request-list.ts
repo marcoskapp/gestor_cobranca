@@ -51,8 +51,9 @@ export function toQueueFilter(v: {
   debtor?: string;
   returnPending?: boolean;
 }): RequestQueueFilter {
+  // valida o texto como digitado: com letra não vira documento (issue #41; nunca descartar letras)
   const digits = onlyDigits(v.document);
-  const complete = (digits.length === 11 || digits.length === 14) && isValidDocument(digits);
+  const complete = (digits.length === 11 || digits.length === 14) && isValidDocument(v.document);
   return {
     status: v.status || null,
     type: v.type || null,

@@ -4,6 +4,7 @@ import { toApiError } from '../../core/http/problem';
 import { PortalApi } from './portal.api';
 import { SessionGrant } from './portal.models';
 import { PortalSession } from './portal-session';
+import { hasNonMaskCharacters } from '../../shared/validation/document';
 
 /** Passos comuns do fluxo do devedor: após entrar, o aviso de privacidade (se pendente) e as dívidas. */
 @Injectable({ providedIn: 'root' })
@@ -37,6 +38,10 @@ export class PortalFlow {
 
 /** Só dígitos, com máscara de CPF (11) ou CNPJ (14) enquanto digita. */
 export function maskDocument(value: string): string {
+  if (hasNonMaskCharacters(value)) {
+    // com letra, o texto segue como está e a validação acusa (issue #41): nunca descartar letras
+    return value;
+  }
   const d = value.replace(/\D/g, '').slice(0, 14);
   if (d.length <= 11) {
     return d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
@@ -50,6 +55,9 @@ export function maskDocument(value: string): string {
 
 /** CPF (11) ou CNPJ (14) com dígitos verificadores corretos. */
 export function validDocument(value: string): boolean {
+  if (hasNonMaskCharacters(value)) {
+    return false;
+  }
   const d = value.replace(/\D/g, '');
   if (d.length === 11) {
     return checkCpf(d);

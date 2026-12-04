@@ -294,9 +294,6 @@ class IngestionAnonymizer {
                     .reason(SIBLING_REASON));
             metrics.batchBlocked(BlockEffect.FOUND_IN_LOAD.name().toLowerCase(Locale.ROOT));
         }
-        // o PDF de origem da conferência dos lotes do mesmo conteúdo também sai (SEG-20261126-M12), inclusive dos já
-        // bloqueados: o reprocessamento do lote canônico não tem conferência e não o alcança (SEG-20261204-02)
-        files.pdfImportsOfBatches(siblings).forEach(pdf -> files.addPendingErasureOfBatch(null, pdf, batchId, now));
     }
 
     /** @param candidates pendências selecionadas (rodada cheia = pode haver mais) */

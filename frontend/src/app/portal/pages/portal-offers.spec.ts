@@ -102,6 +102,12 @@ describe('PortalOffers', () => {
       input.dispatchEvent(new Event('input'));
     };
     type('#rep-nome', 'João Sócio');
+    // CNPJ alfanumérico fictício colado no CPF: sem as letras formaria um CPF válido de outra pessoa (issue #41)
+    type('#rep-cpf', '93T7B46950S490');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(buttons().find((b) => b.textContent?.includes('Fechar acordo'))!.disabled).toBe(true);
     type('#rep-cpf', '123.456.789-09');
     fixture.detectChanges();
     await fixture.whenStable();

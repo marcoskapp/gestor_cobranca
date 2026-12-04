@@ -1,5 +1,5 @@
 import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
-import { DocumentType, isValidCnpj, isValidCpf, isValidDocument, onlyDigits } from './document';
+import { DocumentType, hasNonMaskCharacters, isValidCnpj, isValidCpf, isValidDocument, onlyDigits } from './document';
 
 /** Regras espelhadas do backend (Bean Validation e políticas de domínio). */
 export const Limits = {
@@ -64,6 +64,10 @@ export class AppValidators {
       const value = control.value as string | null;
       if (!value) {
         return null;
+      }
+      if (hasNonMaskCharacters(value)) {
+        // CNPJ alfanumérico ainda não aceito (issue #41, decisão 1775): motivo próprio, não "verifique os dígitos"
+        return { document: { type: type ?? 'CPF/CNPJ', letters: true } };
       }
       const valid = type === 'CPF' ? isValidCpf(value) : type === 'CNPJ' ? isValidCnpj(value) : isValidDocument(value);
       return valid ? null : { document: { type: type ?? 'CPF/CNPJ' } };

@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -85,5 +87,24 @@ class DocumentTest {
         // CPF dentro de uma sequência maior também sai (parcela colada ao documento)
         assertThat(Document.maskIfDocument("529982247250001")).isEqualTo("***982247**0001");
         assertThat(Document.maskIfDocument(null)).isNull();
+    }
+
+    @Test
+    void lettersAreNeverDroppedSilently() {
+        // issue #41, fatia 0: CNPJs alfanuméricos fictícios com DV correto; descartar as letras daria outro documento
+        // (AGZ20E5X000177 → 00205000177, um CPF válido de outra pessoa)
+        for (String raw : List.of("AGZ20E5X000177", "12ABC34501DE35", "93T7B46950S490", "12.ABC.345/01DE-35", "CPF 529.982.247-25",
+                "52998224725\u00A0x")) {
+            assertThatThrownBy(() -> Document.parse(raw)).isInstanceOf(BusinessRuleException.class)
+                    .extracting("code").isEqualTo("document.invalid");
+        }
+        assertThat(Document.parse(" 529.982.247-25 ").number()).isEqualTo("52998224725");
+        assertThat(Document.parse("529.982.247-25\u00A0").number()).isEqualTo("52998224725");
+        // mesmos espaços do \s do JavaScript: espaço estreito (U+202F) e BOM (U+FEFF) de planilhas e PDFs
+        assertThat(Document.parse((char) 0xFEFF + "529.982.247" + (char) 0x202F + "25").number())
+                .isEqualTo("52998224725");
+        assertThat(Document.parse("11.222.333/0001-81").number()).isEqualTo("11222333000181");
+        assertThat(Document.hasOnlyMaskCharacters("12ABC34501DE35")).isFalse();
+        assertThat(Document.hasOnlyMaskCharacters(null)).isFalse();
     }
 }

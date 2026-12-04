@@ -149,8 +149,6 @@ export interface PdfImportView {
   pages: number;
   textLayer: boolean;
   fileAvailable: boolean;
-  /** PDF retido: o sistema confere se o lote traz um titular com dados eliminados (LGPD); arquivo, páginas e títulos lidos recusados até lá. */
-  fileOnHold: boolean;
   mapOrigin: MapOrigin | null;
   mapRevision: number;
   templateId: string | null;

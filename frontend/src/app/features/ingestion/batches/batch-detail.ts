@@ -120,7 +120,7 @@ export function batchActions(
             Relatório de ocorrências
           </button>
         }
-        @if (canOriginal() && b.fileName && !b.fileDeletedAt && !b.blockedReason && !b.fileOnHold) {
+        @if (canOriginal() && b.fileName && !b.fileDeletedAt && !b.blockedReason) {
           <button class="btn btn-outline-secondary" type="button" (click)="original(b)">
             <app-icon name="unlock" />
             Arquivo original
@@ -203,12 +203,6 @@ export function batchActions(
               Descartado em {{ b.fileDeletedAt | appDate }}
               {{ b.blockedReason ? 'porque traz um titular com dados eliminados (LGPD)' : 'pela política de retenção' }}
               (os contadores e as ocorrências ficam)
-            </dd>
-          } @else if (b.fileOnHold) {
-            <dt>Arquivo original</dt>
-            <dd data-testid="batch-file-on-hold">
-              Indisponível por enquanto: o sistema confere se o arquivo traz um titular com dados eliminados (LGPD).
-              Se trouxer, o arquivo é descartado; se não, o download volta: abra o lote de novo mais tarde.
             </dd>
           }
           @if (b.fileSha256) {
@@ -429,8 +423,7 @@ export class BatchDetail {
         ],
         warning: 'Não envie o arquivo por canais não autorizados e apague a cópia local depois do uso.',
       })
-      // recusado (ex.: o arquivo ficou retido depois que a tela abriu): recarrega para o aviso aparecer no lugar do botão
-      .subscribe(() => this.api.downloadOriginal(b.id, b.fileName ?? 'arquivo').subscribe({ error: () => this.batch.reload() }));
+      .subscribe(() => this.api.downloadOriginal(b.id, b.fileName ?? 'arquivo').subscribe());
   }
 
   protected cancel(b: ImportBatchView): void {

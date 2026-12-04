@@ -1089,10 +1089,10 @@ mortos ficam guardados): com qualquer job morto antigo ele já estaria em alarme
 **O que significa:** a reconferência do titular anonimizado falhou no encerramento de um lote (a corrida do
 SEG-20261130-05 junto com uma falha na consulta), o lote foi encerrado como falho sem ela (decisão 1626) e o job
 `ingestion.subject-recheck` — que reconfere o lote encerrado e o bloqueia se achar linha de titular com dados eliminados
-— esgotou as 8 tentativas (~21 min). Até a reconferência rodar, o lote fica `FAILED` **sem bloqueio**, mas com o
-**arquivo retido** (decisão 1791): o download dele, dos lotes do mesmo conteúdo e do PDF de origem (com as páginas e os
-títulos lidos) é recusado; o lote pode ser reprocessado (o lote novo nasce retido, recusa a linha no bloco e estende o
-bloqueio ao original). Uma varredura rearma a reconferência todo dia e na subida da aplicação (decisão 1790), mas ela só passa depois de corrigida a causa: tratar no mesmo dia.
+— esgotou as 8 tentativas (~21 min). Até a reconferência rodar, o lote fica `FAILED` **sem bloqueio**: o arquivo
+original, que pode ter a linha do titular, pode ser baixado por quem tem a permissão de dado sensível no credor
+(download no log de acesso), e o lote pode ser reprocessado (o lote novo recusa a linha no bloco e estende o bloqueio ao
+original). Uma varredura rearma a reconferência todo dia e na subida da aplicação (decisão 1790), mas ela só passa depois de corrigida a causa: tratar no mesmo dia.
 
 **Alarme irmão `ingestion-subject-recheck-rearm-error`:** `ingestion.subject.recheck.rearmed{outcome=error}` > 0 em 5 min — a própria varredura falhou (seleção dos lotes de uma assessoria ou rearme de um lote). Sem rearme não nasce job nem job morto, e o alarme acima não dispara de novo. O ERROR "Falha no rearme da reconferência adiada" (ou "Falha ao rearmar a reconferência adiada") no log técnico traz a assessoria, o lote quando houver e o tipo do erro; corrija a causa (normalmente RDS) e confira na execução seguinte (WARN "Reconferência adiada rearmada"). Os passos abaixo valem para os dois alarmes.
 
@@ -1130,8 +1130,7 @@ bloqueio ao original). Uma varredura rearma a reconferência todo dia e na subid
 4. **Confira o resultado** na auditoria do lote: `import_batch.subject_rechecked` com `linesFound` (0 = não havia linha
    do titular, nada mais a fazer) e, se achou, `import_batch.blocked_subject_found` com `detectedBy=deferred_recheck`.
 5. **Se achou linha, veja se o arquivo saiu enquanto devia estar bloqueado.** O download é liberado também com o lote em
-   andamento: olhe `FILE_DOWNLOADED` no log de acesso desde a criação do lote até o encerramento de emergência (depois
-   dele o arquivo fica retido, decisão 1791; antes da V2312, até o bloqueio), com:
+   andamento: olhe `FILE_DOWNLOADED` no log de acesso desde a criação do lote até o bloqueio, com:
    * `resource=import_batch` e `resourceId` = o lote **e** cada lote do mesmo conteúdo que o bloqueio alcançou
      (auditoria `import_batch.blocked_subject_found` desses lotes, no mesmo instante), inclusive o lote de origem de um
      reprocessamento e os reprocessamentos dele;

@@ -175,9 +175,6 @@ public interface PdfImportUseCases {
      * @param explanation   o mapa em linguagem simples ("Coluna 'Pendente' → saldo")
      * @param blockers      motivos que impedem a aprovação agora
      * @param canonicalFields campos do layout canônico (para o editor do mapa)
-     * @param fileOnHold    PDF retido: um lote da conferência espera a reconferência do titular anonimizado (decisão
-     *                      1626); o arquivo, as páginas e os títulos lidos ficam recusados até ela terminar
-     *                      (SEG-20261202-04, decisão 1791)
      */
     record PdfImportView(UUID id, UUID creditorId, UUID portfolioId, String channel, String status, String fileName,
                          long fileSize, String fileSha256, int pages, boolean textLayer, boolean fileAvailable,
@@ -189,7 +186,7 @@ public interface PdfImportUseCases {
                          boolean visualConfirmationRequired, UUID reviewId, UUID approvedBy, Instant approvedAt,
                          String totalsJustification, UUID discardedBy, Instant discardedAt, String discardReason,
                          List<RevisionView> revisions, List<CanonicalFieldOption> canonicalFields, UUID createdBy,
-                         Instant createdAt, boolean fileOnHold) {
+                         Instant createdAt) {
     }
 
     record MapProblemView(String code, String path, String message) {

@@ -35,4 +35,13 @@ class DocumentNormalizerTest {
         assertThatThrownBy(() -> DocumentNormalizer.normalize("123456789012345", null))
                 .isInstanceOf(BusinessRuleException.class);
     }
+
+    @Test
+    void alphanumericCnpjIsRejectedNotPaddedIntoAnotherDocument() {
+        // issue #41, fatia 0: sem a recusa, as letras sumiam e os zeros à esquerda faziam um CPF válido de outra pessoa
+        assertThatThrownBy(() -> DocumentNormalizer.normalize("AGZ20E5X000177", null))
+                .isInstanceOf(BusinessRuleException.class).extracting("code").isEqualTo("document.invalid");
+        assertThatThrownBy(() -> DocumentNormalizer.normalize("12ABC34501DE35", true))
+                .isInstanceOf(BusinessRuleException.class).extracting("code").isEqualTo("document.invalid");
+    }
 }
