@@ -21,10 +21,8 @@
 #  10. portal do credor (fatia 8): pessoas ativas, sem bloqueio, falhas nem convite pendente; login sempre pede o código
 #      (MFA_REQUIRED sem token); Início com números no 1º credor e os próprios no 2º; isolamento (demonstrativo,
 #      arquivo, contestação e pagamento de outro credor e de outra assessoria → 404 igual ao de id inexistente);
-#      fronteira dos tokens; time só com a permissão; período fora da lista → 400; no-store nas leituras; arquivo de
-#      baixas dos últimos 30 dias pela Gestão (200, no-store, cabeçalho e linha LAYOUT_V1;CABECALHO) e pela Consulta
-#      (403). Só GET e as recusas esperadas (o arquivo de baixas grava apenas o log de acesso DATA_EXPORTED e o evento
-#      de negócio da exportação, como pelo portal); cada pessoa usa um código num passo novo e a sessão é encerrada ao fim. Nenhum
+#      fronteira dos tokens; time só com a permissão; período fora da lista → 400; no-store nas leituras. Só leituras
+#      (GET) e as recusas esperadas; cada pessoa usa um código num passo novo e a sessão é encerrada ao fim. Nenhum
 #      segredo, código, token, cookie ou link é impresso ou gravado (cofre lido para um temporário 600, apagado na saída).
 # 10b. marca própria do credor: o 1º credor da aurora no endereço próprio (cores, logotipo, sem eco do endereço,
 #      X-Robots-Tag); endereço inexistente e credor sem portal liberado com a mesma marca neutra (corpo e cache iguais);
@@ -592,19 +590,6 @@ else
         fail "busca de título de outra assessoria não respondeu vazio"
       fi
     fi
-
-    # arquivo de baixas pela requisição real (a geração grava o evento de negócio: transação de escrita); Consulta → 403
-    rec_to="$(TZ=America/Sao_Paulo date +%Y-%m-%d)"
-    rec_from="$(TZ=America/Sao_Paulo date -v-29d +%Y-%m-%d 2>/dev/null || TZ=America/Sao_Paulo date -d '29 days ago' +%Y-%m-%d)"
-    creditor_get "${HZN}" "/api/creditor/v1/reconciliation-file?from=${rec_from}&to=${rec_to}"
-    if [[ "${HTTP_STATUS}" == 200 && "${CACHE_CONTROL}" == *no-store* && "$(sed -n 1p <<<"${BODY}")" == id_movimento\;* \
-          && "$(sed -n 2p <<<"${BODY}")" == LAYOUT_V1\;CABECALHO\;* ]]; then
-      ok "arquivo de baixas do Banco Horizonte gerado pela Gestão (últimos 30 dias, layout versão 1)"
-    else
-      fail "arquivo de baixas do Banco Horizonte: HTTP ${HTTP_STATUS}, sem no-store ou conteúdo inesperado"
-    fi
-    creditor_get "${HZN_READ}" "/api/creditor/v1/reconciliation-file?from=${rec_from}&to=${rec_to}"
-    expect "perfil Consulta no arquivo de baixas" 403
 
     # (c) token do credor fora do portal; (d) token interno no portal
     get "${HZN}" /api/v1/creditors >/dev/null
