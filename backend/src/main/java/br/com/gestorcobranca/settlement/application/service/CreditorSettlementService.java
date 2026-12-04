@@ -219,8 +219,8 @@ class CreditorSettlementService implements CreditorSettlementUseCases {
         return byKind.getOrDefault(kind, java.math.BigDecimal.ZERO.setScale(2));
     }
 
+    /** Transação de escrita: a geração registra o evento de negócio ({@code CREDITOR_RECONCILIATION_EXPORTED}). */
     @Override
-    @Transactional(readOnly = true)
     public CreditorReconciliationFile reconciliationFile(LocalDate from, LocalDate to) {
         UUID creditorId = creditor(Permission.CREDITOR_RECONCILIATION_EXPORT);
         Guard.require(from != null && to != null, "reconciliation.period_required", "Informe o período (de e até)");

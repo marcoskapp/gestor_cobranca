@@ -28,10 +28,14 @@ import br.com.gestorcobranca.shared.jobs.JobContext;
 import br.com.gestorcobranca.shared.jobs.JobHandler;
 import br.com.gestorcobranca.shared.json.JsonCodec;
 import br.com.gestorcobranca.shared.paging.PageQuery;
+import br.com.gestorcobranca.shared.logging.business.BusinessEventTypes;
 import br.com.gestorcobranca.shared.security.Actor;
+import br.com.gestorcobranca.shared.security.ActorAuthentication;
 import br.com.gestorcobranca.shared.security.Permission;
 import br.com.gestorcobranca.shared.security.ScopeAccessDeniedException;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
@@ -155,8 +159,13 @@ class CreditorReconciliationIT extends SettlementTestSupport {
         long exported = count("select count(*) from shared.access_log where event_type = 'DATA_EXPORTED' "
                 + "and tenant_id = ?", tenant);
         long stored = count("select count(*) from settlement.statement_export where tenant_id = ?", tenant);
-        ReconciliationFile generated = asCreditor(creditorB, Permission.CREDITOR_ONLY,
+        long businessEvents = count("select count(*) from shared.business_event where event_type = ? and tenant_id = ?",
+                BusinessEventTypes.CREDITOR_RECONCILIATION_EXPORTED, tenant);
+        // como na requisição: sem transação externa (o caso de uso abre a própria e grava o evento de negócio)
+        ReconciliationFile generated = asCreditorRequest(creditorB, Permission.CREDITOR_ONLY,
                 () -> portal.reconciliationFile(today.minusDays(7), today));
+        assertThat(count("select count(*) from shared.business_event where event_type = ? and tenant_id = ?",
+                BusinessEventTypes.CREDITOR_RECONCILIATION_EXPORTED, tenant)).isEqualTo(businessEvents + 1);
         assertThat(generated.layoutVersion()).isEqualTo(1);
         FileContent file = generated.file();
         byte[] bytes = file.content().readAllBytes();
@@ -289,6 +298,23 @@ class CreditorReconciliationIT extends SettlementTestSupport {
                 StandardCharsets.UTF_8);
         assertThat(after.lines().filter(l -> l.contains(";PAGAMENTO;") && !l.startsWith("TOTAL"))
                 .allMatch(l -> l.endsWith(";" + created.sequenceNumber()))).isTrue();
+    }
+
+    /**
+     * Como a requisição do portal: ator no contexto de segurança e <strong>sem</strong> transação externa — o caso de
+     * uso abre a própria (uma transação externa de escrita esconderia um {@code readOnly} indevido).
+     */
+    private <T> T asCreditorRequest(UUID creditorId, Set<Permission> permissions, Supplier<T> action) {
+        SecurityContext previous = SecurityContextHolder.getContext();
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(ActorAuthentication.of(Actor.creditor(tenant, creditorUser, Ids.newId(), creditorId,
+                permissions)));
+        SecurityContextHolder.setContext(context);
+        try {
+            return action.get();
+        } finally {
+            SecurityContextHolder.setContext(previous);
+        }
     }
 
     private <T> T asCreditor(UUID creditorId, Set<Permission> permissions, Supplier<T> action) {

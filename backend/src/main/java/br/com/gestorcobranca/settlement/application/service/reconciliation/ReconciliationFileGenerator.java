@@ -24,7 +24,8 @@ import java.util.UUID;
  * teto + 1 (acima do teto → 422 {@code reconciliation.too_large}, sem ler nada), lê em lotes pela chave e escreve em
  * memória com teto de bytes. Duração total limitada a {@code app.settlement.reconciliation.max-duration} (padrão 60 s;
  * conferida a cada lote, então pode passar dela em até um {@code statement_timeout}) → 503
- * {@code reconciliation.timeout}. Precisa da transação somente leitura do chamador: aplica o {@code statement_timeout} dela.
+ * {@code reconciliation.timeout}. Precisa de uma transação ativa do chamador (a de escrita do caso de uso, que grava o
+ * evento de negócio da geração): aplica nela o {@code statement_timeout} local.
  * Nunca é um {@code SettlementExport} (não muda os arquivos nem os hashes do aceite do demonstrativo, RS-137).
  */
 @Component

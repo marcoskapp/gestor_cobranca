@@ -59,8 +59,8 @@ class CreditorStatementService implements CreditorStatementUseCases {
                 new MovementTotals(t.payments(), t.reversals(), t.discounts(), t.discountReversals()), p.focusId());
     }
 
+    /** Transação de escrita: o settlement registra o evento de negócio da geração (não pode ser somente leitura). */
     @Override
-    @Transactional(readOnly = true)
     public ReconciliationFile reconciliationFile(LocalDate from, LocalDate to) {
         Instant start = Instant.now(clock);
         try {
