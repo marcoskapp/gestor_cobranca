@@ -22,6 +22,15 @@ springdoc:
     enabled: true
 
 app:
+  # base do CNPJ com a fonte fictícia, só ruído sem o sandbox (companyregistry.md §10); papel criado por
+  # infra/docker/init/10-roles.sh
+  companyregistry:
+    source:
+      provider: fixture
+    limits:
+      first-load-minimum: 1
+    loader:
+      password: app_reference_loader_dev
   logging:
     technical-level: DEBUG
   public-api:

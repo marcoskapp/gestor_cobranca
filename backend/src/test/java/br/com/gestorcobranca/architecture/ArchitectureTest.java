@@ -567,4 +567,31 @@ class ArchitectureTest {
                 .because("o ingestion não registra nem monta o aviso ao credor (parecer AQ-04 da fatia 3b)")
                 .check(classes);
     }
+
+    /**
+     * A base do CNPJ só é consultada pelo debt, com o documento de um devedor já carregado sob escopo (ADR 0014;
+     * SEG-20261204-49): nenhum outro módulo vira oráculo de situação cadastral.
+     */
+    @Test
+    void onlyDebtLooksUpTheCompanyRegistry() {
+        noClasses().that().resideOutsideOfPackages(ROOT + ".companyregistry..", ROOT + ".debt..")
+                .should().dependOnClassesThat().resideInAPackage(ROOT + ".companyregistry.application.port.in..")
+                .because("só o debt consulta a base do CNPJ (ADR 0014 §4)")
+                .check(classes);
+    }
+
+    /**
+     * A fonte da Receita confia só na cadeia pública da JVM: nenhum TrustManager, HostnameVerifier ou SSLContext próprio
+     * no módulo (a validação do nome no TLS é o que neutraliza troca de DNS; SEG-20261204-44).
+     */
+    @Test
+    void companyRegistryNeverRelaxesTls() {
+        noClasses().that().resideInAPackage(ROOT + ".companyregistry..")
+                .should().dependOnClassesThat().haveFullyQualifiedName("javax.net.ssl.X509TrustManager")
+                .orShould().dependOnClassesThat().haveFullyQualifiedName("javax.net.ssl.TrustManager")
+                .orShould().dependOnClassesThat().haveFullyQualifiedName("javax.net.ssl.HostnameVerifier")
+                .orShould().dependOnClassesThat().haveFullyQualifiedName("javax.net.ssl.SSLContext")
+                .because("a fonte da Receita usa só a validação padrão de certificado e nome (SEG-20261204-44)")
+                .check(classes);
+    }
 }

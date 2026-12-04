@@ -286,6 +286,8 @@ module "compute" {
   helpdesk_bedrock_model_id                  = var.helpdesk_bedrock_model_id
   ingestion_pdf_bedrock_enabled              = var.ingestion_pdf_bedrock_enabled
   ingestion_pdf_bedrock_model_id             = var.ingestion_pdf_bedrock_model_id
+  company_registry_enabled                   = var.company_registry_enabled
+  company_registry_share_token               = var.company_registry_share_token
   helpdesk_tickets_enabled                   = var.helpdesk_tickets_enabled
   helpdesk_github_repository                 = var.helpdesk_github_repository
   helpdesk_github_require_private_repository = var.helpdesk_github_require_private_repository

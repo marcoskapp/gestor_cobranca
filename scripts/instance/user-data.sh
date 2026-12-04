@@ -105,6 +105,10 @@ declare -A SECRET_ENV=(
 if [[ "${GC_HELPDESK_TICKETS_ENABLED:-false}" == "true" ]]; then
   SECRET_ENV[HELPDESK_GITHUB_TOKEN]=app/helpdesk-github-token
 fi
+# base aberta do CNPJ (ADR 0014): credencial do papel app_reference_loader_login só com o job ligado
+if [[ "${GC_COMPANY_REGISTRY_ENABLED:-false}" == "true" ]]; then
+  SECRET_ENV[REFERENCE_DB_PASSWORD]=app/db-reference-loader-password
+fi
 # Chaves de criptografia de campo: k1 usa a variável do application.yml; chaves adicionais
 # (rotação) seguem APP_CRYPTO_KEYS_<ID>.
 for key_id in ${GC_CRYPTO_KEY_IDS}; do
@@ -121,6 +125,7 @@ for env_name in "${!SECRET_ENV[@]}"; do
   value="$(gc_read_secret "${SECRET_ENV[${env_name}]}")" || gc_fail "falha ao ler o segredo ${SECRET_ENV[${env_name}]}"
   gc_assert_env_safe "${SECRET_ENV[${env_name}]}" "${value}"
   [[ "${env_name}" != DB_PASSWORD ]] || gc_assert_db_password_safe app/db-password "${value}"
+  [[ "${env_name}" != REFERENCE_DB_PASSWORD ]] || gc_assert_db_password_safe app/db-reference-loader-password "${value}"
   secrets_content+="${env_name}='${value}'"$'\n'
 done
 printf '%s' "${secrets_content}" | gc_write_file "${GC_CONF_DIR}/secrets.env" root:root 0600
@@ -177,6 +182,12 @@ unset secrets_content value
   echo "INGESTION_PDF_BEDROCK_INTERNATIONAL_TRANSFER_APPROVED=${GC_BEDROCK_INTERNATIONAL_TRANSFER_APPROVED:-false}"
   echo "HELPDESK_GITHUB_REPOSITORY=${GC_HELPDESK_GITHUB_REPOSITORY:-marcoskapp/gestor_cobranca}"
   echo "HELPDESK_GITHUB_REQUIRE_PRIVATE=${GC_HELPDESK_GITHUB_REQUIRE_PRIVATE:-false}"
+  # base aberta do CNPJ (ADR 0014): fonte da Receita e job mensal só com company_registry_enabled
+  if [[ "${GC_COMPANY_REGISTRY_ENABLED:-false}" == "true" ]]; then
+    echo "COMPANYREGISTRY_REFRESH_ENABLED=true"
+    echo "COMPANYREGISTRY_SOURCE_PROVIDER=receita"
+    echo "COMPANYREGISTRY_SHARE_TOKEN=${GC_COMPANY_REGISTRY_SHARE_TOKEN}"
+  fi
   # Pix: hosts de PSP permitidos (decisão 313) e webhook com mTLS só com o ALB verificando o cliente (316)
   echo "PAYMENT_PIX_ALLOWED_HOSTS=${GC_PAYMENT_PIX_ALLOWED_HOSTS:-}"
   echo "PAYMENT_WEBHOOK_MTLS_ENABLED=${GC_PAYMENT_WEBHOOK_MTLS_ENABLED:-false}"

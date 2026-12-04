@@ -124,3 +124,23 @@ run "acesso_temporario_de_administracao_do_banco" {
     error_message = "db_admin_access libera a senha mestre e migration/* enquanto ligado"
   }
 }
+
+# Base aberta do CNPJ (ADR 0014 §7; SEG-20261204-48): só o prefixo reference/companyregistry/, sem apagar
+run "zips_da_base_do_cnpj_com_acesso_minimo" {
+  command = plan
+
+  assert {
+    condition = one([for s in data.aws_iam_policy_document.instance.statement : s.resources if s.sid == "ReferenceArchiveObjects"]) == toset([
+      "${var.app_bucket_arn}/reference/companyregistry/*",
+    ])
+    error_message = "objetos da base do CNPJ só em reference/companyregistry/*"
+  }
+  assert {
+    condition     = !contains(one([for s in data.aws_iam_policy_document.instance.statement : s.actions if s.sid == "ReferenceArchiveObjects"]), "s3:DeleteObject")
+    error_message = "a aplicação não apaga os zips da base do CNPJ: quem apaga é o ciclo de vida"
+  }
+  assert {
+    condition     = one(flatten([for s in data.aws_iam_policy_document.instance.statement : [for c in s.condition : c.values] if s.sid == "ReferenceArchiveList"])) == "reference/companyregistry/*"
+    error_message = "listagem da base do CNPJ só no prefixo reference/companyregistry/*"
+  }
+}

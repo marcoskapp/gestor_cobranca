@@ -240,6 +240,26 @@ app:
   scheduling:
     enabled: true
 
+  # Base aberta do CNPJ (ADR 0014; docs/tecnico/desenho/companyregistry.md). O job mensal só roda com a fonte e a
+  # credencial do papel app_reference_loader_login configuradas; a consulta lê a base ativa pelo app_runtime.
+  companyregistry:
+    refresh:
+      enabled: ${COMPANYREGISTRY_REFRESH_ENABLED:false}
+      # depois da janela de contato; nenhuma execução passa de window-end (antes dos jobs noturnos e do backup do RDS)
+      cron: "0 30 20 * * *"
+      run-deadline: PT7H
+      window-end: "00:05"
+    source:
+      # none | receita | fixture (fixture só em sandbox, local e testes; recusada no perfil prod)
+      provider: ${COMPANYREGISTRY_SOURCE_PROVIDER:none}
+      base-url: https://arquivos.receitafederal.gov.br
+      # token público do compartilhamento da Receita (muda de tempos em tempos; conferido na subida)
+      share-token: ${COMPANYREGISTRY_SHARE_TOKEN:}
+      path: Dados/Cadastros/CNPJ
+      allowed-hosts: arquivos.receitafederal.gov.br
+    loader:
+      username: ${REFERENCE_DB_USERNAME:app_reference_loader_login}
+      password: ${REFERENCE_DB_PASSWORD:}
   debt:
     prescription:
       # reconciliação e alerta de prescrição próxima (janela por regra, em debt.prescription_rule)

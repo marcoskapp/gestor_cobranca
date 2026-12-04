@@ -104,6 +104,30 @@ data "aws_iam_policy_document" "instance" {
     }
   }
 
+  # --- S3: zips da base aberta do CNPJ (ADR 0014 §7), sem DeleteObject (expiram pelo ciclo de vida) ---
+  statement {
+    sid = "ReferenceArchiveObjects"
+    actions = [
+      "s3:GetObject",
+      "s3:PutObject",
+      "s3:AbortMultipartUpload",
+      "s3:ListMultipartUploadParts",
+    ]
+    resources = ["${var.app_bucket_arn}/reference/companyregistry/*"]
+  }
+
+  statement {
+    sid       = "ReferenceArchiveList"
+    actions   = ["s3:ListBucket"]
+    resources = [var.app_bucket_arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["reference/companyregistry/*"]
+    }
+  }
+
   # --- S3: leitura de artefatos de implantação e scripts de bootstrap ---
   statement {
     sid     = "DeployArtifactsRead"

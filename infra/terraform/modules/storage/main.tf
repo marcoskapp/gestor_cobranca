@@ -174,6 +174,44 @@ resource "aws_s3_bucket_lifecycle_configuration" "app" {
     }
   }
 
+  # Zips da base aberta do CNPJ (ADR 0014 §7; decisão 1770): guardados por 70 dias para retomar a carga sem novo
+  # download. Trazem dados de contato de todas as empresas (inclusive MEIs): a versão anterior sai em 1 dia e o upload
+  # multipart incompleto também (as partes guardam o mesmo conteúdo). A aplicação não apaga: quem apaga é esta regra.
+  rule {
+    id     = "reference-expiration"
+    status = "Enabled"
+
+    filter {
+      prefix = "reference/"
+    }
+
+    expiration {
+      days = var.app_reference_expiration_days
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+  }
+
+  # o delete marker que a expiração deixa no bucket versionado não guarda dado; sai para não acumular
+  rule {
+    id     = "reference-delete-markers"
+    status = "Enabled"
+
+    filter {
+      prefix = "reference/"
+    }
+
+    expiration {
+      expired_object_delete_marker = true
+    }
+  }
+
   rule {
     id     = "noncurrent-versions"
     status = "Enabled"

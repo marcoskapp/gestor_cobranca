@@ -116,6 +116,27 @@ run "versao_anterior_de_arquivo_descartado_expira_em_30_dias" {
     ])
     error_message = "versão anterior de arquivo da aplicação (tenants/) expira em 30 dias (decisão 1462)"
   }
+
+  assert {
+    condition = anytrue([for r in aws_s3_bucket_lifecycle_configuration.app.rule :
+      r.id == "reference-expiration" && r.status == "Enabled"
+      && one(r.filter).prefix == "reference/"
+      && one(r.expiration).days == 70
+      && one(r.noncurrent_version_expiration).noncurrent_days == 1
+      && one(r.abort_incomplete_multipart_upload).days_after_initiation == 1
+    ])
+    error_message = "zips da base do CNPJ (reference/) expiram em 70 dias, versão anterior e multipart em 1 dia (decisão 1770)"
+  }
+}
+
+run "guarda_da_base_do_cnpj_limitada_a_70_dias" {
+  command = plan
+
+  variables {
+    app_reference_expiration_days = 71
+  }
+
+  expect_failures = [var.app_reference_expiration_days]
 }
 
 run "prazo_do_descarte_limitado_a_30_dias" {

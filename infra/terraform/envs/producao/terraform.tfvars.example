@@ -94,6 +94,13 @@ payment_webhook_mtls_enabled = false
 # bedrock_standard_model_id = "global.anthropic.claude-haiku-5-5"
 # bedrock_advanced_model_id = "global.anthropic.claude-sonnet-5-5"
 
+# Base aberta do CNPJ (ADR 0014; docs/tecnico/desenho/companyregistry.md): job mensal que baixa os dados abertos
+# da Receita. Antes de ligar: segredo app/db-reference-loader-password (provision-secrets.sh generate), papel
+# app_reference_loader_login (db-admin.sh bootstrap-roles) e db_allocated_storage_gib com folga para a base
+# (~16 GB nas duas versões mais a carga; custo a aprovar na issue #31).
+# company_registry_enabled     = true
+# company_registry_share_token = "gn672Ad4CF8N6TK"
+
 # Chat de suporte com IA (docs/tecnico/desenho/chat-suporte.md): Claude Haiku 5.5, mesma aprovação de
 # transferência internacional acima. Chamados no GitHub: crie antes o segredo app/helpdesk-github-token
 # (token fine-grained, só Issues: read and write neste repositório).

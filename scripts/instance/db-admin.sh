@@ -5,11 +5,13 @@
 # db_admin_access = true: só então o papel da instância lê a senha mestre no Secrets
 # Manager (segredo gerenciado pelo próprio RDS).
 #
-#   db-admin.sh bootstrap-roles            cria app_owner, app_runtime, app_runtime_login
+#   db-admin.sh bootstrap-roles            cria app_owner, app_runtime, app_runtime_login,
+#                                          app_reference_loader e app_reference_loader_login
 #                                          (scripts/db/bootstrap-roles.sql; idempotente)
 #   db-admin.sh rotate-password <papel>    aplica no banco a senha ATUAL do cofre para
 #                                          app_owner (migration/db-owner-password) ou
-#                                          app_runtime_login (app/db-password)
+#                                          app_runtime_login (app/db-password) ou
+#                                          app_reference_loader_login (app/db-reference-loader-password)
 #
 # Nenhuma senha aparece em argumento de processo nem em log: a senha mestre vai num
 # PGPASSFILE 0600; as demais num arquivo de variáveis psql 0600, incluído antes do SQL.
@@ -25,7 +27,7 @@ readonly SQL_FILE=/usr/local/share/gestor-cobranca/bootstrap-roles.sql
 source "${LIB_DIR}/gestor-lib.sh"
 export GC_COMPONENT=db-admin
 
-usage() { gc_fail "uso: db-admin.sh bootstrap-roles | rotate-password <app_owner|app_runtime_login>"; }
+usage() { gc_fail "uso: db-admin.sh bootstrap-roles | rotate-password <app_owner|app_runtime_login|app_reference_loader_login>"; }
 
 [[ $# -ge 1 ]] || usage
 readonly ACTION="$1"
@@ -68,6 +70,7 @@ case "${ACTION}" in
   bootstrap-roles)
     psql_set owner_password migration/db-owner-password
     psql_set runtime_password app/db-password
+    psql_set reference_loader_password app/db-reference-loader-password
     printf '\\i %s\n' "${SQL_FILE}" >> "${work_dir}/commands.psql"
     description="criação dos papéis da aplicação"
     ;;
@@ -76,6 +79,7 @@ case "${ACTION}" in
     case "$2" in
       app_owner) psql_set new_password migration/db-owner-password ;;
       app_runtime_login) psql_set new_password app/db-password ;;
+      app_reference_loader_login) psql_set new_password app/db-reference-loader-password ;;
       *) usage ;;
     esac
     printf '\\set role_name %s\n' "$2" >> "${work_dir}/commands.psql"

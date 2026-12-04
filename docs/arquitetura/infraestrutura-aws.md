@@ -36,7 +36,7 @@ flowchart TB
     ALB --> ASG
     ASG --> RDS
     ASG --> S3E --> S3[("S3<br/>arquivos · artefatos")]
-    ASG --> NAT -->|"WhatsApp, Pix, SMTP…"| INTERNET["Internet"]
+    ASG --> NAT -->|"WhatsApp, Pix, SMTP, Receita (base do CNPJ)…"| INTERNET["Internet"]
     NAT -->|"HTTPS · papel IAM"| BEDROCK["Amazon Bedrock<br/>bedrock-runtime (us-east-1)<br/>assistente de IA — §8"]
     ASG -.-> CW["CloudWatch<br/>Logs · Metrics · Alarms"]
     ASG -.-> SSM["SSM Parameter Store / KMS<br/>segredos (requer aprovação)"]
@@ -66,6 +66,7 @@ flowchart TB
 ### Perfil IAM das instâncias (menor privilégio)
 
 - `s3:GetObject/PutObject/DeleteObject` apenas no bucket da aplicação (prefixo `tenants/*`) e leitura do prefixo de artefatos de deploy (e dos scripts de bootstrap).
+- Base aberta do CNPJ (ADR 0014): `s3:GetObject/PutObject/AbortMultipartUpload/ListMultipartUploadParts` e `ListBucket` só no prefixo `reference/companyregistry/*`, **sem** `DeleteObject` (os zips expiram em 70 dias pelo ciclo de vida). O job usa o papel de banco `app_reference_loader_login` (segredo `app/db-reference-loader-password`) e baixa por HTTPS de `arquivos.receitafederal.gov.br` pela saída NAT, só com `company_registry_enabled = true`.
 - `logs:CreateLogStream/PutLogEvents` nos três grupos de log e no grupo da saída do Run Command; `cloudwatch:PutMetricData` restrito aos namespaces `GestorCobranca` (aplicação) e `GestorCobranca/Host` (memória e disco, CloudWatch Agent).
 - `ssm:GetParameter(s)` e `kms:Decrypt` somente nos segredos de **runtime** `/gestor-cobranca/<ambiente>/app/*` — ou, enquanto o SSM não for aprovado, `s3:GetObject` em `s3://<bucket de segredos>/<ambiente>/app/*`.
 - Os segredos de **migração** (`.../migration/*`, senha de `app_owner`, dono do schema) **não** são legíveis pelo papel em execução: uma falha na aplicação não pode virar `ALTER TABLE ... DISABLE ROW LEVEL SECURITY` em todas as assessorias. `scripts/deploy/migrate.sh` (executado pelo operador; decisão 474) cria no papel, só durante a execução, a política inline temporária `migration-window`, que permite ler `migration/*` **apenas** da instância escolhida para a migração (`ec2:SourceInstanceARN`) e **até** o fim da janela (`aws:CurrentTime`, 75 min), e a remove ao terminar. Quem executa o deploy precisa de `iam:PutRolePolicy`/`iam:DeleteRolePolicy` no papel das instâncias. Com `db_admin_access = true` (temporário) o papel também lê `migration/*`, usado por `db-admin.sh` para criar e rotacionar a senha de `app_owner`.

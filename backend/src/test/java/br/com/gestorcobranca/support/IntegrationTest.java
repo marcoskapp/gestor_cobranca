@@ -36,6 +36,8 @@ public abstract class IntegrationTest {
 
     private static final String OWNER_PASSWORD = System.getenv().getOrDefault("IT_DB_OWNER_PASSWORD", "app_owner_it");
     private static final String RUNTIME_PASSWORD = System.getenv().getOrDefault("IT_DB_RUNTIME_PASSWORD", "app_runtime_it");
+    private static final String REFERENCE_LOADER_PASSWORD = System.getenv().getOrDefault(
+            "IT_DB_REFERENCE_LOADER_PASSWORD", "app_reference_loader_it");
 
     /** Servidor PostgreSQL da execução (externo ou contêiner), iniciado uma única vez. */
     private static volatile Server server;
@@ -61,6 +63,10 @@ public abstract class IntegrationTest {
         return OWNER_PASSWORD;
     }
 
+    protected static String referenceLoaderPassword() {
+        return REFERENCE_LOADER_PASSWORD;
+    }
+
     /**
      * Cada contexto Spring de teste recebe um banco próprio. Contextos distintos (por exemplo, com
      * {@code @Import} de um relógio de teste) ficam vivos ao mesmo tempo no cache do Spring, cada um
@@ -76,6 +82,8 @@ public abstract class IntegrationTest {
         registry.add("spring.flyway.url", () -> url);
         registry.add("spring.flyway.user", () -> "app_owner");
         registry.add("spring.flyway.password", () -> OWNER_PASSWORD);
+        // papel do job da base do CNPJ (companyregistry.md §5); a fonte continua desligada salvo no teste que a liga
+        registry.add("app.companyregistry.loader.password", () -> REFERENCE_LOADER_PASSWORD);
         // APIs de provedores externos (Twilio, Plivo) dubladas por um servidor HTTP local único da execução
         String fakeApi = FakeHttpApi.shared().baseUrl();
         registry.add("app.telephony.twilio.api-base-url", () -> fakeApi + "/twilio");

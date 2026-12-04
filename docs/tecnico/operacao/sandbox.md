@@ -168,6 +168,7 @@ O túnel é o serviço `tunnel` do próprio Compose (perfil `tunnel`, imagem `cl
 | Portal do credor | liberado no 1º credor de cada assessoria e no 2º da `aurora`, com uma pessoa do credor por perfil (§2c) |
 | Painéis | snapshots do analytics atualizados pelo agendamento (a cada 15 min) |
 | Importação PDF | 5 PDFs **fictícios** por assessoria, gerados pela carga (`./scripts/sandbox/pdfs.sh` copia para `./sandbox-pdfs/`), e o mapa salvo "Histórico financeiro por cliente (demonstração)" no 1º credor de cada assessoria; IA desligada (§4b) |
+| Base do CNPJ | fonte **fictícia** da base aberta do CNPJ (decisão 1835): os devedores PJ do catálogo principal com situação determinística (ativa, baixada, inapta, suspensa, recuperação judicial, falida, MEI) mais 400 linhas "FX…"; o job confere a cada 10 minutos e ativa o mês corrente. Sandbox criado antes da V2700: rode o `bootstrap-roles.sql` de novo no contêiner do banco (idempotente) com `-v reference_loader_password=app_reference_loader_sandbox` antes do `up.sh` — não precisa de reset |
 | API pública | 8 tokens de demonstração (um completo por credor, inclusive com a posição do faturamento e do repasse, e um só de leitura da carteira no 1º credor de cada assessoria) e condições de cobrança das integrações em cada contrato (§4a) |
 
 A carga também deixa e-mails no Mailpit: os links de ativação usados para ativar cada usuário e as mensagens de e-mail da operação.

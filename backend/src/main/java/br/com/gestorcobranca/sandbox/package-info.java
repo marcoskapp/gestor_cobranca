@@ -17,7 +17,8 @@
                 "negotiation :: usecases", "payment :: usecases", "settlement :: usecases",
                 "communication :: usecases", "campaign :: usecases", "legal :: usecases", "incentive :: usecases",
                 "telephony :: usecases", "portal :: usecases", "assistant :: usecases", "analytics :: usecases",
-                "publicapi :: usecases", "complaint :: usecases", "costing :: usecases"})
+                "publicapi :: usecases", "complaint :: usecases", "costing :: usecases",
+                "companyregistry :: spi"})
 package br.com.gestorcobranca.sandbox;
 
 import org.springframework.modulith.ApplicationModule;

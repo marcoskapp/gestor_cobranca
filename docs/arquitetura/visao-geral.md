@@ -47,6 +47,7 @@ Pacote raiz: `br.com.gestorcobranca`. Cada pacote de primeiro nível é um módu
 | `incentive` | Métricas operacionais dos negociadores, atribuição de crédito (humano × assistente), planos de comissão versionados, apuração, extrato, contestação e aprovação — ver `docs/tecnico/desenho/remuneracao-variavel.md` | remuneração variável |
 | `costing` | Custos operacionais e margem por credor e carteira: cadastros com vigência (faixas de custo de pessoas, faixa de cada usuário, tarifas de canal, câmbio da IA, custos fixos com regra de rateio), apuração diária dos fatos de custo por views `security_invoker` próprias, painel e exportação de margem — ver `docs/tecnico/desenho/margem-por-carteira.md` | margem por carteira |
 | `complaint` | Reclamações de canais externos (Procon, consumidor.gov.br, Banco Central/ouvidoria, Reclame Aqui): protocolo, prazo por canal, responsável, resposta, evidências em quarentena, vínculo ao devedor/caso/credor e indicador por credor — ver `docs/tecnico/desenho/conformidade.md` §3 | conformidade (I5) |
+| `companyregistry` | Base aberta do CNPJ da Receita Federal: job mensal que baixa, valida e carrega uma tabela global de referência com colunas mínimas (situação cadastral, natureza jurídica), sem tenant e sem rastro de consulta, e responde por CNPJ ao `debt` — ver `docs/tecnico/desenho/companyregistry.md` e ADR 0014 | qualificação do devedor PJ (F2) |
 | `pendingwork` | "Minhas pendências": agrega o que o usuário da sessão pode fazer agora (aprovações, prazos, filas) a partir das fontes que cada módulo dono implementa (`shared.pendingwork.PendingWorkSource`) — ver `docs/tecnico/desenho/pendencias.md` | pendências |
 | `helpdesk` | Chat de suporte com IA para o usuário interno: manual contextual como base de conhecimento, consultas somente leitura como o próprio usuário (permissão, escopo e trilha de acesso), chamado no GitHub com texto mascarado e confirmação; parâmetros da configuração citados no manual (`GET /helpdesk/manual-parameters`, agregados de `shared.manual.ManualParameterSource` que cada módulo dono implementa) — ver `docs/tecnico/desenho/chat-suporte.md` e `ux.md` §8.7 | suporte |
 | `publicapi` | API pública de integração dos credores: tokens por credor com escopos, cadeia de segurança própria em `/public-api/**`, endpoints v1 que chamam os casos de uso dos módulos donos, medição de consumo e extrato por ciclo com os preços do contrato do credor, cobrança da plataforma às assessorias pelo consumo de todos os seus tokens (política da plataforma por assessoria, independente), contrato OpenAPI versionado e changelog — ver `docs/tecnico/desenho/api-publica.md` | integração |
@@ -81,6 +82,7 @@ shared ◄── organization ◄── identity
               ├── analytics          (→ organization; lê o banco por views próprias; `analytics :: creditor` para o portal do credor)
               ├── costing            (→ organization, identity [validar a pessoa de uma faixa]; lê o uso por views próprias; extratos do incentive por evento)
               ├── pendingwork        (→ só shared; recebe as fontes de pendência dos módulos por injeção)
+              ├── companyregistry    (→ só shared; consultado só pelo debt [F2.2]; o sandbox implementa `companyregistry :: spi` [fonte fictícia])
               │   (o compliance recebe do mesmo jeito as fontes de compartilhamento `shared.privacy.DataSharingSource` de debt, communication, telephony, payment, assistant, legal e publicapi — sem dependência nova)
               ├── helpdesk           (→ identity, organization, debt, collection, negotiation, payment, ingestion, settlement, incentive, pendingwork — só leitura)
               ├── publicapi          (→ organization, debt, ingestion, collection, negotiation, payment — usecases; payment :: spi [nome do token]; registros assíncronos por PortfolioLoaded)
@@ -208,7 +210,7 @@ Métricas (Micrometer → CloudWatch, namespace `GestorCobranca`): latência por
 | V2400–V2499 | complaint — reclamações de canais externos |
 | V2500–V2599 | costing — custos operacionais e margem por credor e carteira (contrato de leitura em `R__costing_contract.sql`) |
 | V2600–V2699 | creditorportal — API de negócio do portal do credor (ADR 0011; sem tabela própria até aqui: a identidade do credor fica no `identity`, V0210+, o termo do aceite e o prazo do demonstrativo no `settlement`, V0901–V0902, e os indicadores do credor nos snapshots do `analytics`, V1601) |
-| V2700–V2799 | companyregistry — base aberta do CNPJ (ADR 0014; reservada, sem tabela até a F2 da qualificação do devedor PJ) |
+| V2700–V2799 | companyregistry — base aberta do CNPJ (ADR 0014; tabelas globais sem tenant, papel `app_reference_loader`) |
 
 Como as faixas são por módulo, uma migration nova de faixa baixa pode chegar depois de versões maiores já aplicadas; o Flyway roda com `out-of-order: true` (a validação de checksum continua ativa) — ver `MigrationOrderIT`.
 

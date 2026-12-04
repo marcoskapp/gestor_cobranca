@@ -395,6 +395,10 @@ Executa `scripts/db/bootstrap-roles.sql` **na instância**, via SSM Run Command,
 | `app_owner` | sim (`migration/db-owner-password`) | dono do banco e dos schemas; usado **só** pelo Flyway |
 | `app_runtime` | não | privilégios de runtime, concedidos pelas migrations; sem `BYPASSRLS` |
 | `app_runtime_login` | sim (`app/db-password`) | conexão da aplicação; herda `app_runtime`; até 200 conexões, `statement_timeout` 60 s e `idle_in_transaction_session_timeout` 120 s |
+| `app_reference_loader` | não | grants só no schema `companyregistry` (V2700), sem `BYPASSRLS` e sem DDL; a V2700 **recusa** se o papel não existir |
+| `app_reference_loader_login` | sim (`app/db-reference-loader-password`) | job da base do CNPJ (ADR 0014); até 2 conexões, `statement_timeout` 30 min |
+
+Ambiente criado antes da base do CNPJ: rode o `bootstrap-roles` de novo **antes** da implantação que traz a V2700 (o script é idempotente e só cria o que falta; o segredo `app/db-reference-loader-password` vem de `provision-secrets.sh --env <env> generate`). Ligar o job (`company_registry_enabled = true`) é um passo à parte, depois de ajustar o disco do RDS (decisão 1836).
 
 **Conferir:** `operação 'bootstrap-roles' concluída` e, no grupo `/gestor-cobranca/<env>/run-command`, a saída `criação dos papéis da aplicação concluída`.
 

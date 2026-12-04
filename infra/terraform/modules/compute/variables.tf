@@ -572,6 +572,24 @@ variable "ingestion_pdf_bedrock_model_id" {
   }
 }
 
+variable "company_registry_enabled" {
+  description = "Liga o job mensal da base aberta do CNPJ (ADR 0014): lê o segredo app/db-reference-loader-password e baixa os dados abertos da Receita. Exige o papel app_reference_loader_login (db-admin.sh bootstrap-roles) e o disco do RDS ajustado."
+  type        = bool
+  default     = false
+}
+
+variable "company_registry_share_token" {
+  description = "Token público do compartilhamento dos dados abertos do CNPJ em arquivos.receitafederal.gov.br (a Receita troca de tempos em tempos)."
+  type        = string
+  default     = "gn672Ad4CF8N6TK"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9]{8,64}$", var.company_registry_share_token))
+    error_message = "company_registry_share_token: 8 a 64 caracteres alfanuméricos."
+  }
+}
+
 variable "helpdesk_tickets_enabled" {
   description = "Lê o segredo app/helpdesk-github-token na inicialização e liga a abertura de chamados no GitHub."
   type        = bool

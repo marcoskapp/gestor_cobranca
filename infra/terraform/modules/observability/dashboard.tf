@@ -194,5 +194,7 @@ locals {
     [for a in aws_cloudwatch_metric_alarm.provider : a.arn],      # decisão 1716
     [for a in concat(local.query_alarm_widgets.creditor_portal, local.creditor_portal_single_alarms) : a.arn],
     [for a in local.query_alarm_widgets.compliance : a.arn],
+    [aws_cloudwatch_metric_alarm.company_registry_stale.arn], # base do CNPJ (ADR 0014)
+    [for a in aws_cloudwatch_metric_alarm.company_registry : a.arn],
   )
 }

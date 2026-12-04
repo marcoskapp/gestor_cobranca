@@ -79,3 +79,18 @@ minimização; várias instâncias atrás do balanceador; sem serviço AWS novo.
   validação estrita, plausibilidade, troca atômica e uso só informativo (risco R-14).
 - Quadro de sócios e conferência de endereço e telefone ficam fora da F2; se voltarem, vêm por carga filtrada **por
   assessoria** (sob RLS), nunca em tabela global.
+
+**Adendo (04/12/2026, F2.1 construída; decisões 1830–1836).** Desenho detalhado em
+[companyregistry.md](../../tecnico/desenho/companyregistry.md), com a avaliação preventiva do `engenheiro-seguranca`
+(SEG-20261204-40 a -49) e o parecer do `arquiteto`:
+- `cnpj varchar(14) collate "C"` (e não `char(14)`), carga por faixas de prefixo, `TRUNCATE` com `lock_timeout` e
+  gatilhos que recusam escrita na tabela ativa;
+- a porta recebe `Collection<Document>` (até 1.000) e devolve o mês da base de cada resultado;
+- a troca **não** publica evento (decisão 1830): o `debt` compara o mês ativo com uma marca d'água por assessoria
+  (F2.2);
+- §7: o job roda nas instâncias da aplicação com o **mesmo papel do IAM** delas (acesso ao prefixo
+  `reference/companyregistry/` sem `DeleteObject`) e a credencial do loader fica no mesmo processo — o isolamento é o dos
+  grants do banco, dos gatilhos e da plausibilidade, não o do papel (risco residual R-16, aceite pendente);
+- ativação por ambiente com `company_registry_enabled` (decisão 1836); o disco do RDS precisa de folga além da
+  estimativa da ADR (~16 GB nas duas versões mais staging e temporários na carga), custo a aprovar na issue #31.
+

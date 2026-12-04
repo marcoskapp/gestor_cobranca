@@ -34,6 +34,17 @@ app:
     poll-interval: PT0.2S
   logging:
     dir: ${LOG_DIR:/var/lib/gestor-cobranca/logs}
+  # base do CNPJ com a fonte fictícia (CNPJs dos devedores PJ do sandbox; companyregistry.md §10)
+  companyregistry:
+    refresh:
+      enabled: true
+      cron: "0 */10 * * * *"
+    source:
+      provider: fixture
+    limits:
+      first-load-minimum: 1
+    loader:
+      password: ${REFERENCE_DB_PASSWORD:app_reference_loader_sandbox}
   storage:
     provider: filesystem
     local-root: ${STORAGE_LOCAL_ROOT:/var/lib/gestor-cobranca/storage}

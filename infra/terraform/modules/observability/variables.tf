@@ -190,3 +190,14 @@ variable "payment_provider_failed_threshold" {
     error_message = "O limiar precisa ser 1 ou mais (o alarme usa >=; 0 dispararia com contagem zero)."
   }
 }
+
+variable "company_registry_max_age_days" {
+  description = "Idade máxima (dias desde o mês de referência) da base aberta do CNPJ antes do alarme (companyregistry.md §9)."
+  type        = number
+  default     = 50
+
+  validation {
+    condition     = var.company_registry_max_age_days >= 35 && var.company_registry_max_age_days <= 90
+    error_message = "Use de 35 a 90 dias: a Receita publica uma vez por mês."
+  }
+}

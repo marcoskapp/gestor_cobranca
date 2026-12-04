@@ -90,6 +90,9 @@ locals {
     # primeiro administrador da plataforma (decisão 520); vazios = bootstrap desligado
     GC_PLATFORM_ADMIN_NAME = var.platform_admin_name == null ? "" : var.platform_admin_name
     GC_PLATFORM_CNPJ       = var.platform_cnpj == null ? "" : var.platform_cnpj
+    # base aberta do CNPJ (ADR 0014): job mensal desligado salvo com company_registry_enabled
+    GC_COMPANY_REGISTRY_ENABLED     = tostring(var.company_registry_enabled)
+    GC_COMPANY_REGISTRY_SHARE_TOKEN = var.company_registry_share_token
     # Pix (decisões 313 e 316)
     GC_PAYMENT_PIX_ALLOWED_HOSTS    = join(",", var.payment_pix_allowed_hosts)
     GC_PAYMENT_WEBHOOK_MTLS_ENABLED = tostring(var.payment_webhook_mtls_enabled)

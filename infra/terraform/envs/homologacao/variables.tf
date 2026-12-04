@@ -415,6 +415,18 @@ variable "ingestion_pdf_bedrock_model_id" {
   default     = "us.anthropic.claude-sonnet-5-5"
 }
 
+variable "company_registry_enabled" {
+  description = "Liga o job mensal da base aberta do CNPJ (ADR 0014; docs/tecnico/desenho/companyregistry.md)."
+  type        = bool
+  default     = false
+}
+
+variable "company_registry_share_token" {
+  description = "Token público do compartilhamento dos dados abertos do CNPJ na Receita; nulo = o padrão do módulo compute."
+  type        = string
+  default     = null
+}
+
 variable "helpdesk_tickets_enabled" {
   description = "Lê o segredo app/helpdesk-github-token na inicialização e liga a abertura de chamados no GitHub."
   type        = bool

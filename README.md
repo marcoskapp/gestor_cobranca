@@ -199,11 +199,11 @@ mvn test      # unitários e regras de arquitetura/modularidade
 mvn verify    # + integração (Testcontainers com PostgreSQL)
 ```
 
-Sem Docker, os testes de integração usam um PostgreSQL existente com os papéis já criados (`scripts/db/bootstrap-roles.sql`):
+Sem Docker, os testes de integração usam um PostgreSQL existente com os papéis já criados (`scripts/db/bootstrap-roles.sql`, com `-v reference_loader_password=...` para o papel do job da base do CNPJ):
 
 ```bash
 IT_DB_ADMIN_URL=jdbc:postgresql://localhost:5432/postgres IT_DB_ADMIN_USER=postgres IT_DB_ADMIN_PASSWORD=... \
-IT_DB_OWNER_PASSWORD=... IT_DB_RUNTIME_PASSWORD=... mvn verify
+IT_DB_OWNER_PASSWORD=... IT_DB_RUNTIME_PASSWORD=... IT_DB_REFERENCE_LOADER_PASSWORD=... mvn verify
 ```
 
 ## Fluxo de trabalho

@@ -518,6 +518,9 @@ nenhuma chamada externa.
 - **Testes**: `CompanyQualificationCalculatorTest` (critério e combinações), `CompanyQualificationServiceTest` (trava
   antes da conferência da anonimização e da contagem do teto) e `CompanyQualificationIT` (base legal, só PJ, escopo por
   credor, insolvência no resumo, auditoria, log de acesso, teto diário, leitura limitada, anonimização).
+- **F2**: a base de referência e a consulta (F2.1) estão no módulo `companyregistry`
+  ([companyregistry.md](companyregistry.md)); a verificação automática no `debt` (F2.2) segue a marca d'água por
+  assessoria da decisão 1830, sem evento.
 - **Pendências para a F2** (parecer do `arquiteto`, 02/12/2026): migration nova com `origin` (`MANUAL`/`AUTOMATIC`) e
   `source_snapshot` (data da base da Receita) em `company_verification`, com a precedência entre manual e automático
   no `CompanyQualificationCalculator`; e uma ADR, antes de começar, sobre onde guardar a base aberta do CNPJ (tabela

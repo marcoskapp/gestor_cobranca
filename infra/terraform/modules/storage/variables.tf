@@ -70,6 +70,17 @@ variable "app_discarded_noncurrent_expiration_days" {
   }
 }
 
+variable "app_reference_expiration_days" {
+  description = "Dias de guarda dos zips da base aberta do CNPJ no prefixo reference/ (decisão 1770: 70 dias)."
+  type        = number
+  default     = 70
+
+  validation {
+    condition     = var.app_reference_expiration_days >= 1 && var.app_reference_expiration_days <= 70
+    error_message = "Use de 1 a 70 dias: os zips trazem dados de contato de todas as empresas (decisão 1770)."
+  }
+}
+
 variable "alb_logs_expiration_days" {
   description = "Retenção dos access logs do ALB e dos logs de acesso do S3 (dias)."
   type        = number

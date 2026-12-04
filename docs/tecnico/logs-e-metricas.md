@@ -998,6 +998,26 @@ Pendência vencida: o item `debt.reversal_holds` de "Minhas pendências" conta c
 `app.debt.reversal-hold.overdue-after` (padrão 5 dias), exportada pelas métricas de envelhecimento do pendingwork
 (§3.11); sem alarme novo na AWS (dependeria de aprovação).
 
+### 5.y Base aberta do CNPJ (companyregistry; ADR 0014)
+
+Só números e códigos fechados: nenhuma métrica ou log traz CNPJ, linha do arquivo ou mensagem do banco
+([companyregistry.md](desenho/companyregistry.md) §9).
+
+| Métrica | Tipo | Tags | Uso |
+| --- | --- | --- | --- |
+| `companyregistry.snapshot.age_days` | gauge (por instância) | — | dias desde o mês de referência da base ativa (−1 sem base); alarme `company-registry-stale` pelo máximo |
+| `companyregistry.refresh.duration` | timer | `step` (download, staging, load, validation, activation) | duração de cada passo concluído |
+| `companyregistry.refresh.failures` | contador | `step` (download, staging, load, validation, activation, `run` = falha fora dos passos, como credencial do loader recusada), `code` (`RefreshFailure` ou o critério da plausibilidade) | falha de passo, republicação na Receita (`staging`/`SOURCE_CHANGED`) e mês recusado (`step=validation`) |
+| `companyregistry.download.bytes` | contador | — | bytes baixados da Receita |
+| `companyregistry.lookup` | contador | `outcome` (found, not_found) | CNPJs consultados pelo `debt` |
+| `companyregistry.source.refused` | contador | `reason` (invalid, host_not_allowed, internal_address) | chamada à Receita recusada pela guarda de saída (`securityAlert`) |
+
+Logs técnicos (sem CNPJ): `companyregistry.refresh.step` (passo, mês, duração, contagens), `companyregistry.refresh.failed`
+(passo, `code`, `SQLState`, classe da exceção, tentativa), `companyregistry.refresh.rejected` (critério, carregadas,
+rejeitadas; `securityAlert`), `companyregistry.refresh.activated`, `companyregistry.refresh.source_changed`,
+`companyregistry.refresh.staging_lost`, `companyregistry.refresh.run` (resultado de cada execução),
+`companyregistry.loader.disabled` e `companyregistry.source.refused`.
+
 ## 6. Alarmes com procedimento de resposta
 
 Os alarmes do CloudWatch são criados pelo módulo `observability` do Terraform (`gestor-cobranca-<env>-<alarme>`; lista
@@ -1198,3 +1218,34 @@ bloqueio ao original). Uma varredura rearma a reconferência todo dia e na subid
    incidente com risco ou dano relevante (comunicação à ANPD e ao titular, Res. CD/ANPD 15/2024) e informa o
    controlador (a assessoria ou o credor); peça a quem baixou que apague a cópia local e registre a confirmação.
 6. **Registre** a ocorrência (lote, causa, resultado e downloads) no acompanhamento da operação.
+
+### 6.6 Base aberta do CNPJ: `company-registry-stale`, `company-registry-refresh-failed`, `company-registry-month-rejected`
+
+Alarmes do módulo `companyregistry` (ADR 0014; [companyregistry.md](desenho/companyregistry.md) §6 e §9), só com o job
+ligado (`company_registry_enabled`). A consulta do `debt` continua respondendo pela base ativa enquanto o alarme durar.
+
+1. **Veja o estado** em `companyregistry.snapshot` (somente leitura pelo `app_runtime`): `status`, `failure_step`,
+   `failure_code`, `step_failures` e as contagens em `stats`. No log técnico, `companyregistry.refresh.failed` traz o
+   passo, o código e o `SQLState`.
+2. **`refresh-failed`** — por código:
+   * `SOURCE_UNAVAILABLE`, `FILE_MISSING`: Receita fora do ar ou mês ainda incompleto; o próximo dia retoma. Persistindo,
+     confira no navegador se o token do compartilhamento mudou e atualize `company_registry_share_token`.
+   * `SOURCE_REFUSED` (com `companyregistry.source.refused`): host fora da lista, redirecionamento ou endereço interno.
+     Trate como incidente de segurança (DNS ou rede) antes de qualquer ajuste.
+   * `SOURCE_CHANGED`: a Receita republicou arquivos durante o download; o download recomeça sozinho.
+   * `ZIP_INVALID`, `ZIP_LIMIT`, `ARCHIVE_MISMATCH`: arquivo corrompido, fora do formato ou adulterado no S3; não libere
+     o mês sem entender a causa (R-14).
+   * `LOCK_TIMEOUT`: leituras longas da base impediram o esvaziamento da tabela inativa; tenta de novo no dia seguinte.
+   * `ACTIVE_TABLE_PROTECTED`: a carga tentou escrever na tabela ativa (volta ao mês anterior durante a carga) — o
+     banco recusou; confira quem trocou o mês.
+   * `DATABASE_ERROR`, `UNEXPECTED`: veja o `SQLState` e o RDS (alarmes `rds-*`, disco livre).
+
+   Com 3 falhas seguidas no mesmo passo, o mês fica `FAILED` e não é retomado sozinho; até a tela da plataforma
+   (F2.3), o próximo mês da Receita é tentado normalmente.
+3. **`month-rejected`**: a validação de plausibilidade recusou o mês (código do critério em `failure_code`:
+   `TOO_FEW_ROWS`, `TOO_MANY_ROWS`, `TOO_MANY_REJECTED`, `ACTIVE_SHARE`, `WITHOUT_NATURE`). A base anterior continua.
+   Compare as contagens com o mês ativo antes de qualquer ação; o mês recusado não é repetido automaticamente.
+4. **`stale`**: a base tem mais de 50 dias. Normalmente vem depois de um dos dois acima; sem eles, confira se o job está
+   ligado e rodando (`companyregistry.refresh.run` diário) e se a credencial do loader foi aceita
+   (`companyregistry.loader.disabled` indica fonte ou senha ausente).
+
