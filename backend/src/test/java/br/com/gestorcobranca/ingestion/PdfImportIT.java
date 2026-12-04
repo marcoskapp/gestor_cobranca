@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.ingestion;
 
+import br.com.gestorcobranca.ingestion.application.port.in.ImportBatchUseCases.ReprocessCommand;
 import br.com.gestorcobranca.ingestion.application.port.in.ImportReviewUseCases;
 import br.com.gestorcobranca.ingestion.application.port.in.ImportReviewUseCases.ReviewView;
 import br.com.gestorcobranca.ingestion.application.port.in.PdfImportUseCases;
@@ -12,6 +13,7 @@ import br.com.gestorcobranca.ingestion.application.port.in.PdfImportUseCases.Sav
 import br.com.gestorcobranca.ingestion.application.port.in.PdfImportUseCases.UpdateMapCommand;
 import br.com.gestorcobranca.ingestion.application.port.in.PdfImportUseCases.UploadPdfCommand;
 import br.com.gestorcobranca.ingestion.application.port.out.PdfModelPort;
+import br.com.gestorcobranca.ingestion.application.service.IngestionTestHooks;
 import br.com.gestorcobranca.ingestion.domain.model.pdf.ExtractionMap;
 import br.com.gestorcobranca.ingestion.support.pdf.FakeDocuments;
 import br.com.gestorcobranca.ingestion.support.pdf.PdfFixtures;
@@ -22,9 +24,11 @@ import br.com.gestorcobranca.shared.domain.Ids;
 import br.com.gestorcobranca.shared.paging.PageQuery;
 import br.com.gestorcobranca.shared.security.Permission;
 import br.com.gestorcobranca.shared.storage.FileStorage;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.context.annotation.Import;
@@ -74,6 +78,8 @@ class PdfImportIT extends IngestionTestSupport {
     ImportReviewUseCases reviews;
     @Autowired
     FakePdfModel model;
+    @Autowired
+    ApplicationContext context;
 
     private final UUID ana = Ids.newId();
 
@@ -267,6 +273,36 @@ class PdfImportIT extends IngestionTestSupport {
         assertThat(review.batch().status()).isEqualTo("VALIDATED");
         assertThat(review.batch().counters().rowsRead()).isEqualTo(11);
         assertThat(review.batch().counters().rowsValid()).isEqualTo(11);
+
+        // SEG-20261202-04 (decisão 1791): o lote da conferência espera a reconferência do titular anonimizado — o PDF
+        // de origem fica retido (arquivo, páginas e títulos lidos); acabada a pendência, tudo volta
+        UUID canonical = review.batch().id();
+        system(() -> jdbcTemplate.update("update ingestion.import_batch set status = 'FAILED', finished_at = "
+                + "coalesce(finished_at, now()), subject_recheck_pending_since = now() where id = ?", canonical));
+        PdfImportView onHold = get(received.id());
+        assertThat(onHold.fileOnHold()).isTrue();
+        assertThat(onHold.fileAvailable()).isTrue();
+        // sem a leitura do PDF: sem páginas nem regiões, com o resumo gravado
+        assertThat(onHold.pageSizes()).isEmpty();
+        assertThat(onHold.regions()).isEmpty();
+        assertThat(onHold.summary()).isNotNull();
+        long accessBefore = count("select count(*) from shared.access_log where tenant_id = ? and details ->> 'resourceId' = ?",
+                tenant, received.id().toString());
+        for (ThrowingCallable call : List.<ThrowingCallable>of(
+                () -> asAna(() -> pdfImports.records(received.id(), RecordFilter.all(), PageQuery.of(0, 5))),
+                () -> asAna(() -> pdfImports.recordFacets(received.id(), RecordFilter.all())),
+                () -> asAna(() -> pdfImports.page(received.id(), 1)),
+                () -> system(() -> pdfImports.originalFile(received.id())))) {
+            assertThatThrownBy(call).isInstanceOfSatisfying(ConflictException.class,
+                    e -> assertThat(e.code()).isEqualTo("pdf_import.file_on_hold"));
+        }
+        // recusas sem registro de acesso (download, página ou títulos)
+        assertThat(count("select count(*) from shared.access_log where tenant_id = ? and details ->> 'resourceId' = ?",
+                tenant, received.id().toString())).isEqualTo(accessBefore);
+        system(() -> jdbcTemplate.update("update ingestion.import_batch set status = 'VALIDATED', "
+                + "subject_recheck_pending_since = null where id = ?", canonical));
+        assertThat(get(received.id()).fileOnHold()).isFalse();
+        assertThat(asAna(() -> pdfImports.page(received.id(), 1)).content()).startsWith((byte) 0x89);
         assertThat(count("select count(*) from shared.business_event where tenant_id = ? and event_type = 'pdf_import.imported'",
                 tenant)).isEqualTo(1);
         assertThat(count("select count(*) from shared.audit_event where tenant_id = ? and action = 'pdf_import.approved'",
@@ -343,6 +379,31 @@ class PdfImportIT extends IngestionTestSupport {
         assertThat(approved.status()).isEqualTo("APPROVED");
         runJobs();
         assertThat(asAna(() -> reviews.get(approved.reviewId())).batch().counters().rowsValid()).isEqualTo(2);
+
+        // SEG-20261204-01: o reprocessamento do lote canônico não tem conferência, mas é do mesmo conteúdo — marcado
+        // (reconferência do titular pendente), ele também retém o PDF de origem
+        UUID canonical = asAna(() -> reviews.get(approved.reviewId())).batch().id();
+        UUID reprocessed = asAna(() -> batches.reprocess(canonical, new ReprocessCommand("VALIDATE_ONLY", null))).id();
+        assertThat(count("select count(*) from ingestion.import_batch where id = ? and review_id is null", reprocessed))
+                .isEqualTo(1);
+        system(() -> jdbcTemplate.update("update ingestion.import_batch set status = 'FAILED', finished_at = now(), "
+                + "subject_recheck_pending_since = now() where id = ?", reprocessed));
+        assertThat(get(received.id()).fileOnHold()).isTrue();
+        assertThatThrownBy(() -> system(() -> pdfImports.originalFile(received.id())))
+                .isInstanceOfSatisfying(ConflictException.class,
+                        e -> assertThat(e.code()).isEqualTo("pdf_import.file_on_hold"));
+
+        // SEG-20261204-02: achada nele a linha do titular, o bloqueio estendido ao canônico põe o PDF na remoção
+        system(() -> jdbcTemplate.update("update ingestion.import_batch set subject_recheck_pending_since = null, "
+                + "blocked_reason = 'SUBJECT_ANONYMIZED', blocked_at = now() where id = ?", reprocessed));
+        IngestionTestHooks.runPendingErasureJob(context, tenant, reprocessed);
+        assertThat(count("select count(*) from ingestion.import_batch where id = ? and blocked_reason is not null",
+                canonical)).isEqualTo(1);
+        assertThat(count("select count(*) from ingestion.pdf_import where id = ? and file_key is null", received.id()))
+                .isEqualTo(1);
+        assertThatThrownBy(() -> system(() -> pdfImports.originalFile(received.id())))
+                .isInstanceOfSatisfying(BusinessRuleException.class,
+                        e -> assertThat(e.code()).isEqualTo("pdf_import.file_deleted"));
     }
 
     @Test

@@ -52,7 +52,7 @@ const POLL_MS = 3000;
     }
     @if (current(); as v) {
       <app-page-header title="Importação PDF inteligente" [subtitle]="v.fileName + ' · ' + creditors.name(v.creditorId) + ' · ' + portfolios.name(v.portfolioId)">
-        @if (canSensitive() && v.fileAvailable) {
+        @if (canSensitive() && v.fileAvailable && !v.fileOnHold) {
           <button class="btn btn-outline-secondary" type="button" (click)="download(v)"><app-icon name="download" /> PDF original</button>
         }
         @if (canExecute() && editable() && v.textLayer && v.status !== 'MAPPING') {
@@ -148,6 +148,8 @@ const POLL_MS = 3000;
                 </tbody>
               </table>
             </div>
+          } @else if (v.fileOnHold) {
+            <p class="app-muted pd-small">A comparação com os totais impressos no PDF volta quando o PDF for liberado.</p>
           } @else {
             <p class="app-muted pd-small">O mapa não indica totais impressos no documento: confira a soma com cuidado na conferência de grandes totais.</p>
           }
@@ -168,7 +170,15 @@ const POLL_MS = 3000;
         </section>
       }
 
-      @if (v.status === 'AWAITING_VALIDATION' || v.status === 'APPROVED' || v.status === 'AWAITING_MAP') {
+      @if (v.fileOnHold) {
+        <section class="app-card" aria-labelledby="pd-hold" data-testid="pdf-file-on-hold">
+          <h2 class="app-card__title" id="pd-hold"><app-icon name="hourglass-top" /> PDF, páginas e títulos indisponíveis por enquanto</h2>
+          <p class="mb-0">
+            O sistema está conferindo se este lote traz um titular com dados eliminados (LGPD). Se trouxer, o PDF é descartado;
+            se não, o PDF, as páginas e os títulos voltam a aparecer quando você abrir esta importação de novo.
+          </p>
+        </section>
+      } @else if (v.status === 'AWAITING_VALIDATION' || v.status === 'APPROVED' || v.status === 'AWAITING_MAP') {
         <div class="pd-layout app-columns">
           <section class="app-card pd-pdf" aria-label="PDF">
             @if (!canSeePages() && v.fileAvailable) {
@@ -225,7 +235,7 @@ const POLL_MS = 3000;
         </div>
       }
 
-      @if (v.summary && (v.status === 'AWAITING_VALIDATION' || v.status === 'APPROVED')) {
+      @if (v.summary && (v.status === 'AWAITING_VALIDATION' || v.status === 'APPROVED') && !v.fileOnHold) {
         <app-pdf-records-table [view]="v" [canExecute]="canExecute()" (focused)="focus($event)" (changed)="replace($event)" (stale)="resource.reload()" />
       }
 
@@ -572,6 +582,10 @@ export class PdfImportDetail {
   }
 
   protected download(v: PdfImportView): void {
-    this.api.downloadOriginal(v.id, v.fileName).subscribe((name) => this.notifications.success(`PDF baixado (${name}).`));
+    // recusado (ex.: o PDF ficou retido depois que a tela abriu): recarrega para o aviso aparecer no lugar do botão
+    this.api.downloadOriginal(v.id, v.fileName).subscribe({
+      next: (name) => this.notifications.success(`PDF baixado (${name}).`),
+      error: () => this.resource.reload(),
+    });
   }
 }

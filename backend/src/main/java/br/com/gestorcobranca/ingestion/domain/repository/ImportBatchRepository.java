@@ -45,6 +45,13 @@ public interface ImportBatchRepository {
      */
     List<UUID> findIdsSubjectRecheckPendingSince(java.time.Instant before, org.springframework.data.domain.Limit limit);
 
+    /**
+     * Algum lote do credor que espera a reconferência do titular anonimizado (decisão 1626) tem o mesmo conteúdo: é da
+     * conferência {@code reviewId}, tem o conteúdo {@code fileSha256} ou o de um lote dessa conferência (arquivo retido,
+     * SEG-20261202-04, decisão 1791). Parâmetros nulos não casam.
+     */
+    boolean existsSubjectRecheckPendingForContent(UUID creditorId, UUID reviewId, String fileSha256);
+
     /** Algum lote do credor com este conteúdo foi bloqueado (reenvio recusado). */
     boolean existsByCreditorIdAndFileSha256AndBlockedReasonIsNotNull(UUID creditorId, String fileSha256);
 

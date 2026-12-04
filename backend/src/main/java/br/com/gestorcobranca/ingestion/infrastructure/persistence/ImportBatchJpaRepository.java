@@ -56,6 +56,16 @@ interface ImportBatchJpaRepository extends JpaRepository<ImportBatch, UUID>, Jpa
     List<ImportBatch> findAllByIdInForUpdate(@Param("ids") Collection<UUID> ids);
 
     @Override
+    @Query("""
+            select count(b) > 0 from ImportBatch b
+            where b.subjectRecheckPendingSince is not null and b.creditorId = :creditorId
+              and (b.reviewId = :reviewId or b.fileSha256 = :fileSha256
+                   or b.fileSha256 in (select r.fileSha256 from ImportBatch r where r.reviewId = :reviewId))
+            """)
+    boolean existsSubjectRecheckPendingForContent(@Param("creditorId") UUID creditorId, @Param("reviewId") UUID reviewId,
+                                                  @Param("fileSha256") String fileSha256);
+
+    @Override
     boolean existsByCreditorIdAndFileSha256AndBlockedReasonIsNotNull(UUID creditorId, String fileSha256);
 
     @Override

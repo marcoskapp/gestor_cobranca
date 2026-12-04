@@ -1018,7 +1018,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'ingestion.pdf-import',
-    version: 4,
+    version: 5,
     path: '/importacao/pdf/:id',
     tourId: 'ingestion.pdf-import',
     changes: [
@@ -1031,6 +1031,7 @@ export const SCREENS: readonly ScreenGuide[] = [
       },
       { version: 3, items: ['"Descartar importação" foi para o menu "Mais ações" (⋯), separado das demais ações; o motivo continua obrigatório.'] },
       { version: 4, items: ['Com o mapa salvo do credor em uso, "Salvar mapa" não aparece (não há o que salvar); ajuste o mapa para salvar uma versão nova, que agora substitui a anterior sem erro.'] },
+      { version: 5, items: ['Enquanto o sistema confere se o lote traz um titular com dados eliminados (LGPD), o PDF original, as páginas e os títulos lidos ficam indisponíveis, com o aviso no lugar deles.'] },
     ],
   },
   {
@@ -1045,7 +1046,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'ingestion.batch-detail',
-    version: 7,
+    version: 8,
     path: '/importacao/:id',
     tourId: 'ingestion.batch-detail',
     changes: [
@@ -1061,6 +1062,7 @@ export const SCREENS: readonly ScreenGuide[] = [
         ],
       },
       { version: 7, items: ['"Ver títulos zerados ou suspensos por esta carga" abre as baixas informadas pelo credor filtradas por este lote (para quem consulta pagamentos).'] },
+      { version: 8, items: ['Enquanto o sistema confere se o arquivo traz um titular com dados eliminados (LGPD), "Arquivo original" fica indisponível, com o aviso no recebimento.'] },
     ],
   },
   {

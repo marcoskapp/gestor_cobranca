@@ -51,6 +51,7 @@ export function previewBatch(overrides: Partial<ImportBatchView> = {}): ImportBa
     fileDeletedAt: null,
     blockedReason: null,
     blockedAt: null,
+    fileOnHold: false,
     ...overrides,
   };
 }
