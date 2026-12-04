@@ -47,8 +47,13 @@ locals {
     ] },
     { title = "RDS: armazenamento e memoria livres", x = 16, y = 12, w = 8, metrics = [
       concat(["AWS/RDS", "FreeStorageSpace"], local.rds_dim, [{ stat = "Minimum", label = "Disco livre" }]),
-      concat(["AWS/RDS", "FreeableMemory"], local.rds_dim, [{ stat = "Minimum", label = "Memoria livre", yAxis = "right" }]),
-    ] },
+      concat(["AWS/RDS", "FreeableMemory"], local.rds_dim, [{ stat = "Minimum", label = "Memoria livre (minima)", yAxis = "right" }]),
+      concat(["AWS/RDS", "FreeableMemory"], local.rds_dim, [{
+        stat = aws_cloudwatch_metric_alarm.rds_freeable_memory.statistic, label = "Memoria livre (media, como o alarme)", yAxis = "right"
+      }]),
+      ], annotations = { horizontal = [{
+        label = "Alarme memoria livre", value = aws_cloudwatch_metric_alarm.rds_freeable_memory.threshold, yAxis = "right"
+    }] } },
     { title = "Jobs e eventos", x = 0, y = 18, w = 12, metrics = [
       concat([var.metrics_namespace, "jobs.pending.value"], local.app_dim, [{ stat = "Maximum", label = "Jobs pendentes" }]),
       concat([var.metrics_namespace, "jobs.dead.value"], local.app_dim, [{ stat = "Maximum", label = "Jobs DEAD" }]),
@@ -61,7 +66,71 @@ locals {
       [local.logs_namespace, "access.token_reuse", "env", var.environment, { stat = "Sum", label = "Reuso de token" }],
       [local.logs_namespace, "technical.errors", "env", var.environment, { stat = "Sum", label = "Erros tecnicos (log)" }],
     ] },
+    # Mesma consulta do Metrics Insights e mesmo período de cada alarme (decisões 1715 e 1716): o gráfico mostra
+    # exatamente o que o alarme avalia, sem dimensão de assessoria, credor ou devedor (RS-93).
+    { title = "Portal do devedor (alarmes)", x = 0, y = 24, w = 12, metrics = [
+      for k, a in aws_cloudwatch_metric_alarm.debtor_portal : [{
+        expression = one(a.metric_query).expression
+        id         = "debtor_${replace(k, "-", "_")}"
+        label      = "${k} (${local.window_label[one(a.metric_query).period]})"
+        period     = one(a.metric_query).period
+      }]
+    ] },
+    { title = "Recusa dos provedores (alarmes)", x = 12, y = 24, w = 12, metrics = [
+      for k, a in aws_cloudwatch_metric_alarm.provider : [{
+        expression = one(a.metric_query).expression
+        id         = replace(k, "-", "_")
+        label      = "${k} (${local.window_label[one(a.metric_query).period]})"
+        period     = one(a.metric_query).period
+      }]
+    ] },
+    { title = "Portal do credor (alarmes)", x = 0, y = 30, w = 16, metrics = concat(local.query_alarm_series.creditor_portal, [
+      for a in local.creditor_portal_single_alarms :
+      concat([a.namespace, a.metric_name], flatten([for k, v in a.dimensions : [k, v]]), [{
+        stat = a.statistic, period = a.period, label = "${trimprefix(a.alarm_name, "${local.alarm_prefix}-")} (${local.window_label[a.period]})"
+      }])
+    ]) },
+    { title = "Compliance (alarmes)", x = 16, y = 30, w = 8, metrics = local.query_alarm_series.compliance },
   ]
+}
+
+# Séries dos alarmes de metric math (portal do credor e compliance), tiradas das próprias consultas dos alarmes: as
+# métricas de base entram ocultas (com o id que a expressão usa) e as expressões aparecem, no período das métricas do
+# alarme — o gráfico soma exatamente o que o alarme soma. Condição 0/1 (IF) no eixo direito, para não achatar as
+# contagens. Alarmes de métrica única (filtros do log de acesso) entram como a própria métrica, no período do alarme.
+# Após o apply, o provider devolve expression "" e metric vazio onde o plano tem null: os filtros cobrem os dois, e as
+# consultas são percorridas por id (ordem de chave), não pela ordem do conjunto metric_query, que muda com o conteúdo.
+# Dimensões só application/env e as técnicas (fonte, operação, eventType): nunca assessoria, credor ou pessoa (RS-93).
+locals {
+  window_label = { 300 = "5 min", 900 = "15 min", 3600 = "1 h" }
+
+  query_alarm_widgets = {
+    creditor_portal = [
+      aws_cloudwatch_metric_alarm.creditor_home_sources_unavailable,
+      aws_cloudwatch_metric_alarm.creditor_rate_limited,
+    ]
+    compliance = [aws_cloudwatch_metric_alarm.erased_subject_returns_refused]
+  }
+  creditor_portal_single_alarms = concat(
+    [for a in aws_cloudwatch_metric_alarm.creditor_auth_failures : a],
+    [aws_cloudwatch_metric_alarm.creditor_scope_denied],
+  )
+
+  query_alarm_series = { for w, alarms in local.query_alarm_widgets : w => concat(
+    concat([for a in alarms : [
+      for id, q in { for m in a.metric_query : m.id => m } : [merge({
+        expression = q.expression
+        id         = id
+        label      = "${q.label} (${local.window_label[max([for m in a.metric_query : one(m.metric).period if length(m.metric) > 0]...)]})"
+        period     = max([for m in a.metric_query : one(m.metric).period if length(m.metric) > 0]...)
+      }, startswith(q.expression, "IF(") ? { yAxis = "right" } : {})] if q.expression != null && q.expression != ""
+    ]]...),
+    concat([for a in alarms : [
+      for id, q in { for m in a.metric_query : m.id => m } : concat([one(q.metric).namespace, one(q.metric).metric_name],
+        flatten([for k, v in one(q.metric).dimensions : [k, v]]),
+      [{ id = id, stat = one(q.metric).stat, period = one(q.metric).period, visible = false }]) if length(q.metric) > 0
+    ]]...),
+  ) }
 }
 
 resource "aws_cloudwatch_dashboard" "operational" {
@@ -84,9 +153,9 @@ resource "aws_cloudwatch_dashboard" "operational" {
       [{
         type   = "alarm"
         x      = 0
-        y      = 24
+        y      = 36
         width  = 24
-        height = 4
+        height = 6
         properties = {
           title  = "Alarmes"
           alarms = local.dashboard_alarm_arns
@@ -97,7 +166,7 @@ resource "aws_cloudwatch_dashboard" "operational" {
 }
 
 locals {
-  dashboard_alarm_arns = [
+  dashboard_alarm_arns = concat([
     aws_cloudwatch_metric_alarm.alb_5xx_rate.arn,
     aws_cloudwatch_metric_alarm.alb_latency_p95.arn,
     aws_cloudwatch_metric_alarm.unhealthy_hosts.arn,
@@ -105,6 +174,7 @@ locals {
     aws_cloudwatch_metric_alarm.rds_cpu.arn,
     aws_cloudwatch_metric_alarm.rds_connections.arn,
     aws_cloudwatch_metric_alarm.rds_free_storage.arn,
+    aws_cloudwatch_metric_alarm.rds_freeable_memory.arn,
     aws_cloudwatch_metric_alarm.jobs_dead.arn,
     aws_cloudwatch_metric_alarm.events_incomplete_growth.arn,
     aws_cloudwatch_metric_alarm.access_log_write_failures.arn,
@@ -119,5 +189,10 @@ locals {
     aws_cloudwatch_metric_alarm.telephony_bridge_interrupted.arn,
     aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.arn,
     aws_cloudwatch_metric_alarm.ingestion_subject_recheck_rearm_error.arn,
-  ]
+    ],
+    [for a in aws_cloudwatch_metric_alarm.debtor_portal : a.arn], # decisão 1715
+    [for a in aws_cloudwatch_metric_alarm.provider : a.arn],      # decisão 1716
+    [for a in concat(local.query_alarm_widgets.creditor_portal, local.creditor_portal_single_alarms) : a.arn],
+    [for a in local.query_alarm_widgets.compliance : a.arn],
+  )
 }

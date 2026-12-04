@@ -157,3 +157,36 @@ variable "extra_alarm_action_arns" {
   type        = list(string)
   default     = []
 }
+
+variable "messaging_provider_rejected_threshold" {
+  description = "Mensagens recusadas pelo provedor (WhatsApp, e-mail) em 15 min que disparam o alarme (todas as assessorias, canais e provedores; decisão 1716). Para mudar num ambiente, exponha a variável em envs/<ambiente>."
+  type        = number
+  default     = 50
+
+  validation {
+    condition     = var.messaging_provider_rejected_threshold >= 1
+    error_message = "O limiar precisa ser 1 ou mais (o alarme usa >=; 0 dispararia com contagem zero)."
+  }
+}
+
+variable "messaging_provider_transient_threshold" {
+  description = "Falhas transitórias de envio ao provedor de mensagens por período de 15 min, em 2 períodos seguidos, que disparam o alarme (cada nova tentativa conta; decisão 1716). Para mudar num ambiente, exponha a variável em envs/<ambiente>."
+  type        = number
+  default     = 20
+
+  validation {
+    condition     = var.messaging_provider_transient_threshold >= 1
+    error_message = "O limiar precisa ser 1 ou mais (o alarme usa >=; 0 dispararia com contagem zero)."
+  }
+}
+
+variable "payment_provider_failed_threshold" {
+  description = "Cobranças Pix encerradas como FAILED no registro em 15 min que disparam o alarme (decisão 1716). Para mudar num ambiente, exponha a variável em envs/<ambiente>."
+  type        = number
+  default     = 3
+
+  validation {
+    condition     = var.payment_provider_failed_threshold >= 1
+    error_message = "O limiar precisa ser 1 ou mais (o alarme usa >=; 0 dispararia com contagem zero)."
+  }
+}

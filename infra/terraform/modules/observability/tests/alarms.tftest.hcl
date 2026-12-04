@@ -46,6 +46,12 @@ override_resource {
   values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:ingestion-subject-recheck-rearm-error" }
 }
 
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.rds_freeable_memory
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:rds-freeable-memory" }
+}
+
 variables {
   name_prefix              = "gestor-cobranca-homologacao"
   environment              = "homologacao"
@@ -226,5 +232,27 @@ run "grupos_de_log" {
   assert {
     condition     = alltrue([for g in aws_cloudwatch_log_group.app : g.skip_destroy])
     error_message = "logs de negócio e de acesso são evidência: um destroy não apaga os grupos"
+  }
+}
+
+# Memória livre do RDS no painel: o alarme no widget "Alarmes" e o limiar dele como linha no gráfico do RDS.
+run "memoria_livre_do_rds_no_painel" {
+  command = plan
+
+  assert {
+    condition     = strcontains(aws_cloudwatch_dashboard.operational.dashboard_body, "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:rds-freeable-memory")
+    error_message = "o alarme de memória livre do RDS aparece no widget de alarmes do painel"
+  }
+  assert {
+    condition = one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets :
+      w.properties.annotations.horizontal[0].value if w.type == "metric" && w.properties.title == "RDS: armazenamento e memoria livres"
+    ]) == aws_cloudwatch_metric_alarm.rds_freeable_memory.threshold
+    error_message = "o limiar do alarme aparece como linha no gráfico de memória livre do RDS"
+  }
+  assert {
+    condition = contains([for m in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets :
+      w.properties.metrics if w.type == "metric" && w.properties.title == "RDS: armazenamento e memoria livres"]) :
+    m[length(m) - 1].stat if m[1] == "FreeableMemory"], aws_cloudwatch_metric_alarm.rds_freeable_memory.statistic)
+    error_message = "o gráfico traz a memória livre na mesma estatística que o alarme avalia, para comparar com a linha"
   }
 }

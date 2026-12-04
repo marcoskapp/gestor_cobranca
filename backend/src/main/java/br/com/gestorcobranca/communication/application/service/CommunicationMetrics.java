@@ -32,7 +32,12 @@ class CommunicationMetrics {
                 "reason", reason).increment();
     }
 
-    /** @param outcome accepted, rejected, transient, blocked, exhausted, account_unavailable */
+    /**
+     * Alarmes messaging-provider-rejected e -transient (decisão 1716) filtram por {@code outcome}; tags fixadas em
+     * CommunicationMetricsTest.
+     *
+     * @param outcome accepted, rejected, transient, blocked, account_unavailable, whatsapp_window_closed
+     */
     void sendAttempt(String channel, String provider, String outcome) {
         registry.counter("communication.send.attempts", "channel", channel, "provider", provider, "outcome", outcome)
                 .increment();

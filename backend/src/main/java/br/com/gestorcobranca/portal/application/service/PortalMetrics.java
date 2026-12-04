@@ -67,12 +67,12 @@ class PortalMetrics {
         registry.counter("portal.agreements.formalized", "plan", plan).increment();
     }
 
-    /** {@code outcome}: ISSUED, REUSED, FAILED. */
     /** Confirmação do representante da empresa: CONFIRMED, UNCONFIRMED ou LOCKED (sem dado pessoal). */
     void representative(String outcome) {
         registry.counter("portal.representative", "outcome", outcome).increment();
     }
 
+    /** {@code outcome}: ISSUED, REUSED, FAILED. */
     void pix(String outcome) {
         registry.counter("portal.pix", "outcome", outcome).increment();
     }

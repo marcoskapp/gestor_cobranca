@@ -9,6 +9,13 @@ mock_provider "aws" {
   mock_resource "aws_cloudwatch_metric_alarm" { defaults = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:outro" } }
 }
 
+# ARNs próprios (o mock dá o mesmo ARN a todos os alarmes): o painel precisa listar cada um.
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.erased_subject_returns_refused
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:erased-subject" }
+}
+
 variables {
   name_prefix              = "gestor-cobranca-homologacao"
   environment              = "homologacao"
@@ -40,5 +47,24 @@ run "alarme_do_retorno_de_titular_eliminado" {
     condition = alltrue([for q in aws_cloudwatch_metric_alarm.erased_subject_returns_refused.metric_query :
     alltrue([for m in q.metric : !contains(keys(m.dimensions), "creditor") && !contains(keys(m.dimensions), "document")])])
     error_message = "Sem dimensão de credor ou documento."
+  }
+}
+
+# Painel operacional: o alarme no widget "Alarmes" e um gráfico com a mesma soma por fonte, em janelas de 1 hora.
+run "painel_de_compliance" {
+  command = plan
+
+  assert {
+    condition     = length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:erased-subject"]) == 1
+    error_message = "o alarme de retorno recusado de titular eliminado no widget de alarmes do painel"
+  }
+  assert {
+    condition     = [for m in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.metrics if w.type == "metric" && w.properties.title == "Compliance (alarmes)"]) : m[0].id if length(m) == 1] == ["refused"]
+    error_message = "a soma do alarme aparece no gráfico"
+  }
+  assert {
+    condition = (toset([for m in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.metrics if w.type == "metric" && w.properties.title == "Compliance (alarmes)"]) : m[length(m) - 1].id if length(m) > 1 && try(m[length(m) - 1].visible, true) == false]) == toset(["src_import", "src_debtor_form", "src_co_obligor_form"])
+    && alltrue([for m in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.metrics if w.type == "metric" && w.properties.title == "Compliance (alarmes)"]) : m[length(m) - 1].period == one(distinct([for q in aws_cloudwatch_metric_alarm.erased_subject_returns_refused.metric_query : one(q.metric).period if length(q.metric) > 0]))]))
+    error_message = "as três fontes ocultas, com o id da expressão, e tudo no período das métricas do alarme (1 hora)"
   }
 }

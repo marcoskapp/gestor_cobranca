@@ -796,6 +796,8 @@ Criados pelo módulo `observability`, com nome `gestor-cobranca-<env>-<alarme>`:
 | Importação | `ingestion-subject-recheck-dead` (reconferência adiada do titular anonimizado esgotou as tentativas: lote encerrado como falho sem bloqueio, > 0 em 5 min) e `ingestion-subject-recheck-rearm-error` (a varredura diária que rearma essa reconferência falhou, > 0 em 5 min); o que fazer: [logs-e-metricas.md §6.5](../logs-e-metricas.md) |
 | Segurança | `login-failure-anomaly` (anomalia de `LOGIN_FAILURE`), `token-reuse` (reuso de refresh token) |
 | Portal do credor | `creditor-home-sources-unavailable` (fontes do Início fora em mais da metade das aberturas, por 15 min), `creditor-rate-limited` (> 50 recusas por limite em 5 min), `creditor-login-failure` (≥ 20/5 min), `creditor-login-blocked` (≥ 3/15 min), `creditor-mfa-failure` (≥ 5/15 min), `creditor-scope-denied` (≥ 5 `SCOPE_DENIED` do credor em 5 min); o que fazer: [logs-e-metricas.md §6.2](../logs-e-metricas.md) |
+| Portal do devedor | `debtor-rate-limited` (≥ 50 recusas por limite em 15 min), `debtor-login-invalid` (≥ 30 códigos/links recusados em 15 min), `debtor-code-decoy` (≥ 30 pedidos de código sem cadastro em 15 min), `debtor-codes-not-delivered` (≥ 10 códigos recusados antes do envio em 15 min), `debtor-representative-unconfirmed` (≥ 10/15 min), `debtor-pix-failed` (≥ 3/15 min), `debtor-service-requests-undelivered` (≥ 3/1 h), `debtor-job-failures` (≥ 1/15 min); o que fazer: [logs-e-metricas.md §6.3](../logs-e-metricas.md) |
+| Provedores externos | `messaging-provider-rejected` (≥ 50 mensagens recusadas pelo provedor em 15 min), `messaging-provider-transient` (≥ 20 falhas transitórias em cada um de 2 períodos de 15 min), `payment-provider-failed` (≥ 3 cobranças encerradas como FAILED no registro em 15 min: recusa do PSP ou conta Pix inativa ou sem certificado); limiares nas variáveis `messaging_provider_*_threshold` e `payment_provider_failed_threshold` do módulo (para mudar num ambiente, exponha em `envs/<ambiente>`); o que fazer: [logs-e-metricas.md §6.4](../logs-e-metricas.md) |
 
 Na ativação, confira os filtros do portal do credor com `aws logs test-metric-filter` (o teste do Terraform não avalia
 o padrão): uma linha fictícia de `LOGIN_FAILURE` com `route` `/api/creditor/v1/auth/mfa`, uma de `MFA_FAILURE` em
@@ -804,7 +806,10 @@ o padrão): uma linha fictícia de `LOGIN_FAILURE` com `route` `/api/creditor/v1
 `alb-5xx-rate` e `unhealthy-hosts` são os alarmes de **reversão automática** do instance refresh (`terraform output rollback_alarm_names`).
 
 - **Notificação:** só com `enable_sns_notifications = true` e `alarm_email_endpoints` **[requer aprovação]**. Sem SNS, os alarmes aparecem apenas no console e no painel. Para produção, aprove o SNS (§1.7).
-- **Painel:** `gestor-cobranca-<env>-operacional`.
+- **Painel:** `gestor-cobranca-<env>-operacional`. Depois do primeiro apply, rode `terraform plan` de novo e confirme que
+  o painel não muda (os gráficos dos alarmes leem as consultas dos próprios alarmes). Abra os gráficos "Portal do devedor
+  (alarmes)" e "Recusa dos provedores (alarmes)" com intervalos de 3 horas e de 1 dia: são consultas do Metrics Insights,
+  e um gráfico vazio no intervalo longo indica limite de histórico da consulta (registre em logs-e-metricas.md §6.3).
 - **Depois de um autoscaling de armazenamento do RDS**, atualize `db_allocated_storage_gib` para o novo tamanho, porque o limiar de espaço livre é calculado sobre ele.
 
 ### 8.2 Logs técnicos × de negócio × de acesso

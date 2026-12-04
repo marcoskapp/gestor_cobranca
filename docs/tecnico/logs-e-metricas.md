@@ -774,7 +774,7 @@ fields @timestamp, tenantId, callId, instance, process
 | `ingestion.review.commits{approval}`, `ingestion.review.approvals{decision}`, `ingestion.review.analysis.duration{outcome}` | efetivações (com/sem aprovação), decisões da segunda pessoa e duração da análise de valores |
 | `ingestion.rows{mode,outcome=excluded}` | linhas excluídas na conferência e puladas na importação |
 | `ingestion.rows.rejected{reason=erasure_request}` | linhas recusadas porque o devedor ou um coobrigado é titular eliminado a pedido (decisão 1471): por bloco, só na importação, ou na criação do devedor (corrida com a eliminação); também contam em `ingestion.rows{outcome=rejected}` |
-| `compliance.erased_subject.returns_refused{source}` | tentativas de retorno do titular eliminado a pedido registradas (uma por pedido reconhecido; `import`, `debtor_form`, `co_obligor_form`). Alarme `erased-subject-returns-refused`: mais de 10 em 1 hora, somadas as origens (decisão 1608) |
+| `compliance.erased_subject.returns_refused{source}` | tentativas de retorno do titular eliminado a pedido registradas (uma por pedido reconhecido; `import`, `debtor_form`, `co_obligor_form`). Alarme `erased-subject-returns-refused`: mais de 10 em 1 hora, somadas as origens (decisão 1608); no painel operacional, no widget "Alarmes" e no gráfico "Compliance (alarmes)" (a mesma soma, em janelas de 1 hora) |
 | `ingestion.rows.rejected{reason=subject_anonymized}` | linhas recusadas porque o título ou o contrato, no credor, é de titular anonimizado — por bloco, no `RowWriter` ou no debt (decisões 1470 e 1477); também contam em `ingestion.rows{outcome=rejected}` |
 | `ingestion.pdf.received{channel,layer}`, `ingestion.pdf.pages{layer}`, `ingestion.pdf.rejected{reason}` | PDFs recebidos (com texto × imagem), distribuição de páginas e recusas (`pdf_import.password_protected`, `pdf_import.javascript`, `pdf_import.malformed`, `pdf_import.too_many_pages`…) |
 | `ingestion.pdf.mapping{origin,outcome}`, `ingestion.pdf.mapping.duration{origin,outcome}` | mapas por origem (`AI`, `TEMPLATE`, `VISUAL`, `NONE`) e se os totais do documento conferiram; **taxa de reaproveitamento** = `origin=TEMPLATE` ÷ total; `outcome=discarded`: a IA respondeu, mas a importação saiu do mapeamento durante a chamada (descartada), e o resultado foi ignorado (decisão 869) |
@@ -806,7 +806,7 @@ fields @timestamp, tenantId, callId, instance, process
 | `negotiation.installments.overdue` | parcelas que entraram em atraso |
 | `negotiation.agreement.break_evaluations{outcome}` | acordos que atingiram a regra de quebra no job: BREAK, BREAK_SUSPENSION_USED (pagamento em revisão, mas a parcela já teve suspensão encerrada por recusa/prazo), SUSPEND, HOLD_SUSPENDED, HOLD_GRACE (carência após recusa), DEFER_IN_TRANSIT (pagamento confirmado ainda em baixa) |
 | `negotiation.agreement.break_suspensions{event,reason}`, `negotiation.agreement.break_suspension.days{reason}` | suspensões da quebra iniciadas (`STARTED`) e encerradas (`ENDED` por APPROVED, REJECTED, DEADLINE, AGREEMENT_ENDED) e duração em dias; DEADLINE crescente = fila de revisão parada (WARN técnico a cada fim pelo prazo) |
-| `payment.instructions{type,outcome}` | instruções: `created`, `reused`, `registered`, `failed`, `expired`, `cancelled`, `provider_cancelled`, `provider_cancel_refused`, `provider_unavailable` |
+| `payment.instructions{type,outcome}` | instruções: `created`, `reused`, `registered`, `failed`, `expired`, `cancelled`, `provider_cancelled`, `provider_cancel_refused`, `provider_unavailable` — `failed` (registro encerrado: recusa do PSP, PSP fora depois das novas tentativas ou conta Pix inativa ou sem certificado) tem o alarme `payment-provider-failed` (§6.4) |
 | `payment.payments{source,method,status}`, `payment.confirmation.latency{source}` (p50/p95/p99) | transições de pagamento e tempo do pagamento à confirmação |
 | `payment.allocations{kind,origin,outcome}`, `payment.leftovers{reason}`, `payment.agreement.outcomes{outcome}` | alocações (`allocated`, `leftover`, `released`, `reversed`), sobras (`no_target`, `agreement_closed`, `title_unavailable`, `excess`) e resultado da baixa no negotiation (UNAPPLIED contínuo = fila de realocação crescendo) |
 | `payment.review.decisions{decision}`, `payment.review.wait{decision}` | revisão por segunda pessoa e espera na fila |
@@ -896,7 +896,7 @@ fields @timestamp, tenantId, callId, instance, process
 | `settlement.adjustments{status}`, `settlement.exports{format}`, `settlement.transfers{direction,outcome}`, `settlement.rules.published` | ajustes (aplicados, pendentes de segunda aprovação, recusados), exportações, repasses (`registered`/`cancelled`) e publicações de regras |
 | `communication.messages{channel,direction,sender,status}` | mudanças de status de mensagens (inclui `QUEUED` e `RECEIVED`) |
 | `communication.messages.blocked{channel,sender,stage,reason}` | envios negados pelo porteiro, por motivo (`precheck`/`send`) |
-| `communication.send.attempts{channel,provider,outcome}` | tentativas do job: `accepted`, `rejected`, `transient`, `blocked`, `account_unavailable`, `whatsapp_window_closed`. Recusa do destinatário pelo SMTP (5xx) é `rejected` com o código `SMTP_RECIPIENT_REJECTED` na mensagem (WARN técnico `recipient_rejected`, sem o endereço); a falha transitória do SMTP e do WhatsApp não leva a resposta do provedor |
+| `communication.send.attempts{channel,provider,outcome}` | tentativas do job: `accepted`, `rejected`, `transient`, `blocked`, `account_unavailable`, `whatsapp_window_closed`. Recusa do destinatário pelo SMTP (5xx) é `rejected` com o código `SMTP_RECIPIENT_REJECTED` na mensagem (WARN técnico `recipient_rejected`, sem o endereço); a falha transitória do SMTP e do WhatsApp não leva a resposta do provedor; alarmes `messaging-provider-rejected` e `messaging-provider-transient` (§6.4) |
 | `communication.send.latency{channel}`, `communication.delivery.latency{channel}` (p50/p95/p99) | enfileiramento → aceite; aceite → entrega |
 | `communication.inbox.first_response{channel,responder}` (p50/p95/p99) | SLA de primeira resposta (operador ou assistente) |
 | `communication.inbox.first_response.sla{channel,responder,outcome}` | primeiras respostas pela meta da assessoria: `OK`, `WARNING`, `BREACHED` (taxa de cumprimento do SLA) |
@@ -943,12 +943,12 @@ fields @timestamp, tenantId, callId, instance, process
 | `telephony.softphone.tokens{provider,outcome}` | tokens do softphone de navegador (`issued`, `failed`); log técnico com ids, nunca o token |
 | `portal.funnel{step}` | funil do portal por sessão: `ACCESS`, `SIMULATION`, `ACCEPTANCE`, `PIX_ISSUED`, `PAYMENT_CONFIRMED` (conversão = etapa ÷ anterior) |
 | `portal.access.code_requests{channel,outcome}`, `portal.access.logins{method,outcome}` | pedidos de código (`SENT`, `DECOY` = documento sem cadastro, `NOT_DELIVERED`, `DAILY_CAP` = teto diário de códigos do documento atingido — 429 até a meia-noite, sem desafio, documento com ou sem cadastro, decisões 1083 e 1090; no log de acesso, `dailyCap=true` sem `challengeId`) e verificações (`SUCCESS`, `INVALID`, `KNOWLEDGE_REQUIRED`); alta de `INVALID`/`DECOY` = varredura |
-| `portal.access.locks{key,event}`, `portal.access.rate_limited{route}` | bloqueios progressivos aplicados/recusados por documento ou IP e limite por IP (`route` `portal` no acesso e na marca, `refresh` na retomada da sessão — balde próprio) (alarme sugerido: > 50 em 15 min); na confirmação do representante da empresa, `key` = `REP_DEBTOR`/`REP_IP` (aplicado) ou `REPRESENTATIVE` (recusado) |
+| `portal.access.locks{key,event}`, `portal.access.rate_limited{route}` | bloqueios progressivos aplicados/recusados por documento ou IP e limite por IP (`route` `portal` no acesso e na marca, `refresh` na retomada da sessão — balde próprio) (alarme `debtor-rate-limited`, §6.3); na confirmação do representante da empresa, `key` = `REP_DEBTOR`/`REP_IP` (aplicado) ou `REPRESENTATIVE` (recusado) |
 | `portal.representative{outcome}` | confirmação de quem negocia pela empresa: `CONFIRMED`, `UNCONFIRMED`, `LOCKED` (alta de `UNCONFIRMED` concentrada = tentativa de adivinhar CPF) |
-| `portal.access.links{channel,outcome}`, `portal.sessions{event}` | links emitidos e ciclo das sessões (`OPENED`, `REFRESHED`, `LOGOUT`, `REVOKED`, `EXPIRED`; retomada pelo cookie, decisão 1683: `RESUMED`, `RESUME_NO_COOKIE`, `RESUME_REFUSED`, `REVOKED_REUSE` — alarme sugerido: qualquer ocorrência fora do padrão —, `REPLACED`) |
+| `portal.access.links{channel,outcome}`, `portal.sessions{event}` | links emitidos e ciclo das sessões (`OPENED`, `REFRESHED`, `LOGOUT`, `REVOKED`, `EXPIRED`; retomada pelo cookie, decisão 1683: `RESUMED`, `RESUME_NO_COOKIE`, `RESUME_REFUSED`, `REVOKED_REUSE` — o `TOKEN_REUSE_DETECTED` do log de acesso dispara o alarme global `token-reuse` —, `REPLACED`) |
 | `portal.debts.unavailable{reason}` | carteira exibida sem condição em "Minhas dívidas", por consulta: `AGREEMENT_ACTIVE`, `NO_POLICY`, `LEGAL_HOLD` (só a retenção jurídica), `NOT_ELIGIBLE` (qualquer outro motivo); mostra quanto do portal está travado no jurídico |
 | `portal.offers.refused{reason}`, `portal.agreements.formalized{plan}`, `portal.pix{outcome}` | condições recusadas no servidor (`not_offered`, `guard_*`), acordos (`CASH`/`INSTALLMENTS`) e Pix (`ISSUED`, `REUSED`, `FAILED`) |
-| `portal.service_requests{reason,outcome}`, `portal.job.failures{job}` | pedidos à fila humana (`CREATED`, `FORWARDED`, `UNDELIVERED` — alarme se crescer) e falhas de jobs (`portal.session_expiry`, `portal.retention`) |
+| `portal.service_requests{reason,outcome}`, `portal.job.failures{job}` | pedidos à fila humana (`CREATED`, `FORWARDED`, `UNDELIVERED` — alarme `debtor-service-requests-undelivered`, §6.3) e falhas de jobs (`portal.session_expiry`, `portal.retention`) |
 | `portal.retention.purged{kind}` | retenção dos dados de acesso (job `portal.retention`): `CHALLENGE` (desafios vencidos apagados, inclusive fictícios), `THROTTLE` (contadores do bloqueio sem uso apagados), `SESSION_CLIENT_DATA` (sessões encerradas com IP e agente apagados). Prazo e origem de cada categoria (`TENANT` = configurado pela assessoria na tela de Retenção; `SYSTEM_DEFAULT` = `app.portal.retention`) vão no log técnico INFO da execução, por assessoria, não em tag de métrica |
 | `compliance.privacy_acknowledgments{channel,outcome}` | aviso de privacidade reconhecido com/sem base legal vigente do credor (`without_legal_basis` exige regularização) |
 | `scoring.cases.scored{trigger,model,band}`, `scoring.cases.skipped{reason}` | casos escorados por gatilho, tipo de modelo e faixa; não escorados (`legal`, `closed`, `anonymized`, `error`) |
@@ -1057,7 +1057,9 @@ Filtros do log de acesso (namespace `GestorCobranca/Logs`, dimensões só `env` 
 `access.creditor_auth_failures` (`$.route = "/api/creditor/v1/*"`: a entrada em `/auth/*` e a nova verificação do MFA nas ações, como aceite e informe; `eventType` `LOGIN_FAILURE`, `MFA_FAILURE`,
 `LOGIN_BLOCKED` ou `RATE_LIMITED`; a rota é o padrão do Spring no campo `route`) e `access.creditor_scope_denied`
 (`SCOPE_DENIED` com `actorType = "CREDITOR"`). Nenhum alarme tem dimensão de assessoria, credor, pessoa, e-mail ou IP
-(RS-93): quem, de onde e qual registro estão no log de acesso.
+(RS-93): quem, de onde e qual registro estão no log de acesso. No painel operacional, os seis ficam no widget "Alarmes" e
+no gráfico "Portal do credor (alarmes)", montado das próprias consultas dos alarmes (as somas e a condição do Início
+visíveis, as métricas de base ocultas; os filtros do log com o período de cada alarme).
 
 | Alarme | Condição | O que fazer |
 | --- | --- | --- |
@@ -1077,6 +1079,58 @@ alarmes ~US$ 1,80/mês (fontes 8 métricas, limite 6, autenticação 3, escopo 1
 `identity.creditor.lockouts`) para o alarme contar pessoas bloqueadas, e não tentativas recusadas por bloqueio.
 No sandbox, a carga registra a etapa no log técnico com `step=creditor_portal` (fase, assessoria, pessoas, ativadas,
 ações e `durationMs`) e na métrica `sandbox.seed.step{step}`; nunca e-mail, segredo, código, link, token ou sessão.
+
+### 6.3 Portal do devedor (decisão 1715)
+
+Alarmes em `alarms_debtor_portal.tf` sobre as métricas `portal.*` da aplicação, cada um uma consulta do Metrics Insights
+que soma as dimensões técnicas (rota, método, canal, motivo, job) — rota, canal ou motivo novo entra sem ajuste no
+alarme. Nenhuma dimensão de assessoria, credor, portal (slug), devedor, documento ou IP (RS-93): quem e de onde estão no
+log de acesso (`PORTAL_*`, documento mascarado). Todos com "sem dado não é alarme" e limiar inicial a recalibrar com o
+tráfego da homologação. O reuso do token de renovação do portal (`TOKEN_REUSE_DETECTED`) já dispara o alarme global
+`token-reuse`; recarregar duas vezes seguidas durante a retomada também dispara (falso positivo aceito no
+SEG-20261130-04). O `SCHEMA` de cada consulta lista exatamente as tags da métrica: uma tag a mais ou a menos deixa o
+alarme mudo (sem dado = OK). Por isso as tags ficam fixadas em teste dos dois lados (`PortalMetricsTest`,
+`PortalRateLimitMetricTest` e `debtor_portal.tftest.hcl`); mudar uma tag pede mudar o alarme na mesma mudança. No painel
+operacional, os oito ficam no widget "Alarmes" e no gráfico "Portal do devedor (alarmes)", com a mesma consulta e o
+mesmo período de cada alarme.
+
+| Alarme | Condição | O que fazer |
+| --- | --- | --- |
+| `debtor-rate-limited` | `portal.access.rate_limited` (rotas `portal` e `refresh`) ≥ 50 em 15 min | Log de acesso por IP; tela em laço (defeito do frontend, ex.: retomada repetida) ou uso automatizado; persistente, regra de taxa no WAF (#5, #18) |
+| `debtor-login-invalid` | `portal.access.logins{outcome=INVALID}` (código, link ou resposta de conhecimento) ≥ 30 em 15 min | Varredura de códigos: `PORTAL_LOGIN_FAILURE` e `PORTAL_LOCKED` no log de acesso; os bloqueios por documento e por IP já seguram; concentrado num IP, WAF |
+| `debtor-code-decoy` | `portal.access.code_requests{outcome=DECOY}` (documento sem cadastro) ≥ 30 em 15 min | Enumeração de documentos (a resposta é igual, mas o volume denuncia): `PORTAL_CODE_REQUESTED` por IP; WAF se persistir |
+| `debtor-codes-not-delivered` | `portal.access.code_requests{outcome=NOT_DELIVERED}` ≥ 10 em 15 min | Códigos recusados antes do envio (devedores sem conseguir entrar): template `PORTAL_CODIGO_*` de autenticação ausente, devedor sem contato no canal, canal sem conta ou porteiro — WARN "Código de acesso ao portal não enviado" (`channel`, `reason`) no log técnico — ou fila `portal_code_dispatch` cheia (`executor.*{name=portal_code_dispatch}`, log técnico "Fila de envio de códigos do portal cheia"). Provedor fora do ar não aparece aqui: a recusa do provedor acontece depois, no job do communication (alarmes `messaging-provider-rejected` e `messaging-provider-transient`, §6.4) |
+| `debtor-representative-unconfirmed` | `portal.representative{outcome=UNCONFIRMED}` ≥ 10 em 15 min | Tentativa de adivinhar o CPF do representante da empresa: bloqueios `REP_DEBTOR`/`REP_IP` em `portal.access.locks` e `PORTAL_LOCKED` no log de acesso; cada recusa sai no evento de negócio `portal.representative_declared` (`confirmed=false`) |
+| `debtor-pix-failed` | `portal.pix{outcome=FAILED}` ≥ 3 em 15 min | Devedor sem conseguir gerar o Pix da parcela: WARN "Pix do portal não gerado" no log técnico, campo `reason` — `payment_instruction.no_pix_account` (cadastrar ou ativar a conta Pix do credor ou da assessoria), `pix_account.provider_unavailable` (provedor não habilitado no ambiente), acordo inativo, título indisponível ou estorno em conferência (conferir o caso). A recusa do **provedor** é assíncrona (`payment.instructions{outcome=failed}`, WARN "Cobrança Pix recusada pelo provedor") e tem o alarme `payment-provider-failed` (§6.4). Avisar a operação para oferecer outro meio |
+| `debtor-service-requests-undelivered` | `portal.service_requests{outcome=UNDELIVERED}` ≥ 3 em 1 h | Pedidos de atendimento sem conversa aberta (WARN "Pedido do portal sem conversa aberta", campo `reason`: template `PORTAL_ATENDIMENTO_<CANAL>` ausente, devedor sem contato no canal ou canal sem conta): ficam na lista de pedidos do portal — avisar a operação para tratá-los por lá |
+| `debtor-job-failures` | `portal.job.failures` (`portal.session_expiry`, `portal.retention`) ≥ 1 em 15 min | Log técnico do `PortalJobs` (assessoria e causa); falha na retenção atrasa o descarte de IP e agente (LGPD) — tratar no mesmo dia |
+
+Custo por ambiente: o CloudWatch cobra US$ 0,10 por métrica analisada em cada alarme do Metrics Insights; com as
+combinações de dimensões atuais (até 3 canais, até 3 métodos — `CHALLENGE` também aparece em `portal.access.logins` —, 2 rotas, 5 motivos, 2 jobs), ~US$ 2–6/mês, conforme o CloudWatch conte só as séries que o `WHERE` seleciona (~20) ou todas as do `SCHEMA` (~55).
+
+### 6.4 Recusa dos provedores de mensagens e de cobrança (decisão 1716)
+
+Alarmes em `alarms_providers.tf` sobre a recusa que acontece **depois** do enfileiramento, nos jobs do communication
+(`SendMessageJob`) e do payment (`InstructionRegistrationJob`) — o que os alarmes do portal (§6.3) não veem. Cada um é
+uma consulta do Metrics Insights que soma canal, provedor e tipo (canal ou provedor novo entra sem ajuste); nenhuma
+dimensão de assessoria, credor, devedor, contato ou mensagem (RS-93). Limiares nas variáveis
+`messaging_provider_rejected_threshold`, `messaging_provider_transient_threshold` e `payment_provider_failed_threshold`
+do módulo `observability` (≥ 1; para mudar num ambiente, exponha a variável em `envs/<ambiente>`) — o volume de mensagens da produção pede recalibrar com o tráfego real (uma campanha grande
+com muitos números inválidos eleva `rejected` sem o provedor estar com problema). Provedor totalmente fora aparece
+antes no `jobs-dead` (jobs `communication.send` ou `payment.instruction_registration` esgotados em ~5 min); o alarme
+transitório pega a degradação intermitente. Falhas transitórias do PSP antes de esgotar as tentativas só aparecem no
+log técnico (WARN "Falha transitória ao registrar cobrança Pix"), sem métrica. As tags de `communication.send.attempts` e
+`payment.instructions` ficam fixadas em `CommunicationMetricsTest` e `PaymentMetricsTest`, e as consultas em
+`providers.tftest.hcl`. No painel operacional, os três ficam no widget "Alarmes" e no gráfico "Recusa dos provedores
+(alarmes)", com a mesma consulta de cada alarme.
+
+| Alarme | Condição | O que fazer |
+| --- | --- | --- |
+| `messaging-provider-rejected` | `communication.send.attempts{outcome=rejected}` (todos os canais e provedores; hoje WhatsApp e e-mail — SMS ainda sem provedor de produção, #12) ≥ 50 em 15 min | WARN "Provedor recusou a mensagem" (`provider`, `errorCode`) no log técnico: um `errorCode` só e muitos destinatários = credencial, conta, remetente ou template do provedor (WhatsApp: corrigir na conta do canal; SMTP, como `SMTP_AUTHENTICATION`: configuração SMTP da plataforma, que afeta todas as assessorias); códigos variados de destinatário (número inválido, `SMTP_RECIPIENT_REJECTED`) = qualidade dos contatos da carga. As mensagens ficam `FAILED` (portal: códigos de acesso e confirmações não chegam) |
+| `messaging-provider-transient` | `communication.send.attempts{outcome=transient}` ≥ 20 em cada um de 2 períodos seguidos de 15 min (cada nova tentativa conta) | Provedor instável ou lento: página de status do provedor, `communication.send.latency`; as mensagens seguem em nova tentativa (até 6, ~5 min) e, esgotadas, ficam `FAILED` com o job `DEAD` (`communication.jobs.failures`, alarme `jobs-dead`, que chega antes quando o provedor cai de vez). Persistente: avisar a operação (códigos do portal e réguas atrasados) |
+| `payment-provider-failed` | `payment.instructions{outcome=failed}` (todos os tipos; hoje só Pix — boleto e link não chegam ao registro, #12) ≥ 3 em 15 min | Instruções encerradas como `FAILED` no registro: WARN "Cobrança Pix recusada pelo provedor" (`instructionId`, `code`) no log técnico e a auditoria `payment_instruction.failed` (`failureCode`). Pelo `code`: `PIX_ACCOUNT_INACTIVE` (conta Pix inativa ou removida no sistema — sem chamada ao PSP), `PIX_CERTIFICATE_MISSING`/`PIX_CERTIFICATE_INVALID`/`PIX_CREDENTIALS_MISSING` (cadastro da conta Pix), `PIX_ENDPOINT_FORBIDDEN` (endereço do PSP fora da lista permitida), `PIX_UNAVAILABLE` ou HTTP 5xx (PSP fora, depois de 6 tentativas em ~5 min), demais HTTP 4xx (recusa definitiva do PSP na 1ª tentativa: credencial, chave Pix do recebedor, dados do pagador). Devedores sem conseguir pagar: avisar a operação para oferecer outro meio |
+
+Custo por ambiente: US$ 0,10 por métrica analisada; com os canais, provedores e tipos atuais, ~US$ 1–3/mês.
 
 ### 6.5 `ingestion-subject-recheck-dead` — reconferência adiada do titular anonimizado que não rodou (SEG-20261202-04)
 

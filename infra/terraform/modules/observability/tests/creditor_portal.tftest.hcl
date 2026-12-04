@@ -9,6 +9,31 @@ mock_provider "aws" {
   mock_resource "aws_cloudwatch_metric_alarm" { defaults = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:outro" } }
 }
 
+# ARNs próprios (o mock dá o mesmo ARN a todos os alarmes): o painel precisa listar cada um.
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.creditor_home_sources_unavailable
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-home" }
+}
+
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.creditor_rate_limited
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-rate" }
+}
+
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.creditor_auth_failures
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-auth" }
+}
+
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.creditor_scope_denied
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-scope" }
+}
+
 variables {
   name_prefix              = "gestor-cobranca-homologacao"
   environment              = "homologacao"
@@ -100,5 +125,58 @@ run "alarmes_do_portal_do_credor" {
   assert {
     condition     = alltrue([for a in concat(values(aws_cloudwatch_metric_alarm.creditor_auth_failures), [aws_cloudwatch_metric_alarm.creditor_scope_denied, aws_cloudwatch_metric_alarm.creditor_rate_limited, aws_cloudwatch_metric_alarm.creditor_home_sources_unavailable]) : length(a.alarm_actions) == 0])
     error_message = "sem SNS aprovado, os alarmes ficam só no console, como os demais"
+  }
+}
+
+# Painel operacional: os seis alarmes do portal do credor no widget "Alarmes" e um gráfico com as mesmas consultas
+# (expressões visíveis, métricas de base ocultas com o id que a expressão usa) e as métricas dos filtros do log.
+run "painel_do_portal_do_credor" {
+  command = plan
+
+  assert {
+    condition = (length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-home"]) == 1
+      && length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-rate"]) == 1
+      && length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-auth"]) == 3
+    && length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-scope"]) == 1)
+    error_message = "os seis alarmes do portal do credor no widget de alarmes do painel"
+  }
+  assert {
+    condition     = toset([for m in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.metrics if w.type == "metric" && w.properties.title == "Portal do credor (alarmes)"]) : m[0].id if length(m) == 1]) == toset(["breach", "unavailable", "opens", "rejected"])
+    error_message = "as expressões dos alarmes aparecem no gráfico"
+  }
+  assert {
+    condition = toset([for m in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.metrics if w.type == "metric" && w.properties.title == "Portal do credor (alarmes)"]) : m[length(m) - 1].id if length(m) > 1 && try(m[length(m) - 1].visible, true) == false]) == toset(concat(
+      [for s in ["indicators", "transfer", "disputes", "statements", "payments"] : "src_${s}"],
+      [for c in ["hit", "miss", "none"] : "open_${c}"],
+      [for o in ["overview", "awaiting", "activity"] : "read_${o}"],
+      [for o in ["payment_report", "payment_title_search", "dispute_response"] : "up_${o}"],
+    ))
+    error_message = "as métricas de base entram ocultas, com o id que a expressão do alarme usa"
+  }
+  assert {
+    condition = toset([for m in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.metrics if w.type == "metric" && w.properties.title == "Portal do credor (alarmes)"]) : m[length(m) - 1].label if length(m) > 1 && try(m[length(m) - 1].visible, true)]) == toset([
+      "creditor-login-failure (5 min)", "creditor-login-blocked (15 min)", "creditor-mfa-failure (15 min)", "creditor-scope-denied (5 min)",
+    ])
+    error_message = "os alarmes dos filtros do log de acesso entram como a própria métrica"
+  }
+  assert {
+    # chaves de dimensão (posições 2, 4, ... de cada métrica) só de uma lista fechada de dimensões técnicas
+    condition = length(setsubtract(toset(flatten([for m in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.metrics if w.type == "metric" && w.properties.title == "Portal do credor (alarmes)"]) : [for i in range(2, length(m) - 1, 2) : m[i]] if length(m) > 1])),
+    toset(["application", "env", "source", "cache", "operation", "reason", "eventType"]))) == 0
+    error_message = "só dimensões técnicas no gráfico: nunca assessoria, credor, pessoa, e-mail, documento ou IP (RS-93)"
+  }
+  # AQ-01: um id repetido entre as consultas de um mesmo gráfico só falharia no apply (PutDashboard); vale para todos
+  assert {
+    condition = alltrue([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : (
+      length(compact([for m in w.properties.metrics : try(m[length(m) - 1].id, null)]))
+      == length(distinct(compact([for m in w.properties.metrics : try(m[length(m) - 1].id, null)])))
+    ) if w.type == "metric"])
+    error_message = "ids distintos entre as séries de cada gráfico do painel"
+  }
+  assert {
+    condition = alltrue([for m in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets :
+      w.properties.metrics if w.type == "metric" && w.properties.title == "Portal do credor (alarmes)"]) :
+    try(m[0].yAxis, "left") == (startswith(try(m[0].expression, ""), "IF(") ? "right" : "left")])
+    error_message = "a condição 0/1 do alarme fica no eixo direito, as contagens no esquerdo"
   }
 }
