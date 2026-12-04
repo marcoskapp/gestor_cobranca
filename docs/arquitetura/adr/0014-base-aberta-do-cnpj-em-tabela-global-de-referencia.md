@@ -90,7 +90,9 @@ minimização; várias instâncias atrás do balanceador; sem serviço AWS novo.
   (F2.2);
 - §7: o job roda nas instâncias da aplicação com o **mesmo papel do IAM** delas (acesso ao prefixo
   `reference/companyregistry/` sem `DeleteObject`) e a credencial do loader fica no mesmo processo — o isolamento é o dos
-  grants do banco, dos gatilhos e da plausibilidade, não o do papel (risco residual R-16, aceite pendente);
+  grants do banco, dos gatilhos e da plausibilidade, não o do papel (risco residual R-16, aceito pelo responsável em 04/12/2026);
 - ativação por ambiente com `company_registry_enabled` (decisão 1836); o disco do RDS precisa de folga além da
-  estimativa da ADR (~16 GB nas duas versões mais staging e temporários na carga), custo a aprovar na issue #31.
+  estimativa da ADR (~16 GB nas duas versões mais staging e temporários na carga). **Aprovado pelo responsável em
+  04/12/2026** (issue #31): produção passa de 50 para 90 GiB (~US$ 8–15/mês em Single-AZ, mais o WAL da carga no
+  backup), e o R-16 foi aceito.
 

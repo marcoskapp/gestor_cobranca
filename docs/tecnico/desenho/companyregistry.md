@@ -127,7 +127,7 @@ com o manifesto já marcando o arquivo como baixado) — conferir na homologaç�
 **Conteúdo dos zips.** Os zips de Estabelecimentos trazem nome, endereço, telefone e e-mail de todas as empresas,
 inclusive MEIs. Ficam até 70 dias e nenhum outro fluxo os lê. O papel do IAM e a credencial do loader são os mesmos
 das instâncias da aplicação enquanto o job rodar nelas: o isolamento do prefixo e da credencial fica limitado a isso
-(risco residual R-16, de SEG-20261204-48, aceite pendente do responsável; ADR 0014 §7).
+(risco residual R-16, de SEG-20261204-48, aceito pelo responsável em 04/12/2026; reavaliar antes da produção; ADR 0014 §7).
 
 ## 4. Leitura dos arquivos
 
@@ -276,8 +276,9 @@ voltou a ser ativa: a carga falha com código fechado.
 - com 3 falhas no mesmo passo, o mês fica `FAILED`, e o staging é esvaziado.
 
 **Disco do RDS** (AQ-04). Somando as duas versões (~16 GB), o staging e os temporários durante a carga, o banco
-precisa de folga permanente acima dos 50 GiB atuais. O aumento de `db_allocated_storage_gib` vai explícito no tfvars,
-antes da primeira carga, e o custo volta ao responsável na issue #31.
+precisa de folga permanente acima dos 50 GiB atuais. Aprovado pelo responsável em 04/12/2026 (issue #31): produção
+passa a 90 GiB (padrão do `envs/producao`); homologação sobe para 90 GiB no tfvars só quando a base for ligada lá. O
+RDS só aumenta disco (nunca reduz), sem parada, e o limiar do alarme de espaço livre acompanha a variável.
 
 **Duração esperada.** Cerca de 7 GB de download e 70 milhões de linhas, entre 1 e 2 horas. A medir na primeira carga
 real e registrar aqui.

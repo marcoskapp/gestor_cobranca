@@ -207,13 +207,13 @@ Estimativas a recalcular no [AWS Pricing Calculator](https://calculator.aws/) an
 | EC2 `t4g.medium` (1 → 2) + EBS gp3 30 GiB | 45–60 | 90–120 | 15–25 |
 | ALB | 25–35 | 30–50 | 20–25 |
 | NAT Gateway (1 → 2) + tráfego | 50–70 | 100–140 | 45–55 |
-| RDS `db.t4g.medium` Single-AZ → Multi-AZ, gp3 50 GiB | 110–120 | 210–240 | 110–120 |
+| RDS `db.t4g.medium` Single-AZ → Multi-AZ, gp3 90 GiB (homologação 50 GiB; decisão 1836) | 118–135 | 225–270 | 110–120 |
 | S3 (app, artefatos, logs) | 3–8 | 8–20 | 1–3 |
 | CloudWatch (logs, métricas da app e do agente, ~40 alarmes, painel) | 20–45 | 45–110 | 10–20 |
 | VPC Flow Logs (REJECT) | 1–5 | 2–10 | 1–3 |
 | WAF (aprovação) | — | 15–30 | — |
 | Endpoints de interface (`enable_interface_endpoints`, 5 × 2 AZs) | — | ~75 (opcional) | — |
-| **Total aproximado** | **~US$ 255–345** | **~US$ 500–720** | **~US$ 200–250** |
+| **Total aproximado** | **~US$ 265–360** | **~US$ 515–750** | **~US$ 200–250** |
 
 Principais alavancas: Savings Plans e instância reservada do RDS na fase 2; desligar a homologação fora do horário (ou reduzir o RDS de homologação para `db.t4g.small`); retenção curta do log técnico; ajuste do tamanho das instâncias pelas métricas de 30 dias.
 

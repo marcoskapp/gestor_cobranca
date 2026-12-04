@@ -38,7 +38,7 @@ secrets_admin_principal_arns = [
 # --- Banco ---
 db_instance_class        = "db.t4g.medium"
 db_multi_az              = false
-db_allocated_storage_gib = 50
+db_allocated_storage_gib = 90 # folga para a base do CNPJ (decisão 1836, aprovada em 04/12/2026)
 db_backup_retention_days = 14
 db_deletion_protection   = true
 db_max_connections       = 300
@@ -96,8 +96,8 @@ payment_webhook_mtls_enabled = false
 
 # Base aberta do CNPJ (ADR 0014; docs/tecnico/desenho/companyregistry.md): job mensal que baixa os dados abertos
 # da Receita. Antes de ligar: segredo app/db-reference-loader-password (provision-secrets.sh generate), papel
-# app_reference_loader_login (db-admin.sh bootstrap-roles) e db_allocated_storage_gib com folga para a base
-# (~16 GB nas duas versões mais a carga; custo a aprovar na issue #31).
+# app_reference_loader_login (db-admin.sh bootstrap-roles) e db_allocated_storage_gib = 90 (folga para a base,
+# ~16 GB nas duas versões mais a carga; custo aprovado na issue #31 em 04/12/2026).
 # company_registry_enabled     = true
 # company_registry_share_token = "gn672Ad4CF8N6TK"
 

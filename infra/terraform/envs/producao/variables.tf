@@ -166,9 +166,9 @@ variable "db_multi_az" {
 }
 
 variable "db_allocated_storage_gib" {
-  description = "Armazenamento gp3 inicial (GiB). Após um autoscaling do RDS, atualizar para o novo valor (limiar do alarme de espaço livre)."
+  description = "Armazenamento gp3 inicial (GiB; 90 com a folga da base do CNPJ, decisão 1836). Após um autoscaling do RDS, atualizar para o novo valor (limiar do alarme de espaço livre)."
   type        = number
-  default     = 50
+  default     = 90
 }
 
 variable "db_max_allocated_storage_gib" {

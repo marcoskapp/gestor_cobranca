@@ -50,7 +50,7 @@ flowchart TB
 | ALB | HTTPS (TLS 1.2+), redireciona 80→443, health check em `/actuator/health/readiness`; `X-Forwarded-For` em modo `append` (o IP real fica **à direita**) | Único ponto de entrada; distribui carga e substitui instâncias doentes |
 | EC2 / Auto Scaling Group | `t4g.medium` (2 vCPU, 4 GiB), Amazon Linux 2023, IMDSv2 obrigatório, sem chave SSH | Graviton custa menos por desempenho; o ASG garante substituição automática e crescimento |
 | Acesso às instâncias | AWS Systems Manager Session Manager | Elimina bastion e porta 22 aberta; toda sessão fica auditada |
-| RDS PostgreSQL 16 | `db.t4g.medium`, gp3 50 GiB com autoscaling de armazenamento, criptografia KMS, backups 14 dias, deletion protection, `rds.force_ssl=1` | Banco gerenciado com recuperação ponto-a-ponto |
+| RDS PostgreSQL 16 | `db.t4g.medium`, gp3 90 GiB em produção (folga da base do CNPJ, decisão 1836; homologação 50 GiB até ligar a base) com autoscaling de armazenamento, criptografia KMS, backups 14 dias, deletion protection, `rds.force_ssl=1` | Banco gerenciado com recuperação ponto-a-ponto |
 | S3 | Bloqueio de acesso público, criptografia SSE, versionamento, *lifecycle* (Standard-IA após 90 dias, Glacier para arquivos de evidência antigos; versão anterior de arquivo apagado pela aplicação expira em 30 dias — 1 dia para importação — e as demais versões anteriores em 365 dias, decisões 878 e 1462) | Arquivos com custo decrescente ao envelhecer |
 | CloudWatch | 3 grupos de log com retenções distintas, métricas `GestorCobranca`, painel operacional e alarmes | Observabilidade exigida pelo projeto |
 | NAT Gateway | 1 unidade (em uma AZ) na fase inicial | Saída para provedores externos sem expor as instâncias |
@@ -164,13 +164,13 @@ A tabela é a mesma do [README do Terraform, §7](../../infra/terraform/README.m
 | EC2 `t4g.medium` (1 → 2) + EBS gp3 30 GiB | 45–60 | 90–120 | 15–25 |
 | ALB | 25–35 | 30–50 | 20–25 |
 | NAT Gateway (1 → 2) + tráfego | 50–70 | 100–140 | 45–55 |
-| RDS `db.t4g.medium` Single-AZ → Multi-AZ, gp3 50 GiB | 110–120 | 210–240 | 110–120 |
+| RDS `db.t4g.medium` Single-AZ → Multi-AZ, gp3 90 GiB (homologação 50 GiB; decisão 1836) | 118–135 | 225–270 | 110–120 |
 | S3 (app, artefatos, logs) | 3–8 | 8–20 | 1–3 |
 | CloudWatch (logs, métricas da app e do agente, ~20 alarmes, painel) | 20–45 | 45–110 | 10–20 |
 | VPC Flow Logs (REJECT) | 1–5 | 2–10 | 1–3 |
 | WAF (aprovação) | — | 15–30 | — |
 | Endpoints de interface (`enable_interface_endpoints`, 5 × 2 AZs) | — | ~75 (opcional) | — |
-| **Total aproximado** | **~US$ 255–345** | **~US$ 500–720** | **~US$ 200–250** |
+| **Total aproximado** | **~US$ 265–360** | **~US$ 515–750** | **~US$ 200–250** |
 
 Maiores alavancas de economia, em ordem: Savings Plans/instâncias reservadas na fase 2; desligar homologação fora do horário; *lifecycle* do S3 e retenção curta de logs no CloudWatch; tamanho das instâncias ajustado pelas métricas reais após 30 dias de operação.
 
