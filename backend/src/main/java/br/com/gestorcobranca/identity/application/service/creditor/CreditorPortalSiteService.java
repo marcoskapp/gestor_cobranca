@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.identity.application.service.creditor;
 
+import br.com.gestorcobranca.shared.domain.Document;
 import br.com.gestorcobranca.identity.application.port.in.CreditorPortalSiteAdministration;
 import br.com.gestorcobranca.identity.application.port.spi.DebtorPortalBrands;
 import br.com.gestorcobranca.identity.application.port.spi.DebtorPortalBrands.DebtorBrand;
@@ -331,7 +332,7 @@ class CreditorPortalSiteService implements CreditorPortalSiteAdministration {
     private String suggestion(CreditorUseCases.CreditorView creditor) {
         // credor pessoa física (CPF): o nome é o de uma pessoa e nunca vai para o endereço (cai em "credor-xxxx" — RC-05);
         // o cadastro usa a razão social como nome fantasia quando ele falta
-        boolean person = creditor.document() != null && creditor.document().replaceAll("\\D", "").length() == 11;
+        boolean person = creditor.document() != null && Document.canonicalKey(creditor.document()).matches("\\d{11}");
         String name = !person && creditor.tradeName() != null && !creditor.tradeName().isBlank() ? creditor.tradeName()
                 : null;
         String candidate = CreditorSiteRules.suggest(name);

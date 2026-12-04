@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.identity.application.service;
 
+import br.com.gestorcobranca.shared.domain.Document;
 import br.com.gestorcobranca.identity.domain.model.ActionToken;
 import br.com.gestorcobranca.identity.domain.model.DefaultRoles;
 import br.com.gestorcobranca.identity.domain.model.Role;
@@ -76,7 +77,7 @@ class PlatformBootstrap implements ApplicationRunner {
         TenantView tenant = platform.tenant();
         if (platform.created()) {
             LOG.warn("Tenant da plataforma criado (slug '{}')", tenant.slug());
-        } else if (!digits(tenant.cnpj()).equals(digits(platformCnpj))) {
+        } else if (!Document.canonicalKey(tenant.cnpj()).equals(Document.canonicalKey(platformCnpj))) {
             LOG.info("Bootstrap da plataforma: o CNPJ configurado difere do cadastrado no tenant '{}'; mantido o cadastrado",
                     tenant.slug());
         }
@@ -107,7 +108,4 @@ class PlatformBootstrap implements ApplicationRunner {
         });
     }
 
-    private static String digits(String value) {
-        return value == null ? "" : value.replaceAll("\\D", "");
-    }
 }

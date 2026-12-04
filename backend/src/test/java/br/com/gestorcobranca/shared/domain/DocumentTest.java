@@ -107,4 +107,22 @@ class DocumentTest {
         assertThat(Document.hasOnlyMaskCharacters("12ABC34501DE35")).isFalse();
         assertThat(Document.hasOnlyMaskCharacters(null)).isFalse();
     }
+
+    @Test
+    void canonicalKeyKeepsLettersSoDifferentCompaniesNeverCollide() {
+        // issue #41, fatia B: chaves de agrupamento e comparação (PDF, filtros) não descartam letras
+        assertThat(Document.canonicalKey("12.abc.345/01de-35")).isEqualTo("12ABC34501DE35");
+        assertThat(Document.canonicalKey("12ABC34501DE35")).isNotEqualTo(Document.canonicalKey("12XYZ34501DE35"));
+        // CNPJ alfanumérico fictício cujos dígitos formam um CPF válido: a chave não vira esse CPF
+        assertThat(Document.canonicalKey("93T7B46950S490")).isNotEqualTo("93746950490");
+        assertThat(Document.canonicalKey(" 529.982.247-25 ")).isEqualTo("52998224725");
+        assertThat(Document.canonicalKey(null)).isEmpty();
+        // ruído de leitura (OCR, planilha) some como antes: sem letras, a chave é igual aos dígitos
+        assertThat(Document.canonicalKey("529.982.247-25,")).isEqualTo("52998224725");
+        assertThat(Document.canonicalKey("529982247:25")).isEqualTo("52998224725");
+        // texto sem dígito não identifica documento (não agrupa devedores no PDF)
+        assertThat(Document.keyHasDigit(Document.canonicalKey("N/A"))).isFalse();
+        assertThat(Document.keyHasDigit(Document.canonicalKey("não informado"))).isFalse();
+        assertThat(Document.keyHasDigit(Document.canonicalKey("12ABC34501DE35"))).isTrue();
+    }
 }

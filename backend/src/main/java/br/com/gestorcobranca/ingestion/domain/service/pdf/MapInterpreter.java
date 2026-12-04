@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.ingestion.domain.service.pdf;
 
+import br.com.gestorcobranca.shared.domain.Document;
 import br.com.gestorcobranca.ingestion.domain.model.CanonicalField;
 import br.com.gestorcobranca.ingestion.domain.model.format.MonetaryFields;
 import br.com.gestorcobranca.ingestion.domain.model.pdf.CellValue;
@@ -559,8 +560,10 @@ public final class MapInterpreter {
         private String key() {
             CellValue document = fields.get("documento");
             if (document != null && !document.isBlank()) {
-                String digits = document.text().replaceAll("\\D", "");
-                return digits.isEmpty() ? null : "doc:" + digits;
+                // chave canônica (issue #41): letras de CNPJ alfanumérico nunca são descartadas, senão blocos de
+                // empresas diferentes se fundiriam; texto sem dígito ("N/A", "não informado") não identifica devedor
+                String key = Document.canonicalKey(document.text());
+                return Document.keyHasDigit(key) ? "doc:" + key : null;
             }
             CellValue name = fields.get("nome");
             return name == null || name.isBlank() ? null : "nome:" + TextMatch.normalize(name.text());

@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.ingestion.domain.service.pdf;
 
+import br.com.gestorcobranca.shared.domain.Document;
 import br.com.gestorcobranca.ingestion.domain.model.CanonicalField;
 import br.com.gestorcobranca.ingestion.domain.model.format.MonetaryFields;
 import br.com.gestorcobranca.ingestion.domain.model.pdf.CanonicalRecord;
@@ -65,8 +66,9 @@ public final class VisualAssembler {
                 }
                 values.put(field.get(), value);
             });
-            String key = Optional.ofNullable(values.get(CanonicalField.DEBTOR_DOCUMENT)).map(d -> d.replaceAll("\\D", ""))
-                    .filter(d -> !d.isEmpty()).orElseGet(() -> Optional.ofNullable(values.get(CanonicalField.DEBTOR_NAME))
+            // chave canônica (issue #41): letras de CNPJ alfanumérico nunca são descartadas; sem dígito, vale o nome
+            String key = Optional.ofNullable(values.get(CanonicalField.DEBTOR_DOCUMENT)).map(Document::canonicalKey)
+                    .filter(Document::keyHasDigit).orElseGet(() -> Optional.ofNullable(values.get(CanonicalField.DEBTOR_NAME))
                             .map(TextMatch::normalize).orElse(""));
             int debtor = debtors.computeIfAbsent(key, k -> debtors.size());
             out.add(new CanonicalRecord(ordinal++, debtor, RecordOrigin.VISUAL, clamp(item.confidence()), values, typed,

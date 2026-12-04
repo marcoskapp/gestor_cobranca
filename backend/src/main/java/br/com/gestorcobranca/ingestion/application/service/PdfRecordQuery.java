@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.ingestion.application.service;
 
+import br.com.gestorcobranca.shared.domain.Document;
 import br.com.gestorcobranca.ingestion.application.port.in.PdfImportUseCases.DebtorFacet;
 import br.com.gestorcobranca.ingestion.application.port.in.PdfImportUseCases.RecordFacets;
 import br.com.gestorcobranca.ingestion.application.port.in.PdfImportUseCases.RecordFilter;
@@ -140,7 +141,9 @@ final class PdfRecordQuery {
                 ? Set.of(CanonicalField.TITLE_EXTERNAL_ID, CanonicalField.CONTRACT_NUMBER, CanonicalField.DEBTOR_NAME,
                 CanonicalField.DEBTOR_DOCUMENT)
                 : Set.of(CanonicalField.TITLE_EXTERNAL_ID, CanonicalField.CONTRACT_NUMBER);
-        String digits = q.replaceAll("\\D", "");
+        // documento comparado pela chave canônica (issue #41): letras do CNPJ alfanumérico contam
+        String documentKey = Document.canonicalKey(q);
+        boolean documentLike = documentKey.length() >= 3 && Document.keyHasDigit(documentKey);
         for (CanonicalField field : fields) {
             String value = r.values().get(field);
             if (value == null) {
@@ -149,8 +152,8 @@ final class PdfRecordQuery {
             if (normalize(value).contains(q)) {
                 return true;
             }
-            if (field == CanonicalField.DEBTOR_DOCUMENT && digits.length() >= 3
-                    && value.replaceAll("\\D", "").contains(digits)) {
+            if (field == CanonicalField.DEBTOR_DOCUMENT && documentLike
+                    && Document.canonicalKey(value).contains(documentKey)) {
                 return true;
             }
         }

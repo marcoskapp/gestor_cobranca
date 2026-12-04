@@ -58,6 +58,27 @@ public record Document(DocumentType type, String number) {
     public static boolean hasOnlyMaskCharacters(String raw) {
         return raw != null && DOCUMENT_INPUT.matcher(raw).matches();
     }
+
+    /** Tudo o que não é dígito ASCII nem letra: separadores da máscara, espaços e ruído de leitura (OCR, planilha). */
+    private static final Pattern NOT_KEY_CHARACTER = Pattern.compile("[^0-9\\p{L}]+");
+
+    /**
+     * Chave de comparação de um documento digitado ou lido (agrupar, comparar, filtrar), sem validar: mantém só dígitos
+     * ASCII e letras, estas em maiúsculas com {@link java.util.Locale#ROOT}. Sem letras, é igual aos dígitos do texto
+     * (mesmo resultado do antigo {@code replaceAll("\\D", "")}); letras nunca são descartadas (issue #41): dois CNPJs
+     * alfanuméricos que só diferem nas letras têm chaves diferentes.
+     */
+    public static String canonicalKey(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return NOT_KEY_CHARACTER.matcher(raw).replaceAll("").toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /** A chave tem ao menos um dígito: sem dígito ("N/A", "não informado") não identifica documento. */
+    public static boolean keyHasDigit(String key) {
+        return key != null && key.chars().anyMatch(c -> c >= '0' && c <= '9');
+    }
     private static final Pattern NON_DIGIT = Pattern.compile("\\D");
     /**
      * Trecho numérico: dígitos com qualquer separador que não seja letra entre eles (pontuação, espaço, tabulação,

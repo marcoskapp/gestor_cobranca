@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.payment.application.service;
 
+import br.com.gestorcobranca.shared.domain.Document;
 import br.com.gestorcobranca.debt.application.port.in.DebtorUseCases;
 import br.com.gestorcobranca.payment.application.port.out.PixProvider.ChargeRequest;
 import br.com.gestorcobranca.payment.application.port.out.PixProvider.ChargeResult;
@@ -147,7 +148,8 @@ class InstructionRegistrationJob implements JobHandler<InstructionRegistrationJo
 
     private Payer payer(UUID debtorId) {
         String name = debtors.get(debtorId).name();
-        String document = debtors.revealDocument(debtorId).document().replaceAll("\\D", "");
+        // número canônico do documento gravado (issue #41: nunca só os dígitos de um CNPJ alfanumérico)
+        String document = Document.parse(debtors.revealDocument(debtorId).document()).number();
         return new Payer(document, name);
     }
 
