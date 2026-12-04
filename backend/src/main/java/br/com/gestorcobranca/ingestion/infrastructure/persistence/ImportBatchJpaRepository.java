@@ -38,6 +38,14 @@ interface ImportBatchJpaRepository extends JpaRepository<ImportBatch, UUID>, Jpa
     List<UUID> findIdsOpenNotUpdatedSince(java.time.Instant before, org.springframework.data.domain.Limit limit);
 
     @Override
+    @Query("""
+            select b.id from ImportBatch b
+            where b.subjectRecheckPendingSince < :before
+            order by b.subjectRecheckPendingSince
+            """)
+    List<UUID> findIdsSubjectRecheckPendingSince(java.time.Instant before, org.springframework.data.domain.Limit limit);
+
+    @Override
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from ImportBatch b where b.id = :id")
     Optional<ImportBatch> findByIdForUpdate(@Param("id") UUID id);

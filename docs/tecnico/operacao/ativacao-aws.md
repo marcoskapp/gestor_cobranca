@@ -793,7 +793,7 @@ Criados pelo módulo `observability`, com nome `gestor-cobranca-<env>-<alarme>`:
 | RDS | `rds-cpu`, `rds-connections`, `rds-free-storage` (< 20%), `rds-freeable-memory` |
 | Aplicação | `jobs-dead`, `events-incomplete-growth`, `access-log-write-failures`, `audit-seal-failures`, `inbox-sla-breaches`, `inbox-realtime-listener` |
 | Telefonia | `telephony-bridge-interrupted` (conexão ao operador interrompida — queda da instância, perda do lease ou exceção inesperada do adaptador durante o pedido —, > 0 em 5 min; o que fazer: [logs-e-metricas.md §6.1](../logs-e-metricas.md)) |
-| Importação | `ingestion-subject-recheck-dead` (reconferência adiada do titular anonimizado esgotou as tentativas: lote encerrado como falho sem bloqueio, > 0 em 5 min; o que fazer: [logs-e-metricas.md §6.5](../logs-e-metricas.md)) |
+| Importação | `ingestion-subject-recheck-dead` (reconferência adiada do titular anonimizado esgotou as tentativas: lote encerrado como falho sem bloqueio, > 0 em 5 min) e `ingestion-subject-recheck-rearm-error` (a varredura diária que rearma essa reconferência falhou, > 0 em 5 min); o que fazer: [logs-e-metricas.md §6.5](../logs-e-metricas.md) |
 | Segurança | `login-failure-anomaly` (anomalia de `LOGIN_FAILURE`), `token-reuse` (reuso de refresh token) |
 | Portal do credor | `creditor-home-sources-unavailable` (fontes do Início fora em mais da metade das aberturas, por 15 min), `creditor-rate-limited` (> 50 recusas por limite em 5 min), `creditor-login-failure` (≥ 20/5 min), `creditor-login-blocked` (≥ 3/15 min), `creditor-mfa-failure` (≥ 5/15 min), `creditor-scope-denied` (≥ 5 `SCOPE_DENIED` do credor em 5 min); o que fazer: [logs-e-metricas.md §6.2](../logs-e-metricas.md) |
 
@@ -975,5 +975,5 @@ Marque cada item em **homologação** e depois em **produção**.
 | Segredo de migração (mecanismo) | decisão 311 [revisar]; §3.5 | implementado; revisão pendente |
 | Repositório dos chamados do chat público | decisão 481; §7.5 | trava `helpdesk_github_require_private_repository` desligada até a migração para privado |
 | SMS, boleto, telefonia | issue #12; §7.6 | sem provedor |
-| Reenfileirar job morto em produção | SEG-20261202-04; [logs-e-metricas.md §6.5](../logs-e-metricas.md) | sem caminho de operação (nem `db-admin.sh` nem tela): a reconferência adiada morta só roda de novo pelo reprocessamento do lote |
+| Reenfileirar job morto em produção | SEG-20261202-04, SEG-20261202-18; [logs-e-metricas.md §6.5](../logs-e-metricas.md) | sem caminho de operação (nem `db-admin.sh` nem tela) para os jobs mortos em geral; a reconferência adiada morta não depende mais disso: a varredura a rearma (decisão 1790). Antes da ativação, conferir se há lote com a reconferência adiada anterior à V2312, sem marca (`import_batch.failed` com `subjectRecheck=deferred` sem `import_batch.subject_rechecked` depois) e marcá-lo uma vez |
 | CloudTrail persistente, GuardDuty, chaves KMS do cliente, CI/CD | requerem aprovação; §1.7, §9 (15), decisão 474 | fora do Terraform até a aprovação |

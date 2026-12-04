@@ -478,3 +478,27 @@ resource "aws_cloudwatch_metric_alarm" "ingestion_subject_recheck_dead" {
     EOT
   }
 }
+
+# SEG-20261202-18 (decisão 1790): a varredura que rearma a reconferência adiada falhou (seleção ou rearme de um lote).
+# Sem rearme não nasce job, nem job morto: o alarme acima não dispara de novo e o lote ficaria sem bloqueio sem aviso.
+resource "aws_cloudwatch_metric_alarm" "ingestion_subject_recheck_rearm_error" {
+  alarm_name          = "${local.alarm_prefix}-ingestion-subject-recheck-rearm-error"
+  alarm_description   = "A varredura de rearme da reconferencia adiada do titular anonimizado falhou (ingestion.subject.recheck.rearmed outcome=error, SEG-20261202-18): lote encerrado como falho pode seguir sem bloqueio. Tratar no mesmo dia. Runbook: docs/tecnico/logs-e-metricas.md 6.5."
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 0
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+
+  metric_query {
+    id          = "rearm_error"
+    label       = "ingestion.subject.recheck.rearmed/error"
+    period      = 300
+    return_data = true
+    expression  = <<-EOT
+      SELECT SUM("ingestion.subject.recheck.rearmed.count") FROM SCHEMA("${var.metrics_namespace}", application, env, outcome) WHERE application = '${var.application_name}' AND env = '${var.environment}' AND outcome = 'error'
+    EOT
+  }
+}

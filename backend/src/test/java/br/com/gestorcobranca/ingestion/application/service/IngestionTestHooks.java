@@ -49,6 +49,11 @@ public final class IngestionTestHooks {
         return context.getBean(StalledBatchSweep.class).runFor(tenantId);
     }
 
+    /** Rearme da reconferência adiada de uma assessoria (decisão 1790). @return lotes rearmados */
+    public static int runSubjectRecheckRearmSweep(ApplicationContext context, UUID tenantId) {
+        return context.getBean(SubjectRecheckRearmSweep.class).runFor(tenantId);
+    }
+
     /** Job da reconferência adiada do lote encerrado como falho (SEG-20261202-03), como o worker: sem transação externa. */
     public static void runSubjectRecheckJob(ApplicationContext context, UUID tenantId, UUID batchId) {
         context.getBean(TenantExecution.class).withTenantContext(tenantId, "job:" + SubjectRecheckJobHandler.TYPE,

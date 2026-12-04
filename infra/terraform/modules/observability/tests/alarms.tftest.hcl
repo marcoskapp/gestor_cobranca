@@ -40,6 +40,12 @@ override_resource {
   values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:ingestion-subject-recheck-dead" }
 }
 
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.ingestion_subject_recheck_rearm_error
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:ingestion-subject-recheck-rearm-error" }
+}
+
 variables {
   name_prefix              = "gestor-cobranca-homologacao"
   environment              = "homologacao"
@@ -93,7 +99,7 @@ run "alarme_da_conexao_interrompida" {
     && aws_cloudwatch_query_definition.telephony_bridge_interrupted.log_group_names == tolist(["/gestor-cobranca/homologacao/technical"]))
     error_message = "consulta salva do runbook sobre o log técnico"
   }
-  # O mock não gera o ARN dos alarmes no plano: os cinco conferidos recebem ARNs distintos pelos override_resource
+  # O mock não gera o ARN dos alarmes no plano: os seis conferidos recebem ARNs distintos pelos override_resource
   # do início do arquivo, e cada um precisa aparecer no widget de alarmes do painel.
   assert {
     condition = alltrue([for arn in [
@@ -102,6 +108,7 @@ run "alarme_da_conexao_interrompida" {
       aws_cloudwatch_metric_alarm.inbox_realtime_listener.arn,
       aws_cloudwatch_metric_alarm.jobs_dead.arn,
       aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.arn,
+      aws_cloudwatch_metric_alarm.ingestion_subject_recheck_rearm_error.arn,
     ] : strcontains(aws_cloudwatch_dashboard.operational.dashboard_body, arn)])
     error_message = "os alarmes da aplicação e da telefonia aparecem no painel operacional"
   }
@@ -144,6 +151,41 @@ run "alarme_da_reconferencia_adiada_morta" {
   }
 }
 
+# SEG-20261202-18 (decisão 1790): a falha da varredura de rearme não gera job morto, então tem alarme próprio.
+run "alarme_do_rearme_da_reconferencia" {
+  command = plan
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.ingestion_subject_recheck_rearm_error.alarm_name == "gestor-cobranca-homologacao-ingestion-subject-recheck-rearm-error"
+    error_message = "nome no padrão gestor-cobranca-<env>-<alarme>"
+  }
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.ingestion_subject_recheck_rearm_error.comparison_operator == "GreaterThanThreshold"
+      && aws_cloudwatch_metric_alarm.ingestion_subject_recheck_rearm_error.threshold == 0
+      && aws_cloudwatch_metric_alarm.ingestion_subject_recheck_rearm_error.evaluation_periods == 1
+    && aws_cloudwatch_metric_alarm.ingestion_subject_recheck_rearm_error.treat_missing_data == "notBreaching")
+    error_message = "uma falha da varredura dispara; sem dado (nenhuma falha) não é alarme"
+  }
+  assert {
+    condition     = one([for q in aws_cloudwatch_metric_alarm.ingestion_subject_recheck_rearm_error.metric_query : q.period if q.return_data]) == 300
+    error_message = "janela de 5 minutos"
+  }
+  assert {
+    condition = alltrue([for fragment in [
+      "SUM(\"ingestion.subject.recheck.rearmed.count\")",
+      "SCHEMA(\"GestorCobranca\", application, env, outcome)",
+      "application = 'gestor-cobranca'",
+      "env = 'homologacao'",
+      "outcome = 'error'",
+    ] : strcontains(one(aws_cloudwatch_metric_alarm.ingestion_subject_recheck_rearm_error.metric_query).expression, fragment)])
+    error_message = "a consulta soma ingestion.subject.recheck.rearmed{outcome=error}, só neste ambiente, com o SCHEMA exato das tags"
+  }
+  assert {
+    condition     = strcontains(aws_cloudwatch_metric_alarm.ingestion_subject_recheck_rearm_error.alarm_description, "logs-e-metricas.md 6.5")
+    error_message = "a descrição aponta o runbook"
+  }
+}
+
 run "alarmes_notificam_pelo_canal_existente" {
   command = plan
   variables {
@@ -164,6 +206,11 @@ run "alarmes_notificam_pelo_canal_existente" {
     condition = (aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.alarm_actions == toset([aws_sns_topic.alarms[0].arn])
     && aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.ok_actions == toset([aws_sns_topic.alarms[0].arn]))
     error_message = "o alarme da reconferência adiada usa o mesmo tópico SNS dos demais alarmes"
+  }
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.ingestion_subject_recheck_rearm_error.alarm_actions == toset([aws_sns_topic.alarms[0].arn])
+    && aws_cloudwatch_metric_alarm.ingestion_subject_recheck_rearm_error.ok_actions == toset([aws_sns_topic.alarms[0].arn]))
+    error_message = "o alarme do rearme usa o mesmo tópico SNS dos demais alarmes"
   }
 }
 

@@ -155,6 +155,16 @@ class IngestionMetrics {
         }
     }
 
+    /**
+     * Rearme da reconferência adiada (decisão 1790): {@code outcome} = {@code rearmed} (job enfileirado de novo para o
+     * lote com a reconferência pendente e sem job ativo) ou {@code error}.
+     */
+    void subjectRecheckRearmed(String outcome, int count) {
+        if (count > 0) {
+            registry.counter("ingestion.subject.recheck.rearmed", "outcome", outcome).increment(count);
+        }
+    }
+
     /** Linha recusada antes da gravação ({@code reason}: {@code subject_anonymized} — titular eliminado, decisão 1470). */
     void rowsRejected(String reason) {
         registry.counter("ingestion.rows.rejected", "reason", reason).increment();

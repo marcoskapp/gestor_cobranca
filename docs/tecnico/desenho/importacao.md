@@ -448,8 +448,15 @@ O original de cada lote (CSV, XLSX, registros da API em JSON e o CSV canônico g
   `ingestion.batches.stalled{outcome}`. Até o job rodar, o lote fica FAILED sem bloqueio: o arquivo pode ser baixado e reprocessado
   (SEG-20261202-04; o reprocessamento recusa a linha no bloco e estende o bloqueio ao original). Job morto de
   `ingestion.subject-recheck` = reconferência não rodou: alarme próprio `ingestion-subject-recheck-dead` (o `jobs-dead`
-  conta o total de jobs mortos e não notifica de novo) e runbook em logs-e-metricas.md §6.5 — corrigir a causa,
-  reenfileirar o job (ainda sem caminho de operação em produção) ou, se a assessoria quiser a carga, reprocessar o lote. Métrica `ingestion.subject.recheck{outcome}`.
+  conta o total de jobs mortos e não notifica de novo) e runbook em logs-e-metricas.md §6.5. O lote fica marcado (`subject_recheck_pending_since`, V2312) até a
+  reconferência rodar até o fim — o job limpa a marca na mesma transação —, e a **varredura de rearme**
+  (SEG-20261202-18, decisão 1790; `SubjectRecheckRearmSweep`, uma vez por dia,
+  `app.ingestion.subject-recheck-rearm-cron`, e na subida da aplicação, uma instância por vez) enfileira job novo
+  para o lote marcado há mais de 1 h e sem job ativo, com o lote travado (até 200 por assessoria por execução, os
+  mais antigos primeiro; métrica `ingestion.subject.recheck.rearmed{outcome}` e alarme
+  `ingestion-subject-recheck-rearm-error` para a falha da própria varredura): corrigida a causa, a reconferência
+  roda sozinha; se a assessoria quiser a carga antes, ela reprocessa o lote. Lotes anteriores à V2312 não são
+  marcados. Métrica `ingestion.subject.recheck{outcome}`.
   - **Ordem de travas:** nenhuma transação que segure trava de devedor trava `import_batch` (a reconferência só lê no
     debt; o `RowWriter` usa transação própria, separada do fim do bloco). Reconsultar com trava no fim de cada bloco foi
     descartado por isso (impasse com a carga que trava devedor e coobrigado fora da ordem de id).

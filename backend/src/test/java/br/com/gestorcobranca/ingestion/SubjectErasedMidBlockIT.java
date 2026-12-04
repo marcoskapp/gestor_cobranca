@@ -13,6 +13,7 @@ import br.com.gestorcobranca.ingestion.application.port.in.ImportBatchUseCases.I
 import br.com.gestorcobranca.ingestion.application.service.IngestionTestHooks;
 import br.com.gestorcobranca.ingestion.domain.model.ParsedRow;
 import br.com.gestorcobranca.ingestion.domain.model.TitleSituation;
+import br.com.gestorcobranca.organization.application.port.in.TenantAdministration;
 import br.com.gestorcobranca.shared.domain.BusinessRuleException;
 import br.com.gestorcobranca.shared.domain.Document;
 import br.com.gestorcobranca.shared.domain.Ids;
@@ -355,6 +356,78 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
         IngestionTestHooks.runSubjectRecheckJob(context, tenant, batch.id());
         assertThat(count("select count(*) from ingestion.import_subject_block where batch_id = ?", batch.id()))
                 .isEqualTo(1);
+    }
+
+    /**
+     * SEG-20261202-18 (decisão 1790): o job da reconferência adiada esgota as tentativas; o lote continua marcado e a
+     * varredura de rearme, com a pendência mais velha que o ciclo de tentativas, enfileira job novo — um só, enquanto
+     * ele estiver ativo. Rodando o job, a pendência acaba e a varredura não rearma mais.
+     */
+    @Test
+    void deadDeferredRecheckIsRearmedByTheSweepUntilItRuns() {
+        Imported ivo = importAndPay(cpf(49), "Ivo", "R-49");
+        armKeysQuery(() -> eraseAndAwaitConsumer(ivo), new BusinessRuleException("test.failure", "Falha simulada"));
+        AtomicInteger recheckCalls = new AtomicInteger();
+        doAnswer(invocation -> {
+            if (recheckCalls.incrementAndGet() == 1) {
+                throw new IllegalStateException("debt indisponível (simulado)");
+            }
+            return invocation.callRealMethod();
+        }).when(anonymizedSubjects).anonymizedKeysSince(any(), any());
+        StringBuilder csv = new StringBuilder(HEADER).append('\n')
+                .append(line(cpf(49), "Ivo", "R-49", "90,00", null)).append('\n');
+        for (int i = 1; i <= 500; i++) {
+            csv.append(line(cpf(50), "Noa", "S-" + i, "10,00", null)).append('\n');
+        }
+        ImportBatchView batch = uploadCsv("k49-2.csv", csv.toString(), "VALIDATE_ONLY");
+        runJobs();
+        assertErasedMidBlock();
+        assertThat(count("select count(*) from ingestion.import_batch where id = ? and status = 'FAILED' "
+                + "and subject_recheck_pending_since is not null and blocked_reason is null", batch.id())).isEqualTo(1);
+
+        // o job esgotou as tentativas
+        String recheckJobs = "select count(*) from shared.processing_job where tenant_id = ? "
+                + "and type = 'ingestion.subject-recheck' and payload ->> 'batchId' = ? and status = ?";
+        system(() -> jdbcTemplate.update("update shared.processing_job set status = 'DEAD', finished_at = now() "
+                + "where tenant_id = ? and type = 'ingestion.subject-recheck' and payload ->> 'batchId' = ?", tenant,
+                batch.id().toString()));
+        // ainda dentro do ciclo de tentativas do primeiro job: não rearma
+        assertThat(IngestionTestHooks.runSubjectRecheckRearmSweep(context, tenant)).isZero();
+
+        system(() -> jdbcTemplate.update("update ingestion.import_batch set subject_recheck_pending_since = "
+                + "now() - interval '2 hours' where id = ?", batch.id()));
+        // outra assessoria não enxerga o lote marcado (RLS): a varredura dela não rearma nada
+        UUID otherTenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration
+                .createTenant(new TenantAdministration.CreateTenantCommand(
+                        "ing-r" + UUID.randomUUID().toString().substring(0, 6), "Outra Ltda", "Outra",
+                        "45.997.418/0001-53")).id());
+        assertThat(IngestionTestHooks.runSubjectRecheckRearmSweep(context, otherTenant)).isZero();
+        assertThat(count(recheckJobs, tenant, batch.id().toString(), "PENDING")).isZero();
+
+        assertThat(IngestionTestHooks.runSubjectRecheckRearmSweep(context, tenant)).isEqualTo(1);
+        assertThat(count(recheckJobs, tenant, batch.id().toString(), "PENDING")).isEqualTo(1);
+        // com o job novo ativo, não enfileira outro
+        assertThat(IngestionTestHooks.runSubjectRecheckRearmSweep(context, tenant)).isZero();
+        assertThat(count(recheckJobs, tenant, batch.id().toString(), "PENDING")).isEqualTo(1);
+
+        // a reconferência rearmada falha de novo: a transação desfeita mantém a pendência
+        AtomicInteger rearmedCalls = new AtomicInteger();
+        doAnswer(invocation -> {
+            if (rearmedCalls.incrementAndGet() == 1) {
+                throw new IllegalStateException("debt indisponível (simulado)");
+            }
+            return invocation.callRealMethod();
+        }).when(anonymizedSubjects).anonymizedKeysSince(any(), any());
+        assertThatThrownBy(() -> IngestionTestHooks.runSubjectRecheckJob(context, tenant, batch.id()))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(count("select count(*) from ingestion.import_batch where id = ? "
+                + "and subject_recheck_pending_since is not null and blocked_reason is null", batch.id())).isEqualTo(1);
+
+        IngestionTestHooks.runSubjectRecheckJob(context, tenant, batch.id());
+        assertFoundOnClose(batch.id(), ivo.debtorId(), 2L, "deferred_recheck");
+        assertThat(count("select count(*) from ingestion.import_batch where id = ? "
+                + "and subject_recheck_pending_since is null", batch.id())).isEqualTo(1);
+        assertThat(IngestionTestHooks.runSubjectRecheckRearmSweep(context, tenant)).isZero();
     }
 
     /** Eliminação a pedido e espera do consumidor do ingestion, que procura antes do registro das linhas do bloco. */

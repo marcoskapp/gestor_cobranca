@@ -787,6 +787,8 @@ app:
     # varredura de lotes parados sem job (decisão 1627); mínimo PT30M
     stalled-batch-after: PT2H
     stalled-batch-cron: "0 */30 * * * *"
+    # rearme da reconferência adiada que esgotou as tentativas (decisão 1790): uma vez por dia
+    subject-recheck-rearm-cron: "0 20 4 * * *"
     # conferência da importação (docs/tecnico/desenho/importacao.md)
     review:
       count-tolerance: 0

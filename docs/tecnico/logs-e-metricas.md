@@ -783,6 +783,7 @@ fields @timestamp, tenantId, callId, instance, process
 | `ingestion.batches.blocked{effect}` | lotes bloqueados por titular anonimizado (`cancelled_now`, `stop_requested`, `already_finished`, `found_in_load`; importacao.md §8.2); auditorias `import_batch.blocked_subject_anonymized`, `import_batch.blocked_subject_found`, `import_batch.file_request_sent` e `import_review.closed_by_system` (contada na transação do consumidor: uma nova tentativa pode contar de novo). O reenvio recusado conta em `ingestion.files.rejected{reason=import.file_blocked_subject_anonymized}`; o job de uso único `ingestion.pending-erasure` conclui a remoção pendente e conta em `ingestion.files.deleted{reason=anonymization}`; falha esgotada vai para a fila de jobs mortos (alarme dos jobs). Pendência envelhecida (`ingestion.pending_file_erasure` com mais de um dia) ainda não tem métrica própria |
 | `ingestion.subject.recheck{outcome}` | reconferências do titular anonimizado no encerramento do lote (`finish` e `fail`, decisão 1625; importacao.md §8.2): `found` quando achou linha ainda fora do registro de bloqueio do lote — a corrida do SEG-20261130-05 **ou** o consumidor do `DebtorAnonymized` ainda pendente (ou registro anterior com mais de 500 linhas, que só guarda 500) —, `none` quando não achou; lote não iniciado não conta. Contada depois do commit. O achado também conta em `ingestion.batches.blocked{effect=found_in_load}` (se foi o primeiro bloqueio do lote) e audita `import_batch.blocked_subject_found` com `detectedBy=finish_recheck` (`load_block` na recusa do bloco, `deferred_recheck` no job `ingestion.subject-recheck`, que reconfere o lote encerrado como falho sem ela — `import_batch.failed` com `subjectRecheck=deferred` e WARN técnico "Encerramento do lote com a reconferência falhou" só com `batchId` e o tipo do erro, emitido depois do encerramento de emergência; auditoria `import_batch.subject_rechecked` com `linesFound` a cada reconferência adiada, ache ou não; decisão 1626; job esgotado: alarme `ingestion-subject-recheck-dead`, §6.5); nunca chave HMAC nem identificador em log |
 | `ingestion.batches.stalled{outcome}` | varredura `ingestion.stalled-batch-sweep` (decisão 1627; importacao.md §8.2): `failed` = lotes recebidos ou em processamento sem atualização há `app.ingestion.stalled-batch-after` e sem job de processamento ativo, encerrados como falhos (`import_batch.failed` com `failureCode=import.stalled` e o WARN do próprio encerramento); `error` = falha ao encerrar um lote (ERROR só com o tipo do erro; tenta de novo na varredura seguinte) — valor persistente pede olhar o lote. A falha permanente do job de processamento encerra o lote com `failureCode=import.processing_unavailable`. Valor acima de zero = algum job morreu sem encerrar o lote: olhar a fila de jobs mortos |
+| `ingestion.subject.recheck.rearmed{outcome}` | varredura `ingestion.subject-recheck-rearm`, uma vez por dia e na subida da aplicação (decisão 1790; importacao.md §8.2): `rearmed` = lotes com a reconferência adiada pendente há mais de 1 h e sem job `ingestion.subject-recheck` ativo — o anterior esgotou as tentativas — que ganharam job novo (WARN "Reconferência adiada rearmada" com assessoria e lote); `error` = falha ao selecionar os lotes de uma assessoria ou ao rearmar um lote (ERROR só com o tipo do erro; tenta de novo na execução seguinte) — alarme `ingestion-subject-recheck-rearm-error` (§6.5). `rearmed` acima de zero = a causa do alarme `ingestion-subject-recheck-dead` ainda não foi corrigida ou acabou de ser |
 | `ingestion.files.deleted{reason}`, `ingestion.files.erasure_pending` | arquivos de importação descartados — `reason=retention` pela política `IMPORT_FILES`, `reason=anonymization` pelo titular anonimizado (SEG-20261124-D01, decisões 1460–1461) — e remoções deixadas pendentes porque o lote ainda está aberto (job `ingestion.file-retention`; um por arquivo, ainda que compartilhado por vários lotes); auditoria `import_batch.file_deleted` (lote mais antigo, `batches`, `fileSha256`, motivo com o prazo) |
 | `ingestion.pdf.map.edits`, `ingestion.pdf.approved{origin,totals}`, `ingestion.pdf.records`, `ingestion.pdf.time_to_approval{origin}`, `ingestion.pdf.discarded`, `ingestion.pdf.templates.saved`, `ingestion.pdf.retention.deleted`, `ingestion.pdf.records.decided{decision,bulk}`, `ingestion.pdf.records.skipped{decision}` | edições do mapa, aprovações (totais conferidos × justificados), títulos por importação, tempo até a aprovação, descartes, mapas salvos, arquivos apagados pela retenção e títulos decididos (individual × em massa) e deixados de fora pela regra (ex.: confiança baixa confirmada só um a um) |
 | `incentive.facts.consumed{type}` | fatos consumidos pelo módulo incentive por tipo de evento (`expected_recovery`, `interaction`, `call`, `message`, `case_status`, `case_assignment`, `case_balance`, `callback`, `promise`, `attribution`, `agreement_status`, `installment_status`, `payment_confirmed`, `payment_reversed`) |
@@ -1082,7 +1083,7 @@ ações e `durationMs`) e na métrica `sandbox.seed.step{step}`; nunca e-mail, s
 **Condição:** `jobs.executed{type=ingestion.subject-recheck,outcome=dead}` > 0 em 5 min (`SUM("jobs.executed.count")`
 por Metrics Insights, filtrado por `application`, `env`, `type` e `outcome`). Sem job morto no período o valor é 0 ou
 não há dado, e o alarme volta a OK sozinho (a notificação de ALARM já foi enviada): o OK não significa resolvido — o
-lote continua sem bloqueio até o passo 4. Aparece também no painel operacional. O `jobs-dead` dispara junto, mas olha o total de jobs em `DEAD`, que não volta a zero sozinho (os jobs
+lote continua sem bloqueio até a reconferência rodar (passo 3). Aparece também no painel operacional. O `jobs-dead` dispara junto, mas olha o total de jobs em `DEAD`, que não volta a zero sozinho (os jobs
 mortos ficam guardados): com qualquer job morto antigo ele já estaria em alarme e não notificaria de novo.
 
 **O que significa:** a reconferência do titular anonimizado falhou no encerramento de um lote (a corrida do
@@ -1091,7 +1092,9 @@ SEG-20261130-05 junto com uma falha na consulta), o lote foi encerrado como falh
 — esgotou as 8 tentativas (~21 min). Até a reconferência rodar, o lote fica `FAILED` **sem bloqueio**: o arquivo
 original, que pode ter a linha do titular, pode ser baixado por quem tem a permissão de dado sensível no credor
 (download no log de acesso), e o lote pode ser reprocessado (o lote novo recusa a linha no bloco e estende o bloqueio ao
-original). Tratar no mesmo dia.
+original). Uma varredura rearma a reconferência todo dia e na subida da aplicação (decisão 1790), mas ela só passa depois de corrigida a causa: tratar no mesmo dia.
+
+**Alarme irmão `ingestion-subject-recheck-rearm-error`:** `ingestion.subject.recheck.rearmed{outcome=error}` > 0 em 5 min — a própria varredura falhou (seleção dos lotes de uma assessoria ou rearme de um lote). Sem rearme não nasce job nem job morto, e o alarme acima não dispara de novo. O ERROR "Falha no rearme da reconferência adiada" (ou "Falha ao rearmar a reconferência adiada") no log técnico traz a assessoria, o lote quando houver e o tipo do erro; corrija a causa (normalmente RDS) e confira na execução seguinte (WARN "Reconferência adiada rearmada"). Os passos abaixo valem para os dois alarmes.
 
 **O que fazer:**
 
@@ -1105,24 +1108,25 @@ original). Tratar no mesmo dia.
    | sort @timestamp desc
    ```
 
-   O ERROR do `JobWorker` "Job … (ingestion.subject-recheck) movido para DEAD …" traz o id do job (use-o no passo 3) e a
+   O ERROR do `JobWorker` "Job … (ingestion.subject-recheck) movido para DEAD …" traz o id do job e a
    exceção da última tentativa, mas não o lote. Com mais de um aviso no período, o lote pendente é o que tem, na
-   auditoria, `import_batch.failed` com `subjectRecheck=deferred` **sem** `import_batch.subject_rechecked` depois dele.
+   auditoria, `import_batch.failed` com `subjectRecheck=deferred` **sem** `import_batch.subject_rechecked` depois dele (no
+   banco, o lote com `subject_recheck_pending_since` preenchido).
 2. **Corrija a causa.** A mesma falha em todas as tentativas é defeito ou indisponibilidade persistente na consulta do
    titular anonimizado (debt) ou nas linhas do lote: RDS (alarmes `rds-*`), `statement_timeout`, erro novo depois de
    uma implantação. "Movido para DEAD: … tentativas interrompidas", sem exceção, é queda da instância durante a execução
    (alarmes `unhealthy-hosts`, `host-memory`, histórico do Auto Scaling Group). Sem a correção, a reconferência morre de
    novo.
-3. **Faça a reconferência rodar.** O job é idempotente (linhas já no registro de bloqueio não entram de novo) e só toca
-   lote encerrado:
-   * **reenfileire o job:** volte o job morto para pendente (`update shared.processing_job set status = 'PENDING',
-     attempts = 0, run_at = now(), finished_at = null where id = <job> and type =
-     'ingestion.subject-recheck' and status = 'DEAD'`; o `last_error` fica até a próxima falha ou conclusão — anote-o
-     antes). **Ainda não há caminho de operação para isso em produção:** o
-     `db-admin.sh` só cria os papéis e troca senhas, e a aplicação não tem tela de jobs mortos (pendência em
-     [ativacao-aws.md §12](operacao/ativacao-aws.md));
-   * **ou**, se a assessoria quiser a carga, ela reprocessa o lote: o lote novo recusa a linha do titular no bloco e
-     estende o bloqueio ao original. Não peça o reprocessamento só para bloquear: ele importa as demais linhas.
+3. **Deixe a reconferência rodar.** O job é idempotente (linhas já no registro de bloqueio não entram de novo) e só
+   toca lote encerrado. O lote fica marcado como pendente até a reconferência rodar até o fim, e a varredura de
+   rearme (`ingestion.subject-recheck-rearm`, decisão 1790) enfileira job novo para ele, com as tentativas de novo,
+   uma vez por dia (padrão 04:20) e na subida da aplicação: corrigida a causa com uma implantação, a reconferência
+   roda logo depois (WARN "Reconferência adiada rearmada" com assessoria e lote, e métrica
+   `ingestion.subject.recheck.rearmed`); corrigida sem implantação (ex.: RDS), na execução do dia seguinte. São até
+   200 lotes por assessoria por execução, os mais antigos primeiro. Sem a correção, o job novo morre de novo e o
+   alarme volta a disparar. Se a assessoria quiser a carga antes, ela pode reprocessar o lote: o lote novo recusa a
+   linha do titular no bloco e estende o bloqueio ao original. Não peça o reprocessamento só para bloquear: ele
+   importa as demais linhas.
 4. **Confira o resultado** na auditoria do lote: `import_batch.subject_rechecked` com `linesFound` (0 = não havia linha
    do titular, nada mais a fazer) e, se achou, `import_batch.blocked_subject_found` com `detectedBy=deferred_recheck`.
 5. **Se achou linha, veja se o arquivo saiu enquanto devia estar bloqueado.** O download é liberado também com o lote em

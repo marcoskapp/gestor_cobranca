@@ -356,6 +356,9 @@ class ImportBatchProcessor {
             b.recordFileError();
         }
         b.fail(Instant.now(clock), reason, debtors[0], debtors[1]);
+        if (deferRecheck) {
+            b.deferSubjectRecheck(Instant.now(clock));
+        }
         batches.save(b);
         publishLoadedIfWritten(b);
         if (deferRecheck) {
@@ -391,6 +394,7 @@ class ImportBatchProcessor {
                     return null;
                 }
                 closing.recheck(b, DETECTED_DEFERRED);
+                b.completeSubjectRecheck();
                 batches.save(b);
                 closeBlocked(b);
                 auditTrail.record(AuditEntry.of("import_batch.subject_rechecked", "import_batch", b.getId())

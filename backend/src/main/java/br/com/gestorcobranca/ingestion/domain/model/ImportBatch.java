@@ -185,6 +185,13 @@ public class ImportBatch extends TenantScopedEntity {
     @Column(name = "blocked_at")
     private Instant blockedAt;
 
+    /**
+     * Reconferência do titular anonimizado adiada para job (decisões 1626 e 1790): desde quando o lote encerrado espera
+     * por ela; nulo quando não há reconferência pendente.
+     */
+    @Column(name = "subject_recheck_pending_since")
+    private Instant subjectRecheckPendingSince;
+
     protected ImportBatch() {
     }
 
@@ -460,6 +467,31 @@ public class ImportBatch extends TenantScopedEntity {
 
     public Instant getBlockedAt() {
         return blockedAt;
+    }
+
+    /**
+     * O lote se encerrou como falho sem a reconferência do titular anonimizado, adiada para job (decisão 1626): marca a
+     * pendência, que a varredura de rearme confere (decisão 1790). Idempotente: mantém a primeira data.
+     */
+    public void deferSubjectRecheck(Instant now) {
+        Guard.requireState(status == ImportBatchStatus.FAILED, "import_batch.recheck_not_deferrable",
+                "Só o lote encerrado como falho adia a reconferência");
+        if (subjectRecheckPendingSince == null) {
+            subjectRecheckPendingSince = now;
+        }
+    }
+
+    /** A reconferência adiada rodou até o fim (achou ou não linha do titular): a pendência acaba. */
+    public void completeSubjectRecheck() {
+        subjectRecheckPendingSince = null;
+    }
+
+    public boolean isSubjectRecheckPending() {
+        return subjectRecheckPendingSince != null;
+    }
+
+    public Instant getSubjectRecheckPendingSince() {
+        return subjectRecheckPendingSince;
     }
 
     /** Interrompe o processamento a pedido do usuário; contadores e checkpoint ficam como estão. */

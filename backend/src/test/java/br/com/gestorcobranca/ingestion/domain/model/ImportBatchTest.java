@@ -185,4 +185,23 @@ class ImportBatchTest {
         assertThat(running.isCancelRequested()).isFalse();
         assertThat(running.getStatus()).isEqualTo(ImportBatchStatus.PROCESSING);
     }
+
+    /** Decisão 1790: a pendência da reconferência adiada só existe no lote falho, guarda a primeira data e acaba. */
+    @Test
+    void deferredSubjectRecheckIsMarkedOnlyOnAFailedBatchAndCleared() {
+        ImportBatch open = batch(ImportMode.IMPORT);
+        assertThatThrownBy(() -> open.deferSubjectRecheck(NOW)).isInstanceOf(ConflictException.class)
+                .hasFieldOrPropertyWithValue("code", "import_batch.recheck_not_deferrable");
+        assertThat(open.isSubjectRecheckPending()).isFalse();
+
+        open.fail(NOW, "Falha persistente", 0, 0);
+        open.deferSubjectRecheck(NOW);
+        open.deferSubjectRecheck(NOW.plusSeconds(60));
+        assertThat(open.isSubjectRecheckPending()).isTrue();
+        assertThat(open.getSubjectRecheckPendingSince()).isEqualTo(NOW);
+
+        open.completeSubjectRecheck();
+        assertThat(open.isSubjectRecheckPending()).isFalse();
+        assertThat(open.getSubjectRecheckPendingSince()).isNull();
+    }
 }

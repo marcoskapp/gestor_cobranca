@@ -39,6 +39,12 @@ public interface ImportBatchRepository {
      */
     List<UUID> findIdsOpenNotUpdatedSince(java.time.Instant before, org.springframework.data.domain.Limit limit);
 
+    /**
+     * Lotes encerrados com a reconferência do titular anonimizado pendente desde antes de {@code before}, mais antigos
+     * primeiro (rearme da reconferência adiada, decisão 1790).
+     */
+    List<UUID> findIdsSubjectRecheckPendingSince(java.time.Instant before, org.springframework.data.domain.Limit limit);
+
     /** Algum lote do credor com este conteúdo foi bloqueado (reenvio recusado). */
     boolean existsByCreditorIdAndFileSha256AndBlockedReasonIsNotNull(UUID creditorId, String fileSha256);
 
