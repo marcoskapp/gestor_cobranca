@@ -68,7 +68,8 @@ class PdfImportViews {
      *               encerrada)
      */
     PdfImportView full(PdfImport p, PdfAnalysis.Result result, RecordDecisions decisions, PdfAnalysis.Summary summary,
-                       List<PdfMapRevision> revisions, PdfLayoutTemplate template, List<String> blockers) {
+                       List<PdfMapRevision> revisions, PdfLayoutTemplate template, List<String> blockers,
+                       boolean fileOnHold) {
         List<FindingView> findings = new ArrayList<>();
         List<TotalsView> totals = new ArrayList<>();
         List<RegionView> regions = new ArrayList<>();
@@ -127,7 +128,7 @@ class PdfImportViews {
                 p.getApprovedAt(), p.getTotalsJustification(), p.getDiscardedBy(), p.getDiscardedAt(),
                 p.getDiscardReason(), revisions.stream().map(r -> new RevisionView(r.getRevision(), r.getOrigin().name(),
                         r.getRecords(), r.isTotalsMatch(), r.isBlocking(), r.getCreatedBy(), r.getCreatedAt())).toList(),
-                FIELDS, p.getCreatedBy(), p.getCreatedAt());
+                FIELDS, p.getCreatedBy(), p.getCreatedAt(), fileOnHold);
     }
 
     static SummaryView summaryView(PdfAnalysis.Summary s) {

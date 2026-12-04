@@ -83,6 +83,8 @@ export interface ImportBatchView {
   /** Bloqueado por titular com dados eliminados (LGPD): sem reprocessar, conferir de novo ou baixar. */
   blockedReason: 'SUBJECT_ANONYMIZED' | null;
   blockedAt: string | null;
+  /** Arquivo retido: o sistema confere se ele traz um titular com dados eliminados (LGPD); download recusado até lá. */
+  fileOnHold: boolean;
 }
 
 export interface BatchFilter {

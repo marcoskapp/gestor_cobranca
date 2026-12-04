@@ -20,7 +20,13 @@ final class ImportViews {
     private ImportViews() {
     }
 
+    /** Lista e respostas de comando: {@code fileOnHold} só pela marca do próprio lote (sem consulta por linha). */
     static ImportBatchView batch(ImportBatch b, JsonCodec json) {
+        return batch(b, json, b.isSubjectRecheckPending());
+    }
+
+    /** @param fileOnHold arquivo retido pela regra completa ({@link ImportFileHold}), no detalhe do lote */
+    static ImportBatchView batch(ImportBatch b, JsonCodec json, boolean fileOnHold) {
         Counters counters = new Counters(b.getRowsRead(), b.getRowsValid(), b.getRowsWithError(), b.getErrors(),
                 b.getWarnings(), b.getDebtorsCreated(), b.getDebtorsUpdated(), b.getTitlesCreated(), b.getTitlesUpdated(),
                 b.getTitlesUnchanged(), b.getTitlesSkipped(), b.getTitlesSuspended(), b.getPrincipalTotal().amount(),
@@ -32,7 +38,8 @@ final class ImportViews {
                 b.isIssuesTruncated(), b.getTotalRows(), b.progressPercent(), b.getLastProcessedRow(),
                 b.getCancelRequestedAt(), b.getCreatedBy(), b.getCreatedAt(), b.getStartedAt(), b.getFinishedAt(),
                 b.getReviewId(), NumberFormats.summary(NumberFormats.fromJson(json, b.getNumberFormat())),
-                b.getFileDeletedAt(), b.getBlockedReason() == null ? null : b.getBlockedReason().name(), b.getBlockedAt());
+                b.getFileDeletedAt(), b.getBlockedReason() == null ? null : b.getBlockedReason().name(), b.getBlockedAt(),
+                fileOnHold);
     }
 
     static ImportIssueView issue(ImportRowIssue i) {

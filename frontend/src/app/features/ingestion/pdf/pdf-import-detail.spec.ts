@@ -24,6 +24,7 @@ function view(overrides: Partial<PdfImportView> = {}): PdfImportView {
     pages: 1,
     textLayer: true,
     fileAvailable: true,
+    fileOnHold: false,
     mapOrigin: 'AI',
     mapRevision: 1,
     templateId: null,
@@ -161,6 +162,17 @@ describe('PdfImportDetail', () => {
     expect(requested.some((u) => u.includes('/pages/'))).toBe(false);
     expect((fixture.nativeElement as HTMLElement).querySelector('app-pdf-page-viewer')).toBeNull();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('A imagem das páginas do PDF original');
+  });
+
+  it('PDF retido (reconferência do titular pendente): sem download, páginas nem títulos lidos, com o motivo', async () => {
+    permissions = ['IMPORT_EXECUTE', 'IMPORT_VIEW', 'DEBTOR_SENSITIVE_VIEW'];
+    const fixture = await render(view({ status: 'APPROVED', reviewId: 'r-1', fileOnHold: true }));
+    const el = fixture.nativeElement as HTMLElement;
+    expect(requested.some((u) => u.includes('/pages/') || u.endsWith('/records') || u.endsWith('/records/facets'))).toBe(false);
+    expect(el.querySelector('app-pdf-page-viewer')).toBeNull();
+    expect(el.querySelector('app-pdf-records-table')).toBeNull();
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent?.includes('PDF original'))).toBe(false);
+    expect(el.querySelector('[data-testid="pdf-file-on-hold"]')!.textContent).toContain('titular com dados eliminados');
   });
 
   it('clique no título destaca a origem no PDF', async () => {
