@@ -13,7 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Nome e tags das métricas {@code portal.*} são contrato com os alarmes do CloudWatch (decisão 1715,
  * infra/terraform/modules/observability/alarms_debtor_portal.tf): a consulta do Metrics Insights lista no
  * {@code SCHEMA} exatamente estas dimensões (mais application/env). Uma tag a mais ou a menos deixa o alarme mudo
- * (sem dado = OK). Mudou aqui → mude o alarme e o seu teste na mesma mudança.
+ * (sem dado = OK). Os valores de outcome/event que os alarmes filtram também ficam fixados aqui (SEG-20261204-35,
+ * decisão 1810), pelo método que o serviço chama. Mudou aqui → mude o alarme e o seu teste na mesma mudança.
  */
 class PortalMetricsTest {
 
@@ -21,28 +22,35 @@ class PortalMetricsTest {
     private final PortalMetrics metrics = new PortalMetrics(registry);
 
     @Test
-    void codeRequestsCarryOnlyChannelAndOutcome() {
-        metrics.codeRequested("SMS", "DECOY");
-        metrics.codeRequested("EMAIL", "NOT_DELIVERED");
+    void codeRequestsCarryOnlyChannelAndTheOutcomesTheAlarmsFilter() {
+        metrics.codeSent("SMS");
+        metrics.codeDecoy("SMS");
+        metrics.codeNotDelivered("EMAIL");
+        metrics.codeDailyCap("WHATSAPP");
 
         assertThat(tagKeys("portal.access.code_requests")).containsExactly("channel", "outcome");
+        assertThat(count("portal.access.code_requests", "outcome", "SENT")).isEqualTo(1.0);
         assertThat(count("portal.access.code_requests", "outcome", "DECOY")).isEqualTo(1.0);
         assertThat(count("portal.access.code_requests", "outcome", "NOT_DELIVERED")).isEqualTo(1.0);
+        assertThat(count("portal.access.code_requests", "outcome", "DAILY_CAP")).isEqualTo(1.0);
     }
 
     @Test
     void loginsCarryOnlyMethodAndOutcome() {
-        metrics.login("OTP", "INVALID");
+        metrics.loginInvalid("OTP");
 
         assertThat(tagKeys("portal.access.logins")).containsExactly("method", "outcome");
         assertThat(count("portal.access.logins", "outcome", "INVALID")).isEqualTo(1.0);
     }
 
     @Test
-    void locksCarryOnlyKeyAndEvent() {
-        metrics.locked("IP", "APPLIED");
+    void locksCarryOnlyKeyAndTheEventsTheAlarmsFilter() {
+        metrics.lockApplied("REP_IP");
+        metrics.lockRefused("ANY");
 
         assertThat(tagKeys("portal.access.locks")).containsExactly("event", "key");
+        assertThat(count("portal.access.locks", "event", "APPLIED")).isEqualTo(1.0);
+        assertThat(count("portal.access.locks", "event", "REFUSED")).isEqualTo(1.0);
     }
 
     @Test

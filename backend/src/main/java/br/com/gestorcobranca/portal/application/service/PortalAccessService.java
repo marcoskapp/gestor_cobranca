@@ -220,20 +220,20 @@ class PortalAccessService implements PortalAccessUseCases {
         });
         if (pending.lockedUntil() != null) {
             if (pending.dailyCap()) {
-                metrics.codeRequested(channel.name(), "DAILY_CAP");
+                metrics.codeDailyCap(channel.name());
             } else {
-                metrics.locked("ANY", "REFUSED");
+                metrics.lockRefused("ANY");
             }
             throw new AccessLockedException(pending.lockedUntil(), pending.dailyCap());
         }
         if (pending.debtorId() == null) {
-            metrics.codeRequested(channel.name(), "DECOY");
+            metrics.codeDecoy(channel.name());
         } else {
             // envio fora da requisição: mesmo trabalho e tempo de resposta para documento existente ou não
             try {
                 dispatchExecutor.execute(() -> dispatchCode(site, pending));
             } catch (RejectedExecutionException e) {
-                metrics.codeRequested(pending.channel().name(), "NOT_DELIVERED");
+                metrics.codeNotDelivered(pending.channel().name());
                 LOG.atWarn().addKeyValue("tenantId", site.tenantId()).addKeyValue("challengeId", pending.challengeId())
                         .log("Fila de envio de códigos do portal cheia: código não enviado");
             }
@@ -263,9 +263,13 @@ class PortalAccessService implements PortalAccessUseCases {
                 });
                 return message.status();
             });
-            metrics.codeRequested(p.channel().name(), "FAILED".equals(status) ? "NOT_DELIVERED" : "SENT");
+            if ("FAILED".equals(status)) {
+                metrics.codeNotDelivered(p.channel().name());
+            } else {
+                metrics.codeSent(p.channel().name());
+            }
         } catch (RuntimeException e) {
-            metrics.codeRequested(p.channel().name(), "NOT_DELIVERED");
+            metrics.codeNotDelivered(p.channel().name());
             LOG.atWarn().addKeyValue("tenantId", site.tenantId()).addKeyValue("challengeId", p.challengeId())
                     .addKeyValue("channel", p.channel().name()).addKeyValue("reason", reason(e))
                     .log("Código de acesso ao portal não enviado");
@@ -390,11 +394,11 @@ class PortalAccessService implements PortalAccessUseCases {
 
     private OpenedSession grantOrThrow(Outcome outcome, String method) {
         if (outcome.lockedUntil() != null) {
-            metrics.locked("ANY", "REFUSED");
+            metrics.lockRefused("ANY");
             throw new AccessLockedException(outcome.lockedUntil());
         }
         if (outcome.grant() == null) {
-            metrics.login(method, "INVALID");
+            metrics.loginInvalid(method);
             throw new AuthenticationFailedException(INVALID_CODE, INVALID_MESSAGE);
         }
         return outcome.grant();
@@ -435,7 +439,7 @@ class PortalAccessService implements PortalAccessUseCases {
     private void lockApplied(Site site, String key, String maskedDocument, Instant until) {
         accessLogger.log(AccessEvent.anonymous(AccessEventType.PORTAL_LOCKED, site.tenantId(), maskedDocument,
                 Map.of("portal", site.slug(), "key", key, "until", until.toString())));
-        metrics.locked(key, "APPLIED");
+        metrics.lockApplied(key);
     }
 
     /** Fim do bloqueio vigente mais distante entre as chaves informadas (nulo = livre). */

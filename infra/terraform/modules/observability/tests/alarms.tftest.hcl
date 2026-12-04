@@ -88,11 +88,11 @@ run "alarme_da_conexao_interrompida" {
   assert {
     condition = alltrue([for fragment in [
       "SUM(\"telephony.provider.commands.count\")",
-      "SCHEMA(\"GestorCobranca\", application, env, provider, operation, outcome)",
-      "application = 'gestor-cobranca'",
-      "env = 'homologacao'",
-      "operation = 'bridge'",
-      "outcome = 'interrupted'",
+      "SCHEMA(\"GestorCobranca\", \"application\", \"env\", \"provider\", \"operation\", \"outcome\")",
+      "\"application\" = 'gestor-cobranca'",
+      "\"env\" = 'homologacao'",
+      "\"operation\" = 'bridge'",
+      "\"outcome\" = 'interrupted'",
     ] : strcontains(one(aws_cloudwatch_metric_alarm.telephony_bridge_interrupted.metric_query).expression, fragment)])
     error_message = "a consulta soma telephony.provider.commands{operation=bridge,outcome=interrupted} de todos os provedores, só neste ambiente"
   }
@@ -143,11 +143,11 @@ run "alarme_da_reconferencia_adiada_morta" {
   assert {
     condition = alltrue([for fragment in [
       "SUM(\"jobs.executed.count\")",
-      "SCHEMA(\"GestorCobranca\", application, env, type, outcome)",
-      "application = 'gestor-cobranca'",
-      "env = 'homologacao'",
-      "type = 'ingestion.subject-recheck'",
-      "outcome = 'dead'",
+      "SCHEMA(\"GestorCobranca\", \"application\", \"env\", \"type\", \"outcome\")",
+      "\"application\" = 'gestor-cobranca'",
+      "\"env\" = 'homologacao'",
+      "\"type\" = 'ingestion.subject-recheck'",
+      "\"outcome\" = 'dead'",
     ] : strcontains(one(aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead.metric_query).expression, fragment)])
     error_message = "a consulta soma jobs.executed{type=ingestion.subject-recheck,outcome=dead}, só neste ambiente"
   }
@@ -179,10 +179,10 @@ run "alarme_do_rearme_da_reconferencia" {
   assert {
     condition = alltrue([for fragment in [
       "SUM(\"ingestion.subject.recheck.rearmed.count\")",
-      "SCHEMA(\"GestorCobranca\", application, env, outcome)",
-      "application = 'gestor-cobranca'",
-      "env = 'homologacao'",
-      "outcome = 'error'",
+      "SCHEMA(\"GestorCobranca\", \"application\", \"env\", \"outcome\")",
+      "\"application\" = 'gestor-cobranca'",
+      "\"env\" = 'homologacao'",
+      "\"outcome\" = 'error'",
     ] : strcontains(one(aws_cloudwatch_metric_alarm.ingestion_subject_recheck_rearm_error.metric_query).expression, fragment)])
     error_message = "a consulta soma ingestion.subject.recheck.rearmed{outcome=error}, só neste ambiente, com o SCHEMA exato das tags"
   }
@@ -254,5 +254,39 @@ run "memoria_livre_do_rds_no_painel" {
       w.properties.metrics if w.type == "metric" && w.properties.title == "RDS: armazenamento e memoria livres"]) :
     m[length(m) - 1].stat if m[1] == "FreeableMemory"], aws_cloudwatch_metric_alarm.rds_freeable_memory.statistic)
     error_message = "o gráfico traz a memória livre na mesma estatística que o alarme avalia, para comparar com a linha"
+  }
+}
+
+# Toda consulta do Metrics Insights do módulo com as dimensões entre aspas no SCHEMA e no WHERE: palavras reservadas
+# (method, key, type, operation, source, action…) sem aspas fazem o PutMetricAlarm recusar a consulta no apply, o que o
+# plan com provider simulado não pega. Lista: docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/
+# cloudwatch-metrics-insights-reserved-keywords.html
+# Alarme novo com SELECT … FROM SCHEMA, em qualquer arquivo do módulo, entra na lista abaixo na mesma mudança.
+run "consultas_metrics_insights_com_dimensoes_entre_aspas" {
+  command = plan
+
+  assert {
+    condition = alltrue([for e in flatten([
+      [for a in concat(
+        values(aws_cloudwatch_metric_alarm.debtor_portal),
+        values(aws_cloudwatch_metric_alarm.provider),
+        values(aws_cloudwatch_metric_alarm.company_registry),
+        [
+          aws_cloudwatch_metric_alarm.inbox_sla_breaches,
+          aws_cloudwatch_metric_alarm.telephony_bridge_interrupted,
+          aws_cloudwatch_metric_alarm.ingestion_subject_recheck_dead,
+          aws_cloudwatch_metric_alarm.ingestion_subject_recheck_rearm_error,
+        ],
+      ) : [for q in a.metric_query : q.expression if strcontains(coalesce(q.expression, ""), "SCHEMA(")]],
+      ]) :
+      length(regexall("SCHEMA\\(\"[^\"]+\"(, \"[A-Za-z_]+\")+\\)", e)) == 1
+      && length(regexall("(?:WHERE|AND) [A-Za-z_]+ ", e)) == 0
+    ])
+    error_message = "dimensão sem aspas numa consulta do Metrics Insights (SCHEMA ou WHERE)"
+  }
+  assert {
+    condition = length(flatten([for a in concat(values(aws_cloudwatch_metric_alarm.debtor_portal), values(aws_cloudwatch_metric_alarm.provider), values(aws_cloudwatch_metric_alarm.company_registry)) :
+    [for q in a.metric_query : q if strcontains(coalesce(q.expression, ""), "SCHEMA(")]])) == 17
+    error_message = "a guarda percorre os 12 alarmes do portal do devedor, os 3 dos provedores e os 2 da base do CNPJ"
   }
 }

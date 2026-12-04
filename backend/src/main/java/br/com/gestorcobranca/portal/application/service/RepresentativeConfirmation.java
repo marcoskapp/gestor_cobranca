@@ -97,7 +97,7 @@ class RepresentativeConfirmation {
         String outcome;
         if (locked) {
             outcome = "LOCKED";
-            metrics.locked("REPRESENTATIVE", "REFUSED");
+            metrics.lockRefused("REPRESENTATIVE");
         } else if (match.isPresent()) {
             outcome = "CONFIRMED";
             throttle.update(ThrottleKeyType.REP_DEBTOR, debtorKey, now, s -> ThrottlePolicy.onSuccess(s, now, true));
@@ -164,6 +164,6 @@ class RepresentativeConfirmation {
         accessLogger.log(AccessEvent.forDebtor(AccessEventType.PORTAL_LOCKED, c.config().getTenantId(),
                 c.session().getDebtorId(), null, Map.of("portal", c.config().getSlug(), "key", key.name(),
                         "until", until.toString())));
-        metrics.locked(key.name(), "APPLIED");
+        metrics.lockApplied(key.name());
     }
 }

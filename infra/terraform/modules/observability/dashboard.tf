@@ -68,13 +68,14 @@ locals {
     ] },
     # Mesma consulta do Metrics Insights e mesmo período de cada alarme (decisões 1715 e 1716): o gráfico mostra
     # exatamente o que o alarme avalia, sem dimensão de assessoria, credor ou devedor (RS-93).
+    # codes-sent (volume normal de envios, dezenas a centenas) no eixo direito, para não achatar as contagens de 1 a 30.
     { title = "Portal do devedor (alarmes)", x = 0, y = 24, w = 12, metrics = [
-      for k, a in aws_cloudwatch_metric_alarm.debtor_portal : [{
+      for k, a in aws_cloudwatch_metric_alarm.debtor_portal : [merge({
         expression = one(a.metric_query).expression
         id         = "debtor_${replace(k, "-", "_")}"
         label      = "${k} (${local.window_label[one(a.metric_query).period]})"
         period     = one(a.metric_query).period
-      }]
+      }, k == "codes-sent" ? { yAxis = "right" } : {})]
     ] },
     { title = "Recusa dos provedores (alarmes)", x = 12, y = 24, w = 12, metrics = [
       for k, a in aws_cloudwatch_metric_alarm.provider : [{

@@ -20,18 +20,58 @@ class PortalMetrics {
         this.registry = registry;
     }
 
-    /** Pedido de código: {@code outcome} = SENT, DECOY, NOT_DELIVERED. */
-    void codeRequested(String channel, String outcome) {
+    // Os valores de outcome/event abaixo são filtrados pelos alarmes de alarms_debtor_portal.tf (decisões 1715 e
+    // 1810) e fixados em PortalMetricsTest: um método por valor, sem literal no chamador. Renomear um valor deixa o
+    // alarme mudo (sem dado = OK) — mude o alarme e o teste dele na mesma mudança.
+
+    /** Código entregue ao communication para envio (alarme debtor-codes-sent). */
+    void codeSent(String channel) {
+        codeRequested(channel, "SENT");
+    }
+
+    /** Pedido para documento sem cadastro: desafio fictício, nada enviado (alarme debtor-code-decoy). */
+    void codeDecoy(String channel) {
+        codeRequested(channel, "DECOY");
+    }
+
+    /** Código recusado antes do envio ou fila de envio cheia (alarme debtor-codes-not-delivered). */
+    void codeNotDelivered(String channel) {
+        codeRequested(channel, "NOT_DELIVERED");
+    }
+
+    /** Teto diário de códigos do documento atingido, com ou sem cadastro (alarme debtor-code-daily-cap). */
+    void codeDailyCap(String channel) {
+        codeRequested(channel, "DAILY_CAP");
+    }
+
+    private void codeRequested(String channel, String outcome) {
         registry.counter("portal.access.code_requests", "channel", channel, "outcome", outcome).increment();
     }
 
-    /** Resultado da verificação: {@code method} OTP/LINK; {@code outcome} SUCCESS, INVALID, KNOWLEDGE_REQUIRED. */
+    /** Código, link ou resposta de conhecimento recusado (alarme debtor-login-invalid). */
+    void loginInvalid(String method) {
+        login(method, "INVALID");
+    }
+
+    /**
+     * Resultado da verificação: {@code method} OTP/LINK; {@code outcome} SUCCESS, KNOWLEDGE_REQUIRED
+     * (INVALID: {@link #loginInvalid}).
+     */
     void login(String method, String outcome) {
         registry.counter("portal.access.logins", "method", method, "outcome", outcome).increment();
     }
 
-    /** Bloqueio progressivo aplicado ({@code key} DOCUMENT/IP) ou requisição recusada por bloqueio vigente. */
-    void locked(String key, String event) {
+    /** Bloqueio progressivo aplicado: {@code key} IP, DOCUMENT, REP_DEBTOR ou REP_IP (alarme debtor-locks-applied). */
+    void lockApplied(String key) {
+        locked(key, "APPLIED");
+    }
+
+    /** Requisição recusada por bloqueio vigente: {@code key} ANY ou REPRESENTATIVE (alarme debtor-locks-refused). */
+    void lockRefused(String key) {
+        locked(key, "REFUSED");
+    }
+
+    private void locked(String key, String event) {
         registry.counter("portal.access.locks", "key", key, "event", event).increment();
     }
 

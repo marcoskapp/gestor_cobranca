@@ -191,6 +191,17 @@ variable "payment_provider_failed_threshold" {
   }
 }
 
+variable "debtor_portal_codes_sent_threshold" {
+  description = "Códigos de acesso ao portal do devedor enviados em 15 min (todas as assessorias e canais) que disparam o alarme debtor-codes-sent (SEG-20261204-35, decisão 1810). Valor inicial provisório: recalibrar na homologação e no começo da produção pelo tráfego real e expor em envs/<ambiente>."
+  type        = number
+  default     = 100
+
+  validation {
+    condition     = var.debtor_portal_codes_sent_threshold >= 1
+    error_message = "O limiar precisa ser 1 ou mais (o alarme usa >=; 0 dispararia com contagem zero)."
+  }
+}
+
 variable "company_registry_max_age_days" {
   description = "Idade máxima (dias desde o mês de referência) da base aberta do CNPJ antes do alarme (companyregistry.md §9)."
   type        = number

@@ -397,7 +397,7 @@ resource "aws_cloudwatch_metric_alarm" "inbox_sla_breaches" {
     period      = 900
     return_data = true
     expression  = <<-EOT
-      SELECT SUM("communication.inbox.sla.breaches.count") FROM SCHEMA("${var.metrics_namespace}", application, env, channel, owner) WHERE application = '${var.application_name}' AND env = '${var.environment}'
+      SELECT SUM("communication.inbox.sla.breaches.count") FROM SCHEMA("${var.metrics_namespace}", "application", "env", "channel", "owner") WHERE "application" = '${var.application_name}' AND "env" = '${var.environment}'
     EOT
   }
 }
@@ -445,7 +445,7 @@ resource "aws_cloudwatch_metric_alarm" "telephony_bridge_interrupted" {
     period      = 300
     return_data = true
     expression  = <<-EOT
-      SELECT SUM("telephony.provider.commands.count") FROM SCHEMA("${var.metrics_namespace}", application, env, provider, operation, outcome) WHERE application = '${var.application_name}' AND env = '${var.environment}' AND operation = 'bridge' AND outcome = 'interrupted'
+      SELECT SUM("telephony.provider.commands.count") FROM SCHEMA("${var.metrics_namespace}", "application", "env", "provider", "operation", "outcome") WHERE "application" = '${var.application_name}' AND "env" = '${var.environment}' AND "operation" = 'bridge' AND "outcome" = 'interrupted'
     EOT
   }
 }
@@ -474,7 +474,7 @@ resource "aws_cloudwatch_metric_alarm" "ingestion_subject_recheck_dead" {
     period      = 300
     return_data = true
     expression  = <<-EOT
-      SELECT SUM("jobs.executed.count") FROM SCHEMA("${var.metrics_namespace}", application, env, type, outcome) WHERE application = '${var.application_name}' AND env = '${var.environment}' AND type = 'ingestion.subject-recheck' AND outcome = 'dead'
+      SELECT SUM("jobs.executed.count") FROM SCHEMA("${var.metrics_namespace}", "application", "env", "type", "outcome") WHERE "application" = '${var.application_name}' AND "env" = '${var.environment}' AND "type" = 'ingestion.subject-recheck' AND "outcome" = 'dead'
     EOT
   }
 }
@@ -498,7 +498,7 @@ resource "aws_cloudwatch_metric_alarm" "ingestion_subject_recheck_rearm_error" {
     period      = 300
     return_data = true
     expression  = <<-EOT
-      SELECT SUM("ingestion.subject.recheck.rearmed.count") FROM SCHEMA("${var.metrics_namespace}", application, env, outcome) WHERE application = '${var.application_name}' AND env = '${var.environment}' AND outcome = 'error'
+      SELECT SUM("ingestion.subject.recheck.rearmed.count") FROM SCHEMA("${var.metrics_namespace}", "application", "env", "outcome") WHERE "application" = '${var.application_name}' AND "env" = '${var.environment}' AND "outcome" = 'error'
     EOT
   }
 }
