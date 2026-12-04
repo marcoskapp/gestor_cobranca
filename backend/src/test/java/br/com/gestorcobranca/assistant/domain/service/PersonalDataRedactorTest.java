@@ -24,4 +24,12 @@ class PersonalDataRedactorTest {
         String out = PersonalDataRedactor.redact("529 e nasci em 15/03/1985", true);
         assertThat(out).doesNotContain("529").doesNotContain("1985").contains("[dígitos omitidos]", "[data omitida]");
     }
+
+    @Test
+    void alphanumericCnpjNeverReachesTheModel() {
+        // issue #41: CNPJ alfanumérico fictício
+        String out = PersonalDataRedactor.redact("meu cnpj é 12.ABC.345/01DE-35, e o da filial 93T7B46950S490", false);
+        assertThat(out).doesNotContain("ABC").doesNotContain("93T7B46950S490").contains("[documento omitido]");
+        assertThat(PersonalDataRedactor.containsPersonalData("cnpj 12ABC34501DE35")).isTrue();
+    }
 }

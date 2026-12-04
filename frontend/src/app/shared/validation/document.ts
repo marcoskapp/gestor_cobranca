@@ -112,3 +112,48 @@ function cnpjDigit(cnpj: string, weights: number[]): number {
   const mod = sum % 11;
   return mod < 2 ? 0 : 11 - mod;
 }
+
+const ALPHANUMERIC_CNPJ = /^([0-9A-Za-z]{2})(\.?)([0-9A-Za-z]{3})(\.?)([0-9A-Za-z]{3})(\/?)([0-9A-Za-z]{4})(-?)([0-9]{2})$/;
+
+/**
+ * O texto inteiro parece um CNPJ alfanumérico (mesmo critério de `DocumentPatterns` no backend, issue #41): 12
+ * caracteres alfanuméricos com ao menos uma letra e 2 dígitos, com a pontuação completa da máscara ou com o dígito
+ * verificador conferido (módulo 11 sobre o código ASCII − 48). Texto assim é documento: nunca vai como nome na URL.
+ */
+export function looksLikeAlphanumericCnpj(value: string | null | undefined): boolean {
+  const m = ALPHANUMERIC_CNPJ.exec((value ?? '').normalize('NFKC').trim());
+  if (!m || !/[A-Za-z]/.test(m[0])) {
+    return false;
+  }
+  // a barra entre os grupos de 8 e 4 caracteres é própria do CNPJ (mesma regra do backend)
+  const slashed = !!m[6];
+  const canonical = (m[1] + m[3] + m[5] + m[7] + m[9]).toUpperCase();
+  return slashed || alphanumericCnpjDigitsMatch(canonical);
+}
+
+/** Pedaço de CNPJ com letras sendo digitado: sem espaço, só caracteres da máscara, com letra e ao menos 2 dígitos. */
+const ALPHANUMERIC_CNPJ_INPUT = /^[0-9A-Za-z.\-/]{8,18}$/;
+
+/**
+ * Texto de busca que pode ser CNPJ com letras, completo ou não (inclusive com dígito verificador errado): nunca vai como
+ * nome na URL (decisão 1776). Mais amplo que `looksLikeAlphanumericCnpj`, porque aqui recusar por engano só impede a
+ * busca por nome de um termo sem espaço com letras e dígitos (ex.: "R2D2-Store").
+ */
+export function looksLikeAlphanumericCnpjInput(value: string | null | undefined): boolean {
+  const term = (value ?? '').normalize('NFKC').trim();
+  return (
+    looksLikeAlphanumericCnpj(term) ||
+    (ALPHANUMERIC_CNPJ_INPUT.test(term) && /[A-Za-z]/.test(term) && (term.match(/\d/g)?.length ?? 0) >= 2)
+  );
+}
+
+function alphanumericCnpjDigitsMatch(cnpj: string): boolean {
+  const digit = (weights: number[]) => {
+    const sum = weights.reduce((acc, w, i) => acc + w * (cnpj.charCodeAt(i) - 48), 0);
+    const r = sum % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  const w1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  const w2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  return digit(w1) === Number(cnpj[12]) && digit(w2) === Number(cnpj[13]);
+}

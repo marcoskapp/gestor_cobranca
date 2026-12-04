@@ -55,4 +55,13 @@ class PersonalDataAndReferencesTest {
         // entradas adulteradas são ignoradas
         assertThat(ReferenceBook.of(Map.of("D1", "DEBTOR:nao-e-uuid", "X", "DEBTOR:" + debtor)).toMap()).isEmpty();
     }
+
+    @Test
+    void alphanumericCnpjBecomesAPlaceholderWithTheCanonicalForm() {
+        // issue #41: CNPJ alfanumérico fictício, digitado em minúsculas
+        assertThat(PersonalData.mask("cnpj 12.abc.345/01de-35")).isEqualTo("cnpj [documento]");
+        Placeholders p = PersonalData.withPlaceholders(java.util.List.of("procure 12abc34501de35 e 52998224725"));
+        assertThat(p.texts().getFirst()).doesNotContain("12abc").contains("[DOC1]").contains("[DOC2]");
+        assertThat(p.resolve("[DOC1]")).isEqualTo("12ABC34501DE35");
+    }
 }

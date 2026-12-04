@@ -33,6 +33,14 @@ describe('DebtorLookup', () => {
 
   afterEach(() => http.verify());
 
+  it('CNPJ com letras não consulta nada nem vai como nome na URL (issue #41)', async () => {
+    expect(await firstValueFrom(lookup.search('12ABC34501DE35'))).toEqual([]);
+    expect(await firstValueFrom(lookup.search('12.abc.345/01de-35'))).toEqual([]);
+    expect(await firstValueFrom(lookup.search('12ABC34501DE'))).toEqual([]);
+    http.expectNone(() => true);
+    expect(lookup.emptyReason('12ABC34501DE35')).toBe('CNPJ com letras ainda não é aceito pelo sistema.');
+  });
+
   it('documento parcial não consulta nada (nem vai para a URL)', async () => {
     expect(await firstValueFrom(lookup.search('529.982.24'))).toEqual([]);
     expect(await firstValueFrom(lookup.search('5299822'))).toEqual([]);

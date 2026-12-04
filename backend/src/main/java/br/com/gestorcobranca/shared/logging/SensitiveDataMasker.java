@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.shared.logging;
 
+import br.com.gestorcobranca.shared.domain.DocumentPatterns;
 import java.util.regex.Pattern;
 
 /**
@@ -24,6 +25,8 @@ public final class SensitiveDataMasker {
             return text;
         }
         String result = INTEGRATION_TOKEN.matcher(text).replaceAll("$1.***");
+        // CNPJ alfanumérico (issue #41): o detector único de shared.domain
+        result = DocumentPatterns.maskAlphanumericCnpj(result);
         result = CNPJ.matcher(result).replaceAll("**.$2.$3/$4-**");
         result = CPF.matcher(result).replaceAll("***.$2.$3-**");
         result = EMAIL.matcher(result).replaceAll("$1***@$2");

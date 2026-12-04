@@ -22,7 +22,7 @@ import { syncFormWithUrl, urlParam } from '../../../../shared/data/url-state';
 import { HasPermission } from '../../../../shared/directives/has-permission';
 import { PageRequest, PageResponse, emptyPage } from '../../../../shared/models/page';
 import { AppDatePipe } from '../../../../shared/pipes/date-time.pipe';
-import { isValidDocument, onlyDigits } from '../../../../shared/validation/document';
+import { isValidDocument, looksLikeAlphanumericCnpjInput, onlyDigits } from '../../../../shared/validation/document';
 import { CreditorLookup, PortfolioLookup } from '../../../organization/data/organization.lookups';
 import { DebtorsApi } from '../../data/debt.api';
 import { PERSON_TYPE_LABELS } from '../../data/debt.labels';
@@ -50,6 +50,7 @@ export type DebtorQuery =
     }
   | { mode: 'document'; document: string }
   | { mode: 'incomplete' }
+  | { mode: 'letters' }
   /** "Outras unidades da empresa" (`?mesmaEmpresa=<id do devedor>`): matriz e filiais pela raiz do CNPJ. */
   | { mode: 'company'; debtorId: string };
 
@@ -65,6 +66,10 @@ export function parseDebtorQuery(
   newContactBatchId: string | null = null,
 ): DebtorQuery {
   const value = text.trim();
+  if (looksLikeAlphanumericCnpjInput(value)) {
+    // CNPJ com letras (completo ou não): nunca vai como nome na URL da API (issue #41, decisão 1776)
+    return { mode: 'letters' };
+  }
   if (value && DOCUMENT_LIKE.test(value)) {
     const digits = onlyDigits(value);
     return (digits.length === 11 || digits.length === 14) && isValidDocument(digits)
@@ -218,7 +223,13 @@ export class DebtorList {
   );
   protected readonly searchMode = computed(() => this.filter().mode);
   protected readonly searchHint = computed(() =>
-    this.searchMode() === 'incomplete' ? 'Informe o CPF ou CNPJ completo e válido.' : this.searchMode() === 'document' ? 'Busca exata pelo documento.' : undefined,
+    this.searchMode() === 'incomplete'
+      ? 'Informe o CPF ou CNPJ completo e válido.'
+      : this.searchMode() === 'letters'
+        ? 'CNPJ com letras ainda não é aceito pelo sistema.'
+        : this.searchMode() === 'document'
+          ? 'Busca exata pelo documento.'
+          : undefined,
   );
   protected readonly query = pagedQuery(this.filter, (filter, page) => this.load(filter, page), {
     url: true,
@@ -228,6 +239,8 @@ export class DebtorList {
   protected readonly emptyMessage = computed(() =>
     this.searchMode() === 'incomplete'
       ? 'Digite o CPF ou CNPJ completo para buscar pelo documento.'
+      : this.searchMode() === 'letters'
+        ? 'CNPJ com letras ainda não é aceito pelo sistema; busque pelo nome da empresa.'
       : this.searchMode() === 'document'
         ? 'Nenhum devedor com este documento no seu escopo.'
         : this.searchMode() === 'company'
@@ -275,6 +288,7 @@ export class DebtorList {
   private load(filter: DebtorQuery, page: PageRequest): Observable<PageResponse<DebtorView>> {
     switch (filter.mode) {
       case 'incomplete':
+      case 'letters':
         return of(emptyPage<DebtorView>(page.size));
       case 'document':
         return this.api.lookup(filter.document).pipe(

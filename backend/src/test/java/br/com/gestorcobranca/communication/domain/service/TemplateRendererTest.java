@@ -101,4 +101,12 @@ class TemplateRendererTest {
         String line = "34191.79001 01043.510047 91020.150008 1 96610000012345";
         assertThat(TemplateRenderer.render(null, "{{linha}}", code, Map.of("linha", line)).body()).isEqualTo(line);
     }
+
+    @Test
+    void alphanumericCnpjCountsAsPersonalData() {
+        // issue #41: CNPJ alfanumérico fictício em variável de texto
+        assertThat(TemplateRenderer.containsPersonalData("empresa 12ABC34501DE35")).isTrue();
+        assertThat(TemplateRenderer.containsFormattedPersonalData("12.ABC.345/01DE-35")).isTrue();
+        assertThat(TemplateRenderer.containsPersonalData("protocolo ABC123XYZ9")).isFalse();
+    }
 }

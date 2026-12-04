@@ -102,7 +102,24 @@ public record Document(DocumentType type, String number) {
         if (whole.isPresent()) {
             return whole.get().masked();
         }
+        // CNPJ alfanumérico (issue #41): mesmas posições de masked() escondidas no lugar, antes dos trechos numéricos
+        text = DocumentPatterns.replaceAlphanumericCnpj(text, found -> hideAlphanumeric(found.original()));
         return NUMERIC_TOKEN.matcher(text).replaceAll(m -> Matcher.quoteReplacement(maskEmbedded(m.group())));
+    }
+
+    /** Esconde os caracteres 1, 2, 13 e 14 do CNPJ alfanumérico (ignorando a pontuação), no lugar. */
+    private static String hideAlphanumeric(String original) {
+        StringBuilder out = new StringBuilder(original);
+        int seen = 0;
+        for (int i = 0; i < out.length(); i++) {
+            if (Character.isLetterOrDigit(out.charAt(i))) {
+                if (seen == 0 || seen == 1 || seen == 12 || seen == 13) {
+                    out.setCharAt(i, '*');
+                }
+                seen++;
+            }
+        }
+        return out.toString();
     }
 
     private static String maskEmbedded(String token) {

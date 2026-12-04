@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.ingestion.domain.service.pdf;
 
+import br.com.gestorcobranca.shared.domain.DocumentPatterns;
 import br.com.gestorcobranca.ingestion.domain.model.pdf.PdfText;
 import br.com.gestorcobranca.ingestion.domain.model.pdf.TextLine;
 import br.com.gestorcobranca.ingestion.domain.model.pdf.TextPage;
@@ -25,7 +26,9 @@ public final class PromptText {
     }
 
     public static String mask(String text) {
-        return DIGIT.matcher(EMAIL.matcher(text).replaceAll("email@mascarado")).replaceAll("9");
+        // CNPJ alfanumérico (issue #41): as letras também saem (os dígitos já viram 9)
+        String masked = DocumentPatterns.replaceAlphanumericCnpj(text, found -> "99.999.999/9999-99");
+        return DIGIT.matcher(EMAIL.matcher(masked).replaceAll("email@mascarado")).replaceAll("9");
     }
 
     /** @return texto para o modelo e a quantidade de linhas enviadas */

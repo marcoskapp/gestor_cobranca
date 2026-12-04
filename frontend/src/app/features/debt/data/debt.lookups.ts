@@ -3,7 +3,7 @@ import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import { EntitySource } from '../../../shared/components/entity-picker/entity-picker';
 import { NameSource } from '../../../shared/data/name-map';
 import { Option } from '../../../shared/models/lookup';
-import { isValidCnpj, isValidCpf, isValidDocument, onlyDigits } from '../../../shared/validation/document';
+import { isValidCnpj, isValidCpf, isValidDocument, looksLikeAlphanumericCnpjInput, onlyDigits } from '../../../shared/validation/document';
 import { DebtorsApi } from './debt.api';
 import { DebtorView } from './debt.models';
 
@@ -27,6 +27,10 @@ export class DebtorLookup implements EntitySource {
 
   search(q: string): Observable<Option[]> {
     const term = q.trim();
+    if (looksLikeAlphanumericCnpjInput(term)) {
+      // CNPJ com letras: nunca vai como nome na URL (issue #41); o cadastro só o aceita depois da fatia C
+      return of<Option[]>([]);
+    }
     if (term && DOCUMENT_LIKE.test(term)) {
       const digits = onlyDigits(term);
       return isValidDocument(digits)
@@ -42,6 +46,9 @@ export class DebtorLookup implements EntitySource {
   /** Documento incompleto ou com dígito verificador errado não é consultado: diz por quê. */
   emptyReason(q: string): string | null {
     const term = q.trim();
+    if (looksLikeAlphanumericCnpjInput(term)) {
+      return 'CNPJ com letras ainda não é aceito pelo sistema.';
+    }
     if (!term || !DOCUMENT_LIKE.test(term)) {
       return null;
     }

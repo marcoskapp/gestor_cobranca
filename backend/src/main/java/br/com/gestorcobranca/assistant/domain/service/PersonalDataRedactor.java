@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.assistant.domain.service;
 
+import br.com.gestorcobranca.shared.domain.DocumentPatterns;
 import java.util.regex.Pattern;
 
 /**
@@ -30,6 +31,7 @@ public final class PersonalDataRedactor {
             return "";
         }
         String out = EMAIL.matcher(text).replaceAll("[e-mail omitido]");
+        out = DocumentPatterns.replaceAlphanumericCnpj(out, found -> "[documento omitido]");
         out = CNPJ.matcher(out).replaceAll("[documento omitido]");
         out = CPF.matcher(out).replaceAll("[documento omitido]");
         out = PHONE.matcher(out).replaceAll("[telefone omitido]");
@@ -44,6 +46,6 @@ public final class PersonalDataRedactor {
     /** O texto contém dado pessoal identificável (documento, e-mail ou telefone). */
     public static boolean containsPersonalData(String text) {
         return text != null && (EMAIL.matcher(text).find() || CPF.matcher(text).find() || CNPJ.matcher(text).find()
-                || PHONE.matcher(text).find());
+                || DocumentPatterns.containsAlphanumericCnpj(text) || PHONE.matcher(text).find());
     }
 }

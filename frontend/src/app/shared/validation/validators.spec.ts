@@ -1,11 +1,32 @@
 import { FormControl, FormGroup } from '@angular/forms';
-import { formatDocument, isValidCnpj, isValidCpf, maskDocument } from './document';
+import { formatDocument, isValidCnpj, isValidCpf, looksLikeAlphanumericCnpj, looksLikeAlphanumericCnpjInput, maskDocument } from './document';
 import { AppValidators } from './validators';
 import { safeReturnUrl } from '../../core/auth/return-url';
 import { tokenLifetimeMs, renewalDelayMs } from '../../core/auth/token-lifetime';
 import { fakeJwt } from '../../../testing/auth-fixtures';
 
 describe('documentos (mesmas regras de shared.domain.Document)', () => {
+  it('reconhece CNPJ alfanumérico como documento, com o mesmo critério do backend (issue #41)', () => {
+    expect(looksLikeAlphanumericCnpj('12ABC34501DE35')).toBe(true);
+    expect(looksLikeAlphanumericCnpj(' 12abc34501de35 ')).toBe(true);
+    // pontuação completa: reconhecido mesmo com o dígito verificador errado
+    expect(looksLikeAlphanumericCnpj('12.ABC.345/01DE-36')).toBe(true);
+    // sem pontuação e com DV errado, só números ou nome: não é CNPJ alfanumérico
+    expect(looksLikeAlphanumericCnpj('12ABC34501DE36')).toBe(false);
+    expect(looksLikeAlphanumericCnpj('11222333000181')).toBe(false);
+    expect(looksLikeAlphanumericCnpj('Maria da Silva')).toBe(false);
+    // barra presente: reconhecido mesmo com DV errado
+    expect(looksLikeAlphanumericCnpj('12ABC345/01DE-36')).toBe(true);
+  });
+
+  it('na busca, pedaço de CNPJ com letras nunca vira busca por nome (decisão 1776)', () => {
+    expect(looksLikeAlphanumericCnpjInput('12ABC34501DE')).toBe(true);
+    expect(looksLikeAlphanumericCnpjInput('12ABC34501DE36')).toBe(true);
+    expect(looksLikeAlphanumericCnpjInput('Loja 24h')).toBe(false);
+    expect(looksLikeAlphanumericCnpjInput('3M')).toBe(false);
+    expect(looksLikeAlphanumericCnpjInput('Maria')).toBe(false);
+  });
+
   it('não descarta letras: CNPJ alfanumérico nunca vira outro documento (issue #41)', () => {
     // CNPJ alfanumérico fictício cujos dígitos, sem as letras, formariam um CPF válido
     expect(formatDocument('93T7B46950S490')).toBe('93T7B46950S490');

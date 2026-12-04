@@ -18,7 +18,7 @@ Comuns: `@timestamp`, `level`, `stream`, `logger`, `thread`, `service`, `env`, `
 - **Negócio**: `eventType`, `eventId`, `occurredAt`, `creditorId`, `portfolioId`, `debtorId`, `caseId`, `referenceType`, `referenceId`, `channel`, `amount`, `durationMs`, `attr.*`.
 - **Acesso**: `eventType`, `success`, `actorType`, `principal` (mascarado), `detail.*`.
 
-Dados pessoais são mascarados automaticamente na mensagem; pares chave-valor devem conter apenas ids e valores não pessoais.
+Dados pessoais são mascarados automaticamente na mensagem; pares chave-valor devem conter apenas ids e valores não pessoais. O CNPJ alfanumérico é reconhecido pelo detector único `shared.domain.DocumentPatterns` (forma pontuada sempre; sem pontuação, só com o dígito verificador conferido), o mesmo usado no texto enviado à IA, nos templates e no mascaramento para exibição (issue #41, decisão 1776).
 
 ## 3. Catálogo de eventos de negócio
 

@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.helpdesk.application.service;
 
+import br.com.gestorcobranca.shared.domain.Document;
 import br.com.gestorcobranca.collection.application.port.in.CaseUseCases;
 import br.com.gestorcobranca.collection.application.port.in.CaseUseCases.CaseView;
 import br.com.gestorcobranca.debt.application.port.in.DebtorUseCases;
@@ -127,7 +128,9 @@ class HelpdeskDataTools {
         String document = state.placeholders.resolve(query);
         List<DebtorView> found;
         if (document != null) {
-            found = debtors.findByDocument(document).map(List::of).orElse(List.of());
+            // CNPJ alfanumérico só é aceito pelo cadastro na fatia C da issue #41: até lá, não encontrado
+            found = Document.hasOnlyMaskCharacters(document)
+                    ? debtors.findByDocument(document).map(List::of).orElse(List.of()) : List.of();
         } else {
             if (query.length() < 3 || query.contains("[")) {
                 throw new ToolArgumentException("texto_curto", "Informe ao menos 3 letras do nome ou o marcador [DOCn]");

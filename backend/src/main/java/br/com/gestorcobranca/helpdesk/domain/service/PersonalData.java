@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.helpdesk.domain.service;
 
+import br.com.gestorcobranca.shared.domain.DocumentPatterns;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,6 +37,7 @@ public final class PersonalData {
             return text;
         }
         String r = EMAIL.matcher(text).replaceAll("[e-mail]");
+        r = DocumentPatterns.replaceAlphanumericCnpj(r, found -> "[documento]");
         r = DOCUMENT.matcher(r).replaceAll("[documento]");
         r = CEP.matcher(r).replaceAll("[cep]");
         return PHONE.matcher(r).replaceAll("[telefone]");
@@ -54,6 +56,9 @@ public final class PersonalData {
                 continue;
             }
             String r = EMAIL.matcher(text).replaceAll("[e-mail]");
+            // CNPJ alfanumérico (issue #41): marcador com a forma canônica (maiúsculas, sem máscara)
+            r = DocumentPatterns.replaceAlphanumericCnpj(r, found ->
+                    "[" + byDigits.computeIfAbsent(found.canonical(), d -> "DOC" + (byDigits.size() + 1)) + "]");
             Matcher m = DOCUMENT.matcher(r);
             StringBuilder sb = new StringBuilder();
             while (m.find()) {

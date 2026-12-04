@@ -31,4 +31,13 @@ class SensitiveDataMaskerTest {
         String token = "gck_abcdefghijkl." + "Q".repeat(43);
         assertThat(SensitiveDataMasker.mask("Authorization: Bearer " + token)).isEqualTo("Authorization: Bearer gck_abcdefghijkl.***");
     }
+
+    @Test
+    void masksAlphanumericCnpj() {
+        // issue #41: CNPJ alfanumérico fictício, pontuado e sem pontuação (DV conferido)
+        assertThat(SensitiveDataMasker.mask("devedor 12.ABC.345/01DE-35 sem acordo"))
+                .isEqualTo("devedor **.ABC.345/01DE-** sem acordo");
+        assertThat(SensitiveDataMasker.mask("devedor 12abc34501de35")).doesNotContain("12ABC34501DE35")
+                .doesNotContain("12abc34501de35");
+    }
 }

@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.communication.domain.service;
 
+import br.com.gestorcobranca.shared.domain.DocumentPatterns;
 import br.com.gestorcobranca.communication.domain.model.TemplateVariable;
 import br.com.gestorcobranca.shared.domain.BusinessRuleException;
 import br.com.gestorcobranca.shared.domain.Guard;
@@ -133,7 +134,8 @@ public final class TemplateRenderer {
     /** Verifica se um texto livre contém documento, e-mail ou telefone. */
     public static boolean containsPersonalData(String text) {
         return text != null && (FORMATTED_DOCUMENT.matcher(text).find() || BARE_DOCUMENT.matcher(text).find()
-                || EMAIL.matcher(text).find() || PHONE.matcher(text).find());
+                || DocumentPatterns.containsAlphanumericCnpj(text) || EMAIL.matcher(text).find()
+                || PHONE.matcher(text).find());
     }
 
     /**
@@ -141,7 +143,8 @@ public final class TemplateRenderer {
      * documentos formatados e e-mails são recusados.
      */
     public static boolean containsFormattedPersonalData(String text) {
-        return text != null && (FORMATTED_DOCUMENT.matcher(text).find() || EMAIL.matcher(text).find());
+        return text != null && (FORMATTED_DOCUMENT.matcher(text).find() || DocumentPatterns.containsAlphanumericCnpj(text)
+                || EMAIL.matcher(text).find());
     }
 
     private static String format(TemplateVariable v, String value) {
