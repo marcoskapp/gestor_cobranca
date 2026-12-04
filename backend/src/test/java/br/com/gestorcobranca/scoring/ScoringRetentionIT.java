@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.UUID;
 import java.util.function.Supplier;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -90,7 +91,7 @@ class ScoringRetentionIT extends IntegrationTest {
     private UUID tenant(String prefix) {
         String slug = prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
         return tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration
-                .createTenant(new CreateTenantCommand(slug, "Assessoria Ltda", "Assessoria", "11.444.777/0001-61")).id());
+                .createTenant(new CreateTenantCommand(slug, "Assessoria Ltda", "Assessoria", TestCnpj.next())).id());
     }
 
     private <T> T in(UUID tenant, Supplier<T> action) {

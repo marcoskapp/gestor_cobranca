@@ -21,12 +21,20 @@
         <dt>Situação</dt>
         <dd><app-status-chip domain="tenant" [status]="t.status" /></dd>
       </dl>
+      <p class="app-muted small mb-0">CNPJ e identificador de acesso são corrigidos pela equipe da plataforma.</p>
     </section>
 
     <form class="app-card" data-tour="tenant-general" [formGroup]="form" (ngSubmit)="save()" novalidate aria-labelledby="dados-gerais">
       <h2 class="app-card__title" id="dados-gerais">Dados gerais e janela de contato</h2>
       @for (e of generalErrors(); track e) {
         <div class="alert alert-danger d-flex align-items-start gap-2" role="alert"><app-icon name="exclamation-circle" /><span>{{ e }}</span></div>
+      }
+      @if (stale()) {
+        <div class="alert alert-warning d-flex align-items-start gap-2" role="alert">
+          <app-icon name="exclamation-triangle" />
+          <span class="flex-grow-1">O cadastro mudou enquanto você editava (outra pessoa ou a equipe da plataforma). Recarregue para ver os dados atuais e refaça a alteração.</span>
+          <button class="btn btn-sm btn-outline-secondary" type="button" (click)="reloadTenant()">Recarregar</button>
+        </div>
       }
       <div class="app-form-grid row-gap-3">
         <app-field label="Razão social" [error]="message('legalName')">
@@ -50,7 +58,7 @@
         <div class="invalid-feedback d-block" role="alert">O fim da janela deve ser posterior ao início.</div>
       }
       <div class="app-form-actions">
-        <button class="btn btn-primary" type="submit" [disabled]="saving() || form.pristine">Salvar dados gerais</button>
+        <button class="btn btn-primary" type="submit" [disabled]="saving() || stale() || form.pristine">Salvar dados gerais</button>
       </div>
     </form>
   }

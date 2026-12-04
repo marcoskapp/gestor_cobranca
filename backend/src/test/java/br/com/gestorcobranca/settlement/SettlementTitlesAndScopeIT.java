@@ -34,6 +34,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -144,7 +145,7 @@ class SettlementTitlesAndScopeIT extends SettlementTestSupport {
         String slug = "other-" + UUID.randomUUID().toString().substring(0, 8);
         TenantProvisioning.ProvisionedTenant other = tenantExecution.callInTenant(Ids.newId(), "test.setup",
                 () -> provisioning.provision(new ProvisionTenantCommand(slug, "Outra Assessoria Ltda", "Outra",
-                        "11.444.777/0001-61", "Admin", "admin@" + slug + ".test")));
+                        TestCnpj.next(), "Admin", "admin@" + slug + ".test")));
         UUID otherTenant = other.tenant().id();
         Long visible = tenantExecution.callInTenant(otherTenant, "test", () -> jdbcTemplate.queryForObject(
                 "select count(*) from settlement.receipt", Long.class));

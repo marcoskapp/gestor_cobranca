@@ -26,6 +26,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -66,7 +67,7 @@ class LoginLockoutIT extends IntegrationTest {
     void setUp() {
         slug = "bloqueio-" + UUID.randomUUID().toString().substring(0, 8);
         tenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration
-                .createTenant(new CreateTenantCommand(slug, "Bloqueio Ltda", "Bloqueio", "11.444.777/0001-61")).id());
+                .createTenant(new CreateTenantCommand(slug, "Bloqueio Ltda", "Bloqueio", TestCnpj.next())).id());
         synchronizer.syncTenant(tenant);
     }
 

@@ -37,12 +37,14 @@ class TenantSettingsController {
     @PutMapping
     @PreAuthorize("hasAuthority('ORG_SETTINGS_MANAGE')")
     TenantView update(@Valid @RequestBody TenantSettingsRequest request) {
-        return tenantAdministration.updateCurrentTenant(new UpdateTenantSettingsCommand(request.legalName(),
-                request.tradeName(), request.contactWindowStart(), request.contactWindowEnd(),
+        return tenantAdministration.updateCurrentTenant(new UpdateTenantSettingsCommand(request.version(),
+                request.legalName(), request.tradeName(), request.contactWindowStart(), request.contactWindowEnd(),
                 request.contactOnSaturday(), request.contactOnSunday()));
     }
 
     record TenantSettingsRequest(
+            /** Versão lida do cadastro (outra → 409, sem sobrescrever a edição de outra pessoa ou da plataforma). */
+            @NotNull Long version,
             @NotBlank @Size(max = 200) String legalName,
             @NotBlank @Size(max = 200) String tradeName,
             @NotNull LocalTime contactWindowStart,

@@ -43,6 +43,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -217,7 +218,7 @@ class CollectionOperatorQueriesIT extends CollectionTestSupport {
     void userDisplayNamesAreTenantScopedMinimalAndLimited() throws Exception {
         UUID foreignAdmin = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> provisioning.provision(
                 new ProvisionTenantCommand("opq-x-" + UUID.randomUUID().toString().substring(0, 8), "Outra Ltda", "outra",
-                        "11.444.777/0001-61", "Admin Outra", "admin@outra-" + UUID.randomUUID().toString()
+                        TestCnpj.next(), "Admin Outra", "admin@outra-" + UUID.randomUUID().toString()
                         .substring(0, 6) + ".test"))).adminUserId();
         Actor operator = operator(operatorX, CreditorScope.ALL);
 

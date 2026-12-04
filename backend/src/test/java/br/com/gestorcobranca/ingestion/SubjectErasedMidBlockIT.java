@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -414,7 +415,7 @@ class SubjectErasedMidBlockIT extends IngestionTestSupport {
         UUID otherTenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration
                 .createTenant(new TenantAdministration.CreateTenantCommand(
                         "ing-r" + UUID.randomUUID().toString().substring(0, 6), "Outra Ltda", "Outra",
-                        "45.997.418/0001-53")).id());
+                        TestCnpj.next())).id());
         assertThat(IngestionTestHooks.runSubjectRecheckRearmSweep(context, otherTenant)).isZero();
         assertThat(count(recheckJobs, tenant, batch.id().toString(), "PENDING")).isZero();
 

@@ -62,6 +62,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -363,7 +364,7 @@ class CostingInvoiceIT extends IntegrationTest {
     private void seed() {
         String slug = "faturas-" + UUID.randomUUID().toString().substring(0, 8);
         tenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> provisioning.provision(
-                new ProvisionTenantCommand(slug, "Assessoria Faturas Ltda", "Faturas", "11.444.777/0001-61", "Admin",
+                new ProvisionTenantCommand(slug, "Assessoria Faturas Ltda", "Faturas", TestCnpj.next(), "Admin",
                         "admin@" + slug + ".test"))).tenant().id();
         Map<String, UUID> roleIds = system(() -> roles.list().stream()
                 .collect(Collectors.toMap(RoleManagementUseCases.RoleView::code, RoleManagementUseCases.RoleView::id)));

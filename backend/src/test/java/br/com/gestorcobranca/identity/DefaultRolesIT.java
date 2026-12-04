@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -163,7 +164,7 @@ class DefaultRolesIT extends IntegrationTest {
     private UUID createTenant(String prefix) {
         String slug = prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
         return tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration
-                .createTenant(new CreateTenantCommand(slug, prefix + " Ltda", prefix, "11.444.777/0001-61")).id());
+                .createTenant(new CreateTenantCommand(slug, prefix + " Ltda", prefix, TestCnpj.next())).id());
     }
 
     private <T> T in(UUID tenantId, Supplier<T> action) {

@@ -10,11 +10,19 @@ public interface TenantRepository {
 
     Tenant save(Tenant tenant);
 
+    /** Grava e descarrega já: a violação de identificador ou CNPJ único aparece aqui, não no commit. */
+    Tenant saveAndFlush(Tenant tenant);
+
     Optional<Tenant> findById(UUID id);
 
     Optional<Tenant> findBySlug(String slug);
 
     boolean existsBySlug(String slug);
+
+    /** Linha travada para a edição (a assessoria e a plataforma editam o mesmo cadastro). */
+    Optional<Tenant> findByIdForUpdate(UUID id);
+
+    boolean existsByCnpj(String cnpj);
 
     Optional<Tenant> findPlatform();
 

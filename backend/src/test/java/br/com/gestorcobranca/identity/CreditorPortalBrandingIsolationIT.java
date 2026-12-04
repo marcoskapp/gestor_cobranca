@@ -30,6 +30,7 @@ import java.net.http.HttpResponse;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -109,7 +110,7 @@ class CreditorPortalBrandingIsolationIT extends IntegrationTest {
         String slug = prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
         TenantProvisioning.ProvisionedTenant p = tenantExecution.callInTenant(Ids.newId(), "test.setup",
                 () -> provisioning.provision(new ProvisionTenantCommand(slug, "Assessoria " + prefix + " Ltda", prefix,
-                        "11.444.777/0001-61", "Admin", "admin@" + slug + ".test")));
+                        TestCnpj.next(), "Admin", "admin@" + slug + ".test")));
         return new Tenant(p.tenant().id(), slug, p.adminUserId());
     }
 

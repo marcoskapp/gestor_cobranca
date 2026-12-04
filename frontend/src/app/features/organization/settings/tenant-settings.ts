@@ -59,6 +59,8 @@ export class TenantSettings {
   });
   protected readonly saving = signal(false);
   protected readonly generalErrors = signal<string[]>([]);
+  /** A versão lida ficou para trás (outra pessoa ou a plataforma salvou antes): recarregar antes de salvar. */
+  protected readonly stale = signal(false);
   // sem ORG_SETTINGS_MANAGE a seção não aparece: nem busca os dados da assessoria
   protected readonly tenant = rxResource({ params: () => (this.canManage() ? true : undefined), stream: () => this.api.current() });
   private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });
@@ -134,11 +136,16 @@ export class TenantSettings {
       this.form.markAllAsTouched();
       return;
     }
+    const current = this.tenant.value();
+    if (!current) {
+      return;
+    }
     const v = this.form.getRawValue();
     this.saving.set(true);
     this.generalErrors.set([]);
     this.api
       .update({
+        version: current.version,
         legalName: v.legalName.trim(),
         tradeName: v.tradeName.trim(),
         contactWindowStart: `${v.contactWindowStart}:00`,
@@ -152,7 +159,20 @@ export class TenantSettings {
           this.notifications.success('Configurações salvas.');
           this.tenant.set(updated);
         },
-        error: (err: unknown) => this.generalErrors.set(applyServerErrors(this.form, toApiError(err))),
+        error: (err: unknown) => {
+          const error = toApiError(err);
+          if (error.code === 'tenant.stale') {
+            this.stale.set(true);
+            return;
+          }
+          this.generalErrors.set(applyServerErrors(this.form, error));
+        },
       });
+  }
+
+  protected reloadTenant(): void {
+    this.stale.set(false);
+    this.generalErrors.set([]);
+    this.tenant.reload();
   }
 }

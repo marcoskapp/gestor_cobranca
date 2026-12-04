@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -258,7 +259,7 @@ class PlatformAdministrationIT extends IntegrationTest {
     private ProvisionedTenant provisionAgency(String prefix, Actor platformAdmin) {
         String slug = prefix + "-" + suffix();
         return as(platformAdmin, () -> provisioning.provision(new ProvisionTenantCommand(slug, "Assessoria " + prefix,
-                prefix, "11.222.333/0001-81", "Admin " + prefix, "admin@" + slug + ".test")));
+                prefix, TestCnpj.next(), "Admin " + prefix, "admin@" + slug + ".test")));
     }
 
     private Actor platformActor(Set<Permission> permissions) {

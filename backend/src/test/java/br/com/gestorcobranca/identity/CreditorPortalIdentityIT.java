@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -89,7 +90,7 @@ class CreditorPortalIdentityIT extends IntegrationTest {
         tenantSlug = "cred-" + UUID.randomUUID().toString().substring(0, 8);
         TenantProvisioning.ProvisionedTenant provisioned = tenantExecution.callInTenant(Ids.newId(), "test.setup",
                 () -> provisioning.provision(new ProvisionTenantCommand(tenantSlug, "Assessoria Credor Ltda", "Credor",
-                        "11.444.777/0001-61", "Admin", "admin@" + tenantSlug + ".test")));
+                        TestCnpj.next(), "Admin", "admin@" + tenantSlug + ".test")));
         tenant = provisioned.tenant().id();
         admin = provisioned.adminUserId();
         creditorA = system(() -> creditors.create(new CreditorCommand("Banco A S.A.", "Banco A", "11.222.333/0001-81",

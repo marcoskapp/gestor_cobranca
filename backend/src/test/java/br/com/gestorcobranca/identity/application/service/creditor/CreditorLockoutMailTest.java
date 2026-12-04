@@ -52,7 +52,7 @@ class CreditorLockoutMailTest {
         CreditorUser user = new CreditorUser(creditorId, "Bia da Loja", "bia@loja-b.test", CreditorRole.GESTOR,
                 UUID.randomUUID(), Instant.now());
         TenantView tenant = new TenantView(UUID.randomUUID(), "aurora", "Aurora", "Aurora Cobranças", null, "ACTIVE", false,
-                null, null, false, false);
+                null, null, false, false, 0);
 
         credentials.notifyLockout(user, tenant);
 

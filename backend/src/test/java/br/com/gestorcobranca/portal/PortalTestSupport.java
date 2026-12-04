@@ -74,6 +74,7 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.fail;
 
@@ -160,7 +161,7 @@ abstract class PortalTestSupport extends IntegrationTest {
         String tenantSlug = prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
         TenantProvisioning.ProvisionedTenant provisioned = tenantExecution.callInTenant(Ids.newId(), "test.setup",
                 () -> provisioning.provision(new ProvisionTenantCommand(tenantSlug, "Assessoria " + prefix + " Ltda", prefix,
-                        "11.444.777/0001-61", "Admin", "admin@" + tenantSlug + ".test")));
+                        TestCnpj.next(), "Admin", "admin@" + tenantSlug + ".test")));
         tenant = provisioned.tenant().id();
         admin = provisioned.adminUserId();
         creditorA = system(() -> creditors.create(new CreditorCommand("Banco A S.A.", "Banco A", "11.222.333/0001-81",

@@ -1854,6 +1854,21 @@ export const TOURS: readonly TourDefinition[] = [
     ],
   },
   {
+    id: 'platform.tenants',
+    version: 1,
+    title: 'Assessorias',
+    summary: 'Criar, corrigir o cadastro, suspender e reativar as assessorias clientes da plataforma.',
+    steps: [
+      { anchor: 'page-actions', title: 'Provisionar assessoria', body: 'Cria a assessoria com os perfis padrão e envia ao administrador inicial o link de ativação.' },
+      {
+        anchor: 'data-table',
+        title: 'Editar dados',
+        body: 'Corrige razão social, nome fantasia e CNPJ, com motivo. O identificador só muda antes do primeiro uso. A assessoria vê na auditoria dela.',
+        placement: 'above',
+      },
+    ],
+  },
+  {
     id: 'platform.billing',
     version: 2,
     title: 'Faturamento da plataforma',

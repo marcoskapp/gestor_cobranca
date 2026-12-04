@@ -1206,12 +1206,13 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'organization.settings',
-    version: 3,
+    version: 4,
     path: '/organizacao/configuracoes',
     tourId: 'organization.settings',
     changes: [
       { version: 2, items: ['Nova seção "Contatos recebidos", que antes tinha tela própria no menu: o prazo em que o telefone, e-mail ou endereço recebido numa nova carga aparece como "Novo". Quem não configura a assessoria vê só essa seção.'] },
       { version: 3, items: ['Tour guiado da tela e "Contatos recebidos" na busca rápida (Ctrl + K).'] },
+      { version: 4, items: ['Se outra pessoa ou a equipe da plataforma alterar o cadastro enquanto você edita, o sistema avisa e pede para recarregar antes de salvar, sem apagar a outra alteração.'] },
     ],
   },
   {
@@ -1241,9 +1242,13 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'account.sessions', version: 1, path: '/conta/sessoes' },
   {
     key: 'platform.tenants',
-    version: 2,
+    version: 3,
     path: '/plataforma/assessorias',
-    changes: [{ version: 2, items: ['Reenviar o convite do administrador inicial enquanto a assessoria não tiver administrador ativo.'] }],
+    tourId: 'platform.tenants',
+    changes: [
+      { version: 2, items: ['Reenviar o convite do administrador inicial enquanto a assessoria não tiver administrador ativo.'] },
+      { version: 3, items: ['Editar dados: corrigir razão social, nome fantasia e CNPJ com motivo; o identificador de acesso, só antes do primeiro uso. A assessoria vê a correção na auditoria e recebe aviso por e-mail.', 'Tour guiado da tela.'] },
+    ],
   },
   {
     key: 'platform.billing',

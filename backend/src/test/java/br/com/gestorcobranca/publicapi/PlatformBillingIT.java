@@ -47,6 +47,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.function.Supplier;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -84,7 +85,7 @@ class PlatformBillingIT extends PublicApiTestSupport {
         String slug = "pb-" + UUID.randomUUID().toString().substring(0, 8);
         otherTenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration
                 .createTenant(new CreateTenantCommand(slug, "Outra Assessoria Ltda", "Outra Assessoria",
-                        "11.444.777/0001-61")).id());
+                        TestCnpj.next())).id());
         otherCreditor = in(otherTenant, () -> creditors.create(
                 new br.com.gestorcobranca.organization.application.port.in.CreditorUseCases.CreditorCommand(
                         "Banco C S.A.", "Banco C", "11.222.333/0001-81", null, null)).id());

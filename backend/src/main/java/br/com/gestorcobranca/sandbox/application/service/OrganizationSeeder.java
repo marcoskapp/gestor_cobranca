@@ -51,8 +51,9 @@ class OrganizationSeeder {
     void seed(TenantSeed seed) {
         Actor admin = seed.actor("admin");
         // horário de contato da assessoria: dias úteis e sábado, 8h às 20h (a política de contato refina por canal)
-        rt.as(admin, () -> tenants.updateCurrentTenant(new UpdateTenantSettingsCommand(seed.spec.legalName(),
-                seed.spec.tradeName(), LocalTime.of(8, 0), LocalTime.of(20, 0), true, false)));
+        // como a tela: envia a versão lida do cadastro
+        rt.as(admin, () -> tenants.updateCurrentTenant(new UpdateTenantSettingsCommand(tenants.currentTenant().version(),
+                seed.spec.legalName(), seed.spec.tradeName(), LocalTime.of(8, 0), LocalTime.of(20, 0), true, false)));
         for (int c = 0; c < seed.spec.creditors().size(); c++) {
             CreditorSpec spec = seed.spec.creditors().get(c);
             ContractView contract = creditorAndContract(seed, spec, c);

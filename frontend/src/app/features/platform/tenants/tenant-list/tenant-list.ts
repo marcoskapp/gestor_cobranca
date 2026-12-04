@@ -11,6 +11,7 @@ import { valueOr } from '../../../../shared/data/resource-value';
 import { DocumentPipe } from '../../../../shared/pipes/document.pipe';
 import { TenantView } from '../../../organization/data/organization.models';
 import { PlatformTenantsApi, ProvisionedTenant } from '../../data/platform.api';
+import { TenantEdit } from '../tenant-edit/tenant-edit';
 import { TenantProvision } from '../tenant-provision/tenant-provision';
 import { Icon } from '../../../../shared/components/icon/icon';
 import { DialogService } from '../../../../shared/dialog/dialog.service';
@@ -19,7 +20,7 @@ import { DialogService } from '../../../../shared/dialog/dialog.service';
   selector: 'app-tenant-list',
   imports: [Icon, DataTable, CellDef, PageHeader, StatusChip, DocumentPipe],
   template: `
-    <app-page-header title="Assessorias" subtitle="Clientes da plataforma (tenants), com dados isolados entre si.">
+    <app-page-header title="Assessorias" subtitle="Clientes da plataforma, com dados isolados entre si.">
       <button class="btn btn-primary" type="button" (click)="provision()">
         <app-icon name="building-add" />
         Provisionar assessoria
@@ -45,6 +46,7 @@ import { DialogService } from '../../../../shared/dialog/dialog.service';
       <ng-template appCell="status" [appCellOf]="rows()" let-t><app-status-chip domain="tenant" [status]="t.status" /></ng-template>
       <ng-template appCell="actions" [appCellOf]="rows()" let-t>
         @if (!t.platform) {
+          <button class="btn btn-link" type="button" (click)="edit(t)">Editar dados</button>
           @if (t.status === 'ACTIVE') {
             <button class="btn btn-link" type="button" (click)="resendInvitation(t)">Reenviar convite</button>
             <button class="btn btn-link" type="button" (click)="suspend(t)">Suspender</button>
@@ -78,6 +80,14 @@ export class TenantList {
       .open<TenantProvision, void, ProvisionedTenant>(TenantProvision, { size: 'lg' })
       .afterClosed()
       .subscribe((result) => result && this.tenants.reload());
+  }
+
+  /** Correção do cadastro (razão social, nome fantasia, CNPJ e, antes do primeiro uso, o identificador). */
+  protected edit(tenant: TenantView): void {
+    this.dialog
+      .open<TenantEdit, TenantView, TenantView>(TenantEdit, { data: tenant, size: 'lg' })
+      .afterClosed()
+      .subscribe((updated) => updated && this.tenants.reload());
   }
 
   /**

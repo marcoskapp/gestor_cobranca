@@ -3,7 +3,7 @@
  * credor, autenticação com MFA, sessões com refresh token rotativo, consulta de log de acesso e
  * trilha de auditoria, e provisionamento de novas assessorias.
  */
-@ApplicationModule(displayName = "Identity", allowedDependencies = {"shared", "organization :: usecases"})
+@ApplicationModule(displayName = "Identity", allowedDependencies = {"shared", "organization :: usecases", "organization :: spi"})
 package br.com.gestorcobranca.identity;
 
 import org.springframework.modulith.ApplicationModule;

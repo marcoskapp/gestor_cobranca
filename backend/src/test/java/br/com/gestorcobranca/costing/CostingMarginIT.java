@@ -75,6 +75,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -705,7 +706,7 @@ class CostingMarginIT extends IntegrationTest {
     private void seedTenantAndCreditors() {
         String slug = "simultaneo-" + UUID.randomUUID().toString().substring(0, 8);
         tenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> provisioning.provision(
-                new ProvisionTenantCommand(slug, "Assessoria Simultânea Ltda", "Simultânea", "11.444.777/0001-61",
+                new ProvisionTenantCommand(slug, "Assessoria Simultânea Ltda", "Simultânea", TestCnpj.next(),
                         "Admin", "admin@" + slug + ".test"))).tenant().id();
         Map<String, UUID> roleIds = system(() -> roles.list().stream()
                 .collect(Collectors.toMap(RoleManagementUseCases.RoleView::code, RoleManagementUseCases.RoleView::id)));
@@ -748,7 +749,7 @@ class CostingMarginIT extends IntegrationTest {
     private void seed() {
         String slug = "custos-" + UUID.randomUUID().toString().substring(0, 8);
         tenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> provisioning.provision(
-                new ProvisionTenantCommand(slug, "Assessoria Custos Ltda", "Custos", "11.444.777/0001-61", "Admin",
+                new ProvisionTenantCommand(slug, "Assessoria Custos Ltda", "Custos", TestCnpj.next(), "Admin",
                         "admin@" + slug + ".test"))).tenant().id();
         Map<String, UUID> roleIds = system(() -> roles.list().stream()
                 .collect(Collectors.toMap(RoleManagementUseCases.RoleView::code, RoleManagementUseCases.RoleView::id)));

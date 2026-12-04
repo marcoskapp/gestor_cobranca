@@ -14,9 +14,12 @@ export interface TenantView {
   contactWindowEnd: string;
   contactOnSaturday: boolean;
   contactOnSunday: boolean;
+  /** Versão do cadastro: a edição envia a que leu (outra → 409, sem sobrescrever a outra edição). */
+  version: number;
 }
 
 export interface TenantSettingsRequest {
+  version: number;
   legalName: string;
   tradeName: string;
   contactWindowStart: string;

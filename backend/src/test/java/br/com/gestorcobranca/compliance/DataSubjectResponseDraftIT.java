@@ -54,6 +54,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -113,7 +114,7 @@ class DataSubjectResponseDraftIT extends IntegrationTest {
     void setUp() {
         String slug = "dsrd-" + UUID.randomUUID().toString().substring(0, 8);
         tenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration
-                .createTenant(new CreateTenantCommand(slug, "Assessoria Rascunho Ltda", "Rascunho", "11.444.777/0001-61"))
+                .createTenant(new CreateTenantCommand(slug, "Assessoria Rascunho Ltda", "Rascunho", TestCnpj.next()))
                 .id());
         creditorA = system(() -> creditors.create(new CreditorCommand("Banco Fictício S.A.", "Banco Fictício",
                 "11.222.333/0001-81", null, null)).id());
@@ -290,7 +291,7 @@ class DataSubjectResponseDraftIT extends IntegrationTest {
         // outra assessoria não enxerga os fatos desta (RLS): mesmo id de devedor não traz nada
         String otherSlug = "dsrx-" + UUID.randomUUID().toString().substring(0, 8);
         UUID otherTenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration
-                .createTenant(new CreateTenantCommand(otherSlug, "Outra Ltda", "Outra", "11.444.777/0001-61")).id());
+                .createTenant(new CreateTenantCommand(otherSlug, "Outra Ltda", "Outra", TestCnpj.next())).id());
         long leaked = tenantExecution.callInTenant(otherTenant, "test", () -> jdbc.queryForObject(
                 "select count(*) from communication.conversation where debtor_id = ?", Long.class, debtor));
         assertThat(leaked).isZero();

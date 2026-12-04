@@ -32,6 +32,7 @@ import java.net.http.HttpResponse;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -78,7 +79,7 @@ class SandboxCreditorPortalStrictIT extends IntegrationTest {
     void creditorLoginAlwaysAsksForTheAuthenticatorInTheSandboxProfile() throws Exception {
         String slug = "sbx-" + UUID.randomUUID().toString().substring(0, 8);
         var provisioned = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> provisioning.provision(
-                new ProvisionTenantCommand(slug, "Assessoria Sandbox Ltda", "Sandbox", "11.444.777/0001-61", "Admin",
+                new ProvisionTenantCommand(slug, "Assessoria Sandbox Ltda", "Sandbox", TestCnpj.next(), "Admin",
                         "admin@" + slug + ".test")));
         UUID tenant = provisioned.tenant().id();
         Set<Permission> adminPermissions = DefaultRoles.forTenant().stream()

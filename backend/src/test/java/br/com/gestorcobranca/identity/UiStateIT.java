@@ -37,6 +37,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -79,7 +80,7 @@ class UiStateIT extends IntegrationTest {
     private UUID createTenant(String prefix) {
         String slug = prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
         return tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration
-                .createTenant(new CreateTenantCommand(slug, prefix + " Ltda", prefix, "11.444.777/0001-61")).id());
+                .createTenant(new CreateTenantCommand(slug, prefix + " Ltda", prefix, TestCnpj.next())).id());
     }
 
     private UUID createUser(UUID tenantId, String name) {

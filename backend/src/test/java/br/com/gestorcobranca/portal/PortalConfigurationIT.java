@@ -21,6 +21,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.UUID;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -148,7 +149,7 @@ class PortalConfigurationIT extends PortalTestSupport {
         // outra assessoria: RLS esconde configurações, sessões, desafios e bloqueios
         String otherSlug = "outra-" + UUID.randomUUID().toString().substring(0, 8);
         UUID other = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> provisioning.provision(
-                new ProvisionTenantCommand(otherSlug, "Outra Ltda", "Outra", "11.444.777/0001-61", "Admin",
+                new ProvisionTenantCommand(otherSlug, "Outra Ltda", "Outra", TestCnpj.next(), "Admin",
                         "admin@" + otherSlug + ".test"))).tenant().id();
         for (String table : new String[]{"portal_configuration", "portal_session", "access_challenge", "access_throttle"}) {
             Long visible = tenantExecution.callInTenant(other, "test", () -> jdbcTemplate.queryForObject(

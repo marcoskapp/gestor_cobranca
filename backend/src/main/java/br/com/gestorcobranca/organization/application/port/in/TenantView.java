@@ -14,7 +14,9 @@ public record TenantView(
         LocalTime contactWindowStart,
         LocalTime contactWindowEnd,
         boolean contactOnSaturday,
-        boolean contactOnSunday) {
+        boolean contactOnSunday,
+        /** Versão do cadastro: a edição envia a que leu (versão diferente → 409, sem sobrescrever a outra edição). */
+        long version) {
 
     public boolean active() {
         return "ACTIVE".equals(status);

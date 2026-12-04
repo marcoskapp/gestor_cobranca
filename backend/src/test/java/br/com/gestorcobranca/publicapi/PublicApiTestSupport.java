@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import br.com.gestorcobranca.support.TestCnpj;
 
 /** Cenário da API pública: assessoria com dois credores e uma carteira ativa em cada; chamadas HTTP reais. */
 abstract class PublicApiTestSupport extends IntegrationTest {
@@ -71,7 +72,7 @@ abstract class PublicApiTestSupport extends IntegrationTest {
     void setUpScenario() {
         String slug = "pa-" + UUID.randomUUID().toString().substring(0, 8);
         tenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration
-                .createTenant(new CreateTenantCommand(slug, "Assessoria API Ltda", "Assessoria API", "11.444.777/0001-61")).id());
+                .createTenant(new CreateTenantCommand(slug, "Assessoria API Ltda", "Assessoria API", TestCnpj.next())).id());
         creditorA = system(() -> creditors.create(new CreditorCommand("Banco A S.A.", "Banco A", "11.222.333/0001-81",
                 null, null)).id());
         creditorB = system(() -> creditors.create(new CreditorCommand("Loja B S.A.", "Loja B", "45.997.418/0001-53",

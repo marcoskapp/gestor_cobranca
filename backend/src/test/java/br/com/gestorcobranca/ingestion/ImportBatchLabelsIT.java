@@ -23,6 +23,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -117,7 +118,7 @@ class ImportBatchLabelsIT extends IngestionTestSupport {
         // outra assessoria não vê nenhum lote desta, mesmo com todos os credores
         UUID otherTenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration
                 .createTenant(new CreateTenantCommand("ing-outra-" + UUID.randomUUID().toString().substring(0, 6),
-                        "Outra Assessoria Ltda", "Outra", "11.444.777/0001-61")).id());
+                        "Outra Assessoria Ltda", "Outra", TestCnpj.next())).id());
         Actor foreign = viewerOf(otherTenant, CreditorScope.ALL);
         assertThat(tenantExecution.callAs(foreign, () -> batches.labels(List.of(batchA.id(), batchB.id())))).isEmpty();
         String foreignBody = mvc.perform(labels(foreign, batchA.id(), batchB.id())).andExpect(status().isOk())

@@ -76,7 +76,7 @@ class CreditorSiteLoginTest {
     void setUp() {
         when(passwordEncoder.encode(anyString())).thenReturn("dummy-hash");
         when(tenants.findBySlug(TENANT_SLUG)).thenReturn(Optional.of(new TenantView(tenantId, TENANT_SLUG, "Aurora",
-                "Aurora Cobranças", null, "ACTIVE", false, null, null, false, false)));
+                "Aurora Cobranças", null, "ACTIVE", false, null, null, false, false, 0)));
         when(tenantExecution.callInTenant(any(), any(), any())).thenAnswer(inv -> ((Supplier<Object>) inv.getArgument(2)).get());
         when(throttle.update(any(), any(), any())).thenReturn(ThrottlePolicy.State.fresh(NOW));
         when(tokenIssuer.issueStepToken(any(), any(), any())).thenReturn("etapa");

@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -101,7 +102,7 @@ class PublicApiContactTenantIsolationIT extends PublicApiTestSupport {
         String slug = "pb-" + UUID.randomUUID().toString().substring(0, 8);
         UUID tenantB = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration
                 .createTenant(new CreateTenantCommand(slug, "Outra Assessoria Ltda", "Outra Assessoria",
-                        "11.444.777/0001-61")).id());
+                        TestCnpj.next())).id());
         UUID creditor = inTenant(tenantB, () -> creditors.create(new CreditorCommand("Financeira C S.A.", "Financeira C",
                 "11.222.333/0001-81", null, null)).id());
         UUID portfolio = inTenant(tenantB, () -> {

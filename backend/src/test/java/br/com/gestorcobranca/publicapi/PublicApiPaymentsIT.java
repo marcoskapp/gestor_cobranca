@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -195,7 +196,7 @@ class PublicApiPaymentsIT extends PublicApiTestSupport {
         String slug = "pa2-" + UUID.randomUUID().toString().substring(0, 8);
         UUID otherTenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration
                 .createTenant(new br.com.gestorcobranca.organization.application.port.in.TenantAdministration
-                        .CreateTenantCommand(slug, "Outra Assessoria Ltda", "Outra", "11.444.777/0001-61")).id());
+                        .CreateTenantCommand(slug, "Outra Assessoria Ltda", "Outra", TestCnpj.next())).id());
         UUID otherTenantDebtor = tenantExecution.callInTenant(otherTenant, "test", () -> ingestion.upsertDebtor(
                 new DebtorRecord(cpf(23), "Devedora Fictícia T2", LocalDate.of(1980, 1, 1), List.of(), null)).id());
         List<String> refusals = new ArrayList<>();

@@ -61,6 +61,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.fail;
 
@@ -180,7 +181,7 @@ abstract class ScoringTestSupport extends IntegrationTest {
     void provision(String prefix) {
         String slug = prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
         tenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> provisioning.provision(
-                new ProvisionTenantCommand(slug, "Assessoria " + prefix + " Ltda", prefix, "11.444.777/0001-61", "Admin",
+                new ProvisionTenantCommand(slug, "Assessoria " + prefix + " Ltda", prefix, TestCnpj.next(), "Admin",
                         "admin@" + slug + ".test"))).tenant().id();
         creditorA = system(() -> creditors.create(new CreditorCommand("Banco A S.A.", "Banco A", "11.222.333/0001-81",
                 null, null)).id());

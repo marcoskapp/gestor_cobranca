@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -304,7 +305,7 @@ class PlatformTokenControlIT extends PublicApiTestSupport {
         IssuedToken a = issue(creditorA, Set.of("portfolios:read"), null, List.of());
         String slug = "pt-" + UUID.randomUUID().toString().substring(0, 8);
         UUID other = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration.createTenant(
-                new CreateTenantCommand(slug, "Outra Ltda", "Outra", "11.444.777/0001-61")).id());
+                new CreateTenantCommand(slug, "Outra Ltda", "Outra", TestCnpj.next())).id());
         in(other, () -> creditors.create(new CreditorCommand("Banco C S.A.", "Banco C", "11.222.333/0001-81", null,
                 null)).id());
 

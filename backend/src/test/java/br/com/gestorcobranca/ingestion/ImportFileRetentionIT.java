@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 
 import java.util.UUID;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -260,7 +261,7 @@ class ImportFileRetentionIT extends IngestionTestSupport {
                 () -> context.getBean(br.com.gestorcobranca.organization.application.port.in.TenantAdministration.class)
                         .createTenant(new br.com.gestorcobranca.organization.application.port.in.TenantAdministration
                                 .CreateTenantCommand("ing-x" + UUID.randomUUID().toString().substring(0, 6), "Outra Ltda",
-                                "Outra", "45.997.418/0001-53")).id());
+                                "Outra", TestCnpj.next())).id());
         assertThat(tenantExecution.callInTenant(otherTenant, "test", () -> jdbcTemplate.queryForObject(
                 "select count(*) from ingestion.import_subject_block_line", Long.class))).isZero();
         assertThatThrownBy(() -> tenantExecution.callInTenant(otherTenant, "test", () -> jdbcTemplate.update(

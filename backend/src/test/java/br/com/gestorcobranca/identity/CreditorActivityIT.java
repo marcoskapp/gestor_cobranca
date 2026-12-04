@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -87,7 +88,7 @@ class CreditorActivityIT extends IntegrationTest {
     void soAPropriaAtividadeEADoTimeComPermissaoPelaListaBranca() throws Exception {
         String slug = "act-" + UUID.randomUUID().toString().substring(0, 8);
         tenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> provisioning.provision(
-                new ProvisionTenantCommand(slug, "Assessoria Atividade Ltda", "Atividade", "11.444.777/0001-61",
+                new ProvisionTenantCommand(slug, "Assessoria Atividade Ltda", "Atividade", TestCnpj.next(),
                         "Admin", "admin@" + slug + ".test"))).tenant().id();
         UUID creditorA = system(() -> creditors.create(new CreditorCommand("Banco A S.A.", "Banco A",
                 "11.222.333/0001-81", null, null)).id());
@@ -190,7 +191,7 @@ class CreditorActivityIT extends IntegrationTest {
         // ator de outra assessoria com o id do credor A (e até com o id da Ana): o RLS da assessoria não deixa ver nada
         String otherSlug = "act2-" + UUID.randomUUID().toString().substring(0, 8);
         UUID otherTenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> provisioning.provision(
-                new ProvisionTenantCommand(otherSlug, "Outra Assessoria Ltda", "Outra", "45.723.174/0001-10",
+                new ProvisionTenantCommand(otherSlug, "Outra Assessoria Ltda", "Outra", TestCnpj.next(),
                         "Admin", "admin@" + otherSlug + ".test"))).tenant().id();
         for (UUID person : List.of(ana, Ids.newId())) {
             Actor outsider = Actor.creditor(otherTenant, person, Ids.newId(), creditorA,

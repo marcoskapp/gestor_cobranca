@@ -21,6 +21,7 @@ const tenant = (overrides: Partial<TenantView> = {}): TenantView => ({
   contactWindowEnd: '20:00:00',
   contactOnSaturday: true,
   contactOnSunday: false,
+  version: 3,
   ...overrides,
 });
 

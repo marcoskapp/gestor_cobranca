@@ -426,7 +426,7 @@ Na tentativa seguinte do systemd (até 10 s), a aplicação conecta como `app_ru
    Se o schema não corresponder às entidades, o Hibernate recusa a subida e o erro aparece no `technical.log` da instância.
 4. **Janela fechada:** §3.5, "Conferir".
 
-**Se der errado:** `migrations da versão … falharam; o rollout NÃO deve prosseguir`. Leia o fluxo `<instância>/migrate`. Migration com checksum diferente (`validate-on-migrate`) indica arquivo de migration alterado depois de publicado: isso se corrige no código, nunca no banco. `falha ao ler migration/db-owner-password` indica que a janela não foi aberta (falta `iam:PutRolePolicy`, §1.3).
+**Se der errado:** `migrations da versão … falharam; o rollout NÃO deve prosseguir`. Leia o fluxo `<instância>/migrate`. Migration com checksum diferente (`validate-on-migrate`) indica arquivo de migration alterado depois de publicado: isso se corrige no código, nunca no banco. `CNPJ repetido entre assessorias (identificadores: …)` vem da `organization/V0103` (CNPJ único entre as assessorias, decisão 1801): antes de publicar uma versão com ela, confira no ambiente com `select cnpj, string_agg(slug, ', ') from organization.tenant group by cnpj having count(*) > 1` (o tenant da plataforma entra na conta, com o `APP_BOOTSTRAP_PLATFORM_CNPJ`). Se houver repetição, o responsável decide qual assessoria fica com o CNPJ, a outra é corrigida pela tela Plataforma → Assessorias (Editar dados, com motivo e auditoria) numa versão anterior ou, sem a tela, por SQL registrado em auditoria; depois a migração é refeita. `falha ao ler migration/db-owner-password` indica que a janela não foi aberta (falta `iam:PutRolePolicy`, §1.3).
 
 ### 4.6 Modo normal
 

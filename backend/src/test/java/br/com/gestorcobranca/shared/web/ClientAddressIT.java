@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -47,7 +48,7 @@ class ClientAddressIT extends IntegrationTest {
     void setUp() {
         slug = "ip-" + UUID.randomUUID().toString().substring(0, 8);
         tenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration
-                .createTenant(new CreateTenantCommand(slug, "IP Ltda", "IP", "11.444.777/0001-61")).id());
+                .createTenant(new CreateTenantCommand(slug, "IP Ltda", "IP", TestCnpj.next())).id());
     }
 
     @Test

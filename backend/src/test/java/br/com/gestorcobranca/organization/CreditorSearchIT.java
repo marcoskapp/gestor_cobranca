@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.List;
 import java.util.UUID;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -34,7 +35,7 @@ class CreditorSearchIT extends IntegrationTest {
     void setUp() {
         String slug = "busca-" + UUID.randomUUID().toString().substring(0, 8);
         tenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> tenantAdministration
-                .createTenant(new CreateTenantCommand(slug, "Busca Ltda", "Busca", "11.444.777/0001-61")).id());
+                .createTenant(new CreateTenantCommand(slug, "Busca Ltda", "Busca", TestCnpj.next())).id());
         tenantExecution.callInTenant(tenant, "test", () -> {
             creditors.create(new CreditorCommand("Banco Horizonte S.A.", "Horizonte", "11.222.333/0001-81", "HZN-01", null));
             creditors.create(new CreditorCommand("Estrela Varejo Ltda", "Estrela", "04.252.011/0001-10", "EST-02", null));

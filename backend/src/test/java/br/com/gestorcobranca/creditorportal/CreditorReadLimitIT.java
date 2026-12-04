@@ -21,6 +21,7 @@ import org.springframework.web.context.WebApplicationContext;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
+import br.com.gestorcobranca.support.TestCnpj;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -51,7 +52,7 @@ class CreditorReadLimitIT extends IntegrationTest {
     void trigesimaPrimeiraConsultaDoInicioNoMesmoMinutoRecebe429ComRetryAfter() throws Exception {
         String slug = "rlim-" + UUID.randomUUID().toString().substring(0, 8);
         UUID tenant = tenantExecution.callInTenant(Ids.newId(), "test.setup", () -> provisioning.provision(
-                new ProvisionTenantCommand(slug, "Assessoria Limite Ltda", "Limite", "11.444.777/0001-61",
+                new ProvisionTenantCommand(slug, "Assessoria Limite Ltda", "Limite", TestCnpj.next(),
                         "Admin", "admin@" + slug + ".test"))).tenant().id();
         UUID creditor = tenantExecution.callInTenant(tenant, "test", () -> creditors.create(
                 new CreditorCommand("Banco Limite S.A.", "Banco Limite", "11.222.333/0001-81", null, null)).id());
