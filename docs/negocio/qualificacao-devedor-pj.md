@@ -12,7 +12,7 @@ entra em `docs/tecnico/desenho/` quando a fase for construída.
 | Mostrar na ficha do devedor PJ a situação da empresa, com fonte e data de cada verificação | Entrar no score de propensão, como dado ou aproximação ([score-propensao.md](score-propensao.md) §4) |
 | Sugerir devolução do título ou o marcador de insolvência quando a empresa está baixada, inapta ou em recuperação judicial — uma pessoa decide, com motivo | Recusar, devolver ou encerrar caso automaticamente |
 | Critério explícito de fila ou segmento ("situação da empresa"), escolhido por quem monta a fila | Definir desconto, parcelas, entrada ou outra condição de negociação |
-| Conferir endereço e telefone comercial antes de contatar | Mudar o regime de cobrança (consumidor × empresarial) por inferência ([cobranca-b2b.md](../tecnico/desenho/cobranca-b2b.md) §1) |
+| Conferir endereço e telefone comercial antes de contatar (manual; a conferência automática ficou fora da F2, decisão 1769) | Mudar o regime de cobrança (consumidor × empresarial) por inferência ([cobranca-b2b.md](../tecnico/desenho/cobranca-b2b.md) §1) |
 | Considerar a situação cadastral na viabilidade jurídica, como sugestão | Mostrar ao credor a situação por devedor (só o agregado da carteira, §7) |
 
 ## 2. Quem é qualificado
@@ -39,11 +39,11 @@ Não há nota. A ficha mostra **verificações**, cada uma com resultado, fonte 
 | --- | --- | --- |
 | Situação cadastral | Receita Federal (F1 manual, F2 automática) | ativa · baixada · inapta · suspensa · nula |
 | Recuperação judicial ou falência | **só lê** o marcador de insolvência do devedor ([cobranca-b2b.md](../tecnico/desenho/cobranca-b2b.md) §7) | sim · não informado |
-| Endereço conferido | Receita (F2), Perfil da Empresa no Google (F1 manual, F3) | confere · diverge · não encontrado |
-| Telefone comercial conferido | Receita (F2), Perfil da Empresa no Google, site da empresa (F1 manual, F3) | confere · diverge · não encontrado |
+| Endereço conferido | Perfil da Empresa no Google, comprovante da Receita (F1 manual, F3); conferência automática pela Receita fora da F2 (decisão 1769) | confere · diverge · não encontrado |
+| Telefone comercial conferido | Perfil da Empresa no Google, site da empresa, comprovante da Receita (F1 manual, F3); automática fora da F2 | confere · diverge · não encontrado |
 | Presença comercial | site, página da empresa em rede social, Perfil da Empresa no Google (F1 manual, F3) | encontrada · fechada permanentemente · não encontrada |
 | Reputação | Reclame Aqui ou equivalente (F1 manual, F3) | registrada (nota e volume) · não encontrada |
-| Tempo de abertura | Receita (F2) | data de abertura (só informativa) |
+| Tempo de abertura | Receita (F2; não para pessoa natural) | data de abertura (só informativa) |
 
 **Resumo** (regra fixa, mostrada com o motivo):
 
@@ -53,7 +53,7 @@ Não há nota. A ficha mostra **verificações**, cada uma com resultado, fonte 
 * **Verificação parcial** — há verificações, mas nenhuma das condições acima.
 * **Não verificada** — nenhuma verificação registrada.
 
-Divergência ou "não encontrado" **não é alerta**: empresa pequena pode não ter presença na internet. A verificação vale
+Vale a verificação mais recente de cada tipo pela data do fato; no empate, a manual (decisão 1772). Divergência ou "não encontrado" **não é alerta**: empresa pequena pode não ter presença na internet. A verificação vale
 por 180 dias; depois o resumo volta a mostrar "verificação vencida" ao lado do resultado.
 
 **Recuperação judicial ou falência** não é registrada aqui: quem a encontra (na consulta processual da F1 ou na
@@ -70,7 +70,7 @@ alerta"); nome empresarial, endereço e telefone da Receita não são copiados, 
 | --- | --- | --- |
 | **F0** | Este documento, decisões 1760–1766, issues de aprovação (#38, #39, #40) e decisões da #31 | — (concluída em 02/12/2026) |
 | **F1** | Verificação pública **manual** na ficha do devedor PJ: o operador consulta as fontes no próprio navegador e registra fonte (lista fechada), data, resultado e observação curta; resumo do §4; auditoria; apagamento na anonimização. A verificação não se edita nem se apaga: uma nova do mesmo tipo passa a valer, e o histórico fica | nada (sem custo); construída em 02/12/2026 ([debt.md](../tecnico/desenho/debt.md) §17) |
-| **F2** | Consulta automática do CNPJ (situação, CNAE, endereço, data de abertura, nomes do quadro de sócios) na carga e sob demanda; sugestões do §1; critério de fila/segmento; corte PF/PJ nos indicadores; agregado no portal do credor | issue #31 (fonte: dados abertos da Receita, decisão 1764) e parecer do `arquiteto` |
+| **F2** | Consulta automática da situação cadastral pela base aberta do CNPJ ([ADR 0014](../arquitetura/adr/0014-base-aberta-do-cnpj-em-tabela-global-de-referencia.md)): só situação (data e motivo), situação especial, natureza jurídica, data de abertura e CNAE — de pessoa natural, só situação e natureza (decisão 1769); na carga, sob demanda, em lote (`DEBTOR_QUALIFY_BATCH`) e requalificação mensal da carteira ativa; reconhecimento de MEI e empresário individual; precedência e pendência prioritária para revisão humana (decisão 1772); critério de fila/segmento; corte PF/PJ nos indicadores; agregado no portal do credor com piso de 10 empresas (decisão 1773); verificações de pessoa natural no pedido de acesso do titular. Endereço, telefone e quadro de sócios ficam fora | CNPJ alfanumérico aceito no sistema (issue #41, decisão 1771, pré-requisito); ADR 0014 |
 | **F3** | Perfil da Empresa no Google e reputação por API oficial ou parceria | issues #38 e #39 |
 | **F4** | Atualização de contatos por bureau (PF e PJ): contato novo entra **não confirmado** e fora da régua até ser confirmado | issue #40 |
 
@@ -95,8 +95,9 @@ Tudo continua sujeito ao escopo por credor.
 No portal do credor, só o **agregado da carteira**: quantas empresas devedoras estão ativas, baixadas, inaptas, em
 recuperação judicial ou não verificadas. Nunca a situação, o contato ou a verificação de um devedor específico — isso
 segue [portal-credor.md](portal-credor.md) §4 ("Nunca mostra"), que ganha a linha da qualificação na F2. Também na
-F2: contagem mínima de empresas para exibir o agregado, para que uma carteira com poucas empresas não revele a situação
-de cada uma.
+F2 (decisão 1773): o agregado só aparece com 10 ou mais empresas devedoras na carteira; situações com 1 ou 2
+empresas entram em "outras situações"; atualização no máximo diária — para que uma carteira com poucas empresas não
+revele a situação de cada uma.
 
 ## 8. LGPD (decisão 1766)
 
@@ -111,12 +112,17 @@ de cada uma.
      na anonimização.
 * **Relatório de impacto (RIPD)**: a assessoria registra, além do acima, os operadores de dados (provedores das fases
   F2–F4, quando aprovados) e o país de processamento.
-* **Sócios e representantes** são pessoas naturais: do quadro de sócios guarda-se só o nome, para sugerir representante
-  que o operador confirma (nunca cadastro automático), e nada é propagado a outros devedores.
+* **Sócios e representantes** são pessoas naturais: o quadro de sócios fica fora da F2 (decisão 1769). Se voltar,
+  guarda-se só o nome, por carga filtrada por assessoria, para sugerir representante que o operador confirma (nunca
+  cadastro automático), e nada é propagado a outros devedores.
 * **Guarda**: mesmo prazo dos dados do devedor; apagado na anonimização. A verificação de empresa não é dado pessoal;
   a exceção é o MEI e o empresário individual, que o sistema só reconhece com a natureza jurídica vinda da Receita
   (F2). Até lá, o manual orienta o operador a não registrar observação sobre a pessoa, e o pedido de acesso do titular
   passa a incluir as verificações junto com a F2 (decisão 1767).
+* **Base aberta do CNPJ (F2):** a plataforma é controladora de uma base pública reduzida ao mínimo (ADR 0014, decisões
+  1769–1770), com finalidade única (verificar a situação cadastral do devedor), só o mês atual e o anterior e nenhum
+  registro de quem consultou o quê. Os arquivos brutos ficam no S3 por até 70 dias, privados e cifrados. Registro no
+  RIPD da plataforma.
 * **Explicação**: todo resumo mostra as verificações e a regra que o produziu; o titular pode pedir revisão.
 
 ## 9. Indicadores (a incluir em [indicadores.md](indicadores.md) com a F2)
