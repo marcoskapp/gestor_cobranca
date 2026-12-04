@@ -21,7 +21,7 @@ export const INDICATORS: readonly IndicatorHelp[] = [
     what: 'Estimativa do valor do ciclo da plataforma no dia do fechamento, se o ritmo de uso continuar.',
     how: 'O uso até agora mais a média diária do ciclo vezes os dias que faltam, arredondado para cima e calculado com a mesma política, inclusive as faixas de volume.',
     use: 'Antecipe a conversa com a assessoria quando a projeção passar muito do valor habitual ou de uma faixa de volume.',
-    screens: ['platform.billing-tenant', 'publicapi.platform-charges', 'platform.billing'],
+    screens: ['platform.billing-tenant', 'publicapi.platform-charges'],
   },
   {
     id: 'platform.billing.billable-requests',
@@ -134,6 +134,14 @@ export const INDICATORS: readonly IndicatorHelp[] = [
     how: 'Recusadas pelo limite por minuto (429), erros do credor (4xx) e falhas da plataforma (5xx), de todos os tokens da assessoria.',
     use: 'Muitos 429 indicam limite baixo ou laço no sistema do credor; muitos 4xx, integração mal configurada. Avise a assessoria.',
     screens: ['platform.billing-tenant'],
+  },
+  {
+    id: 'platform.overview.outside-billing',
+    title: 'Fora da cobrança',
+    what: 'Chamadas dos tokens da assessoria no ciclo que não entram na cobrança da plataforma, e os tokens pausados pela plataforma.',
+    how: 'Não cobráveis: aceitas, mas barradas pelo limite por minuto, com erro do credor ou falha da plataforma. Recusadas: barradas antes da integração por token pausado, revogado ou expirado, assessoria suspensa, credor inativo ou IP fora da lista. Nenhuma das duas é cobrada.',
+    use: 'Muitas não cobráveis indicam integração com erros; recusadas constantes, sistema tentando integrar mesmo bloqueado. Abra o detalhe da assessoria para ver por credor e token.',
+    screens: ['platform.billing'],
   },
   {
     id: 'platform.traffic.rejected',

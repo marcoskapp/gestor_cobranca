@@ -1275,10 +1275,10 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'platform.billing',
-    version: 2,
+    version: 3,
     path: '/plataforma/faturamento',
     tourId: 'platform.billing',
-    changes: [{ version: 2, items: ['Assessorias suspensas no ranking, com selo e valores zerados.', 'Chamadas não cobráveis e recusadas na autenticação, e atalho para os tokens de cada assessoria.'] }],
+    changes: [{ version: 3, items: ['Ranking cabe na tela sem rolagem lateral: posição junto do nome, projeção abaixo do valor até agora e cabeçalhos mais curtos.'] }, { version: 2, items: ['Assessorias suspensas no ranking, com selo e valores zerados.', 'Chamadas não cobráveis e recusadas na autenticação, e atalho para os tokens de cada assessoria.'] }],
   },
   {
     key: 'platform.billing-tenant',

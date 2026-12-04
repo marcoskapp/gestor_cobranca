@@ -88,7 +88,7 @@
                   {{ column.header }}
                 }
                 @if (column.info && !column.actions) {
-                  <app-info-hint [indicator]="column.info" [label]="column.header" />
+                  <app-info-hint [indicator]="column.info" [label]="column.infoLabel ?? column.header" />
                 }
               </th>
             }

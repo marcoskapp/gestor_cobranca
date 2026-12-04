@@ -1870,14 +1870,14 @@ export const TOURS: readonly TourDefinition[] = [
   },
   {
     id: 'platform.billing',
-    version: 2,
+    version: 3,
     title: 'Faturamento da plataforma',
     summary: 'Cobrança das assessorias pelo consumo de todos os seus tokens.',
     steps: [
       { anchor: 'kpi-revenue', title: 'Receita do ciclo', body: 'Soma do valor até agora das assessorias com política: mensalidade do ciclo mais o excedente já consumido.' },
       { anchor: 'kpi-without-policy', title: 'Sem política', body: 'Assessorias que usam a integração sem cobrança da plataforma. Cadastre a política para começar a faturar.' },
       { anchor: 'kpi-rejected', title: 'Chamadas recusadas', body: 'Tentativas de tokens pausados, revogados ou de assessorias suspensas. Nunca cobradas; sinal de consumo indevido.' },
-      { anchor: 'data-table', title: 'Ranking por consumo', body: 'Todas as assessorias, inclusive suspensas (valor zerado), com consumo cobrável, tráfego recusado, valor e projeção.', placement: 'above' },
+      { anchor: 'data-table', title: 'Ranking por consumo', body: 'Todas as assessorias por consumo, inclusive suspensas (valor zerado). A posição vem antes do nome; a projeção, abaixo do valor até agora.', placement: 'above' },
       { anchor: 'ranking-tokens', title: 'Tokens da assessoria', body: 'Vai direto aos tokens da assessoria para pausar, retomar ou revogar.' },
       { anchor: 'info-hint', title: 'O "i" de cada número', body: 'Passe o mouse, toque ou use Tab no ícone: o que é o valor, como é calculado e como usar na decisão.' },
     ],

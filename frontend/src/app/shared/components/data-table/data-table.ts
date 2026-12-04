@@ -24,6 +24,8 @@ export interface TableColumn {
   sortable?: boolean;
   /** Id do indicador no catálogo de informação contextual: "i" ao lado do cabeçalho (ux.md §8.6). */
   info?: string;
+  /** Nome do "i" para leitor de tela quando o indicador não é o próprio cabeçalho (padrão: `header`). */
+  infoLabel?: string;
   /**
    * Papel na lista empilhada do celular (< 576 px): `title` (linha principal), `meta` (até três
    * metadados com o rótulo), `badge` (selo à direita) ou `hidden`. Sem indicação: a primeira coluna

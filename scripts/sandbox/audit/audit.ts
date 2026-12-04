@@ -77,7 +77,7 @@ const OUT = process.env.AUDIT_OUT ?? 'sandbox-audit';
 const DEFAULT_PROFILES = [
   'admin', 'gestor', 'supervisor', 'operador', 'operador2', 'financeiro', 'auditor', 'juridico', 'advogado',
   'analista', 'estrategia', 'qualidade', 'compliance', 'integracao',
-].map((p) => `aurora/${p}`).concat(['boreal/operador2', 'boreal/advogado']);
+].map((p) => `aurora/${p}`).concat(['boreal/operador2', 'boreal/advogado', 'plataforma/admin']);
 const PROFILES = (process.env.AUDIT_PROFILES ?? '').split(/[\s,]+/).filter(Boolean);
 
 // Pessoas do credor de demonstração: "assessoria/pessoa" → chave hexadecimal do autenticador (só em memória).

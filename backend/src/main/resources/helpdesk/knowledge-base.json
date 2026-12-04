@@ -1,6 +1,6 @@
 {
  "generatedBy": "frontend/scripts/export-knowledge-base.mjs",
- "contentVersion": "688b271d96f1f876",
+ "contentVersion": "63be4587583f64bb",
  "schemaVersion": 2,
  "profiles": {
   "TODOS": "Todos os usuários",
@@ -11539,8 +11539,7 @@
    "use": "Antecipe a conversa com a assessoria quando a projeção passar muito do valor habitual ou de uma faixa de volume.",
    "screens": [
     "platform.billing-tenant",
-    "publicapi.platform-charges",
-    "platform.billing"
+    "publicapi.platform-charges"
    ]
   },
   {
@@ -11703,6 +11702,17 @@
    "use": "Muitos 429 indicam limite baixo ou laço no sistema do credor; muitos 4xx, integração mal configurada. Avise a assessoria.",
    "screens": [
     "platform.billing-tenant"
+   ]
+  },
+  {
+   "id": "platform.overview.outside-billing",
+   "module": "administracao",
+   "title": "Fora da cobrança",
+   "what": "Chamadas dos tokens da assessoria no ciclo que não entram na cobrança da plataforma, e os tokens pausados pela plataforma.",
+   "how": "Não cobráveis: aceitas, mas barradas pelo limite por minuto, com erro do credor ou falha da plataforma. Recusadas: barradas antes da integração por token pausado, revogado ou expirado, assessoria suspensa, credor inativo ou IP fora da lista. Nenhuma das duas é cobrada.",
+   "use": "Muitas não cobráveis indicam integração com erros; recusadas constantes, sistema tentando integrar mesmo bloqueado. Abra o detalhe da assessoria para ver por credor e token.",
+   "screens": [
+    "platform.billing"
    ]
   },
   {

@@ -3,6 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Amount } from '../../../shared/components/amount/amount';
 import { CellDef } from '../../../shared/components/data-table/cell-def';
+import { CompactTables } from '../../../shared/components/data-table/compact-tables';
 import { DataTable, TableColumn } from '../../../shared/components/data-table/data-table';
 import { Icon } from '../../../shared/components/icon/icon';
 import { PageHeader } from '../../../shared/components/page-header/page-header';
@@ -21,7 +22,7 @@ const NUMBER = new Intl.NumberFormat('pt-BR');
  */
 @Component({
   selector: 'app-platform-billing-overview',
-  imports: [Amount, CellDef, DataTable, Icon, KpiCard, PageHeader, RouterLink],
+  imports: [Amount, CellDef, CompactTables, DataTable, Icon, KpiCard, PageHeader, RouterLink],
   template: `
     <app-page-header title="Faturamento da plataforma" subtitle="Cobrança das assessorias pelo consumo de todos os seus tokens de integração — independente da cobrança delas aos credores.">
       <button class="btn btn-outline-secondary d-inline-flex align-items-center gap-2" type="button" (click)="overview.reload()" [disabled]="overview.isLoading()">
@@ -45,7 +46,7 @@ const NUMBER = new Intl.NumberFormat('pt-BR');
       </div>
     }
 
-    <section class="app-card" aria-labelledby="pbo-ranking">
+    <section class="app-card" aria-labelledby="pbo-ranking" appCompactTables>
       <h2 class="app-card__title" id="pbo-ranking">Assessorias por consumo no ciclo em andamento</h2>
       <app-data-table
         caption="Assessorias por consumo"
@@ -57,27 +58,33 @@ const NUMBER = new Intl.NumberFormat('pt-BR');
         emptyIcon="building"
         emptyMessage="Nenhuma assessoria."
       >
-        <ng-template appCell="rank" [appCellOf]="rows()" let-t>{{ t.rank }}º</ng-template>
         <ng-template appCell="tenant" [appCellOf]="rows()" let-t>
-          <strong>{{ t.tradeName }}</strong>
+          <span class="app-muted"><span class="visually-hidden">Posição </span>{{ t.rank }}º</span> <strong>{{ t.tradeName }}</strong>
           @if (t.suspended) { <span class="badge rounded-pill border fw-normal bg-danger-subtle text-danger-emphasis border-danger-subtle"><app-icon name="exclamation-octagon" /> suspensa</span> }
           @if (!t.hasPolicy) { <span class="app-status app-status--warning">sem política</span> }
           <div class="app-muted pbo-small app-mono">{{ t.slug }}</div>
         </ng-template>
         <ng-template appCell="cycle" [appCellOf]="rows()" let-t>{{ cycle(t) }}<div class="app-muted pbo-small">dia {{ t.daysElapsed }} de {{ t.cycleDays }}{{ t.policyVersion ? ' · política v' + t.policyVersion : '' }}</div></ng-template>
-        <ng-template appCell="usage" [appCellOf]="rows()" let-t><span class="pbo-small">{{ n(t.billableRequests) }} cham. · {{ n(t.billableMbIn) }}/{{ n(t.billableMbOut) }} MB · {{ n(t.records) }} reg. · {{ n(t.tokens) }} tokens</span></ng-template>
+        <ng-template appCell="usage" [appCellOf]="rows()" let-t>
+          <span class="pbo-small">{{ n(t.billableRequests) }} chamadas · {{ n(t.billableMbIn) }}/{{ n(t.billableMbOut) }} MB</span>
+          <div class="pbo-small">{{ n(t.records) }} registros · {{ n(t.tokens) }} tokens</div>
+        </ng-template>
         <ng-template appCell="traffic" [appCellOf]="rows()" let-t>
           <span class="pbo-small">{{ n(t.nonBillableRequests) }} não cobráveis</span>
-          <div class="pbo-small" [class.text-warning-emphasis]="t.rejectedRequests > 0">{{ n(t.rejectedRequests) }} recusadas{{ t.pausedTokens ? ' · ' + t.pausedTokens + ' pausado(s)' : '' }}</div>
+          <div class="pbo-small" [class.text-warning-emphasis]="t.rejectedRequests > 0">{{ n(t.rejectedRequests) }} recusadas</div>
+          @if (t.pausedTokens) { <div class="pbo-small">{{ t.pausedTokens }} token(s) pausado(s)</div> }
         </ng-template>
-        <ng-template appCell="amount" [appCellOf]="rows()" let-t><app-amount [value]="t.amountSoFar" /></ng-template>
-        <ng-template appCell="projection" [appCellOf]="rows()" let-t><app-amount [value]="t.projectedAmount" /></ng-template>
+        <ng-template appCell="amount" [appCellOf]="rows()" let-t>
+          <app-amount [value]="t.amountSoFar" /><div class="app-muted pbo-small">projeção <app-amount [value]="t.projectedAmount" /></div>
+        </ng-template>
         <ng-template appCell="last" [appCellOf]="rows()" let-t>
           @if (t.lastStatement; as s) { <app-amount [value]="s.totalAmount" /><div class="app-muted pbo-small">{{ range(s.periodStart, s.periodEnd) }}</div> } @else { — }
         </ng-template>
         <ng-template appCell="actions" [appCellOf]="rows()" let-t>
-          <a class="btn btn-sm btn-link" [routerLink]="['/plataforma/faturamento', t.tenantId]" [queryParams]="{ nome: t.tradeName }">{{ t.hasPolicy ? 'Detalhar' : 'Cadastrar política' }}</a>
-          <a class="btn btn-sm btn-link" [routerLink]="['/plataforma/faturamento', t.tenantId]" [queryParams]="{ nome: t.tradeName }" fragment="tokens" data-tour="ranking-tokens">Tokens</a>
+          <div class="d-flex flex-column align-items-end">
+            <a class="btn btn-sm btn-link" [routerLink]="['/plataforma/faturamento', t.tenantId]" [queryParams]="{ nome: t.tradeName }" [attr.aria-label]="(t.hasPolicy ? 'Detalhar ' : 'Cadastrar política de ') + t.tradeName">{{ t.hasPolicy ? 'Detalhar' : 'Cadastrar política' }}</a>
+            <a class="btn btn-sm btn-link" [routerLink]="['/plataforma/faturamento', t.tenantId]" [queryParams]="{ nome: t.tradeName }" fragment="tokens" data-tour="ranking-tokens" [attr.aria-label]="'Tokens de ' + t.tradeName">Tokens</a>
+          </div>
         </ng-template>
       </app-data-table>
     </section>
@@ -94,13 +101,11 @@ export class PlatformBillingOverview {
   protected readonly rows = computed<TenantSummary[]>(() => this.overview.value()?.tenants ?? []);
 
   protected readonly columns: TableColumn[] = [
-    { key: 'rank', header: 'Posição', info: 'platform.overview.rank' },
-    { key: 'tenant', header: 'Assessoria' },
-    { key: 'cycle', header: 'Ciclo em andamento' },
-    { key: 'usage', header: 'Consumo cobrável', info: 'platform.billing.billable-requests' },
-    { key: 'traffic', header: 'Não cobrável e recusado', info: 'platform.traffic.rejected' },
+    { key: 'tenant', header: 'Assessoria', info: 'platform.overview.rank', infoLabel: 'Posição no ranking de consumo' },
+    { key: 'cycle', header: 'Ciclo' },
+    { key: 'usage', header: 'Consumo', info: 'platform.billing.billable-requests' },
+    { key: 'traffic', header: 'Fora da cobrança', info: 'platform.overview.outside-billing' },
     { key: 'amount', header: 'Valor até agora', align: 'end', info: 'platform.billing.amount' },
-    { key: 'projection', header: 'Projeção', align: 'end', info: 'platform.billing.projection' },
     { key: 'last', header: 'Último extrato', align: 'end', info: 'platform.statement.total' },
     { key: 'actions', header: 'Ações', actions: true },
   ];

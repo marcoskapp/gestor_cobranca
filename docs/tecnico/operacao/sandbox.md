@@ -355,7 +355,7 @@ O `verify.sh` confere o contrato da API (inclusive menu × API, §9); o `audit.s
 | `marca` | portal do credor: endereço do credor sem a marca (classe ou logotipo) ou endereço sem portal com marca |
 
 ```bash
-./scripts/sandbox/audit.sh                       # perfis padrão: os 14 da aurora + boreal/operador2 e boreal/advogado
+./scripts/sandbox/audit.sh                       # perfis padrão: os 14 da aurora + boreal/operador2, boreal/advogado e plataforma/admin
 ./scripts/sandbox/audit.sh aurora/juridico       # só os perfis informados (assessoria/pessoa)
 ./scripts/sandbox/audit.sh aurora/hzn-financeiro # pessoa do credor: portal do credor com o código do autenticador
 AUDIT_DETAIL=0 ./scripts/sandbox/audit.sh         # sem abrir o primeiro registro das listas (mais rápido)

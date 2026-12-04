@@ -4,7 +4,7 @@
 # primeiro registro de cada lista e relata, por perfil × página, respostas 403, avisos "Acesso negado", cartões
 # lado a lado desalinhados e o documento rolando além da área de conteúdo.
 #
-#   ./scripts/sandbox/audit.sh                         perfis padrão (todos da aurora + 2 da boreal + portal do credor)
+#   ./scripts/sandbox/audit.sh                         perfis padrão (todos da aurora + 2 da boreal + plataforma + portal do credor)
 #   ./scripts/sandbox/audit.sh aurora/juridico ...     só os perfis informados (assessoria/pessoa)
 #   ./scripts/sandbox/audit.sh aurora/hzn-financeiro   pessoa do credor (portal do credor, com o código do autenticador)
 #   ./scripts/sandbox/audit.sh --local [perfis]        força o Node local (sem a imagem do Playwright)

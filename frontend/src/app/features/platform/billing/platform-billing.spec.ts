@@ -201,7 +201,11 @@ describe('telas do faturamento da plataforma', () => {
     expect(rows[0].textContent).not.toContain('suspensa');
     expect(rows[1].textContent).toContain('Cadastrar política');
     expect(rows[1].textContent).toContain('suspensa');
-    expect(rows[1].textContent).toContain('320 recusadas · 1 pausado(s)');
+    expect(rows[1].textContent).toContain('320 recusadas');
+    expect(rows[1].textContent).toContain('1 token(s) pausado(s)');
+    expect(rows[0].textContent).toContain('1º');
+    expect(rows[1].textContent).toContain('projeção');
+    expect(el.querySelector('app-data-table thead')?.textContent).not.toContain('Posição');
     expect(rows[0].querySelector('a')?.getAttribute('href')).toContain('/plataforma/faturamento/t-1');
     const tokensLink = [...rows[1].querySelectorAll('a')].find((a) => a.textContent?.includes('Tokens'))!;
     expect(tokensLink.getAttribute('href')).toContain('/plataforma/faturamento/t-2');
