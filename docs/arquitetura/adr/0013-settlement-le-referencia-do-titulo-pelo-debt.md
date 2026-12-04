@@ -40,6 +40,6 @@ imutável que não acompanha a anonimização; (b) ler `receipt.title_reference`
 `creditorportal` passaria a montar dado financeiro.
 
 **Consequências.** Grafo ganha `settlement → debt :: references` (sem ciclo: o debt não depende do settlement).
-Referência do título ativo sai como veio na carga (pode conter documento; risco aceito, decisão 1684 **[revisar]**).
+Referência do título ativo sai como veio na carga (pode conter documento; risco SEG-20261202-20 aceito pelo responsável em 04/12/2026, decisão 1684 **[revisar]**).
 A exportação interna do demonstrativo (`SettlementExportService`) continua com `title_reference` (fora do escopo desta
 ADR).
