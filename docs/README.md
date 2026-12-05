@@ -30,6 +30,7 @@ docs/
 | [layout-demonstrativo-prestacao-contas.md](negocio/layout-demonstrativo-prestacao-contas.md) | Demonstrativo de prestação de contas ao credor: o que entra, cálculo do líquido, arquivo conciliável (CSV/XLSX) e ciclo |
 | [indicadores.md](negocio/indicadores.md) | Indicadores dos painéis e relatórios: definição, fórmula e denominador de cada um (contrato com a operação) |
 | [portal-credor.md](negocio/portal-credor.md) | Portal do credor (proposta em análise, 24/11/2026): telas, dados mostrados e ocultos, ações do credor (na hora × pedido), compliance, identidade, fases e decisões do responsável |
+| [portal-credor-evolucao.md](negocio/portal-credor-evolucao.md) | Refinamento de 05/12/2026: fase C da devolução B2B (recebimento informado pelo credor, mensagens), importação pelo credor, consulta de títulos e instruções à assessoria, com roteamento por tema e localização, backlog e decisões D1–D19 |
 | [portal-autonegociacao.md](negocio/portal-autonegociacao.md) | Portal de autonegociação do devedor: acesso, condições, perfil `PORTAL`, atendimento e indicadores |
 | [score-propensao.md](negocio/score-propensao.md) | Score de propensão: finalidade e limites de uso, dados permitidos, modelos, explicação e LGPD (telas em `tecnico/desenho/scoring.md` §12) |
 | [perfis-de-acesso.md](negocio/perfis-de-acesso.md) | Perfis de acesso padrão por tipo de usuário e como se mantêm atualizados |

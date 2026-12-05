@@ -65,8 +65,9 @@ public final class CreditorActivityCatalog {
             // pedidos da assessoria ao credor e a autorização jurídica: ações da assessoria
             "dispute.creditor_requested", "dispute.creditor_request_cancelled", "dispute.creditor_request_overdue",
             "creditor_authorization.requested", "creditor_authorization.decided",
-            // confirmação, recusa e substituição da declaração de recebimento: ações da assessoria (fase C1); o credor
-            // vê o resultado na ficha da contestação
+            // confirmação, recusa e substituição da declaração de recebimento (fase C1): ações da assessoria, ou, na
+            // substituição pela nova declaração do credor (causa new_report), repetição de dispute.return_reported, que já
+            // aparece; o credor vê o resultado na ficha da contestação
             "dispute.return_report_confirmed", "dispute.return_report_declined", "dispute.return_report_superseded");
 
     /**

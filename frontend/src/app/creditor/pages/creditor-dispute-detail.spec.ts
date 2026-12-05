@@ -186,7 +186,7 @@ describe('ficha da contestação no portal do credor', () => {
     login(['CREDITOR_PORTAL_OVERVIEW', 'CREDITOR_DISPUTE_RESPOND']);
     const { root } = await open(awaitingReturn({ outcome: 'NOT_RECEIVED', reportedOn: null, reportedAt: '2026-12-02T12:00:00Z',
       mine: false, status: 'SUPERSEDED', decidedAt: '2026-12-03T12:00:00Z', declineReason: null }));
-    expect(root.textContent).toContain('A assessoria mudou o prazo depois da sua informação de 02/12/2026. Se o produto já chegou, informe de novo.');
+    expect(root.textContent).toContain('A assessoria mudou o prazo depois da informação do seu time de 02/12/2026. Se o produto já chegou, informe de novo.');
   });
 
   it('texto da situação', () => {

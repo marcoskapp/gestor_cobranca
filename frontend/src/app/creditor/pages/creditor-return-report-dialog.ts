@@ -137,7 +137,8 @@ export class CreditorReturnReportDialog {
   protected readonly canSayNotReceived = !!this.dueDate && this.today > this.dueDate;
   protected readonly maxDate = toDateStruct(this.today);
   /** Início da espera: o recebimento não pode ser anterior (mesma regra do servidor). */
-  private readonly awaitedOn = this.data.detail.productReturn?.awaitedOn ?? this.data.detail.dispute.openedAt.slice(0, 10);
+  /** Início da espera vindo do servidor (no fuso do negócio): o diálogo só abre com a devolução aguardando. */
+  private readonly awaitedOn = this.data.detail.productReturn!.awaitedOn;
   protected readonly minDate = toDateStruct(this.awaitedOn);
   protected readonly dateError = `Informe uma data entre ${brDate(this.awaitedOn)} e hoje.`;
   /** Informação ainda aberta: este envio a substitui; o que ela disse já vem escolhido. */

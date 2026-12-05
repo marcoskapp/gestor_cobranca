@@ -392,7 +392,7 @@ export class CreditorDisputeRespondDialog {
                     } @else if (rep.status === 'SUPERSEDED') {
                       <!-- a mais recente só fica substituída pela assessoria (nova informação do credor seria a mais recente) -->
                       <div class="mt-1 cdd-late" role="note">
-                        A assessoria mudou o prazo depois da sua informação de {{ rep.reportedAt | appDate: 'date' }}. Se o produto já chegou, informe de novo.
+                        A assessoria mudou o prazo depois da informação {{ rep.mine ? 'sua' : 'do seu time' }} de {{ rep.reportedAt | appDate: 'date' }}. Se o produto já chegou, informe de novo.
                       </div>
                     }
                   }
