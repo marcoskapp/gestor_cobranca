@@ -1,7 +1,8 @@
-import { Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { NgbCalendar, NgbInputDatepicker } from '@ng-bootstrap/ng-bootstrap';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize, map } from 'rxjs';
 import { ApiError, toApiError, userMessage } from '../../core/http/problem';
@@ -14,14 +15,19 @@ import { DIALOG_DATA, DialogRef } from '../../shared/dialog/dialog-ref';
 import { DIALOG_DIRECTIVES } from '../../shared/dialog/dialog.directives';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { FORM_FIELD } from '../../shared/forms/field';
+import { MoneyInput } from '../../shared/forms/money-input';
 import { AppDatePipe } from '../../shared/pipes/date-time.pipe';
 import { groupedHash } from '../../shared/util/hash';
 import { AppValidators } from '../../shared/validation/validators';
 import { CreditorDisputesApi } from '../data/creditor-disputes.api';
 import { CreditorSession } from '../data/creditor-session';
 import {
+  CREDITOR_COMMERCIAL_OUTCOME_LABELS,
   CREDITOR_DISPUTE_POSITION_LABELS,
   CREDITOR_DISPUTE_TYPE_LABELS,
+  CREDITOR_OUTCOMES_BY_POSITION,
+  CREDITOR_PRODUCT_REQUEST_LABELS,
+  CreditorCommercialOutcome,
   CreditorDisputeDetail,
   CreditorDisputeDocument,
   CreditorDisputePosition,
@@ -75,7 +81,7 @@ type RespondResult = CreditorDisputeDetail | { reload: true; message: string };
  */
 @Component({
   selector: 'app-creditor-dispute-respond-dialog',
-  imports: [DecimalPipe, ReactiveFormsModule, ...DIALOG_DIRECTIVES, ...FORM_FIELD, Icon],
+  imports: [DecimalPipe, ReactiveFormsModule, NgbInputDatepicker, MoneyInput, ...DIALOG_DIRECTIVES, ...FORM_FIELD, Icon],
   template: `
     <div class="modal-header">
       <h2 appDialogTitle class="h5 mb-0">Responder · protocolo {{ data.detail.dispute.protocol }}</h2>
@@ -96,6 +102,38 @@ type RespondResult = CreditorDisputeDetail | { reload: true; message: string };
             }
           </select>
         </app-field>
+        @if (outcomes().length) {
+          <div class="row g-3 mb-3">
+            <app-field class="col-sm-6" label="Sua decisão"
+                       hint="Sobre o produto. Opcional: a assessoria confirma com o devedor e nada é cancelado automaticamente.">
+              <select appInput formControlName="commercialOutcome">
+                <option value="">Prefiro não informar agora</option>
+                @for (o of outcomes(); track o.value) {
+                  <option [value]="o.value">{{ o.label }}</option>
+                }
+              </select>
+            </app-field>
+            @if (form.controls.commercialOutcome.value === 'DISCOUNT') {
+              <app-field class="col-sm-6" label="Valor do abatimento" error="Informe o valor do abatimento.">
+                <div class="input-group">
+                  <span class="input-group-text" aria-hidden="true">R$</span>
+                  <input appInput appMoney formControlName="outcomeAmount" required [min]="0.01" />
+                </div>
+              </app-field>
+            }
+            @if (form.controls.commercialOutcome.value === 'RETURN_ACCEPTED') {
+              <app-field class="col-sm-6" label="Devolver até" hint="Prazo para o devedor devolver o produto (opcional).">
+                <div class="input-group">
+                  <input appInput ngbDatepicker #due="ngbDatepicker" formControlName="returnDueDate" placeholder="dd/mm/aaaa"
+                         [minDate]="tomorrow" [maxDate]="maxDue" />
+                  <button type="button" class="btn btn-outline-secondary" (click)="due.toggle()" aria-label="Abrir calendário">
+                    <app-icon name="calendar-event" />
+                  </button>
+                </div>
+              </app-field>
+            }
+          </div>
+        }
         <app-field class="mb-3" label="Resumo" [hintEnd]="(form.controls.note.value.length | number) + ' / ' + (limits.note | number)"
                    hint="O que o seu time encontrou (pagamentos, baixas, contratos). Sem dados além do necessário."
                    error="Escreva um resumo da resposta.">
@@ -149,7 +187,36 @@ export class CreditorDisputeRespondDialog {
   protected readonly form = inject(FormBuilder).nonNullable.group({
     position: ['' as CreditorDisputePosition | '', [Validators.required]],
     note: ['', [AppValidators.notBlank, Validators.maxLength(DISPUTE_RESPONSE_LIMITS.note)]],
+    commercialOutcome: ['' as CreditorCommercialOutcome | ''],
+    outcomeAmount: [null as number | null],
+    returnDueDate: [null as string | null],
   });
+  private readonly position = toSignal(this.form.controls.position.valueChanges, { initialValue: this.form.controls.position.value });
+  /** Desfecho comercial só na contestação de produto ou serviço, e só os que combinam com a posição. */
+  protected readonly outcomes = computed(() => {
+    const position = this.position();
+    if (this.data.detail.dispute.type !== 'PRODUCT_OR_SERVICE' || !position) {
+      return [];
+    }
+    return CREDITOR_OUTCOMES_BY_POSITION[position].map((value) => ({ value, label: CREDITOR_COMMERCIAL_OUTCOME_LABELS[value] }));
+  });
+  private readonly calendar = inject(NgbCalendar);
+  protected readonly tomorrow = this.calendar.getNext(this.calendar.getToday(), 'd', 1);
+  /** Mesmo limite do servidor (365 dias). */
+  protected readonly maxDue = this.calendar.getNext(this.calendar.getToday(), 'd', 365);
+
+  constructor() {
+    // posição trocada: a decisão que não combina mais sai (com o valor e o prazo) e não trava o envio
+    effect(() => {
+      const allowed = this.outcomes().map((o) => o.value);
+      const c = this.form.controls;
+      if (c.commercialOutcome.value && !allowed.includes(c.commercialOutcome.value)) {
+        c.commercialOutcome.setValue('');
+        c.outcomeAmount.setValue(null);
+        c.returnDueDate.setValue(null);
+      }
+    });
+  }
 
   protected pick(list: FileList | null): void {
     const current = this.files();
@@ -179,18 +246,23 @@ export class CreditorDisputeRespondDialog {
   }
 
   protected submit(): void {
-    if (this.form.invalid) {
+    const v = this.form.getRawValue();
+    const outcome = this.outcomes().some((o) => o.value === v.commercialOutcome) ? (v.commercialOutcome as CreditorCommercialOutcome) : null;
+    if (this.form.invalid || (outcome === 'DISCOUNT' && !v.outcomeAmount)) {
       this.form.markAllAsTouched();
       return;
     }
     if (this.busy()) {
       return;
     }
-    const v = this.form.getRawValue();
     this.busy.set(true);
     this.error.set(null);
     this.api
-      .respond(this.data.detail.dispute.id, this.data.request.id, v.position as CreditorDisputePosition, v.note.trim(), this.files())
+      .respond(this.data.detail.dispute.id, this.data.request.id, v.position as CreditorDisputePosition, v.note.trim(), this.files(), {
+        commercialOutcome: outcome,
+        outcomeAmount: outcome === 'DISCOUNT' ? v.outcomeAmount : null,
+        returnDueDate: outcome === 'RETURN_ACCEPTED' ? v.returnDueDate || null : null,
+      })
       .pipe(finalize(() => this.busy.set(false)))
       .subscribe({
         next: (detail) => this.ref.close(detail),
@@ -283,6 +355,22 @@ export class CreditorDisputeRespondDialog {
           <dd>{{ typeLabel(d.dispute.type) }}</dd>
           <dt>Valor contestado</dt>
           <dd><app-amount [value]="d.dispute.disputedAmount" /></dd>
+          @if (d.product; as p) {
+            <dt>O devedor pede</dt>
+            <dd>{{ productRequests[p.request] }}</dd>
+            @if (p.invoiceNumber) {
+              <dt>Nota fiscal</dt>
+              <dd>{{ p.invoiceNumber }}</dd>
+            }
+            @if (p.receivedOn) {
+              <dt>Recebido em</dt>
+              <dd>{{ p.receivedOn | appDate: 'date' }}</dd>
+            }
+            @if (p.affectedAmount !== null) {
+              <dt>Valor afetado</dt>
+              <dd><app-amount [value]="p.affectedAmount" /></dd>
+            }
+          }
           @if (d.dispute.closedAt) {
             <dt>Encerrada em</dt>
             <dd>{{ d.dispute.closedAt | appDate: 'date' }}</dd>
@@ -342,6 +430,17 @@ export class CreditorDisputeRespondDialog {
               }
               {{ originText(r) }} · {{ r.receivedAt | appDate }}
             </p>
+            @if (r.commercialOutcome; as o) {
+              <p class="mb-2">
+                {{ outcomeLabels[o] }}
+                @if (r.outcomeAmount !== null) {
+                  · <app-amount [value]="r.outcomeAmount" />
+                }
+                @if (r.returnDueDate) {
+                  · devolver até {{ r.returnDueDate | appDate: 'date' }}
+                }
+              </p>
+            }
             @if (r.note) {
               <p class="cdd-pre">{{ r.note }}</p>
             }
@@ -451,6 +550,8 @@ export class CreditorDisputeDetailPage {
   protected readonly situation = (d: CreditorDisputeDetail) => disputeSituationText(d.dispute);
   protected readonly requestOf = (d: CreditorDisputeDetail, r: CreditorDisputeResponse) =>
     d.requests.find((q) => q.id === r.requestId) ?? null;
+  protected readonly productRequests = CREDITOR_PRODUCT_REQUEST_LABELS;
+  protected readonly outcomeLabels = CREDITOR_COMMERCIAL_OUTCOME_LABELS;
   protected readonly positionLabel = (r: CreditorDisputeResponse) => CREDITOR_DISPUTE_POSITION_LABELS[r.position];
   protected readonly originText = (r: CreditorDisputeResponse) =>
     r.origin === 'CREDITOR_PORTAL' ? 'Pelo seu time, no portal'

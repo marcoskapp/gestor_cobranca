@@ -41,6 +41,12 @@ public interface DisputeUseCases {
 
     DisputeView withdraw(UUID disputeId, String note);
 
+    /**
+     * Registra ou corrige os dados da alegação de produto ou serviço (nota fiscal, recebimento, o que o devedor pede,
+     * valor afetado), enquanto a contestação está aberta. Só na contestação de produto ou serviço.
+     */
+    DisputeView recordProductClaim(UUID disputeId, ProductClaimInput input);
+
     /** PDF, imagem, áudio ou texto até o tamanho máximo configurado; até 20 por contestação. */
     EvidenceView attachEvidence(UUID disputeId, EvidenceUpload upload);
 
@@ -123,11 +129,31 @@ public interface DisputeUseCases {
      * @param responseDueDate  prazo de resposta (nulo = pelas regras de prazo da assessoria)
      */
     record OpenDisputeCommand(Set<UUID> titleIds, String type, String origin, String description,
-                              Boolean blocksCollection, LocalDate responseDueDate) {
+                              Boolean blocksCollection, LocalDate responseDueDate, ProductClaimInput product) {
 
         public OpenDisputeCommand {
             titleIds = titleIds == null ? Set.of() : Set.copyOf(titleIds);
         }
+
+        public OpenDisputeCommand(Set<UUID> titleIds, String type, String origin, String description,
+                                  Boolean blocksCollection, LocalDate responseDueDate) {
+            this(titleIds, type, origin, description, blocksCollection, responseDueDate, null);
+        }
+    }
+
+    /**
+     * Dados da alegação de produto ou serviço (decisão 1851). Nulo/vazio = não informados.
+     *
+     * @param invoiceNumber  número da nota fiscal de origem (até 60: letras, números, ponto, barra, hífen e espaço)
+     * @param receivedOn     data do recebimento (não futura, até 5 anos atrás)
+     * @param request        RETURN, EXCHANGE, REPAIR ou DISCOUNT (obrigatório quando há dados)
+     * @param affectedAmount valor afetado (positivo, 2 casas)
+     */
+    record ProductClaimInput(String invoiceNumber, LocalDate receivedOn, String request, BigDecimal affectedAmount) {
+    }
+
+    /** @param request RETURN, EXCHANGE, REPAIR ou DISCOUNT */
+    record ProductClaimView(String invoiceNumber, LocalDate receivedOn, String request, BigDecimal affectedAmount) {
     }
 
     /**
@@ -187,6 +213,9 @@ public interface DisputeUseCases {
      * @param adjustmentAction   ação sugerida no título (CANCEL_TITLES, ADJUST_AMOUNT, SETTLE_BY_PAYMENT) ou nulo
      * @param adjustmentStatus   PENDING, DONE ou DISMISSED
      * @param originInteractionId interação cuja tabulação abriu a contestação (ação automática), se houver
+     * @param product            dados da alegação de produto ou serviço (nulo = não informados ou outro tipo)
+     * @param repeatOfDisputeId  reincidência: contestação de produto anterior do mesmo credor e da mesma empresa julgada
+     *                           improcedente nos últimos 90 dias (só na assessoria; nunca no portal do credor nem na API)
      */
     record DisputeView(UUID id, UUID caseId, UUID debtorId, UUID creditorId, UUID portfolioId, Set<UUID> titleIds,
                        List<DisputedTitle> titles, String type, String origin, String status, String description,
@@ -196,7 +225,7 @@ public interface DisputeUseCases {
                        LocalDate internalDueDate, String deadlineSource, Instant awaitingCreditorSince,
                        String debtorNoticeStatus, String adjustmentAction, String adjustmentStatus,
                        BigDecimal adjustmentBaseline, String adjustmentNote, Instant adjustmentClosedAt,
-                       UUID originInteractionId, long version) {
+                       UUID originInteractionId, long version, ProductClaimView product, UUID repeatOfDisputeId) {
     }
 
     /**
@@ -289,7 +318,18 @@ public interface DisputeUseCases {
      * @param requestId  pedido respondido (nulo = o pedido mais recente aguardando, se houver)
      * @param receivedAt quando o credor respondeu (nulo = agora; não pode ser futuro)
      */
-    record CreditorResponseCommand(String position, String note, UUID requestId, Instant receivedAt) {
+    /**
+     * @param commercialOutcome desfecho comercial (só na contestação de produto ou serviço): REFUSED, RETURN_ACCEPTED,
+     *                          EXCHANGE_OR_REPAIR, DISCOUNT ou CANCELLATION; nulo = não informado
+     * @param outcomeAmount     valor do abatimento (só com DISCOUNT)
+     * @param returnDueDate     prazo para devolver o produto (opcional, só com RETURN_ACCEPTED)
+     */
+    record CreditorResponseCommand(String position, String note, UUID requestId, Instant receivedAt,
+                                   String commercialOutcome, BigDecimal outcomeAmount, LocalDate returnDueDate) {
+
+        public CreditorResponseCommand(String position, String note, UUID requestId, Instant receivedAt) {
+            this(position, note, requestId, receivedAt, null, null, null);
+        }
     }
 
     /** @param source MANUAL ou PUBLIC_API */
@@ -297,10 +337,12 @@ public interface DisputeUseCases {
      * @param evidenceIds             documentos que viraram evidência da contestação
      * @param documentsInVerification documentos enviados pela API ainda na quarentena (verificação de malware)
      * @param documentsRejected       documentos da API recusados na verificação (malware ou sem veredito)
+     * @param commercialOutcome       desfecho comercial do credor (contestação de produto ou serviço) ou nulo
      */
     record CreditorResponseView(UUID id, UUID disputeId, UUID requestId, String source, String position, String note,
                                 Instant receivedAt, UUID recordedBy, String recordedByName, List<UUID> evidenceIds,
-                                int documentsInVerification, int documentsRejected) {
+                                int documentsInVerification, int documentsRejected, String commercialOutcome,
+                                BigDecimal outcomeAmount, LocalDate returnDueDate) {
     }
 
     // ------------------------------------------------------------------ devedor

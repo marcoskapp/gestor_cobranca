@@ -1,5 +1,7 @@
 package br.com.gestorcobranca.portal.application.service;
 
+import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases;
+
 import br.com.gestorcobranca.collection.application.port.in.DisputeIntakeUseCases;
 import br.com.gestorcobranca.collection.application.port.in.DisputeIntakeUseCases.PortalDisputeCommand;
 import br.com.gestorcobranca.collection.application.port.in.DisputeIntakeUseCases.PortalDisputeResult;
@@ -88,7 +90,10 @@ class PortalDisputeIntakeJob implements JobHandler<PortalDisputeIntakeJob.Payloa
                 .orElse(Set.of());
         PortalDisputeResult result = intake.openFromPortal(new PortalDisputeCommand(request.getId(),
                 request.getProtocol(), request.getDebtorId(), request.getCreditorId(), portfolios,
-                request.getDisputeType(), request.hasNote(), request.getCreatedAt()));
+                request.getDisputeType(), request.hasNote(), request.getCreatedAt(),
+                request.getProductRequest() == null ? null : new DisputeUseCases.ProductClaimInput(
+                        request.getProductInvoice(), request.getProductReceivedOn(), request.getProductRequest(),
+                        request.getProductAmount())));
         Instant now = Instant.now(clock);
         intakeRow.registered(result.outcome(), result.disputeIds().size(), now);
         requestDisputes.save(intakeRow);
@@ -102,6 +107,7 @@ class PortalDisputeIntakeJob implements JobHandler<PortalDisputeIntakeJob.Payloa
                 .reference("portal_service_request", request.getId()).channel("PORTAL")
                 .attr("outcome", result.outcome())
                 .attr("disputeType", request.getDisputeType())
+                .attr("productRequest", request.getProductRequest())
                 .attr("opened", result.disputeIds().size())
                 .attr("secondsToRegister", Duration.between(request.getCreatedAt(), now).toSeconds()));
         metrics.disputeIntake(result.outcome());

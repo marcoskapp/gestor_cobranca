@@ -1,5 +1,5 @@
 import { Component, Injectable, computed, effect, inject, input, output, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
+import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Observable, finalize } from 'rxjs';
 import { toApiError, userMessage } from '../../../core/http/problem';
@@ -17,12 +17,15 @@ import { AppValidators } from '../../../shared/validation/validators';
 import { DisputesApi } from '../data/collection.api';
 import { CREDITOR_POSITION_LABELS, MAIL_QUARANTINE_REASON_LABELS } from '../data/collection.labels';
 import { CreditorPosition, CreditorResponseView, MailReplyView } from '../data/collection.models';
+import { CommercialOutcomeFieldset, commercialOutcomeGroup, toCommercialOutcome } from './commercial-outcome-fields';
 
 const NOTE_MAX = 4000;
 
 export interface MailReplyConfirmData {
   disputeId: string;
   reply: MailReplyView;
+  /** Contestação de produto ou serviço: pede também o desfecho comercial. */
+  productDispute?: boolean;
 }
 
 /**
@@ -31,7 +34,7 @@ export interface MailReplyConfirmData {
  */
 @Component({
   selector: 'app-mail-reply-confirm-dialog',
-  imports: [ReactiveFormsModule, AppDatePipe, Icon, ...DIALOG_DIRECTIVES, ...FORM_FIELD],
+  imports: [ReactiveFormsModule, AppDatePipe, Icon, CommercialOutcomeFieldset, ...DIALOG_DIRECTIVES, ...FORM_FIELD],
   host: { class: 'd-flex flex-column overflow-hidden' },
   template: `
     <div class="modal-header">
@@ -53,6 +56,9 @@ export interface MailReplyConfirmData {
             }
           </select>
         </app-field>
+        @if (data.productDispute) {
+          <app-commercial-outcome-fields class="d-block" [group]="outcome" [position]="position()" />
+        }
         <app-field label="Resumo da resposta" [hintEnd]="form.controls.note.value.length + ' / ' + noteMax" error="Resuma o que o credor respondeu.">
           <textarea appInput formControlName="note" rows="4" [maxlength]="noteMax" required></textarea>
         </app-field>
@@ -89,16 +95,20 @@ export class MailReplyConfirmDialog {
     position: this.fb.control<CreditorPosition | ''>('', [AppValidators.notBlank]),
     note: ['', [AppValidators.notBlank, Validators.maxLength(NOTE_MAX)]],
   });
+  protected readonly outcome = commercialOutcomeGroup();
+  protected readonly position = toSignal(this.form.controls.position.valueChanges, { initialValue: this.form.controls.position.value });
 
   protected save(): void {
-    if (this.form.invalid) {
+    const v = this.form.getRawValue();
+    const outcome = this.data.productDispute ? toCommercialOutcome(this.outcome, v.position) : undefined;
+    if (this.form.invalid || (outcome?.commercialOutcome === 'DISCOUNT' && !outcome.outcomeAmount)) {
       this.form.markAllAsTouched();
+      this.outcome.markAllAsTouched();
       return;
     }
-    const v = this.form.getRawValue();
     this.busy.set(true);
     this.api
-      .confirmMailReply(this.data.disputeId, this.data.reply.id, v.position as CreditorPosition, v.note.trim())
+      .confirmMailReply(this.data.disputeId, this.data.reply.id, v.position as CreditorPosition, v.note.trim(), outcome)
       .pipe(finalize(() => this.busy.set(false)))
       .subscribe({
         next: (r) => {
@@ -309,6 +319,7 @@ export class DisputeMailReplies {
   readonly workable = input(false);
   readonly canManage = input(false);
   readonly canWork = input(false);
+  readonly productDispute = input(false);
   /** Uma decisão mudou a contestação (para recarregar pedidos, respostas e evidências). */
   readonly changed = output<void>();
 
@@ -337,7 +348,7 @@ export class DisputeMailReplies {
 
   protected confirmReply(r: MailReplyView): void {
     this.dialog
-      .open<MailReplyConfirmDialog, MailReplyConfirmData, CreditorResponseView>(MailReplyConfirmDialog, { data: { disputeId: this.disputeId(), reply: r }, size: 'lg' })
+      .open<MailReplyConfirmDialog, MailReplyConfirmData, CreditorResponseView>(MailReplyConfirmDialog, { data: { disputeId: this.disputeId(), reply: r, productDispute: this.productDispute() }, size: 'lg' })
       .afterClosed()
       .subscribe((done) => {
         if (done) {

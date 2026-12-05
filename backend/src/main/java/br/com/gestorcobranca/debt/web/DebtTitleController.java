@@ -107,8 +107,14 @@ class DebtTitleController {
 
     @PostMapping("/titles/{id}/cancel")
     @PreAuthorize("hasAuthority('DEBT_TITLE_MANAGE')")
-    TitleView cancel(@PathVariable UUID id, @Valid @RequestBody ReasonRequest request) {
-        return titles.cancel(id, request.reason(), null);
+    TitleView cancel(@PathVariable UUID id, @Valid @RequestBody CancelRequest request) {
+        return titles.cancel(id, request.reasonCode(), request.reason(), null);
+    }
+
+    /** @param reasonCode motivo padronizado (decisão 1856); nulo = sem código */
+    record CancelRequest(@jakarta.validation.constraints.Pattern(regexp = "PRODUCT_RETURN|PAID_TO_CREDITOR|"
+            + "REGISTRATION_ERROR|CREDITOR_AGREEMENT|DISPUTE_UPHELD|OTHER") String reasonCode,
+                         @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 500) String reason) {
     }
 
     @PostMapping("/titles/return")

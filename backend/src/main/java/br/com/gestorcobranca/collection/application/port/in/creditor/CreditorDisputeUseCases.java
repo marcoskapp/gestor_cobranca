@@ -81,14 +81,26 @@ public interface CreditorDisputeUseCases {
      *                  assessoria a partir de outro canal)
      * @param note      resumo da resposta — só o escrito no portal (o resumo registrado pela assessoria é dela)
      * @param documents documentos já liberados da quarentena
+     * @param commercialOutcome desfecho comercial (contestação de produto): REFUSED, RETURN_ACCEPTED,
+     *                          EXCHANGE_OR_REPAIR, DISCOUNT ou CANCELLATION; nulo = não informado
      */
     record CreditorDisputeResponse(UUID id, UUID requestId, String position, String origin, String note,
                                    Instant receivedAt, List<CreditorDisputeDocument> documents,
-                                   int documentsInVerification, int documentsRejected) {
+                                   int documentsInVerification, int documentsRejected, String commercialOutcome,
+                                   BigDecimal outcomeAmount, LocalDate returnDueDate) {
     }
 
+    /**
+     * @param product dados estruturados da alegação de produto ou serviço (nota fiscal, recebimento, o que o devedor
+     *                pede, valor afetado); nunca o relato livre do devedor. Nulo = outro tipo ou não informados
+     */
     record CreditorDisputeDetail(CreditorDisputeSummary summary, List<CreditorDisputedTitle> titles,
-                                 List<CreditorDisputeRequest> requests, List<CreditorDisputeResponse> responses) {
+                                 List<CreditorDisputeRequest> requests, List<CreditorDisputeResponse> responses,
+                                 CreditorProductClaim product) {
+    }
+
+    /** @param request RETURN, EXCHANGE, REPAIR ou DISCOUNT */
+    record CreditorProductClaim(String invoiceNumber, LocalDate receivedOn, String request, BigDecimal affectedAmount) {
     }
 
     record CreditorDisputesAwaiting(int total, int dueSoon, int overdue, List<CreditorAwaitingDispute> items) {
@@ -102,8 +114,19 @@ public interface CreditorDisputeUseCases {
                                    boolean dueSoon) {
     }
 
-    /** @param position CONFIRMS_DEBT, ACCEPTS_CLAIM, PARTIAL ou INFORMATION */
-    record CreditorDisputeResponseCommand(UUID requestId, String position, String note) {
+    /**
+     * @param position          CONFIRMS_DEBT, ACCEPTS_CLAIM, PARTIAL ou INFORMATION
+     * @param commercialOutcome desfecho comercial (só na contestação de produto ou serviço), como em
+     *                          {@link CreditorDisputeResponse#commercialOutcome()}; nulo = não informado
+     * @param outcomeAmount     valor do abatimento (só com DISCOUNT)
+     * @param returnDueDate     prazo para o devedor devolver o produto (opcional, só com RETURN_ACCEPTED)
+     */
+    record CreditorDisputeResponseCommand(UUID requestId, String position, String note, String commercialOutcome,
+                                          BigDecimal outcomeAmount, LocalDate returnDueDate) {
+
+        public CreditorDisputeResponseCommand(UUID requestId, String position, String note) {
+            this(requestId, position, note, null, null, null);
+        }
     }
 
     record CreditorDocumentUpload(String fileName, String contentType, long size, InputStream content) {

@@ -123,7 +123,8 @@ class DisputeMailReplyService implements DisputeMailReplyUseCases {
         br.com.gestorcobranca.shared.domain.Guard.require(command != null, "dispute_response.required",
                 "Dados da resposta obrigatórios");
         DisputeCreditorResponse response = creditorChannel.respond(d, new CreditorResponseCommand(command.position(),
-                command.note(), reply.getRequestId(), reply.getReceivedAt()), List.of(), CreditorResponseSource.EMAIL);
+                command.note(), reply.getRequestId(), reply.getReceivedAt(), command.commercialOutcome(),
+                command.outcomeAmount(), command.returnDueDate()), List.of(), CreditorResponseSource.EMAIL);
         Actor actor = currentActor.get();
         Instant now = Instant.now(clock);
         reply.confirm(response.getId(), actor.id(), name(actor), now);

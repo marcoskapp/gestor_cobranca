@@ -237,10 +237,17 @@ final class PublicApiModels {
                                @Schema(description = "Como a resposta chegou: MANUAL (registrada pela assessoria), PUBLIC_API (por esta API), EMAIL (e-mail do credor confirmado pela assessoria) ou CREDITOR_PORTAL (pela pessoa do credor no portal do credor)")
                                String source, String position,
                                Instant receivedAt, int documentsAccepted, int documentsInVerification,
-                               int documentsRejected) {
+                               int documentsRejected,
+                               @Schema(description = "Desfecho comercial (contestação PRODUCT_OR_SERVICE): REFUSED, RETURN_ACCEPTED, EXCHANGE_OR_REPAIR, DISCOUNT ou CANCELLATION; nulo quando não informado")
+                               String commercialOutcome,
+                               @Schema(description = "Valor do abatimento (só com DISCOUNT)")
+                               java.math.BigDecimal outcomeAmount,
+                               @Schema(description = "Prazo para o devedor devolver o produto (só com RETURN_ACCEPTED)")
+                               java.time.LocalDate returnDueDate) {
         static CreditorResponseDto of(br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.CreditorResponseView v) {
             return new CreditorResponseDto(v.id(), v.disputeId(), v.requestId(), v.source(), v.position(), v.receivedAt(),
-                    v.evidenceIds().size(), v.documentsInVerification(), v.documentsRejected());
+                    v.evidenceIds().size(), v.documentsInVerification(), v.documentsRejected(), v.commercialOutcome(),
+                    v.outcomeAmount(), v.returnDueDate());
         }
     }
 }

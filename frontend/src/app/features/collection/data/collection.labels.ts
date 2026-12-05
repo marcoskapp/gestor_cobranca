@@ -14,7 +14,7 @@ import {
   TabulationFollowUp,
   TaskType,
 } from './collection.models';
-import type { AdjustmentAction, CreditorPosition, DeadlineSource, DisputeAssignmentMode, MailQuarantineReason, NoticeChannel } from './collection.models';
+import type { AdjustmentAction, CommercialOutcome, CreditorPosition, DeadlineSource, DisputeAssignmentMode, MailQuarantineReason, NoticeChannel, ProductRequest } from './collection.models';
 
 export const CHANNEL_LABELS: Record<InteractionChannel, string> = {
   PHONE: 'Telefone',
@@ -183,6 +183,29 @@ export const CREDITOR_POSITION_LABELS: Record<CreditorPosition, string> = {
   ACCEPTS_CLAIM: 'Reconhece a alegação do devedor',
   PARTIAL: 'Reconhece em parte',
   INFORMATION: 'Só informação ou documentos',
+};
+
+export const PRODUCT_REQUEST_LABELS: Record<ProductRequest, string> = {
+  RETURN: 'Devolver e cancelar',
+  EXCHANGE: 'Trocar',
+  REPAIR: 'Consertar',
+  DISCOUNT: 'Abatimento no valor',
+};
+
+export const COMMERCIAL_OUTCOME_LABELS: Record<CommercialOutcome, string> = {
+  REFUSED: 'Recusou (produto sem defeito)',
+  RETURN_ACCEPTED: 'Aceitou a devolução',
+  EXCHANGE_OR_REPAIR: 'Troca ou conserto',
+  DISCOUNT: 'Abatimento no valor',
+  CANCELLATION: 'Cancelamento sem devolução',
+};
+
+/** Desfechos que combinam com cada posição do credor (mesma regra do servidor). */
+export const COMMERCIAL_OUTCOMES_BY_POSITION: Record<CreditorPosition, CommercialOutcome[]> = {
+  CONFIRMS_DEBT: ['REFUSED'],
+  ACCEPTS_CLAIM: ['RETURN_ACCEPTED', 'EXCHANGE_OR_REPAIR', 'CANCELLATION'],
+  PARTIAL: ['EXCHANGE_OR_REPAIR', 'DISCOUNT'],
+  INFORMATION: [],
 };
 
 export const MAIL_PURPOSE_LABELS: Record<'REQUEST' | 'REMINDER' | 'OVERDUE', string> = {

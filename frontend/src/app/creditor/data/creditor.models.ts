@@ -349,6 +349,20 @@ export interface CreditorDisputeResponse {
   documents: CreditorDisputeDocument[];
   documentsInVerification: number;
   documentsRejected: number;
+  commercialOutcome: CreditorCommercialOutcome | null;
+  outcomeAmount: number | null;
+  returnDueDate: string | null;
+}
+
+export type CreditorProductRequest = 'RETURN' | 'EXCHANGE' | 'REPAIR' | 'DISCOUNT';
+export type CreditorCommercialOutcome = 'REFUSED' | 'RETURN_ACCEPTED' | 'EXCHANGE_OR_REPAIR' | 'DISCOUNT' | 'CANCELLATION';
+
+/** Dados estruturados da alegação de produto ou serviço (nunca o relato do devedor). */
+export interface CreditorProductClaim {
+  invoiceNumber: string | null;
+  receivedOn: string | null;
+  request: CreditorProductRequest;
+  affectedAmount: number | null;
 }
 
 export interface CreditorDisputeDetail {
@@ -356,6 +370,8 @@ export interface CreditorDisputeDetail {
   titles: CreditorDisputeTitle[];
   requests: CreditorDisputeRequest[];
   responses: CreditorDisputeResponse[];
+  /** Só na contestação de produto ou serviço com os dados informados. */
+  product: CreditorProductClaim | null;
 }
 
 export const CREDITOR_DISPUTE_TYPE_LABELS: Record<string, string> = {
@@ -373,6 +389,29 @@ export const CREDITOR_DISPUTE_POSITION_LABELS: Record<CreditorDisputePosition, s
   ACCEPTS_CLAIM: 'O devedor tem razão',
   PARTIAL: 'O devedor tem razão em parte',
   INFORMATION: 'Só envio informação ou documentos',
+};
+
+export const CREDITOR_PRODUCT_REQUEST_LABELS: Record<CreditorProductRequest, string> = {
+  RETURN: 'Devolver e cancelar a compra',
+  EXCHANGE: 'Trocar',
+  REPAIR: 'Consertar',
+  DISCOUNT: 'Abatimento no valor',
+};
+
+export const CREDITOR_COMMERCIAL_OUTCOME_LABELS: Record<CreditorCommercialOutcome, string> = {
+  REFUSED: 'Recuso: o produto não tem defeito',
+  RETURN_ACCEPTED: 'Aceito a devolução',
+  EXCHANGE_OR_REPAIR: 'Troco ou conserto',
+  DISCOUNT: 'Dou abatimento no valor',
+  CANCELLATION: 'Cancelo sem devolução',
+};
+
+/** Desfechos que combinam com cada posição (mesma regra do servidor). */
+export const CREDITOR_OUTCOMES_BY_POSITION: Record<CreditorDisputePosition, CreditorCommercialOutcome[]> = {
+  CONFIRMS_DEBT: ['REFUSED'],
+  ACCEPTS_CLAIM: ['RETURN_ACCEPTED', 'EXCHANGE_OR_REPAIR', 'CANCELLATION'],
+  PARTIAL: ['EXCHANGE_OR_REPAIR', 'DISCOUNT'],
+  INFORMATION: [],
 };
 
 export const CREDITOR_DISPUTE_OUTCOME_LABELS: Record<CreditorDisputeOutcome, string> = {

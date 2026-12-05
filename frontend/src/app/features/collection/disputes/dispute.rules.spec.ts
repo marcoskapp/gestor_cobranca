@@ -6,6 +6,7 @@ import {
   DISPUTE_URL_CODECS,
   adjustmentShortcut,
   canWorkDispute,
+  cancellationCodeFor,
   disputeActions,
   dueTone,
   nearestDue,
@@ -77,7 +78,7 @@ describe('regras de tela das contestações', () => {
     expect(adjustmentShortcut('CANCEL_TITLES', ['t1', 't2'], 'AB12CD34', 'd-1')).toEqual({
       kind: 'title',
       titleId: 't1',
-      queryParams: { acao: 'cancelar', motivo: 'Contestação AB12CD34 procedente' },
+      queryParams: { acao: 'cancelar', motivo: 'Contestação AB12CD34 procedente', codigo: 'DISPUTE_UPHELD' },
     });
     expect(adjustmentShortcut('SETTLE_BY_PAYMENT', ['t1'], 'X', 'd-1')).toEqual({ kind: 'payment', titleIds: ['t1'] });
     expect(adjustmentShortcut('ADJUST_AMOUNT', ['t9'], 'X', 'd-1')).toEqual({
@@ -86,6 +87,15 @@ describe('regras de tela das contestações', () => {
       queryParams: { acao: 'corrigir-valor', contestacao: 'd-1', motivo: 'Contestação X procedente' },
     });
     expect(adjustmentShortcut('ADJUST_AMOUNT', [], 'X', 'd-1')).toBeNull();
+  });
+
+  it('motivo do cancelamento sugerido pelo desfecho comercial mais recente do credor', () => {
+    const r = (commercialOutcome: string | null, receivedAt: string) => ({ commercialOutcome, receivedAt }) as never;
+    expect(cancellationCodeFor([])).toBe('DISPUTE_UPHELD');
+    expect(cancellationCodeFor([r('RETURN_ACCEPTED', '2026-11-01T10:00:00Z')])).toBe('PRODUCT_RETURN');
+    expect(cancellationCodeFor([r('RETURN_ACCEPTED', '2026-11-01T10:00:00Z'), r('CANCELLATION', '2026-11-03T10:00:00Z'), r(null, '2026-11-05T10:00:00Z')]))
+      .toBe('DISPUTE_UPHELD');
+    expect(adjustmentShortcut('CANCEL_TITLES', ['t1'], 'X', 'd-1', 'PRODUCT_RETURN')).toMatchObject({ queryParams: { codigo: 'PRODUCT_RETURN' } });
   });
 
   it('protocolo e variáveis por preencher', () => {

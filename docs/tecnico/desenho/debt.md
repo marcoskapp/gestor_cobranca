@@ -526,3 +526,15 @@ nenhuma chamada externa.
   no `CompanyQualificationCalculator`; e uma ADR, antes de começar, sobre onde guardar a base aberta do CNPJ (tabela
   global de referência × arquivo no S3 com carga filtrada), com custo, job mensal com trava e minimização do quadro de
   sócios.
+
+## 18. Motivo padronizado do cancelamento e unidades da empresa (`V0324`, devolução B2B fase A)
+
+* `debt_title.cancellation_reason_code` (`CancellationReason`: `PRODUCT_RETURN`, `PAID_TO_CREDITOR`,
+  `REGISTRATION_ERROR`, `CREDITOR_AGREEMENT`, `DISPUTE_UPHELD`, `OTHER`; check: só com `status = CANCELLED`, criado `not valid` na V0324 e validado na V0325 para não varrer a tabela sob lock
+exclusivo).
+  `DebtTitle#cancel(CancellationReason, String)`; `DebtTitleUseCases#cancel(id, reasonCode, reason, version)` audita o
+  código; `TitleView.cancellationReasonCode`. Opcional no contrato (decisão 1856): a tela exige, a API pública e o arquivo
+  de baixas ainda não enviam.
+* Porta `CompanyUnitsQueries#companyUnits(debtorId)` (`CompanyUnitsQueryService`, só leitura): o próprio devedor e os
+  outros com o mesmo `document_root_hash` (matriz e filiais); usada pela reincidência das contestações de produto
+  (collection, decisão 1854). Não devolve documento nem nome.

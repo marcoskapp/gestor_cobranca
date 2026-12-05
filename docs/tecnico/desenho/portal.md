@@ -148,6 +148,12 @@ Devedor ─► /portal/{slug}               (marca pública, aviso de privacidad
 
 ## 8a. Contestação do devedor → collection (I14)
 
+**Produto ou serviço (`V1307`, decisão 1851).** `ServiceRequest.DISPUTE_TYPES` inclui `PRODUCT_OR_SERVICE`; o pedido
+leva `product` (`request` obrigatório, nota e recebimento opcionais; `ServiceRequest#productClaim` recusa dados do produto
+em outro motivo). O job repassa em `PortalDisputeCommand.product`; `portal.dispute_registered` ganha `productRequest`.
+A nota fica cifrada (`product_invoice_encrypted`); a anonimização apaga a do portal e a do collection
+(`DisputeAnonymizer`, SEG-20261205-60).
+
 O pedido `DISPUTE` traz o motivo (`dispute_type`: `NOT_RECOGNIZED`, `ALREADY_PAID`, `WRONG_AMOUNT`, `OTHER`) e,
 opcionalmente, a carteira. Na mesma transação: linha `portal.service_request_dispute` (`PENDING`) e job
 `portal.dispute_intake`, que chama `DisputeIntakeUseCases#openFromPortal` do collection (dependência nova

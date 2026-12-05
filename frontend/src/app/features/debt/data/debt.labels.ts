@@ -1,6 +1,6 @@
 import { IconName } from '../../../shared/components/icon/icon-names';
 import { Option } from '../../../shared/models/lookup';
-import { ContactLabel, ContactPersonRole, ContactSource, ContactType, ContactView, LedgerComponent, LedgerEntryType, PersonType, AmountAdjustmentBlocker, AmountAdjustmentMode, AmountAdjustmentReason, RepresentativeRole } from './debt.models';
+import { CancellationReason, ContactLabel, ContactPersonRole, ContactSource, ContactType, ContactView, LedgerComponent, LedgerEntryType, PersonType, AmountAdjustmentBlocker, AmountAdjustmentMode, AmountAdjustmentReason, RepresentativeRole } from './debt.models';
 
 export const PERSON_TYPE_LABELS: Record<PersonType, string> = {
   INDIVIDUAL: 'Pessoa física',
@@ -213,4 +213,13 @@ export const AMOUNT_BLOCKER_LABELS: Record<AmountAdjustmentBlocker, string> = {
   STATUS: 'Só títulos em cobrança (em aberto ou suspensos) têm o valor corrigido.',
   AGREEMENT: 'O título está num acordo em vigor: renegocie ou cancele o acordo antes de corrigir o valor.',
   PENDING: 'Já há um pedido de correção aguardando aprovação neste título.',
+};
+
+export const CANCELLATION_REASON_LABELS: Record<CancellationReason, string> = {
+  PRODUCT_RETURN: 'Devolução do produto',
+  PAID_TO_CREDITOR: 'Pago diretamente ao credor',
+  REGISTRATION_ERROR: 'Erro de cadastro',
+  CREDITOR_AGREEMENT: 'Acordo com o credor',
+  DISPUTE_UPHELD: 'Contestação procedente',
+  OTHER: 'Outro',
 };

@@ -96,6 +96,8 @@ public final class BusinessEventTypes {
     public static final String DISPUTE_CREDITOR_REQUEST_FAILED = "dispute.creditor_request_failed";
     public static final String DISPUTE_CREDITOR_REQUEST_OVERDUE = "dispute.creditor_request_overdue";
     public static final String DISPUTE_CREDITOR_RESPONDED = "dispute.creditor_responded";
+    /** Contestação de produto reincidente: mesma empresa e mesmo credor, improcedente nos últimos 90 dias (decisão 1854). */
+    public static final String DISPUTE_REPEAT_FLAGGED = "dispute.repeat_flagged";
     public static final String DISPUTE_CREDITOR_DOCUMENT_SCANNED = "dispute.creditor_document_scanned";
     /** E-mail do credor recebido no endereço de resposta de um pedido (aceito para confirmação ou em quarentena). */
     public static final String DISPUTE_CREDITOR_MAIL_RECEIVED = "dispute.creditor_mail_received";

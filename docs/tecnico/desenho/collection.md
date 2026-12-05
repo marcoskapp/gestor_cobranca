@@ -381,6 +381,20 @@ Resultado `OPENED`/`ALREADY_OPEN`/`NO_CASE`/`NO_TITLES` (métrica `collection.di
 e saldo), lidos no debt uma vez por devedor (`DebtTitleUseCases#listByDebtor`, com o escopo do ator; na ficha, dos títulos
 já carregados). `EvidenceView.createdByName` é o nome de quem anexou (diretório do identity, só a própria assessoria).
 
+**Produto ou serviço (devolução B2B, fase A — `V0614`, decisões 1850–1858).** `Dispute.productClaim` (`@Embeddable
+ProductClaim`: `product_invoice_encrypted` (cifrada), `product_received_on`, `product_request`, `product_amount`; check: só no tipo
+`PRODUCT_OR_SERVICE`) vem em `OpenDisputeCommand.product` ou depois em `DisputeUseCases#recordProductClaim`
+(`PUT /disputes/{id}/product-claim`, `DisputeAccess#requireWork`, auditoria `dispute.product_claim_recorded` sem o número da
+nota). `DisputeRepeatDetector` (janela de 90 dias) chama `debt.CompanyUnitsQueries#companyUnits` (devedores com a mesma
+raiz do CNPJ; CPF = ele mesmo) e `DisputeRepository#findLatestRejectedProductClaim` (mesmo credor, tipo produto,
+`REJECTED`, `resolved_at` na janela); achou → `Dispute#markRepeatOf` (uma vez), evento `dispute.repeat_flagged`, métrica
+`collection.disputes.repeat_flagged{origin}` e a contestação, enquanto aberta, entra no filtro da supervisão ("Sem
+responsável, vencidas ou reincidentes"). As unidades da empresa são consultadas em lotes de 500. `repeatOfDisputeId` só sai
+em `DisputeView` (nunca no portal do credor nem na API). Desfecho comercial: `DisputeCreditorResponse#withCommercialOutcome`
+(`CommercialOutcome.fits(position)`, valor do `DISCOUNT` ≤ valor contestado, prazo de devolução ≤ 365 dias), chamado em
+`DisputeCreditorChannel#respond` antes do `saveAndFlush` — único ponto das quatro vias; métrica
+`collection.disputes.commercial_outcomes{outcome}`. `DisputeCreditorChannel#draft` acrescenta o bloco do produto.
+
 ### 7.1 Responsável, fila e distribuição
 
 Regras de negócio em [negocio/contestacoes.md](../../negocio/contestacoes.md). Colunas `assignee_id`/`assigned_at` em
@@ -660,8 +674,9 @@ não conta avaliação que não é tentativa de contato): `LEGAL_ONLY` quando a 
 inelegibilidade (restrição de contato não conta, porque não impede negociar), `OTHER` com qualquer outro motivo ou sem caso
 ativo, `NONE` sem motivo. Devolve só o enum: nem o outro motivo, nem a fase jurídica, nem o caso (SEG-20261126-PA04).
 Limitação conhecida: o jurídico substitui a suspensão do caso sem guardá-la (`enterHold`), então suspensão sob jurídico
-aparece como `LEGAL_ONLY`. `DebtorAnonymized` (novo, publicado pelo debt) ainda não é consumido aqui
-(observações já são criptografadas; apagá-las na anonimização é pendência do módulo).
+aparece como `LEGAL_ONLY`. `DebtorAnonymized` (publicado pelo debt) é consumido por `DisputeAnonymizer`
+(`collection.debtor-anonymized`): apaga o número da nota fiscal das alegações de produto do devedor, abertas ou
+encerradas (SEG-20261205-60). Apagar as observações e descrições (já criptografadas) segue pendência do módulo.
 
 ## 11. Segurança, escopo e auditoria
 

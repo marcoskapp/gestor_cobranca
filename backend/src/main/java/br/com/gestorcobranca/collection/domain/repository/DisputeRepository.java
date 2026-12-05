@@ -25,6 +25,13 @@ public interface DisputeRepository {
     /** Contestações abertas a partir de um pedido externo (ex.: {@code portal_request:<id>}), em todos os casos. */
     List<Dispute> findByOriginReference(String originReference);
 
+    /**
+     * Reincidência (decisão 1854): a contestação de produto ou serviço mais recente do credor, de um dos devedores
+     * informados (unidades da mesma empresa), julgada improcedente a partir de {@code resolvedSince}.
+     */
+    Optional<Dispute> findLatestRejectedProductClaim(UUID creditorId, java.util.Collection<UUID> debtorIds,
+                                                     java.time.Instant resolvedSince);
+
     /** Há contestação aberta e bloqueante no caso. */
     boolean existsBlockingByCaseId(UUID caseId);
 
@@ -52,6 +59,9 @@ public interface DisputeRepository {
 
     /** Contestações do devedor com ajuste sugerido pendente. */
     List<Dispute> findPendingAdjustmentsByDebtorId(UUID debtorId);
+
+    /** Contestações do devedor com nota fiscal na alegação de produto (anonimização). */
+    List<Dispute> findByDebtorIdAndProductClaimInvoiceNumberIsNotNull(UUID debtorId);
 
     /** Ajustes pendentes (varredura diária), em ordem de resolução. */
     List<Dispute> findPendingAdjustments(int limit);

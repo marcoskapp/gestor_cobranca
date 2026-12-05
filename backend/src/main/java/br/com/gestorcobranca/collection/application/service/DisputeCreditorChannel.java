@@ -67,6 +67,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import br.com.gestorcobranca.collection.domain.model.CommercialOutcome;
 
 /**
  * Canal formal com o credor dentro da contestação: pedido pré-preenchido (modelo do tipo, contatos de contestação do
@@ -157,7 +158,7 @@ class DisputeCreditorChannel {
         vars.remove("link_evidencias");
         vars.remove("validade_link");
         String subject = fillKeepingLink(template.subject(), vars);
-        String body = fillKeepingLink(template.body(), vars);
+        String body = fillKeepingLink(template.body(), vars) + productBlock(d);
         return new CreditorRequestDraft(template.key(), template.version(), subject, body,
                 recipients.to().stream().map(Recipient::email).toList(),
                 recipients.cc().stream().map(Recipient::email).toList(),
@@ -273,9 +274,18 @@ class DisputeCreditorChannel {
                     .reduce((a, b) -> b).orElse(null);
         }
         List<EvidenceUpload> files = documents == null ? List.of() : documents;
-        DisputeCreditorResponse response = responses.saveAndFlush(new DisputeCreditorResponse(d,
+        DisputeCreditorResponse candidate = new DisputeCreditorResponse(d,
                 answered == null ? null : answered.getId(), source, position, command.note(), receivedAt,
-                currentActor.actorId()));
+                currentActor.actorId());
+        // desfecho comercial (contestação de produto): validado aqui para as quatro vias (decisão 1853); nunca resolve
+        // a contestação nem mexe no título
+        CommercialOutcome outcome =
+                command.commercialOutcome() == null || command.commercialOutcome().isBlank() ? null
+                        : CollectionEnums.parse(CommercialOutcome.class,
+                        command.commercialOutcome(), "dispute_response.outcome_invalid", "Desfecho comercial");
+        candidate.withCommercialOutcome(d, outcome, command.outcomeAmount(), command.returnDueDate(),
+                LocalDate.ofInstant(now, br.com.gestorcobranca.shared.config.TimeConfig.BUSINESS_ZONE));
+        DisputeCreditorResponse response = responses.saveAndFlush(candidate);
         List<UUID> stored = new ArrayList<>();
         if (source.isExternal()) {
             // documentos de fora da assessoria (API, e-mail, portal do credor): quarentena e verificação de malware
@@ -310,12 +320,16 @@ class DisputeCreditorChannel {
                 .created("source", source)
                 .created("requestId", answered == null ? null : answered.getId())
                 .created("documents", stored.size())
+                .created("commercialOutcome", outcome)
+                .created("outcomeAmount", response.getOutcomeAmount())
+                .created("returnDueDate", response.getReturnDueDate())
                 .meta("receivedAt", receivedAt));
         var event = DisputeEvents.base(BusinessEventTypes.DISPUTE_CREDITOR_RESPONDED, d)
                 .attr("position", position)
                 .attr("source", source)
                 .attr("documents", stored.size())
                 .attr("withRequest", answered != null)
+                .attr("commercialOutcome", outcome)
                 .attr("withinRequestedDeadline", answered == null ? null
                         : !LocalDate.ofInstant(receivedAt, br.com.gestorcobranca.shared.config.TimeConfig.BUSINESS_ZONE)
                         .isAfter(answered.getRequestedDueDate()));
@@ -324,6 +338,9 @@ class DisputeCreditorChannel {
         }
         businessEvents.log(event);
         metrics.disputeCreditorResponse(source.name());
+        if (outcome != null) {
+            metrics.disputeCommercialOutcome(outcome.name());
+        }
         return response;
     }
 
@@ -401,6 +418,44 @@ class DisputeCreditorChannel {
         Actor actor = currentActor.get();
         UUID id = d.getAssigneeId() != null ? d.getAssigneeId() : actor.isUser() ? actor.id() : null;
         return id == null ? Optional.empty() : users.workEmail(id);
+    }
+
+    /**
+     * Dados estruturados da alegação de produto no pedido ao credor (decisão 1852): nota fiscal, recebimento, o que o
+     * devedor pede e valor. O relato livre do devedor não entra (minimização); o analista revisa o texto antes de enviar.
+     */
+    static String productBlock(Dispute d) {
+        var p = d.getProductClaim();
+        if (p == null) {
+            return "";
+        }
+        var date = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        StringBuilder sb = new StringBuilder("\n\nDados do produto informados pelo devedor:");
+        if (p.getInvoiceNumber() != null) {
+            sb.append("\n- Nota fiscal: ").append(p.getInvoiceNumber());
+        }
+        if (p.getReceivedOn() != null) {
+            sb.append("\n- Recebido em: ").append(date.format(p.getReceivedOn()));
+        }
+        sb.append("\n- O devedor pede: ").append(switch (p.getRequest()) {
+            case RETURN -> "devolver o produto";
+            case EXCHANGE -> "trocar o produto";
+            case REPAIR -> "consertar o produto ou refazer o serviço";
+            case DISCOUNT -> "abatimento no valor";
+        });
+        if (p.getAffectedAmount() != null) {
+            sb.append("\n- Valor afetado: R$ ").append(java.text.NumberFormat.getNumberInstance(
+                    java.util.Locale.of("pt", "BR")) instanceof java.text.DecimalFormat f
+                    ? withCents(f, p.getAffectedAmount().amount()) : p.getAffectedAmount().amount().toPlainString());
+        }
+        return sb.append("\n\nAo responder, informe o desfecho: recusa, devolução aceita (com prazo e instruções), troca ou "
+                + "reparo, abatimento (com o valor) ou cancelamento/nota de crédito.").toString();
+    }
+
+    private static String withCents(java.text.DecimalFormat f, java.math.BigDecimal value) {
+        f.setMinimumFractionDigits(2);
+        f.setMaximumFractionDigits(2);
+        return f.format(value);
     }
 
     String senderName() {

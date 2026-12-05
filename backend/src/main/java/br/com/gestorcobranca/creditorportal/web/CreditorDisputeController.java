@@ -35,6 +35,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Digits;
 
 /**
  * Contestações no portal do credor (ADR 0011, fatia 5). Só o ator {@code CREDITOR}; permissão e credor conferidos no
@@ -112,11 +116,16 @@ class CreditorDisputeController {
                 throw new UncheckedIOException("Falha ao ler o arquivo enviado", e);
             }
         }
-        return disputes.respond(id, new RespondCommand(request.requestId(), request.position(), request.note()), uploads);
+        return disputes.respond(id, new RespondCommand(request.requestId(), request.position(), request.note(),
+                request.commercialOutcome(), request.outcomeAmount(), request.returnDueDate()), uploads);
     }
 
     record RespondRequest(@NotNull UUID requestId,
                           @NotBlank @Pattern(regexp = "CONFIRMS_DEBT|ACCEPTS_CLAIM|PARTIAL|INFORMATION") String position,
-                          @NotBlank @Size(max = 4000) String note) {
+                          @NotBlank @Size(max = 4000) String note,
+                          @Pattern(regexp = "REFUSED|RETURN_ACCEPTED|EXCHANGE_OR_REPAIR|DISCOUNT|CANCELLATION") String commercialOutcome,
+                          @Positive @Digits(integer = 13, fraction = 2)
+                          BigDecimal outcomeAmount,
+                          LocalDate returnDueDate) {
     }
 }

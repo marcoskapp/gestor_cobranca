@@ -9,6 +9,8 @@ import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.Evid
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.OpenDisputeCommand;
 import br.com.gestorcobranca.collection.application.port.in.creditor.CreditorDisputeUseCases;
 import br.com.gestorcobranca.creditorportal.application.port.in.CreditorDisputePortalUseCases;
+import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort.ContactRecord;
+import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort.DebtorRecord;
 import br.com.gestorcobranca.creditorportal.application.port.in.CreditorDisputePortalUseCases.DisputeDetail;
 import br.com.gestorcobranca.creditorportal.application.port.in.CreditorDisputePortalUseCases.RespondCommand;
 import br.com.gestorcobranca.creditorportal.application.port.in.CreditorDisputePortalUseCases.ResponseItem;
@@ -187,6 +189,110 @@ class CreditorDisputePortalIT extends CollectionTestSupport {
         assertThat(asCreditor(creditorA, READ_ONLY, () -> portal.dispute(dispute.id())).responses())
                 .filteredOn(r -> r.origin().equals("AGENCY")).singleElement()
                 .satisfies(r -> assertThat(r.note()).isNull());
+    }
+
+    /**
+     * Devolução de produto (fase A, decisões 1851–1854): dados estruturados da alegação no pedido e na ficha do credor
+     * (nunca o relato), desfecho comercial na resposta sem resolver a contestação, e reincidência só no mesmo credor
+     * e na mesma empresa (raiz do CNPJ), dentro de 90 dias.
+     */
+    @Test
+    void productDisputeCarriesTheClaimTheCommercialOutcomeAndRepeatPerCreditor() {
+        provision("crprod");
+        system(() -> disputeContacts.create(creditorA, new DisputeContactCommand(null, "Equipe de contestações",
+                "contestacoes@bancoa.test", null, "PRIMARY")));
+        String cnpj = br.com.gestorcobranca.support.TestCnpj.digits();
+        UUID head = company(cnpj);
+        UUID branch = company(br.com.gestorcobranca.support.TestCnpj.branch(cnpj, 2));
+        UUID otherBranch = company(br.com.gestorcobranca.support.TestCnpj.branch(cnpj, 3));
+
+        var claim = new br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.ProductClaimInput(
+                "NF 123.456/1", java.time.LocalDate.now().minusDays(10), "RETURN", new java.math.BigDecimal("320.50"));
+        DisputeView first = openProduct(creditorA, portfolioA, head, claim);
+        assertThat(first.product()).isNotNull();
+        assertThat(first.product().request()).isEqualTo("RETURN");
+        assertThat(first.product().invoiceNumber()).isEqualTo("NF 123.456/1");
+        assertThat(first.repeatOfDisputeId()).isNull();
+        // dado de produto em outra natureza é recusado (nunca ignorado)
+        UUID paidDebtor = debtor(randomCpf());
+        load(creditorA, portfolioA, paidDebtor, "90.00");
+        UUID paidCase = activeCase(paidDebtor, portfolioA).id();
+        assertThatThrownBy(() -> asOperator(operatorX, () -> disputes.open(paidCase, new OpenDisputeCommand(Set.of(),
+                "ALREADY_PAID", "DEBTOR", "Pagou", null, null, claim)))).isInstanceOf(BusinessRuleException.class);
+
+        asSupervisor(() -> disputes.resolve(first.id(),
+                new br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.ResolveCommand("REJECTED",
+                        "Credor comprovou a entrega sem defeito", null)));
+
+        // filial da mesma empresa, mesmo credor: reincidente (alerta, sem bloqueio)
+        DisputeView repeat = openProduct(creditorA, portfolioA, branch, null);
+        assertThat(repeat.repeatOfDisputeId()).isEqualTo(first.id());
+        assertThat(repeat.status()).isEqualTo("OPEN");
+        // a mesma empresa em outro credor: nada (o supervisor de B nunca sabe da contestação de A)
+        DisputeView otherCreditor = openProduct(creditorB, portfolioB, head, null);
+        assertThat(otherCreditor.repeatOfDisputeId()).isNull();
+        // improcedente há mais de 90 dias não conta
+        system(() -> jdbcTemplate.update(
+                "update collection.dispute set resolved_at = now() - interval '91 days' where id = ?", first.id()));
+        assertThat(openProduct(creditorA, portfolioA, otherBranch, null).repeatOfDisputeId()).isNull();
+        assertThat(count("select count(*) from shared.business_event where event_type = 'dispute.repeat_flagged'"))
+                .isEqualTo(1);
+        assertThat(count("select count(*) from shared.business_event where event_type in ('dispute.repeat_flagged', "
+                + "'dispute.opened') and (attributes::text ilike '%NF 123%' or attributes::text ilike '%" + cnpj + "%')"))
+                .isZero();
+
+        // dados do produto registrados depois (abertura pela tabulação) e levados ao rascunho do pedido ao credor
+        asOperator(operatorX, () -> disputes.recordProductClaim(repeat.id(),
+                new br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.ProductClaimInput(
+                        null, null, "DISCOUNT", new java.math.BigDecimal("80.00"))));
+        // a distribuição automática pode já ter entregue ao único analista do tenant
+        if (!operatorX.equals(asSupervisor(() -> disputes.get(repeat.id())).assigneeId())) {
+            asSupervisor(() -> disputes.assign(repeat.id(), operatorX, "Analista"));
+        }
+        CreditorRequestDraft draft = asOperator(operatorX, () -> disputes.draftCreditorRequest(repeat.id()));
+        assertThat(draft.body()).contains("Dados do produto informados pelo devedor").contains("abatimento no valor")
+                .contains("R$ 80,00").doesNotContain("Relato");
+        CreditorRequestView request = asOperator(operatorX, () -> disputes.requestCreditor(repeat.id(),
+                new CreditorRequestCommand(draft.subject(), draft.body(), null, Set.of(), Set.of(), false)));
+        drainJobs();
+
+        DisputeDetail seen = asCreditor(creditorA, READ_ONLY, () -> portal.dispute(repeat.id()));
+        assertThat(seen.product()).isNotNull();
+        assertThat(seen.product().request()).isEqualTo("DISCOUNT");
+        // desfecho que não combina com a posição é recusado; abatimento acima do contestado também
+        assertThatThrownBy(() -> asCreditor(creditorA, LEGAL, () -> portal.respond(repeat.id(), new RespondCommand(
+                request.id(), "CONFIRMS_DEBT", "Não procede", "DISCOUNT", new java.math.BigDecimal("50.00"), null),
+                List.of()))).isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> asCreditor(creditorA, LEGAL, () -> portal.respond(repeat.id(), new RespondCommand(
+                request.id(), "PARTIAL", "Abatimento", "DISCOUNT", new java.math.BigDecimal("999.00"), null),
+                List.of()))).isInstanceOf(BusinessRuleException.class);
+        DisputeDetail answered = asCreditor(creditorA, LEGAL, () -> portal.respond(repeat.id(), new RespondCommand(
+                request.id(), "PARTIAL", "Concedemos abatimento", "DISCOUNT", new java.math.BigDecimal("50.00"), null),
+                List.of()));
+        assertThat(answered.responses().getFirst().commercialOutcome()).isEqualTo("DISCOUNT");
+        assertThat(answered.responses().getFirst().outcomeAmount()).isEqualByComparingTo("50.00");
+        // o credor B não alcança a contestação de A; a resposta não resolve
+        assertThatThrownBy(() -> asCreditor(creditorB, LEGAL, () -> portal.dispute(repeat.id())))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThat(asOperator(operatorX, () -> disputes.get(repeat.id())).status()).isIn("OPEN", "UNDER_REVIEW");
+        assertThat(asOperator(operatorX, () -> disputes.creditorResponses(repeat.id())).getFirst().commercialOutcome())
+                .isEqualTo("DISCOUNT");
+        assertThat(count("select count(*) from shared.business_event where event_type = 'dispute.creditor_responded' "
+                + "and attributes ->> 'commercialOutcome' = 'DISCOUNT'")).isEqualTo(1);
+    }
+
+    private UUID company(String cnpj) {
+        return system(() -> ingestion.upsertDebtor(new DebtorRecord(cnpj, "Empresa " + cnpj.substring(0, 4) + " Ltda",
+                null, List.of(new ContactRecord("EMAIL", "financeiro" + cnpj.substring(8, 12) + "@empresa.test", null,
+                false)), null)).id());
+    }
+
+    private DisputeView openProduct(UUID creditorId, UUID portfolioId, UUID debtor,
+                                    br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.ProductClaimInput claim) {
+        load(creditorId, portfolioId, debtor, "300.00");
+        UUID caseId = activeCase(debtor, portfolioId).id();
+        return asOperator(operatorX, () -> disputes.open(caseId, new OpenDisputeCommand(Set.of(), "PRODUCT_OR_SERVICE",
+                "DEBTOR", "Produto chegou com defeito", null, null, claim)));
     }
 
     private DisputeView openDispute(UUID creditorId) {

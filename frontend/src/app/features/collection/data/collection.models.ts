@@ -501,6 +501,31 @@ export interface DisputeView {
   /** Interação cuja tabulação abriu a contestação (ação automática), se houver. */
   originInteractionId: string | null;
   version: number;
+  /** Alegação de produto ou serviço com problema (só nesse motivo; nulo quando não informada). */
+  product: ProductClaimView | null;
+  /** Reincidência: contestação de produto anterior, do mesmo credor e da mesma empresa, improcedente nos últimos 90 dias. */
+  repeatOfDisputeId: string | null;
+}
+
+export type ProductRequest = 'RETURN' | 'EXCHANGE' | 'REPAIR' | 'DISCOUNT';
+export type CommercialOutcome = 'REFUSED' | 'RETURN_ACCEPTED' | 'EXCHANGE_OR_REPAIR' | 'DISCOUNT' | 'CANCELLATION';
+
+/** `DisputeUseCases.ProductClaimView` / `ProductClaimInput` */
+export interface ProductClaimView {
+  invoiceNumber: string | null;
+  receivedOn: string | null;
+  request: ProductRequest;
+  /** Valor afetado (parte da compra com problema), em reais. */
+  affectedAmount: number | null;
+}
+
+/** Desfecho comercial do credor na contestação de produto ou serviço (opcional, combina com a posição). */
+export interface CommercialOutcomeFields {
+  commercialOutcome: CommercialOutcome | null;
+  /** Valor do abatimento (só com DISCOUNT). */
+  outcomeAmount: number | null;
+  /** Prazo para devolver o produto (só com RETURN_ACCEPTED). */
+  returnDueDate: string | null;
 }
 
 export type DeadlineSource = 'INFORMED' | 'CREDITOR_TYPE' | 'CREDITOR' | 'TYPE' | 'TENANT_DEFAULT';
@@ -602,7 +627,7 @@ export interface CreditorRequestView {
   mails: DisputeMailView[];
 }
 
-export interface CreditorResponseRequest {
+export interface CreditorResponseRequest extends Partial<CommercialOutcomeFields> {
   position: CreditorPosition;
   note: string;
   requestId: string | null;
@@ -624,6 +649,9 @@ export interface CreditorResponseView {
   documentsInVerification: number;
   /** Documentos da API recusados na verificação (malware ou sem veredito). */
   documentsRejected: number;
+  commercialOutcome: CommercialOutcome | null;
+  outcomeAmount: number | null;
+  returnDueDate: string | null;
 }
 
 export interface NoticeChannelOption {
@@ -736,6 +764,8 @@ export interface OpenDisputeRequest {
   description: string;
   blocksCollection: boolean;
   responseDueDate: string | null;
+  /** Só no motivo "Produto ou serviço com problema". */
+  product?: ProductClaimView | null;
 }
 
 export interface DisputeFilter {

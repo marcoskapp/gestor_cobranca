@@ -37,6 +37,13 @@ public final class TestCnpj {
         return first + checkDigit(first);
     }
 
+    /** Outra unidade (filial) da mesma empresa: mesma raiz de {@code cnpjDigits}, filial {@code branch}. */
+    public static String branch(String cnpjDigits, int branch) {
+        String base = cnpjDigits.substring(0, 8) + String.format("%04d", branch);
+        String first = base + checkDigit(base);
+        return first + checkDigit(first);
+    }
+
     private static int checkDigit(String digits) {
         int[] weights = digits.length() == 12 ? new int[]{5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2}
                 : new int[]{6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2};

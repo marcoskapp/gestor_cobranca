@@ -1004,17 +1004,17 @@ export const TOURS: readonly TourDefinition[] = [
   },
   {
     id: 'collection.dispute',
-    version: 2,
+    version: 3,
     title: 'Contestação',
     summary: 'Do pedido ao credor à resposta ao devedor, sem perder o prazo.',
     steps: [
       { anchor: 'dispute-summary', title: 'Três prazos', body: 'Interno da equipe, resposta ao devedor e o pedido ao credor. O prazo do devedor nunca é pausado.' },
+      { anchor: 'dispute-product', title: 'Produto ou serviço', body: 'Pedido do devedor e dados da compra vão ao credor. "Reincidente" só alerta: a empresa teve contestação parecida improcedente há pouco.' },
       { anchor: 'dispute-actions', title: 'Ações', body: 'Só o responsável ou a gestão trabalha a contestação. Sem responsável, assumir é o primeiro passo.' },
-      { anchor: 'dispute-creditor-channel', title: 'Canal com o credor', body: 'Pedidos com modelo por tipo, evidências por link seguro, lembrete e cobrança automáticos e a resposta do credor.' },
       {
         anchor: 'dispute-creditor-channel',
-        title: 'Resposta por e-mail',
-        body: 'A resposta do credor chega aqui "a confirmar", com anexos verificados. Confirme a posição para encerrar o aguardo, ou descarte com motivo.',
+        title: 'Canal com o credor',
+        body: 'Pedidos por modelo, lembretes automáticos e as respostas do credor. A resposta por e-mail chega "a confirmar": confirme a posição ou descarte com motivo.',
       },
       { anchor: 'dispute-resolution', title: 'Ajuste no título', body: 'Procedente sugere o ajuste. Use o atalho para o fluxo do título ou dispense com motivo.' },
       { anchor: 'dispute-notify', title: 'Resposta ao devedor', body: 'Texto pelo modelo do resultado, por e-mail ou WhatsApp, respeitando descadastro, restrições e horário.' },

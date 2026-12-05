@@ -199,10 +199,27 @@ public interface PortalSelfServiceUseCases {
      * @param reason           TALK_TO_AGENT, DISPUTE, CANNOT_AFFORD ou OTHER
      * @param preferredChannel WHATSAPP, SMS ou EMAIL (por onde o atendente responde)
      * @param note             mensagem opcional (obrigatória em OTHER), até 500 caracteres
-     * @param disputeType      só para {@code DISPUTE}: NOT_RECOGNIZED, ALREADY_PAID, WRONG_AMOUNT ou OTHER (nulo = OTHER)
+     * @param disputeType      só para {@code DISPUTE}: NOT_RECOGNIZED, ALREADY_PAID, WRONG_AMOUNT, PRODUCT_OR_SERVICE ou
+     *                         OTHER (nulo = OTHER)
+     * @param product          só com {@code PRODUCT_OR_SERVICE} (obrigatório nele): dados do produto
      */
     record ServiceRequestCommand(String reason, String preferredChannel, UUID portfolioId, String note,
-                                 String disputeType) {
+                                 String disputeType, ProductClaimCommand product) {
+
+        public ServiceRequestCommand(String reason, String preferredChannel, UUID portfolioId, String note,
+                                     String disputeType) {
+            this(reason, preferredChannel, portfolioId, note, disputeType, null);
+        }
+    }
+
+    /**
+     * @param invoiceNumber número da nota fiscal (opcional)
+     * @param receivedOn    data do recebimento (opcional)
+     * @param request       RETURN, EXCHANGE, REPAIR ou DISCOUNT (obrigatório)
+     * @param amount        valor afetado (opcional)
+     */
+    record ProductClaimCommand(String invoiceNumber, java.time.LocalDate receivedOn, String request,
+                               java.math.BigDecimal amount) {
     }
 
     /**

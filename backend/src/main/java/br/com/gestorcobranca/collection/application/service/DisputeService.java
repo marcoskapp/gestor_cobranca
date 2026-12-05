@@ -6,6 +6,8 @@ import br.com.gestorcobranca.collection.domain.model.CaseStatus;
 import br.com.gestorcobranca.collection.domain.model.CollectionCase;
 import br.com.gestorcobranca.collection.domain.model.CreditorResponseSource;
 import br.com.gestorcobranca.collection.domain.model.Dispute;
+import br.com.gestorcobranca.collection.domain.model.ProductClaim;
+import br.com.gestorcobranca.collection.domain.model.ProductRequest;
 import br.com.gestorcobranca.collection.domain.model.DisputeAdjustmentAction;
 import br.com.gestorcobranca.collection.domain.model.DisputeAssignmentMode;
 import br.com.gestorcobranca.collection.domain.model.DisputeCreditorRequest;
@@ -106,6 +108,7 @@ class DisputeService implements DisputeUseCases {
     private final DisputeDebtorResponder debtorResponder;
     private final DisputeAdjustments adjustments;
     private final DisputeViews views;
+    private final DisputeRepeatDetector repeats;
     private final AccessScope accessScope;
     private final CurrentActor currentActor;
     private final AccessLogger accessLogger;
@@ -125,7 +128,8 @@ class DisputeService implements DisputeUseCases {
                    DebtLedgerPort ledger, SettingsProvider settings, FileStorage fileStorage,
                    DisputeEvidenceStore evidenceStore, DisputeAssignments assignments,
                    DisputeCreditorChannel creditorChannel, DisputeDebtorResponder debtorResponder,
-                   DisputeAdjustments adjustments, DisputeViews views, AccessScope accessScope,
+                   DisputeAdjustments adjustments, DisputeViews views, DisputeRepeatDetector repeats,
+                   AccessScope accessScope,
                    CurrentActor currentActor, AccessLogger accessLogger, AuditTrail auditTrail,
                    BusinessEventLogger businessEvents, ApplicationEventPublisher events, CollectionMetrics metrics,
                    Clock clock) {
@@ -153,6 +157,7 @@ class DisputeService implements DisputeUseCases {
         this.debtorResponder = debtorResponder;
         this.adjustments = adjustments;
         this.views = views;
+        this.repeats = repeats;
         this.accessScope = accessScope;
         this.currentActor = currentActor;
         this.accessLogger = accessLogger;
@@ -212,6 +217,13 @@ class DisputeService implements DisputeUseCases {
         Dispute opened = new Dispute(c, titleIds, type, origin, command.description(), blocks, amount,
                 deadlines.responseDue(), deadlines.internalDue(), deadlines.source(), originInteractionId, openedAt);
         opened.originatedFrom(originReference);
+        ProductClaim claim = productClaim(command.product(), today);
+        if (claim != null) {
+            opened.recordProductClaim(claim);
+        }
+        if (type == DisputeType.PRODUCT_OR_SERVICE) {
+            repeats.previousRejected(c.getCreditorId(), c.getDebtorId(), openedAt).ifPresent(opened::markRepeatOf);
+        }
         Dispute dispute = disputes.save(opened);
         ledger.markDisputed(titleIds, dispute.getId(), blocks);
 
@@ -235,6 +247,11 @@ class DisputeService implements DisputeUseCases {
                 .created("internalDueDate", dispute.getInternalDueDate())
                 .created("deadlineSource", dispute.getDeadlineSource())
                 .created("originInteractionId", originInteractionId)
+                .created("productRequest", claim == null ? null : claim.getRequest())
+                .created("productReceivedOn", claim == null ? null : claim.getReceivedOn())
+                .created("productAmount", claim == null ? null : claim.getAffectedAmount())
+                .created("productInvoiceInformed", claim == null ? null : claim.getInvoiceNumber() != null)
+                .created("repeatOfDisputeId", dispute.getRepeatOfDisputeId())
                 .meta("originReference", originReference));
         businessEvents.log(CaseRecorder.base(BusinessEventTypes.DISPUTE_OPENED, c, today)
                 .reference("dispute", dispute.getId())
@@ -247,7 +264,17 @@ class DisputeService implements DisputeUseCases {
                 .attr("internalDays", ChronoUnit.DAYS.between(today, dispute.getInternalDueDate()))
                 .attr("deadlineSource", dispute.getDeadlineSource())
                 .attr("trigger", originReference != null ? "portal"
-                        : originInteractionId == null ? "manual" : "tabulation"));
+                        : originInteractionId == null ? "manual" : "tabulation")
+                .attr("productRequest", claim == null ? null : claim.getRequest())
+                .attr("repeat", type == DisputeType.PRODUCT_OR_SERVICE ? dispute.getRepeatOfDisputeId() != null : null));
+        if (dispute.getRepeatOfDisputeId() != null) {
+            businessEvents.log(CaseRecorder.base(BusinessEventTypes.DISPUTE_REPEAT_FLAGGED, c, today)
+                    .reference("dispute", dispute.getId())
+                    .attr("previousDispute", dispute.getRepeatOfDisputeId())
+                    .attr("origin", origin)
+                    .attr("windowDays", DisputeRepeatDetector.WINDOW_DAYS));
+            metrics.disputeRepeatFlagged(origin.name());
+        }
         // a abertura pela tabulação segue a mesma distribuição (manual = sem responsável; automática = menos carregado)
         assignments.autoAssign(dispute);
         publish(dispute);
@@ -293,6 +320,39 @@ class DisputeService implements DisputeUseCases {
         DisputeView view = close(dispute, previous);
         adjustments.suggested(dispute);
         return view;
+    }
+
+    @Override
+    public DisputeView recordProductClaim(UUID disputeId, ProductClaimInput input) {
+        Dispute dispute = loadForWork(disputeId);
+        ProductClaim claim = productClaim(input, CollectionViews.today(clock));
+        Guard.require(claim != null, "dispute.product_request_required", "Informe o que o devedor pede");
+        ProductClaim before = dispute.getProductClaim();
+        if (!dispute.recordProductClaim(claim)) {
+            return view(dispute);
+        }
+        Dispute saved = disputes.save(dispute);
+        // nota fiscal: só "alterada", nunca o conteúdo
+        auditTrail.record(AuditEntry.of("dispute.product_claim_recorded", "dispute", saved.getId())
+                .creditor(saved.getCreditorId())
+                .change("productRequest", before == null ? null : before.getRequest(), claim.getRequest())
+                .change("productReceivedOn", before == null ? null : before.getReceivedOn(), claim.getReceivedOn())
+                .change("productAmount", before == null ? null : before.getAffectedAmount(), claim.getAffectedAmount())
+                .meta("productInvoiceChanged", !java.util.Objects.equals(before == null ? null : before.getInvoiceNumber(),
+                        claim.getInvoiceNumber())));
+        return view(saved);
+    }
+
+    /** Dados do produto informados (nulo = nada informado). */
+    static ProductClaim productClaim(ProductClaimInput input, LocalDate today) {
+        if (input == null || (input.request() == null || input.request().isBlank()) && input.invoiceNumber() == null
+                && input.receivedOn() == null && input.affectedAmount() == null) {
+            return null;
+        }
+        ProductRequest request = input.request() == null || input.request().isBlank() ? null
+                : CollectionEnums.parse(ProductRequest.class, input.request(), "dispute.product_request_invalid",
+                "O que o devedor pede");
+        return ProductClaim.of(input.invoiceNumber(), input.receivedOn(), request, input.affectedAmount(), today);
     }
 
     @Override

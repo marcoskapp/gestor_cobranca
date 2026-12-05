@@ -1,5 +1,7 @@
 package br.com.gestorcobranca.collection.application.service;
 
+import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases;
+
 import br.com.gestorcobranca.collection.application.port.in.CaseUseCases.CaseView;
 import br.com.gestorcobranca.collection.application.port.in.CaseWorkUseCases.AssignmentView;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.DisputeView;
@@ -134,7 +136,14 @@ final class CollectionViews {
                 d.getInternalDueDate(), CollectionEnums.name(d.getDeadlineSource()), d.getAwaitingCreditorSince(),
                 CollectionEnums.name(d.getDebtorNoticeStatus()), CollectionEnums.name(d.getAdjustmentAction()),
                 CollectionEnums.name(d.getAdjustmentStatus()), amount(d.getAdjustmentBaseline()), d.getAdjustmentNote(),
-                d.getAdjustmentClosedAt(), d.getOriginInteractionId(), version(d.getVersion()));
+                d.getAdjustmentClosedAt(), d.getOriginInteractionId(), version(d.getVersion()), product(d),
+                d.getRepeatOfDisputeId());
+    }
+
+    static DisputeUseCases.ProductClaimView product(Dispute d) {
+        var p = d.getProductClaim();
+        return p == null ? null : new DisputeUseCases.ProductClaimView(p.getInvoiceNumber(), p.getReceivedOn(),
+                p.getRequest().name(), amount(p.getAffectedAmount()));
     }
 
     static EvidenceView evidence(DisputeEvidence e, String createdByName) {

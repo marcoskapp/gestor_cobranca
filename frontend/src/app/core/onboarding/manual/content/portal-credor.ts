@@ -105,6 +105,7 @@ export const MANUAL: ModuleManual = {
       objective: 'Ler o pedido da assessoria, baixar os documentos e responder com a posição do credor.',
       purpose: [
         'A resposta leva a posição (confirma a dívida, o devedor tem razão, em parte, ou só informação), um resumo e até 5 documentos, que passam pela verificação de segurança antes de chegar à assessoria.',
+        'Na contestação de produto ou serviço, a ficha mostra o que o devedor pede e os dados da compra (nota fiscal, recebimento e valor afetado). Na resposta, diga o que você decide: aceitar a devolução (com prazo, se quiser), trocar ou consertar, dar abatimento (com o valor), cancelar sem devolução ou recusar. As opções seguem a posição escolhida; a assessoria confirma com o devedor e nada é cancelado automaticamente.',
       ],
       profiles: ['CREDOR'],
       inputs: ['Contestação com o pedido da assessoria e os documentos anexados.'],

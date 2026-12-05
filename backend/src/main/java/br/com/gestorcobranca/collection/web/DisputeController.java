@@ -17,6 +17,7 @@ import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.Evid
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.EvidenceUpload;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.EvidenceView;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.OpenDisputeCommand;
+import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.ProductClaimInput;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.RedistributionResult;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.ResolveCommand;
 import br.com.gestorcobranca.shared.paging.PageQuery;
@@ -36,6 +37,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -55,6 +57,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.math.BigDecimal;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Digits;
 
 /** Contestações (F21): fila, responsável, evidências, pedido ao credor, resposta do credor, resolução e resposta ao devedor. */
 @RestController
@@ -75,7 +80,8 @@ class DisputeController {
     @PreAuthorize("hasAuthority('DISPUTE_MANAGE') or hasAuthority('CASE_WORK')")
     DisputeView open(@PathVariable UUID caseId, @Valid @RequestBody OpenDisputeRequest request) {
         return disputes.open(caseId, new OpenDisputeCommand(request.titleIds(), request.type(), request.origin(),
-                request.description(), request.blocksCollection(), request.responseDueDate()));
+                request.description(), request.blocksCollection(), request.responseDueDate(),
+                request.product() == null ? null : request.product().toInput()));
     }
 
     @GetMapping("/cases/{caseId}/disputes")
@@ -135,6 +141,13 @@ class DisputeController {
     @PreAuthorize(WORK)
     DisputeView resolve(@PathVariable UUID id, @Valid @RequestBody ResolveRequest request) {
         return disputes.resolve(id, new ResolveCommand(request.outcome(), request.note(), request.adjustmentAction()));
+    }
+
+    /** Dados da alegação de produto ou serviço (só nesse tipo), enquanto a contestação está aberta. */
+    @PutMapping("/disputes/{id}/product-claim")
+    @PreAuthorize(WORK)
+    DisputeView recordProductClaim(@PathVariable UUID id, @Valid @RequestBody ProductClaimRequest request) {
+        return disputes.recordProductClaim(id, request.toInput());
     }
 
     @PostMapping("/disputes/{id}/withdraw")
@@ -206,7 +219,8 @@ class DisputeController {
             }
         }
         return disputes.registerCreditorResponse(id, new CreditorResponseCommand(request.position(), request.note(),
-                request.requestId(), request.receivedAt()), uploads);
+                request.requestId(), request.receivedAt(), request.commercialOutcome(), request.outcomeAmount(),
+                request.returnDueDate()), uploads);
     }
 
     // ------------------------------------------------------------------ devedor
@@ -279,7 +293,19 @@ class DisputeController {
                               @NotBlank @Size(max = 20) String origin,
                               @NotBlank @Size(max = 4000) String description,
                               Boolean blocksCollection,
-                              LocalDate responseDueDate) {
+                              LocalDate responseDueDate,
+                              @Valid ProductClaimRequest product) {
+    }
+
+    /** Dados da alegação de produto (as regras completas ficam no domínio). */
+    record ProductClaimRequest(@Size(max = 60) String invoiceNumber, LocalDate receivedOn,
+                               @Pattern(regexp = "RETURN|EXCHANGE|REPAIR|DISCOUNT") String request,
+                               @Positive @Digits(integer = 13, fraction = 2)
+                               BigDecimal affectedAmount) {
+
+        ProductClaimInput toInput() {
+            return new ProductClaimInput(invoiceNumber, receivedOn, request, affectedAmount);
+        }
     }
 
     /** @param adjustmentAction ação no título (nula = a sugerida pelo tipo; NONE = nenhuma) */
@@ -304,7 +330,11 @@ class DisputeController {
     }
 
     record CreditorResponseRequest(@NotBlank @Pattern(regexp = "CONFIRMS_DEBT|ACCEPTS_CLAIM|PARTIAL|INFORMATION") String position,
-                                   @NotBlank @Size(max = 4000) String note, UUID requestId, Instant receivedAt) {
+                                   @NotBlank @Size(max = 4000) String note, UUID requestId, Instant receivedAt,
+                                   @Pattern(regexp = "REFUSED|RETURN_ACCEPTED|EXCHANGE_OR_REPAIR|DISCOUNT|CANCELLATION") String commercialOutcome,
+                                   @Positive @Digits(integer = 13, fraction = 2)
+                                   BigDecimal outcomeAmount,
+                                   LocalDate returnDueDate) {
     }
 
     record DebtorNoticeRequest(@NotBlank @Pattern(regexp = "EMAIL|WHATSAPP|OTHER") String channel, UUID contactId,

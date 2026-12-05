@@ -23,6 +23,7 @@ function detail(situation: 'AWAITING_YOU' | 'ANSWERED' = 'AWAITING_YOU'): Credit
       awaiting: situation === 'AWAITING_YOU', overdue: false, subject: 'Contestação AB12CD34', body: 'Solicitamos o extrato de pagamentos.',
       documents: [{ id: 'e1', fileName: 'comprovante.pdf', size: 9, sha256: 'b'.repeat(64) }] }],
     responses: [],
+    product: null,
   };
 }
 
@@ -88,7 +89,7 @@ describe('ficha da contestação no portal do credor', () => {
     const req = http.expectOne('/api/creditor/v1/disputes/d1/responses');
     const body = req.request.body as FormData;
     expect(JSON.parse(await (body.get('response') as Blob).text())).toEqual({ requestId: 'r1', position: 'ACCEPTS_CLAIM',
-      note: 'Pagamento localizado em 05/03.' });
+      note: 'Pagamento localizado em 05/03.', commercialOutcome: null, outcomeAmount: null, returnDueDate: null });
     expect((body.getAll('files') as File[]).map((f) => f.name)).toEqual(['extrato.pdf']);
     req.flush(detail('ANSWERED'));
     harness.detectChanges();

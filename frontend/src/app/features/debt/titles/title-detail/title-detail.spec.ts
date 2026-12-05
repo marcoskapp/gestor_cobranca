@@ -13,6 +13,7 @@ import { ConfirmService } from '../../../../shared/components/confirm-dialog/con
 import { TitleView } from '../../data/debt.models';
 import { TitleDetail } from './title-detail';
 import { DialogService } from '../../../../shared/dialog/dialog.service';
+import { TitleCancelDialog } from './title-cancel-dialog';
 
 const base: TitleView = {
   id: 't-1',
@@ -150,23 +151,34 @@ describe('TitleDetail', () => {
     permissions.set(['DEBTOR_VIEW', 'DEBT_TITLE_MANAGE']);
     const fixture = await render(base);
     const cancel = [...fixture.nativeElement.querySelectorAll('[data-tour="title-actions"] button')].find((b: HTMLButtonElement) => b.textContent?.includes('Cancelar')) as HTMLButtonElement;
+    const open = vi.spyOn(TestBed.inject(DialogService), 'open').mockReturnValue({
+      afterClosed: () => of({ reasonCode: 'PRODUCT_RETURN', reason: 'Mercadoria devolvida ao credor' }),
+    } as never);
     cancel.click();
-    expect(confirmations[0]).toMatchObject({ destructive: true, confirmationText: 'CANCELAR', reason: 'required' });
-    http.expectOne({ method: 'POST', url: '/api/v1/titles/t-1/cancel' }).flush({ ...base, status: 'CANCELLED' });
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open.mock.calls[0][0]).toBe(TitleCancelDialog);
+    const req = http.expectOne({ method: 'POST', url: '/api/v1/titles/t-1/cancel' });
+    expect(req.request.body).toEqual({ reasonCode: 'PRODUCT_RETURN', reason: 'Mercadoria devolvida ao credor' });
+    req.flush({ ...base, status: 'CANCELLED', cancellationReasonCode: 'PRODUCT_RETURN' });
   });
 
   it('atalho da contestação procedente (?acao=cancelar) abre o cancelamento com o motivo sugerido', async () => {
     permissions.set(['DEBTOR_VIEW', 'DEBT_TITLE_MANAGE']);
+    const open = vi.spyOn(TestBed.inject(DialogService), 'open').mockReturnValue({
+      afterClosed: () => of({ reasonCode: 'DISPUTE_UPHELD', reason: 'Contestação ABC12345 procedente' }),
+    } as never);
     await render(base, { acao: 'cancelar', motivo: 'Contestação ABC12345 procedente' });
-    expect(confirmations).toHaveLength(1);
-    expect(confirmations[0]).toMatchObject({ confirmationText: 'CANCELAR', reasonInitial: 'Contestação ABC12345 procedente' });
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open.mock.calls[0][1]).toMatchObject({ data: { suggestedReason: 'Contestação ABC12345 procedente', suggestedCode: 'DISPUTE_UPHELD' } });
     http.expectOne({ method: 'POST', url: '/api/v1/titles/t-1/cancel' }).flush({ ...base, status: 'CANCELLED' });
   });
 
   it('atalho sem permissão de gerir títulos não abre nada', async () => {
     permissions.set(['DEBTOR_VIEW']);
+    const open = vi.spyOn(TestBed.inject(DialogService), 'open');
     await render(base, { acao: 'cancelar', motivo: 'x' });
     expect(confirmations).toHaveLength(0);
+    expect(open).not.toHaveBeenCalled();
   });
 
   it('atalho da contestação (?acao=corrigir-valor) abre a correção do valor vinculada', async () => {

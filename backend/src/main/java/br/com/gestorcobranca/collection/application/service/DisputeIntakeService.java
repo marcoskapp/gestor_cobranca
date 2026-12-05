@@ -36,6 +36,7 @@ class DisputeIntakeService implements DisputeIntakeUseCases {
     private static final Logger LOG = LoggerFactory.getLogger(DisputeIntakeService.class);
     /** Tipos que o devedor escolhe no portal (os demais pedem análise da assessoria). */
     static final Set<DisputeType> PORTAL_TYPES = EnumSet.of(DisputeType.NOT_RECOGNIZED, DisputeType.ALREADY_PAID,
+            DisputeType.PRODUCT_OR_SERVICE,
             DisputeType.WRONG_AMOUNT, DisputeType.OTHER);
 
     private final CollectionCaseRepository cases;
@@ -90,7 +91,8 @@ class DisputeIntakeService implements DisputeIntakeUseCases {
             }
             anyTitles = true;
             Dispute d = disputeService.openFor(c, new OpenDisputeCommand(Set.of(), type.name(),
-                    DisputeOrigin.DEBTOR.name(), description(command), true, null), null, reference,
+                    DisputeOrigin.DEBTOR.name(), description(command), true, null,
+                    type == DisputeType.PRODUCT_OR_SERVICE ? command.product() : null), null, reference,
                     command.receivedAt());
             opened.add(d.getId());
         }

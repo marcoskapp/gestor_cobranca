@@ -74,6 +74,12 @@ public interface DebtTitleUseCases {
 
     TitleView cancel(UUID titleId, String reason, Long expectedVersion);
 
+    /**
+     * Cancelamento com motivo padronizado (decisão 1856): PRODUCT_RETURN, PAID_TO_CREDITOR, REGISTRATION_ERROR,
+     * CREDITOR_AGREEMENT, DISPUTE_UPHELD ou OTHER; o texto continua obrigatório. Só classificação (sem efeito financeiro).
+     */
+    TitleView cancel(UUID titleId, String reasonCode, String reason, Long expectedVersion);
+
     /** Devolve os títulos ao credor e encerra a titularidade. */
     List<TitleView> returnToCreditor(Collection<UUID> titleIds, String reason);
 
@@ -123,7 +129,18 @@ public interface DebtTitleUseCases {
                      String externalId, Integer installmentNumber, LocalDate dueDate, BigDecimal principalAmount,
                      BigDecimal openBalance, BigDecimal paidTotal, String status, String statusReason,
                      boolean disputeBlocked, UUID disputeId, Instant lastPaymentAt, long daysOverdue,
-                     UUID importBatchId, long version, Instant updatedAt, BigDecimal creditorPaidTotal) {
+                     UUID importBatchId, long version, Instant updatedAt, BigDecimal creditorPaidTotal,
+                     String cancellationReasonCode) {
+
+        public TitleView(UUID id, UUID creditorId, UUID portfolioId, UUID debtorId, UUID originContractId,
+                         String externalId, Integer installmentNumber, LocalDate dueDate, BigDecimal principalAmount,
+                         BigDecimal openBalance, BigDecimal paidTotal, String status, String statusReason,
+                         boolean disputeBlocked, UUID disputeId, Instant lastPaymentAt, long daysOverdue,
+                         UUID importBatchId, long version, Instant updatedAt, BigDecimal creditorPaidTotal) {
+            this(id, creditorId, portfolioId, debtorId, originContractId, externalId, installmentNumber, dueDate,
+                    principalAmount, openBalance, paidTotal, status, statusReason, disputeBlocked, disputeId,
+                    lastPaymentAt, daysOverdue, importBatchId, version, updatedAt, creditorPaidTotal, null);
+        }
     }
 
     /**

@@ -557,7 +557,7 @@ class PortalSelfServiceService implements PortalSelfServiceUseCases {
         }
         PortalChannel channel = PortalAccessService.channel(command.preferredChannel());
         ServiceRequest request = createRequest(c, reason, channel, command.portfolioId(), command.note(),
-                command.disputeType());
+                command.disputeType(), command.product());
         ServiceRequestDispute disputeIntake = reason == ServiceRequestReason.DISPUTE
                 ? requestDisputes.findByRequestIdIn(List.of(request.getId())).stream().findFirst().orElse(null) : null;
         return view(request, disputeIntake == null ? null : disputeIntake.getStatus());
@@ -566,6 +566,11 @@ class PortalSelfServiceService implements PortalSelfServiceUseCases {
     /** Pedido à fila humana (limite diário por devedor), com o job de encaminhamento e, se contestação, o registro. */
     private ServiceRequest createRequest(Current c, ServiceRequestReason reason, PortalChannel channel, UUID portfolioId,
                                          String note, String disputeType) {
+        return createRequest(c, reason, channel, portfolioId, note, disputeType, null);
+    }
+
+    private ServiceRequest createRequest(Current c, ServiceRequestReason reason, PortalChannel channel, UUID portfolioId,
+                                         String note, String disputeType, ProductClaimCommand product) {
         if (portfolioId != null && !c.config().coversPortfolio(portfolioId)) {
             throw new ResourceNotFoundException("portfolio", portfolioId);
         }
@@ -583,6 +588,13 @@ class PortalSelfServiceService implements PortalSelfServiceUseCases {
         if (reason == ServiceRequestReason.DISPUTE) {
             created.disputeOf(disputeType == null || disputeType.isBlank() ? null
                     : disputeType.trim().toUpperCase(java.util.Locale.ROOT));
+            created.productClaim(product == null ? null : product.invoiceNumber(),
+                    product == null ? null : product.receivedOn(), product == null ? null : product.request(),
+                    product == null ? null : product.amount(),
+                    java.time.LocalDate.now(clock.withZone(br.com.gestorcobranca.shared.config.TimeConfig.BUSINESS_ZONE)));
+        } else {
+            Guard.require(product == null, "portal.product_claim_wrong_type",
+                    "Dados do produto só na contestação de produto ou serviço");
         }
         ServiceRequest request = serviceRequests.save(created);
         jobs.enqueue(ServiceRequestDispatchJob.TYPE, new ServiceRequestDispatchJob.Payload(request.getId()), null,

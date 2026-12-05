@@ -104,6 +104,19 @@ class DebtTitleTest {
     }
 
     @Test
+    void cancellationKeepsTheStandardReasonAndStillRequiresTheText() {
+        DebtTitle t = title("100.00", LocalDate.of(2026, 1, 10));
+        assertThatThrownBy(() -> t.cancel(CancellationReason.PRODUCT_RETURN, " ")).isInstanceOf(BusinessRuleException.class);
+        assertThat(t.getCancellationReasonCode()).isNull();
+        t.cancel(CancellationReason.PRODUCT_RETURN, "Credor aceitou a devolução");
+        assertThat(t.getStatus()).isEqualTo(TitleStatus.CANCELLED);
+        assertThat(t.getCancellationReasonCode()).isEqualTo(CancellationReason.PRODUCT_RETURN);
+        DebtTitle legacy = title("100.00", LocalDate.of(2026, 1, 10));
+        legacy.cancel("sem código");
+        assertThat(legacy.getCancellationReasonCode()).isNull();
+    }
+
+    @Test
     void closedTitlesRejectPostingsButAcceptReversals() {
         DebtTitle t = title("100.00", LocalDate.of(2026, 1, 10));
         t.cancel("lançamento indevido");

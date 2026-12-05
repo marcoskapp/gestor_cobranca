@@ -4,6 +4,7 @@ import {
   KnowledgeChallenge,
   PortalChannel,
   PortalDisputeType,
+  PortalProductRequest,
   ServiceReason,
   UnavailableReason,
 } from './portal.models';
@@ -57,7 +58,15 @@ export const DISPUTE_TYPE_LABELS: Record<PortalDisputeType, string> = {
   NOT_RECOGNIZED: 'Não reconheço esta dívida',
   ALREADY_PAID: 'Já paguei',
   WRONG_AMOUNT: 'O valor está errado',
+  PRODUCT_OR_SERVICE: 'O produto ou serviço teve problema',
   OTHER: 'Outro motivo',
+};
+
+export const PRODUCT_REQUEST_LABELS: Record<PortalProductRequest, string> = {
+  RETURN: 'Quero devolver e cancelar a compra',
+  EXCHANGE: 'Quero trocar',
+  REPAIR: 'Quero o conserto',
+  DISCOUNT: 'Quero um desconto no valor',
 };
 
 /** Situação da contestação para o devedor, em linguagem simples. */

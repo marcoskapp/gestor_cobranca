@@ -8,6 +8,8 @@ import br.com.gestorcobranca.shared.paging.PageResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * Respostas do credor recebidas por e-mail ("resposta recebida por e-mail, a confirmar"). O sistema nunca resolve nada
@@ -38,8 +40,17 @@ public interface DisputeMailReplyUseCases {
     /**
      * @param position CONFIRMS_DEBT, ACCEPTS_CLAIM, PARTIAL ou INFORMATION
      * @param note     resumo da resposta do credor, escrito pelo analista
+     * @param commercialOutcome desfecho comercial escolhido pelo analista (contestação de produto; nunca extraído do
+     *                          texto do e-mail): REFUSED, RETURN_ACCEPTED, EXCHANGE_OR_REPAIR, DISCOUNT ou CANCELLATION
+     * @param outcomeAmount     valor do abatimento (só com DISCOUNT)
+     * @param returnDueDate     prazo de devolução (opcional, só com RETURN_ACCEPTED)
      */
-    record ConfirmCommand(String position, String note) {
+    record ConfirmCommand(String position, String note, String commercialOutcome, BigDecimal outcomeAmount,
+                          LocalDate returnDueDate) {
+
+        public ConfirmCommand(String position, String note) {
+            this(position, note, null, null, null);
+        }
     }
 
     /**

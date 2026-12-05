@@ -6,6 +6,7 @@ import br.com.gestorcobranca.shared.events.communication.MessageStatusChanged;
 import br.com.gestorcobranca.shared.events.compliance.ContactPolicyPublished;
 import br.com.gestorcobranca.shared.events.compliance.ContactRestrictionChanged;
 import br.com.gestorcobranca.shared.events.compliance.VulnerabilityMarkerChanged;
+import br.com.gestorcobranca.shared.events.debt.DebtorAnonymized;
 import br.com.gestorcobranca.shared.events.debt.DebtorContactNoveltyChanged;
 import br.com.gestorcobranca.shared.events.debt.DebtorInsolvencyChanged;
 import br.com.gestorcobranca.shared.events.debt.PortfolioLoaded;
@@ -35,8 +36,11 @@ class CollectionEventListeners extends TenantEventListener {
     private final CollectionReactions reactions;
     private final PromiseService promises;
     private final NegotiatorTierProjection tiers;
+    private final DisputeAnonymizer disputeAnonymizer;
 
-    CollectionEventListeners(CollectionReactions reactions, PromiseService promises, NegotiatorTierProjection tiers) {
+    CollectionEventListeners(CollectionReactions reactions, PromiseService promises, NegotiatorTierProjection tiers,
+                             DisputeAnonymizer disputeAnonymizer) {
+        this.disputeAnonymizer = disputeAnonymizer;
         this.reactions = reactions;
         this.promises = promises;
         this.tiers = tiers;
@@ -54,6 +58,13 @@ class CollectionEventListeners extends TenantEventListener {
             return;
         }
         handleOnce(event, "collection.dispute-notice-status", () -> reactions.messageStatusChanged(event));
+    }
+
+    /** Devedor anonimizado: apaga a nota fiscal das alegações de produto (SEG-20261205-60). */
+    @Async(AsyncConfig.EVENT_EXECUTOR)
+    @TransactionalEventListener
+    void on(DebtorAnonymized event) {
+        handleOnce(event, "collection.debtor-anonymized", () -> disputeAnonymizer.anonymize(event.debtorId(), event.eventId()));
     }
 
     @Async(AsyncConfig.EVENT_EXECUTOR)

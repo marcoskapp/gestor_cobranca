@@ -142,7 +142,9 @@ class DisputeViews {
         return list.stream().map(r -> new CreditorResponseView(r.getId(), r.getDisputeId(), r.getRequestId(),
                 r.getSource().name(), r.getPosition().name(), r.getNote(), r.getReceivedAt(), r.getRecordedBy(),
                 names.get(r.getRecordedBy()), documents.getOrDefault(r.getId(), List.of()),
-                pending.getOrDefault(r.getId(), 0L).intValue(), rejected.getOrDefault(r.getId(), 0L).intValue())).toList();
+                pending.getOrDefault(r.getId(), 0L).intValue(), rejected.getOrDefault(r.getId(), 0L).intValue(),
+                r.getCommercialOutcome() == null ? null : r.getCommercialOutcome().name(),
+                r.getOutcomeAmount() == null ? null : r.getOutcomeAmount().amount(), r.getReturnDueDate())).toList();
     }
 
     List<DebtorNoticeView> debtorNotices(List<DisputeDebtorNotice> list) {

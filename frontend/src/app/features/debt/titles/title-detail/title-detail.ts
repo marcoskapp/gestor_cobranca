@@ -22,9 +22,9 @@ import { TITLE_MANUAL_ACTIONS, describeStatus } from '../../../../shared/status/
 import { CreditorNames, PortfolioNames } from '../../../organization/data/organization.lookups';
 import { OriginContractsApi, TitlesApi } from '../../data/debt.api';
 import { OverdueBadge } from '../../components/overdue-badge';
-import { INSTRUMENT_TYPE_LABELS, titleLabel } from '../../data/debt.labels';
+import { CANCELLATION_REASON_LABELS, INSTRUMENT_TYPE_LABELS, titleLabel } from '../../data/debt.labels';
 import { DebtorNames } from '../../data/debt.lookups';
-import { TitleView } from '../../data/debt.models';
+import { TitleView, CancellationReason } from '../../data/debt.models';
 import { TitleBalance } from '../title-ledger/title-balance';
 import { TitleLedger } from '../title-ledger/title-ledger';
 import { TitleOwnership } from '../title-ledger/title-ownership';
@@ -34,6 +34,7 @@ import { Icon } from '../../../../shared/components/icon/icon';
 import { DialogService } from '../../../../shared/dialog/dialog.service';
 import { NgbNavModule } from '@ng-bootstrap/ng-bootstrap';
 import { TitleAmountDialog, TitleAmountDialogData } from '../title-amount/title-amount-dialog';
+import { TitleCancelDialog, TitleCancelDialogData, TitleCancelResult } from './title-cancel-dialog';
 import { TitleAmountHistory } from '../title-amount/title-amount-history';
 import { AmountAdjustmentView } from '../../data/debt.models';
 import { KpiCard } from '../../../../shared/components/kpi-card/kpi-card';
@@ -59,6 +60,8 @@ export class TitleDetail {
   /** `?acao=cancelar&motivo=…`: abre a confirmação do cancelamento com o motivo sugerido (atalho da contestação procedente). */
   readonly acao = input<string | undefined>();
   readonly motivo = input<string | undefined>();
+  /** `&codigo=…`: motivo padronizado sugerido pelo atalho (ex.: PRODUCT_RETURN quando o credor aceitou a devolução). */
+  readonly codigo = input<string | undefined>();
   /** `?acao=corrigir-valor&contestacao=<id>`: abre a correção do valor vinculada à contestação procedente. */
   readonly contestacao = input<string | undefined>();
   private shortcutHandled = false;
@@ -187,7 +190,7 @@ export class TitleDetail {
       }
       this.shortcutHandled = true;
       // a URL não reabre a confirmação ao voltar; sem a ação disponível (situação ou permissão), nada acontece
-      this.router.navigate([], { queryParams: { acao: null, motivo: null, contestacao: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      this.router.navigate([], { queryParams: { acao: null, motivo: null, contestacao: null, codigo: null }, queryParamsHandling: 'merge', replaceUrl: true });
       if (acao === 'cancelar' && this.actions().includes('cancel')) {
         this.run('cancel', t, this.motivo());
       } else if (acao === 'corrigir-valor' && this.canAdjustAmount()) {
@@ -196,9 +199,16 @@ export class TitleDetail {
     });
   }
 
+  protected readonly cancellationReasons = CANCELLATION_REASON_LABELS;
+
   protected run(action: ManualAction, t: TitleView, suggestedReason?: string): void {
+    if (action === 'cancel') {
+      this.cancel(t, suggestedReason);
+      return;
+    }
     const details = this.impact(t);
-    const configs: Record<ManualAction, () => Observable<string>> = {
+    // o cancelamento tem diálogo próprio (motivo padronizado + detalhe): ver cancel()
+    const configs: Record<Exclude<ManualAction, 'cancel'>, () => Observable<string>> = {
       suspend: () =>
         this.confirm.confirm({
           title: 'Suspender cobrança do título',
@@ -212,18 +222,6 @@ export class TitleDetail {
           title: 'Reativar cobrança do título',
           message: 'O título volta a ser cobrado normalmente.',
           confirmLabel: 'Reativar',
-          details,
-        }),
-      cancel: () =>
-        this.confirm.confirm({
-          title: 'Cancelar título',
-          message: 'O título deixa de existir para a cobrança. O razão e o histórico são preservados.',
-          confirmLabel: 'Cancelar título',
-          destructive: true,
-          reason: 'required',
-          reasonInitial: suggestedReason,
-          warning: 'Esta ação não pode ser desfeita.',
-          confirmationText: 'CANCELAR',
           details,
         }),
       return: () =>
@@ -244,14 +242,36 @@ export class TitleDetail {
           ? this.api.suspend(t.id, reason)
           : action === 'reactivate'
             ? this.api.reactivate(t.id)
-            : action === 'cancel'
-              ? this.api.cancel(t.id, reason)
-              : this.api.returnToCreditor([t.id], reason).pipe(map((list) => list[0]));
+            : this.api.returnToCreditor([t.id], reason).pipe(map((list) => list[0]));
       request.subscribe((updated) => {
         this.notifications.success(SUCCESS[action]);
         this.title.set(updated);
       });
     });
+  }
+
+  /** Código do atalho, só se for um dos conhecidos; sem ele, "Contestação procedente". */
+  private suggestedCode(): CancellationReason {
+    const code = this.codigo();
+    return code && code in CANCELLATION_REASON_LABELS ? (code as CancellationReason) : 'DISPUTE_UPHELD';
+  }
+
+  /** Cancelamento irreversível com o motivo padronizado; o atalho da contestação procedente já sugere o motivo. */
+  private cancel(t: TitleView, suggestedReason?: string): void {
+    this.dialog
+      .open<TitleCancelDialog, TitleCancelDialogData, TitleCancelResult>(TitleCancelDialog, {
+        data: { details: this.impact(t), suggestedReason, suggestedCode: suggestedReason ? this.suggestedCode() : undefined },
+      })
+      .afterClosed()
+      .subscribe((result) => {
+        if (!result) {
+          return;
+        }
+        this.api.cancel(t.id, result.reason, result.reasonCode).subscribe((updated) => {
+          this.notifications.success(SUCCESS.cancel);
+          this.title.set(updated);
+        });
+      });
   }
 
   protected adjustAmount(t: TitleView, disputeId: string | null = null, note: string | null = null): void {

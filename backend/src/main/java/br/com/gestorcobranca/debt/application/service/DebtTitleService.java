@@ -1,5 +1,7 @@
 package br.com.gestorcobranca.debt.application.service;
 
+import br.com.gestorcobranca.debt.domain.model.CancellationReason;
+
 import br.com.gestorcobranca.debt.application.port.in.DebtTitleUseCases;
 import br.com.gestorcobranca.debt.application.service.TitleChangeNotifier.Trigger;
 import br.com.gestorcobranca.debt.domain.model.DebtTitle;
@@ -225,6 +227,19 @@ class DebtTitleService implements DebtTitleUseCases {
     @Override
     public TitleView cancel(UUID titleId, String reason, Long expectedVersion) {
         return transition(titleId, expectedVersion, t -> t.cancel(reason), "debt_title.cancelled");
+    }
+
+    @Override
+    public TitleView cancel(UUID titleId, String reasonCode, String reason, Long expectedVersion) {
+        CancellationReason code = reasonCode == null || reasonCode.isBlank() ? null
+                : DebtViews.parseEnum(CancellationReason.class, reasonCode,
+                "title.cancellation_reason_invalid", "Motivo do cancelamento");
+        return transition(titleId, expectedVersion, t -> t.cancel(code, reason), "debt_title.cancelled",
+                audit -> {
+                    if (code != null) {
+                        audit.change("cancellationReasonCode", null, code);
+                    }
+                });
     }
 
     @Override

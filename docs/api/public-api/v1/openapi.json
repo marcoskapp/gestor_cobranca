@@ -684,10 +684,20 @@
       },
       "CreditorResponseRequest" : {
         "properties" : {
+          "commercialOutcome" : {
+            "description" : "Desfecho comercial, só na contestação PRODUCT_OR_SERVICE (opcional): REFUSED (recusa; com CONFIRMS_DEBT), RETURN_ACCEPTED (aceita a devolução; com ACCEPTS_CLAIM), EXCHANGE_OR_REPAIR (troca ou reparo; com ACCEPTS_CLAIM ou PARTIAL), DISCOUNT (abatimento; com PARTIAL e outcomeAmount) ou CANCELLATION (cancelamento ou nota de crédito; com ACCEPTS_CLAIM). Nunca resolve a contestação.",
+            "pattern" : "REFUSED|RETURN_ACCEPTED|EXCHANGE_OR_REPAIR|DISCOUNT|CANCELLATION",
+            "type" : "string"
+          },
           "note" : {
             "maxLength" : 4000,
             "minLength" : 0,
             "type" : "string"
+          },
+          "outcomeAmount" : {
+            "description" : "Valor do abatimento (só com DISCOUNT), até o valor contestado",
+            "exclusiveMinimum" : 0,
+            "type" : "number"
           },
           "position" : {
             "minLength" : 1,
@@ -696,6 +706,11 @@
           },
           "requestId" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "returnDueDate" : {
+            "description" : "Prazo para o devedor devolver o produto (opcional, só com RETURN_ACCEPTED): depois de hoje e até 365 dias",
+            "format" : "date",
             "type" : "string"
           }
         },
@@ -889,6 +904,10 @@
       "DisputeCreditorResponse" : {
         "description" : "Resposta do credor a um pedido da contestação",
         "properties" : {
+          "commercialOutcome" : {
+            "description" : "Desfecho comercial (contestação PRODUCT_OR_SERVICE): REFUSED, RETURN_ACCEPTED, EXCHANGE_OR_REPAIR, DISCOUNT ou CANCELLATION; nulo quando não informado",
+            "type" : "string"
+          },
           "disputeId" : {
             "format" : "uuid",
             "type" : "string"
@@ -909,6 +928,10 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "outcomeAmount" : {
+            "description" : "Valor do abatimento (só com DISCOUNT)",
+            "type" : "number"
+          },
           "position" : {
             "type" : "string"
           },
@@ -918,6 +941,11 @@
           },
           "requestId" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "returnDueDate" : {
+            "description" : "Prazo para o devedor devolver o produto (só com RETURN_ACCEPTED)",
+            "format" : "date",
             "type" : "string"
           },
           "source" : {

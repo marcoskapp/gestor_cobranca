@@ -290,9 +290,10 @@ describe('conteúdo do onboarding', () => {
     // v17: aba "Acordos"; v18: prévia do template com o nome e o credor preenchidos, acompanhando a digitação
     // v19: selo "Pago ao credor"; v20: canal no aviso de pagamento em aprovação (H07, UX-09)
     // v21: aviso "Cobrança em conferência" e selo "Estorno em conferência" (H07 parte 3)
-    expect(findScreen('/cobranca/fila')?.changes?.at(-1)?.version).toBe(21);
-    // ficha do caso v19 e fila de aprovação v8: estorno em conferência (H07 parte 3, UX-07)
-    expect(findScreen('/cobranca/casos/k-1')?.version).toBe(19);
+    // v22: contestação de produto ou serviço com os dados da compra (devolução B2B, fase A)
+    expect(findScreen('/cobranca/fila')?.changes?.at(-1)?.version).toBe(22);
+    // ficha do caso v19 e fila de aprovação v8: estorno em conferência (H07 parte 3, UX-07); ficha do caso v20: produto ou serviço
+    expect(findScreen('/cobranca/casos/k-1')?.version).toBe(20);
     expect(findTour('collection.station')?.version).toBe(4);
     expect(findScreen('/pagamentos/aprovacoes')?.version).toBe(8);
     // aprovações no padrão único (revisão 11/2026, 3.1): decisão da fila antes do detalhe (":id" casaria o caminho)

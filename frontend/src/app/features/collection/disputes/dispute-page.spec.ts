@@ -49,6 +49,8 @@ function dispute(o: Partial<DisputeView> = {}): DisputeView {
     adjustmentNote: null,
     adjustmentClosedAt: null,
     originInteractionId: null,
+    product: null,
+    repeatOfDisputeId: null,
     version: 1,
     ...o,
   };
@@ -122,6 +124,39 @@ describe('DisputePage', () => {
     expect(text).toContain('Prazo interno');
     expect(text).toContain('não é pausado enquanto se aguarda o credor');
     expect(text).toContain('regra do tipo');
+  });
+
+  it('produto ou serviço: dados da alegação, selo de reincidência com link e desfecho na resposta do credor', async () => {
+    permissions.set(['DISPUTE_MANAGE']);
+    const response = {
+      id: 'cr-1', disputeId: ID, requestId: null, source: 'CREDITOR_PORTAL' as const, position: 'PARTIAL' as const, note: 'Abatimento',
+      receivedAt: '2026-11-05T10:00:00Z', recordedBy: 'u-9', recordedByName: 'Ana', evidenceIds: [], documentsInVerification: 0, documentsRejected: 0,
+      commercialOutcome: 'DISCOUNT' as const, outcomeAmount: 80, returnDueDate: null,
+    };
+    const f = await render(
+      detail(
+        dispute({
+          type: 'PRODUCT_OR_SERVICE',
+          product: { request: 'RETURN', invoiceNumber: 'NF 123/1', receivedOn: '2026-10-20', affectedAmount: 320.5 },
+          repeatOfDisputeId: 'old-1',
+        }),
+        { creditorResponses: [response] },
+      ),
+    );
+    const el = f.nativeElement as HTMLElement;
+    const product = el.querySelector('[data-tour="dispute-product"]')!;
+    expect(product.textContent).toContain('O devedor pede: Devolver e cancelar');
+    expect(product.textContent).toContain('NF 123/1');
+    expect(product.textContent).toContain('Reincidente');
+    expect(product.querySelector('a')!.getAttribute('href')).toBe('/cobranca/contestacoes/old-1');
+    expect([...product.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Corrigir dados do produto']);
+    expect(el.textContent).toContain('Abatimento no valor');
+  });
+
+  it('outro motivo não mostra o bloco do produto', async () => {
+    permissions.set(['DISPUTE_MANAGE']);
+    const f = await render(detail(dispute()));
+    expect((f.nativeElement as HTMLElement).querySelector('[data-tour="dispute-product"]')).toBeNull();
   });
 
   it('gestão trabalha qualquer contestação: responsável, pedido ao credor e resolução', async () => {
@@ -271,6 +306,7 @@ describe('DisputePage', () => {
     const orphanResponse = {
       id: 'cr-1', disputeId: ID, requestId: null, source: 'MANUAL' as const, position: 'INFORMATION' as const, note: 'Sem pedido',
       receivedAt: '2026-11-05T10:00:00Z', recordedBy: 'u-1', recordedByName: 'Eu', evidenceIds: [], documentsInVerification: 0, documentsRejected: 0,
+      commercialOutcome: null, outcomeAmount: null, returnDueDate: null,
     };
     const f = await render(
       detail(dispute({ assigneeId: 'u-1', assigneeName: 'Eu' }), { creditorRequests: [threadRequest()], creditorResponses: [orphanResponse] }),
@@ -316,7 +352,7 @@ describe('DisputePage', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const button = [...(f.nativeElement as HTMLElement).querySelectorAll('[data-tour="dispute-adjustment"] button')].find((b) => b.textContent?.includes('Cancelar no título')) as HTMLButtonElement;
     button.click();
-    expect(navigate).toHaveBeenCalledWith(['/titulos', 't-1'], { queryParams: { acao: 'cancelar', motivo: 'Contestação ABCDEF12 procedente' } });
+    expect(navigate).toHaveBeenCalledWith(['/titulos', 't-1'], { queryParams: { acao: 'cancelar', motivo: 'Contestação ABCDEF12 procedente', codigo: 'DISPUTE_UPHELD' } });
     expect(actions(f)).toEqual(['Responder ao devedor']);
   });
 

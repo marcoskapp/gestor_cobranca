@@ -88,6 +88,9 @@
       <dt>Situação</dt>
       <dd>
         <app-status-chip domain="title" [status]="t.status" />
+        @if (t.cancellationReasonCode) {
+          <span class="app-muted"> — {{ cancellationReasons[t.cancellationReasonCode] }}</span>
+        }
         @if (t.statusReason) {
           <span class="app-muted"> — {{ t.statusReason }}</span>
         }

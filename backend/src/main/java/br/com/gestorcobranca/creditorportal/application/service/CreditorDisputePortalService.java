@@ -49,7 +49,8 @@ class CreditorDisputePortalService implements CreditorDisputePortalUseCases {
         List<CreditorDocumentUpload> uploads = documents == null ? List.of() : documents.stream()
                 .map(u -> new CreditorDocumentUpload(u.fileName(), u.contentType(), u.size(), u.content())).toList();
         return detail(collection.respond(disputeId, c == null ? null
-                : new CreditorDisputeResponseCommand(c.requestId(), c.position(), c.note()), uploads));
+                : new CreditorDisputeResponseCommand(c.requestId(), c.position(), c.note(), c.commercialOutcome(),
+                c.outcomeAmount(), c.returnDueDate()), uploads));
     }
 
     private static DisputeItem item(CreditorDisputeSummary s) {
@@ -72,6 +73,9 @@ class CreditorDisputePortalService implements CreditorDisputePortalUseCases {
                 d.responses().stream().map(r -> new ResponseItem(r.id(), r.requestId(), r.position(), r.origin(),
                         r.note(), r.receivedAt(),
                         r.documents().stream().map(CreditorDisputePortalService::document).toList(),
-                        r.documentsInVerification(), r.documentsRejected())).toList());
+                        r.documentsInVerification(), r.documentsRejected(), r.commercialOutcome(), r.outcomeAmount(),
+                        r.returnDueDate())).toList(),
+                d.product() == null ? null : new ProductClaimItem(d.product().invoiceNumber(), d.product().receivedOn(),
+                        d.product().request(), d.product().affectedAmount()));
     }
 }

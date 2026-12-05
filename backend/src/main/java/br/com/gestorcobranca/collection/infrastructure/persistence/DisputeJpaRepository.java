@@ -20,11 +20,28 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.List;
 import java.util.UUID;
 
 interface DisputeJpaRepository extends JpaRepository<Dispute, UUID>, JpaSpecificationExecutor<Dispute>,
         DisputeRepository {
+
+    @Override
+    default Optional<Dispute> findLatestRejectedProductClaim(UUID creditorId, java.util.Collection<UUID> debtorIds,
+                                                             java.time.Instant resolvedSince) {
+        if (debtorIds == null || debtorIds.isEmpty()) {
+            return Optional.empty();
+        }
+        return findFirstByCreditorIdAndDebtorIdInAndTypeAndOutcomeAndResolvedAtGreaterThanEqualOrderByResolvedAtDesc(
+                creditorId, debtorIds, br.com.gestorcobranca.collection.domain.model.DisputeType.PRODUCT_OR_SERVICE,
+                br.com.gestorcobranca.collection.domain.model.DisputeOutcome.REJECTED, resolvedSince);
+    }
+
+    Optional<Dispute> findFirstByCreditorIdAndDebtorIdInAndTypeAndOutcomeAndResolvedAtGreaterThanEqualOrderByResolvedAtDesc(
+            UUID creditorId, java.util.Collection<UUID> debtorIds,
+            br.com.gestorcobranca.collection.domain.model.DisputeType type,
+            br.com.gestorcobranca.collection.domain.model.DisputeOutcome outcome, java.time.Instant resolvedSince);
 
     @Override
     @Query("""
@@ -110,9 +127,14 @@ interface DisputeJpaRepository extends JpaRepository<Dispute, UUID>, JpaSpecific
             });
         }
         if (c.supervisionAsOf() != null) {
+            // supervisão: sem responsável, prazo vencido ou alegação de produto reincidente (decisão 1854)
             spec = spec.and((root, query, cb) -> cb.or(cb.isNull(root.get("assigneeId")),
                     cb.lessThan(root.get("internalDueDate"), c.supervisionAsOf()),
-                    cb.lessThan(root.get("responseDueDate"), c.supervisionAsOf())));
+                    cb.lessThan(root.get("responseDueDate"), c.supervisionAsOf()),
+                    // reincidente só enquanto aberta (casa com o índice parcial ix_dispute_repeat_open)
+                    cb.and(cb.isNotNull(root.get("repeatOfDisputeId")),
+                            root.get("status").in(br.com.gestorcobranca.collection.domain.model.DisputeStatus.OPEN,
+                                    br.com.gestorcobranca.collection.domain.model.DisputeStatus.UNDER_REVIEW))));
         }
         return findAll(spec, pageable);
     }

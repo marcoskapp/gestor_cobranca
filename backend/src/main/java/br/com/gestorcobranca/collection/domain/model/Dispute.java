@@ -8,6 +8,7 @@ import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -148,6 +149,17 @@ public class Dispute extends TenantScopedEntity {
     @Column(name = "origin_reference", length = 80, updatable = false)
     private String originReference;
 
+    /** Dados estruturados da alegação de produto ou serviço (só nesse tipo; nulo = não informados). */
+    @Embedded
+    private ProductClaim productClaim;
+
+    /**
+     * Reincidência (decisão 1854): contestação de produto anterior do mesmo credor, da mesma empresa, julgada
+     * improcedente nos últimos 90 dias. Só alerta o supervisor; não bloqueia nada nem aparece fora da assessoria.
+     */
+    @Column(name = "repeat_of_dispute_id", updatable = false)
+    private UUID repeatOfDisputeId;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "dispute_title", schema = "collection", joinColumns = @JoinColumn(name = "dispute_id"))
     @Column(name = "title_id", nullable = false)
@@ -281,6 +293,45 @@ public class Dispute extends TenantScopedEntity {
         this.adjustmentClosedAt = now;
         this.adjustmentClosedBy = by;
         return true;
+    }
+
+    /**
+     * Registra ou corrige os dados da alegação de produto ou serviço, enquanto a contestação está aberta.
+     *
+     * @return {@code true} se mudou algo
+     */
+    /**
+     * Anonimização do devedor (LGPD, SEG-20261205-60): apaga o número da nota fiscal da alegação de produto, inclusive
+     * com a contestação encerrada; pedido, recebimento e valor ficam (indicadores e prestação de contas).
+     *
+     * @return se havia nota a apagar
+     */
+    public boolean anonymizeProductInvoice() {
+        if (productClaim == null || productClaim.getInvoiceNumber() == null) {
+            return false;
+        }
+        this.productClaim = productClaim.withoutInvoice();
+        return true;
+    }
+
+    public boolean recordProductClaim(ProductClaim claim) {
+        Guard.require(type == DisputeType.PRODUCT_OR_SERVICE, "dispute.product_claim_wrong_type",
+                "Dados do produto só na contestação de produto ou serviço");
+        Guard.requireState(status.isOpen(), "dispute.not_open", "Contestação já encerrada");
+        Guard.require(claim != null && !claim.isEmpty(), "dispute.product_request_required",
+                "Informe o que o devedor pede");
+        if (claim.equals(productClaim)) {
+            return false;
+        }
+        this.productClaim = claim;
+        return true;
+    }
+
+    /** Marca a reincidência (só na abertura, antes de gravar, e só na contestação de produto). */
+    public void markRepeatOf(UUID previousDisputeId) {
+        Guard.requireState(type == DisputeType.PRODUCT_OR_SERVICE && repeatOfDisputeId == null && previousDisputeId != null
+                && !previousDisputeId.equals(getId()), "dispute.repeat_invalid", "Reincidência inválida");
+        this.repeatOfDisputeId = previousDisputeId;
     }
 
     public void startReview() {
@@ -463,6 +514,15 @@ public class Dispute extends TenantScopedEntity {
 
     public Set<UUID> getTitleIds() {
         return Set.copyOf(titleIds);
+    }
+
+    /** Dados da alegação de produto (nulo = não informados ou outro tipo). */
+    public ProductClaim getProductClaim() {
+        return productClaim == null || productClaim.isEmpty() ? null : productClaim;
+    }
+
+    public UUID getRepeatOfDisputeId() {
+        return repeatOfDisputeId;
     }
 
     public UUID getOriginInteractionId() {

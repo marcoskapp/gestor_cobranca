@@ -216,7 +216,16 @@ export interface AcceptanceResult {
 export type ServiceReason = 'TALK_TO_AGENT' | 'DISPUTE' | 'CANNOT_AFFORD' | 'OTHER';
 
 /** Motivo da contestação (mesmos códigos do collection). */
-export type PortalDisputeType = 'NOT_RECOGNIZED' | 'ALREADY_PAID' | 'WRONG_AMOUNT' | 'OTHER';
+export type PortalDisputeType = 'NOT_RECOGNIZED' | 'ALREADY_PAID' | 'WRONG_AMOUNT' | 'PRODUCT_OR_SERVICE' | 'OTHER';
+
+/** O que o devedor pede quando o produto ou serviço teve problema. */
+export type PortalProductRequest = 'RETURN' | 'EXCHANGE' | 'REPAIR' | 'DISCOUNT';
+
+export interface PortalProductClaim {
+  request: PortalProductRequest;
+  invoiceNumber?: string | null;
+  receivedOn?: string | null;
+}
 
 /** Registro da contestação no sistema da assessoria (o prazo de resposta conta do pedido). */
 export type DisputeIntakeStatus = 'PENDING' | 'OPENED' | 'ALREADY_OPEN' | 'NO_CASE' | 'NO_TITLES';
@@ -227,6 +236,8 @@ export interface ServiceRequestBody {
   portfolioId?: string | null;
   note?: string | null;
   disputeType?: PortalDisputeType | null;
+  /** Só com o motivo PRODUCT_OR_SERVICE. */
+  product?: PortalProductClaim | null;
 }
 
 export interface ServiceRequestView {

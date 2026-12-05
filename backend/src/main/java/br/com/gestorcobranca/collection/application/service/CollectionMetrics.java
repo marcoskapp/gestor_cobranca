@@ -139,6 +139,16 @@ class CollectionMetrics {
         registry.counter("collection.disputes.creditor_responses", "source", source).increment();
     }
 
+    /** @param outcome desfecho comercial do credor na contestação de produto (REFUSED, RETURN_ACCEPTED, ...) */
+    void disputeCommercialOutcome(String outcome) {
+        registry.counter("collection.disputes.commercial_outcomes", "outcome", outcome).increment();
+    }
+
+    /** Contestação de produto reincidente (decisão 1854). @param origin OPERATOR, DEBTOR, CREDITOR ou LEGAL */
+    void disputeRepeatFlagged(String origin) {
+        registry.counter("collection.disputes.repeat_flagged", "origin", origin).increment();
+    }
+
     /** @param outcome queued, blocked, registered */
     void disputeDebtorNotice(String channel, String outcome) {
         registry.counter("collection.disputes.debtor_notices", "channel", channel, "outcome", outcome).increment();

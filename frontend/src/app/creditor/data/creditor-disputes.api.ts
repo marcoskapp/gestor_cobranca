@@ -4,7 +4,14 @@ import { Observable } from 'rxjs';
 import { silentErrorContext } from '../../core/http/http-context';
 import { CREDITOR_API } from './creditor.api';
 import { CreditorVerifiedDownload } from './creditor-download';
-import { CreditorDisputeDetail, CreditorDisputeDocument, CreditorDisputeItem, CreditorDisputePosition } from './creditor.models';
+import { CreditorCommercialOutcome, CreditorDisputeDetail, CreditorDisputeDocument, CreditorDisputeItem, CreditorDisputePosition } from './creditor.models';
+
+/** Desfecho comercial opcional (contestação de produto ou serviço). */
+export interface CreditorResponseOutcome {
+  commercialOutcome: CreditorCommercialOutcome | null;
+  outcomeAmount: number | null;
+  returnDueDate: string | null;
+}
 
 /** Contestações no portal do credor (`/api/creditor/v1/disputes`). O credor vem sempre da sessão. */
 @Injectable({ providedIn: 'root' })
@@ -22,9 +29,10 @@ export class CreditorDisputesApi {
   }
 
   /** Resposta ao pedido: posição, resumo e até 5 documentos (passam pela verificação de segurança da assessoria). */
-  respond(id: string, requestId: string, position: CreditorDisputePosition, note: string, files: readonly File[]): Observable<CreditorDisputeDetail> {
+  respond(id: string, requestId: string, position: CreditorDisputePosition, note: string, files: readonly File[],
+          outcome?: CreditorResponseOutcome): Observable<CreditorDisputeDetail> {
     const body = new FormData();
-    body.append('response', new Blob([JSON.stringify({ requestId, position, note })], { type: 'application/json' }));
+    body.append('response', new Blob([JSON.stringify({ requestId, position, note, ...outcome })], { type: 'application/json' }));
     files.forEach((f) => body.append('files', f, f.name));
     return this.http.post<CreditorDisputeDetail>(`${this.base}/${encodeURIComponent(id)}/responses`, body,
       { context: silentErrorContext() });

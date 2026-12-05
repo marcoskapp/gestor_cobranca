@@ -23,16 +23,23 @@ public interface DisputeIntakeUseCases {
      * @param protocol    protocolo mostrado ao devedor
      * @param portfolioIds carteiras contestadas: a escolhida pelo devedor ou, sem escolha, as habilitadas no portal
      *                     (vazio = nenhuma; o pedido não abre contestação)
-     * @param type        NOT_RECOGNIZED, ALREADY_PAID, WRONG_AMOUNT ou OTHER (nulo = OTHER)
+     * @param type        NOT_RECOGNIZED, ALREADY_PAID, WRONG_AMOUNT, PRODUCT_OR_SERVICE ou OTHER (nulo = OTHER)
      * @param withNote    o devedor deixou relato no pedido do portal (o texto fica só no portal, com a permissão e o
      *                    log de acesso de lá — não é copiado para a contestação)
      * @param receivedAt  quando o devedor contestou no portal
+     * @param product     dados do produto informados pelo devedor (só com PRODUCT_OR_SERVICE; nulo = nenhum)
      */
     record PortalDisputeCommand(UUID requestId, String protocol, UUID debtorId, UUID creditorId,
-                                java.util.Set<UUID> portfolioIds, String type, boolean withNote, Instant receivedAt) {
+                                java.util.Set<UUID> portfolioIds, String type, boolean withNote, Instant receivedAt,
+                                DisputeUseCases.ProductClaimInput product) {
 
         public PortalDisputeCommand {
             portfolioIds = portfolioIds == null ? java.util.Set.of() : java.util.Set.copyOf(portfolioIds);
+        }
+
+        public PortalDisputeCommand(UUID requestId, String protocol, UUID debtorId, UUID creditorId,
+                                    java.util.Set<UUID> portfolioIds, String type, boolean withNote, Instant receivedAt) {
+            this(requestId, protocol, debtorId, creditorId, portfolioIds, type, withNote, receivedAt, null);
         }
     }
 

@@ -118,3 +118,23 @@ Atalhos para os fluxos existentes, com as regras e permissões deles: **cancelar
 - Leitura de e-mail: escolher o subdomínio, verificar no SES e criar o MX ([email-entrada.md §2](../tecnico/operacao/email-entrada.md)); revisar os limites (827), a cópia obrigatória ao responsável (821) e uma tela para os e-mails sem rota (831).
 
 - Revisão jurídica dos **textos padrão** dos modelos (pedido ao credor por tipo e resposta ao devedor por resultado).
+- Revisão jurídica do texto para **devedor empresa** que alega produto ou serviço com problema (decisão 1858).
+
+## 9. Produto ou serviço com problema (devolução, troca, conserto ou abatimento)
+
+Caso típico do B2B: a empresa diz que precisa devolver a mercadoria que gerou a dívida. Fase A entregue em 05/12/2026
+(decisões 1850–1858); fases B e C em andamento.
+
+- **Abertura**: contestação do tipo "Problema com produto ou serviço", pela estação, pela tabulação, pelo credor, pelo
+  jurídico ou pelo devedor no portal ("O produto ou serviço teve problema"). Dados da alegação: o que o devedor pede
+  (devolver e cancelar, trocar, consertar ou abatimento — obrigatório), nota fiscal, quando recebeu e valor afetado. Podem
+  ser informados depois ("Informar dados do produto" na contestação). Vale para pessoa física e empresa.
+- **Pedido ao credor**: o rascunho já leva os dados da alegação e o lembrete do desfecho; o relato do devedor nunca vai.
+- **Resposta do credor**: além da posição, o desfecho comercial opcional — recusa (produto sem defeito), devolução aceita
+  (com prazo para devolver), troca ou conserto, abatimento (com o valor) ou cancelamento sem devolução. As opções seguem a
+  posição. O desfecho **não resolve** a contestação nem mexe no título: o analista decide, e o cancelamento ou ajuste
+  segue o fluxo do título (§6), com o motivo padronizado do cancelamento ("Devolução do produto", por exemplo).
+- **Reincidência**: a mesma empresa (inclusive filial, pela raiz do CNPJ) com contestação de produto improcedente no
+  **mesmo credor** nos últimos 90 dias recebe o selo "Reincidente" e entra na visão do supervisor. É só alerta: não
+  bloqueia, não muda prazo e o credor não vê.
+- **Remuneração**: título cancelado por devolução não gera honorário (padrão "nada"; outra regra só no contrato do credor).

@@ -293,7 +293,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'debt.title-amount-approval', version: 1, path: '/titulos/correcoes-de-valor/:id', tourId: 'approval.decision' },
   {
     key: 'debt.title-detail',
-    version: 9,
+    version: 10,
     path: '/titulos/:id',
     tourId: 'debt.title-detail',
     changes: [
@@ -320,6 +320,7 @@ export const SCREENS: readonly ScreenGuide[] = [
       { version: 7, items: ['Título com parte paga diretamente ao credor: aviso com o valor, "ao credor" abaixo do total pago e, no razão, o lançamento marcado "pago ao credor". O estorno desse pagamento tira o aviso.'] },
       { version: 8, items: ['No razão, o lançamento de pagamento tem "Ver pagamento", que abre a ficha do pagamento (para quem consulta pagamentos).'] },
       { version: 9, items: ['Aviso "Estorno em conferência" no título com pagamento ao credor estornado, com "Ver pagamento" para quem vê pagamentos: não cobre este valor até a liberação.'] },
+      { version: 10, items: ['Cancelar título pede o motivo padronizado (devolução do produto, pago ao credor, erro de cadastro, acordo com o credor, contestação procedente ou outro) além do detalhe; o motivo aparece ao lado da situação.'] },
     ],
   },
   {
@@ -366,11 +367,12 @@ export const SCREENS: readonly ScreenGuide[] = [
       { version: 19, items: ['Aba Títulos: o título com parte paga diretamente ao credor mostra o selo "Pago ao credor" ao lado do número.'] },
       { version: 20, items: ['O aviso de pagamento em aprovação diz por onde ele foi informado: pela integração do credor, pelo credor no portal ou por um usuário.'] },
       { version: 21, items: ['Aviso "Cobrança em conferência" no caso quando um pagamento ao credor foi estornado: não cobre este valor até a liberação; os títulos retidos têm o selo "Estorno em conferência".'] },
+      { version: 22, items: ['Abrir contestação: no motivo "Problema com produto ou serviço", informe o que o devedor pede (devolver, trocar, consertar ou abatimento), a nota fiscal, quando recebeu e o valor afetado; esses dados vão no pedido ao credor.'] },
     ],
   },
   {
     key: 'collection.case',
-    version: 19,
+    version: 20,
     path: '/cobranca/casos/:id',
     tourId: 'collection.station',
     changes: [
@@ -414,6 +416,7 @@ export const SCREENS: readonly ScreenGuide[] = [
       { version: 17, items: ['Mensagem (Alt + W): ao escolher o template, o primeiro nome do devedor e o nome do credor já vêm preenchidos, e a prévia acompanha o que você digita nos valores (o que ainda falta aparece entre colchetes, como [saldo]); se um valor não for aceito, o motivo aparece abaixo da prévia.'] },
       { version: 18, items: ['O aviso de pagamento em aprovação diz por onde ele foi informado: pela integração do credor, pelo credor no portal ou por um usuário.'] },
       { version: 19, items: ['Aviso "Cobrança em conferência" no caso quando um pagamento ao credor foi estornado: não cobre até o financeiro liberar; os títulos retidos têm o selo "Estorno em conferência".'] },
+      { version: 20, items: ['Abrir contestação: no motivo "Problema com produto ou serviço", informe o que o devedor pede (devolver, trocar, consertar ou abatimento), a nota fiscal, quando recebeu e o valor afetado; esses dados vão no pedido ao credor.'] },
     ],
   },
   {
@@ -503,7 +506,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'collection.dispute',
-    version: 4,
+    version: 5,
     path: '/cobranca/contestacoes/:id',
     tourId: 'collection.dispute',
     changes: [
@@ -527,6 +530,14 @@ export const SCREENS: readonly ScreenGuide[] = [
         version: 4,
         items: [
           'Com o portal do credor liberado, a pessoa do credor responde ao pedido pelo portal: a resposta aparece com a origem "Portal do credor" e os documentos passam pela verificação de segurança antes de virar evidência.',
+        ],
+      },
+      {
+        version: 5,
+        items: [
+          'Contestação de produto ou serviço: o resumo mostra o que o devedor pede, a nota fiscal, o recebimento e o valor afetado, com "Informar dados do produto" quando faltam.',
+          'Selo "Reincidente" quando a mesma empresa (inclusive filial) teve contestação de produto improcedente no mesmo credor nos últimos 90 dias, com o link para ela. É só um alerta: a análise segue normal.',
+          'A resposta do credor pode trazer o desfecho comercial (aceitou a devolução, troca ou conserto, abatimento, cancelamento ou recusa). Registrar o desfecho não resolve a contestação.',
         ],
       },
     ],
@@ -1322,7 +1333,17 @@ export const SCREENS: readonly ScreenGuide[] = [
     ],
   },
   { key: 'creditor.disputes', version: 1, path: '/credor/:slug/contestacoes' },
-  { key: 'creditor.dispute', version: 1, path: '/credor/:slug/contestacoes/:id' },
+  {
+    key: 'creditor.dispute',
+    version: 2,
+    path: '/credor/:slug/contestacoes/:id',
+    changes: [
+      {
+        version: 2,
+        items: ['Contestação de produto ou serviço: veja o que o devedor pede e os dados da compra, e diga na resposta o que você decide (aceitar a devolução, trocar ou consertar, dar abatimento, cancelar ou recusar).'],
+      },
+    ],
+  },
   { key: 'creditor.payments', version: 1, path: '/credor/:slug/pagamentos' },
   { key: 'creditor.activity', version: 1, path: '/credor/:slug/atividade' },
   { key: 'help.center', version: 1, path: '/ajuda' },

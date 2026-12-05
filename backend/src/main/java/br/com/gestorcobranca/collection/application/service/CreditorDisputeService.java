@@ -193,7 +193,8 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
                 "Este pedido já foi respondido ou cancelado");
         List<EvidenceUpload> uploads = documents == null ? List.of() : documents.stream()
                 .map(f -> new EvidenceUpload(f.fileName(), f.contentType(), f.size(), f.content())).toList();
-        channel.respond(d, new CreditorResponseCommand(command.position(), command.note(), request.getId(), null),
+        channel.respond(d, new CreditorResponseCommand(command.position(), command.note(), request.getId(), null,
+                        command.commercialOutcome(), command.outcomeAmount(), command.returnDueDate()),
                 uploads, CreditorResponseSource.CREDITOR_PORTAL);
         return detail(d);
     }
@@ -243,8 +244,15 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
                         .filter(DisputeDocumentQuarantine::isPending).count(),
                 (int) quarantined.stream().filter(q -> r.getId().equals(q.getCreditorResponseId()))
                         .filter(q -> q.getStatus() == DisputeDocumentQuarantine.Status.INFECTED
-                                || q.getStatus() == DisputeDocumentQuarantine.Status.FAILED).count())).toList();
-        return new CreditorDisputeDetail(summary(d, ofDispute, answers, today), titles, requestItems, responseItems);
+                                || q.getStatus() == DisputeDocumentQuarantine.Status.FAILED).count(),
+                r.getCommercialOutcome() == null ? null : r.getCommercialOutcome().name(),
+                CollectionViews.amount(r.getOutcomeAmount()), r.getReturnDueDate())).toList();
+        // só os dados estruturados da alegação de produto: o relato livre do devedor nunca vai ao credor por aqui
+        var claim = CollectionViews.product(d);
+        CreditorProductClaim product = claim == null ? null : new CreditorProductClaim(claim.invoiceNumber(),
+                claim.receivedOn(), claim.request(), claim.affectedAmount());
+        return new CreditorDisputeDetail(summary(d, ofDispute, answers, today), titles, requestItems, responseItems,
+                product);
     }
 
     /** Documentos que o credor pode baixar: os enviados nos pedidos e os trazidos pelas respostas do credor. */

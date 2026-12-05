@@ -2,7 +2,7 @@
  * Regras de tela das contestações (funções puras, testadas em `dispute.rules.spec.ts`). As decisões são do servidor;
  * aqui só se escolhe o que mostrar e para onde levar o usuário.
  */
-import { AdjustmentAction, DisputeFilter, DisputeOutcome, DisputeType, DisputeView } from '../data/collection.models';
+import { AdjustmentAction, DisputeFilter, DisputeOutcome, DisputeType, DisputeView, CreditorResponseView } from '../data/collection.models';
 import { daysBetween } from '../data/collection.rules';
 import { DISPUTE_TYPE_LABELS } from '../data/collection.labels';
 import { UrlCodec, UrlCodecs, urlParam } from '../../../shared/data/url-state';
@@ -161,7 +161,20 @@ export type AdjustmentShortcut =
   | { kind: 'title'; titleId: string; queryParams: Record<string, string> }
   | { kind: 'payment'; titleIds: string[] };
 
-export function adjustmentShortcut(action: AdjustmentAction, titleIds: string[], protocol: string, disputeId: string): AdjustmentShortcut | null {
+/**
+ * Motivo padronizado sugerido no cancelamento vindo da contestação: o desfecho comercial mais recente do credor decide
+ * (devolução aceita → devolução do produto); nos demais casos, contestação procedente.
+ */
+export function cancellationCodeFor(responses: readonly CreditorResponseView[]): string {
+  const latest = [...responses].filter((r) => r.commercialOutcome).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))[0];
+  if (latest?.commercialOutcome === 'RETURN_ACCEPTED') {
+    return 'PRODUCT_RETURN';
+  }
+  return 'DISPUTE_UPHELD';
+}
+
+export function adjustmentShortcut(action: AdjustmentAction, titleIds: string[], protocol: string, disputeId: string,
+                                   cancellationCode = 'DISPUTE_UPHELD'): AdjustmentShortcut | null {
   if (!titleIds.length) {
     return null;
   }
@@ -173,7 +186,7 @@ export function adjustmentShortcut(action: AdjustmentAction, titleIds: string[],
     kind: 'title',
     titleId: titleIds[0],
     // corrigir o valor: abre a correção manual vinculada à contestação (decisão 811)
-    queryParams: action === 'CANCEL_TITLES' ? { acao: 'cancelar', motivo } : { acao: 'corrigir-valor', contestacao: disputeId, motivo },
+    queryParams: action === 'CANCEL_TITLES' ? { acao: 'cancelar', motivo, codigo: cancellationCode } : { acao: 'corrigir-valor', contestacao: disputeId, motivo },
   };
 }
 

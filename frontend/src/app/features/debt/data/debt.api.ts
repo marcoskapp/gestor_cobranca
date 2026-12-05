@@ -37,6 +37,7 @@ import {
   TitleView,
   UpdateContactRequest,
   UpdateDebtorRequest,
+  CancellationReason,
 } from './debt.models';
 
 /**
@@ -287,8 +288,8 @@ export class TitlesApi {
     return this.http.post<TitleView>(`${this.base}/${id}/reactivate`, null);
   }
 
-  cancel(id: string, reason: string): Observable<TitleView> {
-    return this.http.post<TitleView>(`${this.base}/${id}/cancel`, { reason });
+  cancel(id: string, reason: string, reasonCode: CancellationReason | null = null): Observable<TitleView> {
+    return this.http.post<TitleView>(`${this.base}/${id}/cancel`, { reasonCode, reason });
   }
 
   returnToCreditor(titleIds: string[], reason: string): Observable<TitleView[]> {

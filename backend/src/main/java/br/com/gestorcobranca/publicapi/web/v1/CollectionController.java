@@ -19,6 +19,7 @@ import br.com.gestorcobranca.publicapi.web.v1.PublicApiSupport.ListResponse;
 import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
 import br.com.gestorcobranca.shared.web.ApiPaths;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -176,7 +177,7 @@ class CollectionController {
                                 HttpServletRequest http) {
         ownDispute(id);
         CreditorResponseDto dto = CreditorResponseDto.of(disputes.registerCreditorResponse(id,
-                new CreditorResponseCommand(r.position(), r.note(), r.requestId(), null), java.util.List.of()));
+                r.toCommand(), java.util.List.of()));
         UsageRecords.add(http, 1);
         return dto;
     }
@@ -213,7 +214,7 @@ class CollectionController {
             }
         }
         CreditorResponseDto dto = CreditorResponseDto.of(disputes.registerCreditorResponse(id,
-                new CreditorResponseCommand(r.position(), r.note(), r.requestId(), null), uploads));
+                r.toCommand(), uploads));
         UsageRecords.add(http, 1);
         return dto;
     }
@@ -235,7 +236,26 @@ class CollectionController {
     }
 
     record CreditorResponseRequest(@NotBlank @Pattern(regexp = "CONFIRMS_DEBT|ACCEPTS_CLAIM|PARTIAL|INFORMATION") String position,
-                                   @NotBlank @Size(max = 4000) String note, UUID requestId) {
+                                   @NotBlank @Size(max = 4000) String note, UUID requestId,
+                                   @Schema(description = "Desfecho comercial, só na contestação PRODUCT_OR_SERVICE (opcional): "
+                                           + "REFUSED (recusa; com CONFIRMS_DEBT), RETURN_ACCEPTED (aceita a devolução; com "
+                                           + "ACCEPTS_CLAIM), EXCHANGE_OR_REPAIR (troca ou reparo; com ACCEPTS_CLAIM ou PARTIAL), "
+                                           + "DISCOUNT (abatimento; com PARTIAL e outcomeAmount) ou CANCELLATION (cancelamento "
+                                           + "ou nota de crédito; com ACCEPTS_CLAIM). Nunca resolve a contestação.")
+                                   @Pattern(regexp = "REFUSED|RETURN_ACCEPTED|EXCHANGE_OR_REPAIR|DISCOUNT|CANCELLATION")
+                                   String commercialOutcome,
+                                   @Schema(description = "Valor do abatimento (só com DISCOUNT), até o valor contestado")
+                                   @jakarta.validation.constraints.Positive
+                                   @jakarta.validation.constraints.Digits(integer = 13, fraction = 2)
+                                   java.math.BigDecimal outcomeAmount,
+                                   @Schema(description = "Prazo para o devedor devolver o produto (opcional, só com "
+                                           + "RETURN_ACCEPTED): depois de hoje e até 365 dias")
+                                   LocalDate returnDueDate) {
+
+        CreditorResponseCommand toCommand() {
+            return new CreditorResponseCommand(position, note, requestId, null, commercialOutcome, outcomeAmount,
+                    returnDueDate);
+        }
     }
 
     record OpenDisputeRequest(@NotNull UUID caseId, @Size(max = 500) Set<UUID> titleIds,

@@ -83,6 +83,11 @@ public class DebtTitle extends TenantScopedEntity {
     @Column(name = "status_reason", length = REASON_MAX)
     private String statusReason;
 
+    /** Motivo padronizado do cancelamento (decisão 1856); nulo = cancelamento sem código ou outro status. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cancellation_reason_code", length = 30)
+    private CancellationReason cancellationReasonCode;
+
     @Column(name = "dispute_blocked", nullable = false)
     private boolean disputeBlocked;
 
@@ -369,7 +374,18 @@ public class DebtTitle extends TenantScopedEntity {
 
     /** @return status anterior */
     public TitleStatus cancel(String reason) {
-        return manualTransition(TitleStatus.CANCELLED, requiredReason(reason));
+        return cancel(null, reason);
+    }
+
+    /** @param code motivo padronizado (nulo = sem código: integração e chamadas antigas) @return status anterior */
+    public TitleStatus cancel(CancellationReason code, String reason) {
+        TitleStatus previous = manualTransition(TitleStatus.CANCELLED, requiredReason(reason));
+        this.cancellationReasonCode = code;
+        return previous;
+    }
+
+    public CancellationReason getCancellationReasonCode() {
+        return cancellationReasonCode;
     }
 
     /** Devolução ao credor. A titularidade é encerrada pelo caso de uso. @return status anterior */

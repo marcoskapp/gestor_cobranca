@@ -29,6 +29,10 @@ import org.springframework.web.bind.annotation.RestController;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Digits;
 
 /**
  * Respostas do credor recebidas por e-mail na contestação: lista, confirmação da posição, descarte, quarentena da
@@ -57,7 +61,8 @@ class DisputeMailReplyController {
     @PreAuthorize(WORK)
     CreditorResponseView confirm(@PathVariable UUID id, @PathVariable UUID replyId,
                                  @Valid @RequestBody ConfirmRequest request) {
-        return replies.confirm(id, replyId, new ConfirmCommand(request.position(), request.note()));
+        return replies.confirm(id, replyId, new ConfirmCommand(request.position(), request.note(),
+                request.commercialOutcome(), request.outcomeAmount(), request.returnDueDate()));
     }
 
     @PostMapping("/disputes/{id}/mail-replies/{replyId}/dismiss")
@@ -95,7 +100,11 @@ class DisputeMailReplyController {
     }
 
     record ConfirmRequest(@NotBlank @Pattern(regexp = "CONFIRMS_DEBT|ACCEPTS_CLAIM|PARTIAL|INFORMATION") String position,
-                          @NotBlank @Size(max = 4000) String note) {
+                          @NotBlank @Size(max = 4000) String note,
+                          @Pattern(regexp = "REFUSED|RETURN_ACCEPTED|EXCHANGE_OR_REPAIR|DISCOUNT|CANCELLATION") String commercialOutcome,
+                          @Positive @Digits(integer = 13, fraction = 2)
+                          BigDecimal outcomeAmount,
+                          LocalDate returnDueDate) {
     }
 
     record NoteRequest(@NotBlank @Size(max = 2000) String note) {

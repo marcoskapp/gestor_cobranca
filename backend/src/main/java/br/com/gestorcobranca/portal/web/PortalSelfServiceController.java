@@ -10,6 +10,7 @@ import br.com.gestorcobranca.portal.application.port.in.PortalSelfServiceUseCase
 import br.com.gestorcobranca.portal.application.port.in.PortalSelfServiceUseCases.DeclareRepresentativeCommand;
 import br.com.gestorcobranca.portal.application.port.in.PortalSelfServiceUseCases.RepresentativeView;
 import br.com.gestorcobranca.portal.application.port.in.PortalSelfServiceUseCases.OffersView;
+import br.com.gestorcobranca.portal.application.port.in.PortalSelfServiceUseCases.ProductClaimCommand;
 import br.com.gestorcobranca.portal.application.port.in.PortalSelfServiceUseCases.PixView;
 import br.com.gestorcobranca.portal.application.port.in.PortalSelfServiceUseCases.ServiceRequestCommand;
 import br.com.gestorcobranca.portal.application.port.in.PortalSelfServiceUseCases.ServiceRequestView;
@@ -46,6 +47,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Pattern;
 
 /**
  * API do devedor autenticado no portal ({@code /api/portal/v1/me}, token do portal, ator
@@ -83,7 +87,14 @@ class PortalSelfServiceController {
     }
 
     record ServiceRequestBody(@NotBlank @Size(max = 20) String reason, @NotBlank @Size(max = 20) String preferredChannel,
-                              UUID portfolioId, @Size(max = 500) String note, @Size(max = 20) String disputeType) {
+                              UUID portfolioId, @Size(max = 500) String note, @Size(max = 20) String disputeType,
+                              @Valid ProductClaimBody product) {
+    }
+
+    record ProductClaimBody(@Size(max = 60) String invoiceNumber, LocalDate receivedOn,
+                            @Size(max = 20) @Pattern(regexp = "RETURN|EXCHANGE|REPAIR|DISCOUNT") String request,
+                            @Positive
+                            @Digits(integer = 13, fraction = 2) BigDecimal amount) {
     }
 
     @GetMapping("/session")
@@ -182,7 +193,9 @@ class PortalSelfServiceController {
     ResponseEntity<ServiceRequestView> requestService(@Valid @RequestBody ServiceRequestBody body) {
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
                 .body(selfService.requestService(new ServiceRequestCommand(body.reason(), body.preferredChannel(),
-                        body.portfolioId(), body.note(), body.disputeType())));
+                        body.portfolioId(), body.note(), body.disputeType(),
+                        body.product() == null ? null : new ProductClaimCommand(body.product().invoiceNumber(),
+                                body.product().receivedOn(), body.product().request(), body.product().amount()))));
     }
 
     @GetMapping("/service-requests")

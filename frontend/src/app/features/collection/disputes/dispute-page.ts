@@ -24,6 +24,7 @@ import { PaymentLauncher } from '../../payment/data/payment-launcher';
 import { DisputesApi } from '../data/collection.api';
 import {
   ADJUSTMENT_ACTION_LABELS,
+  COMMERCIAL_OUTCOME_LABELS,
   CREDITOR_POSITION_LABELS,
   DEADLINE_SOURCE_LABELS,
   DISPUTE_ASSIGNMENT_MODE_LABELS,
@@ -33,6 +34,7 @@ import {
   MAIL_PURPOSE_LABELS,
   MAIL_STATUS_LABELS,
   NOTICE_CHANNEL_LABELS,
+  PRODUCT_REQUEST_LABELS,
 } from '../data/collection.labels';
 import { CreditorResponseView, DisputeDetail, DisputeView, EvidenceView } from '../data/collection.models';
 import { daysBetween, zonedNow } from '../data/collection.rules';
@@ -44,17 +46,19 @@ import {
   CreditorResponseData,
   CreditorResponseDialog,
   DebtorNoticeData,
+  ProductClaimData,
+  ProductClaimDialog,
   DebtorNoticeDialog,
   ResolveDisputeData,
   ResolveDisputeDialog,
 } from './dispute-dialogs';
 import { DisputeMailReplies, DisputeMailRepliesSource } from './dispute-mail-replies';
-import { adjustmentShortcut, canWorkDispute, disputeActions, dueTone, isPending, nearestDue, protocolOf } from './dispute.rules';
+import { adjustmentShortcut, canWorkDispute, cancellationCodeFor, disputeActions, dueTone, isPending, nearestDue, protocolOf } from './dispute.rules';
 
 /** Resposta registrada do credor (pela API, por e-mail confirmado ou registrada à mão), no fio do pedido. */
 @Component({
   selector: 'app-creditor-response',
-  imports: [AppDatePipe],
+  imports: [AppDatePipe, Amount],
   template: `
     <header class="dp-thread__head">
       <strong>Resposta do credor</strong>
@@ -64,6 +68,18 @@ import { adjustmentShortcut, canWorkDispute, disputeActions, dueTone, isPending,
     <dl class="app-definition-list dp-meta">
       <dt>Origem</dt>
       <dd>{{ origin() }}</dd>
+      @if (response().commercialOutcome; as outcome) {
+        <dt>Desfecho</dt>
+        <dd>
+          {{ outcomeLabels[outcome] }}
+          @if (response().outcomeAmount !== null) {
+            · <app-amount [value]="response().outcomeAmount" />
+          }
+          @if (response().returnDueDate) {
+            · devolver até {{ response().returnDueDate | appDate: 'date' }}
+          }
+        </dd>
+      }
       @if (response().evidenceIds.length || response().documentsInVerification || response().documentsRejected) {
         <dt>Documentos</dt>
         <dd>
@@ -109,6 +125,7 @@ import { adjustmentShortcut, canWorkDispute, disputeActions, dueTone, isPending,
 })
 export class CreditorResponseCard {
   readonly response = input.required<CreditorResponseView>();
+  protected readonly outcomeLabels = COMMERCIAL_OUTCOME_LABELS;
   protected readonly positionLabel = computed(() => CREDITOR_POSITION_LABELS[this.response().position]);
   protected readonly origin = computed(() => {
     const r = this.response();
@@ -237,6 +254,38 @@ export class CreditorResponseCard {
                 <dt>Valor contestado</dt>
                 <dd><app-amount [value]="d.disputedAmount" /></dd>
               }
+              @if (d.type === 'PRODUCT_OR_SERVICE') {
+                <dt>Produto</dt>
+                <dd data-tour="dispute-product">
+                  @if (d.product; as p) {
+                    <div>O devedor pede: {{ productRequests[p.request] }}</div>
+                    @if (p.invoiceNumber) {
+                      <div>Nota fiscal: <span class="app-mono">{{ p.invoiceNumber }}</span></div>
+                    }
+                    @if (p.receivedOn) {
+                      <div>Recebido em: {{ p.receivedOn | appDate: 'date' }}</div>
+                    }
+                    @if (p.affectedAmount !== null) {
+                      <div>Valor afetado: <app-amount [value]="p.affectedAmount" /></div>
+                    }
+                  } @else {
+                    <span class="app-muted">Dados do produto não informados.</span>
+                  }
+                  @if (d.repeatOfDisputeId) {
+                    <div class="mt-1">
+                      <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle">Reincidente</span>
+                      <a class="ms-1" [routerLink]="['/cobranca/contestacoes', d.repeatOfDisputeId]">ver a contestação improcedente anterior</a>
+                      <div class="app-muted">Mesma empresa, mesmo credor, nos últimos 90 dias. Só alerta: siga a análise normal.</div>
+                    </div>
+                  }
+                  @if (pending() && workable()) {
+                    <button class="btn btn-sm btn-outline-secondary mt-2" type="button" (click)="editProduct(d)">
+                      <app-icon name="pencil" />
+                      {{ d.product ? 'Corrigir dados do produto' : 'Informar dados do produto' }}
+                    </button>
+                  }
+                </dd>
+              }
               <dt>Descrição</dt>
               <dd class="dp-pre">{{ d.description || '—' }}</dd>
             </dl>
@@ -349,7 +398,7 @@ export class CreditorResponseCard {
                   @for (resp of responsesTo(v, r.id); track resp.id) {
                     <app-creditor-response class="dp-reply" [response]="resp" />
                   }
-                  <app-dispute-mail-replies [disputeId]="d.id" [requestIds]="[r.id]" [workable]="workable()" [canManage]="canManage()" [canWork]="canWork()" (changed)="reload()" />
+                  <app-dispute-mail-replies [disputeId]="d.id" [requestIds]="[r.id]" [workable]="workable()" [canManage]="canManage()" [canWork]="canWork()" [productDispute]="d.type === 'PRODUCT_OR_SERVICE'" (changed)="reload()" />
                 </div>
               </article>
             } @empty {
@@ -359,7 +408,7 @@ export class CreditorResponseCard {
             @for (resp of responsesTo(v, null); track resp.id) {
               <app-creditor-response class="dp-reply" [response]="resp" />
             }
-            <app-dispute-mail-replies class="dp-replies-rest" [disputeId]="d.id" [excludeRequestIds]="requestIdList()" [workable]="workable()" [canManage]="canManage()" [canWork]="canWork()" (changed)="reload()" />
+            <app-dispute-mail-replies class="dp-replies-rest" [disputeId]="d.id" [excludeRequestIds]="requestIdList()" [workable]="workable()" [canManage]="canManage()" [canWork]="canWork()" [productDispute]="d.type === 'PRODUCT_OR_SERVICE'" (changed)="reload()" />
 
           </section>
 
@@ -585,6 +634,7 @@ export class DisputePage {
   private readonly breadcrumbs = inject(BreadcrumbService);
 
   protected readonly types = DISPUTE_TYPE_LABELS;
+  protected readonly productRequests = PRODUCT_REQUEST_LABELS;
   protected readonly origins = DISPUTE_ORIGIN_LABELS;
   protected readonly outcomes = DISPUTE_OUTCOME_LABELS;
   protected readonly deadlineSources = DEADLINE_SOURCE_LABELS;
@@ -698,9 +748,16 @@ export class DisputePage {
   protected creditorResponse(v: DisputeDetail): void {
     const open = v.creditorRequests.filter((r) => r.status === 'SENT' || r.status === 'QUEUED' || r.status === 'FAILED');
     this.dialog
-      .open<CreditorResponseDialog, CreditorResponseData, unknown>(CreditorResponseDialog, { data: { disputeId: v.dispute.id, requests: open } })
+      .open<CreditorResponseDialog, CreditorResponseData, unknown>(CreditorResponseDialog, { data: { disputeId: v.dispute.id, requests: open, productDispute: v.dispute.type === 'PRODUCT_OR_SERVICE' } })
       .afterClosed()
       .subscribe((r) => r && this.reload());
+  }
+
+  protected editProduct(d: DisputeView): void {
+    this.dialog
+      .open<ProductClaimDialog, ProductClaimData, DisputeView>(ProductClaimDialog, { data: { dispute: d } })
+      .afterClosed()
+      .subscribe((updated) => updated && this.reload());
   }
 
   protected resolve(d: DisputeView): void {
@@ -755,7 +812,9 @@ export class DisputePage {
 
   /** Atalho para o fluxo existente; a pendência é concluída pelo servidor quando o efeito aparece no título. */
   protected adjust(d: DisputeView): void {
-    const shortcut = d.adjustmentAction ? adjustmentShortcut(d.adjustmentAction, d.titleIds, this.protocol(), d.id) : null;
+    const shortcut = d.adjustmentAction
+      ? adjustmentShortcut(d.adjustmentAction, d.titleIds, this.protocol(), d.id, cancellationCodeFor(this.detail.value()?.creditorResponses ?? []))
+      : null;
     if (!shortcut) {
       return;
     }

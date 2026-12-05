@@ -59,6 +59,8 @@ import {
   TabulationRequest,
   TabulationView,
   TaskView,
+  CommercialOutcomeFields,
+  ProductClaimView,
 } from './collection.models';
 
 const BASE = `${API_V1}/collection`;
@@ -358,6 +360,11 @@ export class DisputesApi {
     return this.http.post<CreditorRequestView>(`${BASE}/disputes/${id}/creditor-requests`, request);
   }
 
+  /** Dados da alegação de produto ou serviço (nota fiscal, recebimento, pedido do devedor e valor afetado). */
+  recordProductClaim(id: string, product: ProductClaimView): Observable<DisputeView> {
+    return this.http.put<DisputeView>(`${BASE}/disputes/${id}/product-claim`, product);
+  }
+
   /** Resposta do credor com os documentos recebidos (multipart: `response` em JSON + `files`). */
   registerCreditorResponse(id: string, request: CreditorResponseRequest, files: File[]): Observable<CreditorResponseView> {
     const body = new FormData();
@@ -402,8 +409,9 @@ export class DisputesApi {
     return this.http.get<MailReplyView[]>(`${BASE}/disputes/${id}/mail-replies`);
   }
 
-  confirmMailReply(id: string, replyId: string, position: CreditorPosition, note: string): Observable<CreditorResponseView> {
-    return this.http.post<CreditorResponseView>(`${BASE}/disputes/${id}/mail-replies/${replyId}/confirm`, { position, note });
+  confirmMailReply(id: string, replyId: string, position: CreditorPosition, note: string,
+                   outcome?: Partial<CommercialOutcomeFields>): Observable<CreditorResponseView> {
+    return this.http.post<CreditorResponseView>(`${BASE}/disputes/${id}/mail-replies/${replyId}/confirm`, { position, note, ...outcome });
   }
 
   dismissMailReply(id: string, replyId: string, note: string): Observable<MailReplyView> {

@@ -108,7 +108,7 @@ export { toDisputeFilter } from './dispute.rules';
           }
           <option value="none">Sem responsável</option>
           @if (canManage()) {
-            <option value="supervision">Sem responsável ou vencidas</option>
+            <option value="supervision">Sem responsável, vencidas ou reincidentes</option>
           }
         </select>
       </app-field>
@@ -166,6 +166,9 @@ export { toDisputeFilter } from './dispute.rules';
       </ng-template>
       <ng-template appCell="type" [appCellOf]="query.rows()" let-d>
         <a [routerLink]="['/cobranca/contestacoes', d.id]">{{ types[d.type] }}</a>
+        @if (d.repeatOfDisputeId) {
+          <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1">Reincidente</span>
+        }
         <div class="app-muted">{{ origins[d.origin] }} · {{ d.openedAt | appDate: 'date' }}</div>
       </ng-template>
       <ng-template appCell="debtor" [appCellOf]="query.rows()" let-d>

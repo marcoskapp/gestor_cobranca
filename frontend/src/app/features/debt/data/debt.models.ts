@@ -214,7 +214,11 @@ export interface TitleView {
   importBatchId: string | null;
   /** Parte de `paidTotal` paga diretamente ao credor (positiva = selo "Pago ao credor"). */
   creditorPaidTotal: Amount;
+  /** Motivo padronizado do cancelamento (só com a situação cancelada; nulo nos cancelamentos antigos). */
+  cancellationReasonCode?: CancellationReason | null;
 }
+
+export type CancellationReason = 'PRODUCT_RETURN' | 'PAID_TO_CREDITOR' | 'REGISTRATION_ERROR' | 'CREDITOR_AGREEMENT' | 'DISPUTE_UPHELD' | 'OTHER';
 
 export interface TitleFilter {
   creditorId?: string | null;

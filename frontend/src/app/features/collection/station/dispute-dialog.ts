@@ -1,4 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { NgbInputDatepicker } from '@ng-bootstrap/ng-bootstrap';
 import { catchError, concatMap, finalize, from, map, of, toArray } from 'rxjs';
@@ -18,6 +19,7 @@ import { DisputesApi } from '../data/collection.api';
 import { DISPUTE_ORIGIN_LABELS, DISPUTE_TYPE_LABELS } from '../data/collection.labels';
 import { DisputeOrigin, DisputeType, DisputeView, SheetTitle } from '../data/collection.models';
 import { zonedNow } from '../data/collection.rules';
+import { ProductClaimFields, productClaimGroup, toProductClaim } from '../disputes/product-claim-fields';
 
 export interface DisputeDialogData {
   caseId: string;
@@ -37,7 +39,7 @@ const MAX_FILES = 20;
  */
 @Component({
   selector: 'app-dispute-dialog',
-  imports: [ReactiveFormsModule, NgbInputDatepicker, Amount, AppDatePipe, Icon, ...DIALOG_DIRECTIVES, ...FORM_FIELD],
+  imports: [ReactiveFormsModule, NgbInputDatepicker, Amount, AppDatePipe, Icon, ProductClaimFields, ...DIALOG_DIRECTIVES, ...FORM_FIELD],
   host: { class: 'd-flex flex-column overflow-hidden' },
   template: `
     <div class="modal-header">
@@ -87,6 +89,9 @@ const MAX_FILES = 20;
               }
             </select>
           </app-field>
+          @if (isProduct()) {
+            <app-product-claim-fields class="col-12" [group]="product" [requestRequired]="false" />
+          }
           <app-field
             class="col-12"
             label="Descrição"
@@ -196,6 +201,9 @@ export class DisputeDialog {
     responseDueDate: this.fb.control<string | null>(null),
     blocksCollection: [true],
   });
+  /** Alegação de produto ou serviço: só conta (e só valida) no motivo PRODUCT_OR_SERVICE. */
+  protected readonly product = productClaimGroup(null, false);
+  protected readonly isProduct = toSignal(this.form.controls.type.valueChanges.pipe(map((t) => t === 'PRODUCT_OR_SERVICE')), { initialValue: false });
 
   protected toggle(id: string, on: boolean): void {
     this.selected.update((s) => {
@@ -227,8 +235,10 @@ export class DisputeDialog {
   }
 
   protected save(): void {
-    if (this.form.invalid || this.saving()) {
+    const productInvalid = this.isProduct() && this.product.invalid;
+    if (this.form.invalid || productInvalid || this.saving()) {
       this.form.markAllAsTouched();
+      this.product.markAllAsTouched();
       return;
     }
     const v = this.form.getRawValue();
@@ -242,6 +252,7 @@ export class DisputeDialog {
         description: v.description.trim(),
         blocksCollection: v.blocksCollection,
         responseDueDate: v.responseDueDate || null,
+        product: this.isProduct() ? toProductClaim(this.product) : null,
       })
       .pipe(finalize(() => this.saving.set(false)))
       .subscribe({

@@ -36,6 +36,8 @@ import {
   NoticeChannel,
 } from '../data/collection.models';
 import { addDays, zonedNow } from '../data/collection.rules';
+import { ProductClaimFields, productClaimGroup, toProductClaim } from './product-claim-fields';
+import { CommercialOutcomeFieldset, commercialOutcomeGroup, toCommercialOutcome } from './commercial-outcome-fields';
 import { suggestedAdjustment, unresolvedPlaceholders } from './dispute.rules';
 
 const TEXT_MAX = 8000;
@@ -398,12 +400,14 @@ export class CreditorRequestDialog {
 export interface CreditorResponseData {
   disputeId: string;
   requests: CreditorRequestView[];
+  /** Contestação de produto ou serviço: pede também o desfecho comercial. */
+  productDispute?: boolean;
 }
 
 /** Resposta do credor recebida por e-mail ou outro canal, com os documentos enviados por ele. */
 @Component({
   selector: 'app-creditor-response-dialog',
-  imports: [ReactiveFormsModule, AppDatePipe, Icon, ...DIALOG_DIRECTIVES, ...FORM_FIELD],
+  imports: [ReactiveFormsModule, AppDatePipe, Icon, CommercialOutcomeFieldset, ...DIALOG_DIRECTIVES, ...FORM_FIELD],
   host: { class: 'd-flex flex-column overflow-hidden' },
   template: `
     <div class="modal-header">
@@ -423,6 +427,9 @@ export interface CreditorResponseData {
             }
           </select>
         </app-field>
+        @if (data.productDispute) {
+          <app-commercial-outcome-fields class="d-block" [group]="outcome" [position]="position()" />
+        }
         @if (data.requests.length) {
           <app-field class="mb-3" label="Pedido respondido">
             <select appInput formControlName="requestId">
@@ -469,6 +476,8 @@ export class CreditorResponseDialog {
     requestId: [''],
     note: ['', [AppValidators.notBlank, Validators.maxLength(NOTE_MAX)]],
   });
+  protected readonly outcome = commercialOutcomeGroup();
+  protected readonly position = toSignal(this.form.controls.position.valueChanges, { initialValue: this.form.controls.position.value });
 
   protected pick(list: FileList | null): void {
     for (const f of Array.from(list ?? [])) {
@@ -482,19 +491,84 @@ export class CreditorResponseDialog {
   }
 
   protected save(): void {
-    if (this.form.invalid) {
+    const v = this.form.getRawValue();
+    const outcome = this.data.productDispute ? toCommercialOutcome(this.outcome, v.position) : null;
+    if (this.form.invalid || (outcome?.commercialOutcome === 'DISCOUNT' && !outcome.outcomeAmount)) {
       this.form.markAllAsTouched();
+      this.outcome.markAllAsTouched();
       return;
     }
-    const v = this.form.getRawValue();
     this.busy.set(true);
     this.api
-      .registerCreditorResponse(this.data.disputeId, { position: v.position as CreditorPosition, note: v.note.trim(), requestId: v.requestId || null, receivedAt: null }, [...this.files()])
+      .registerCreditorResponse(
+        this.data.disputeId,
+        { position: v.position as CreditorPosition, note: v.note.trim(), requestId: v.requestId || null, receivedAt: null, ...outcome },
+        [...this.files()],
+      )
       .pipe(finalize(() => this.busy.set(false)))
       .subscribe({
         next: (r) => {
           this.notifications.success('Resposta do credor registrada.');
           this.ref.close(r);
+        },
+        error: (e) => this.error.set(userMessage(toApiError(e))),
+      });
+  }
+}
+
+// =================================================================== dados do produto
+
+export interface ProductClaimData {
+  dispute: DisputeView;
+}
+
+/** Informa ou corrige os dados da alegação de produto ou serviço (ex.: contestação aberta pela tabulação). */
+@Component({
+  selector: 'app-product-claim-dialog',
+  imports: [ReactiveFormsModule, Icon, ProductClaimFields, ...DIALOG_DIRECTIVES],
+  host: { class: 'd-flex flex-column overflow-hidden' },
+  template: `
+    <div class="modal-header">
+      <h2 appDialogTitle class="h5 mb-0">Dados do produto ou serviço</h2>
+      <button type="button" class="btn-close" aria-label="Fechar" appDialogClose></button>
+    </div>
+    <form class="d-flex flex-column overflow-hidden" [formGroup]="group" (ngSubmit)="save()" novalidate>
+      <div class="modal-body">
+        @if (error()) {
+          <div class="alert alert-danger d-flex gap-2" role="alert"><app-icon name="exclamation-circle" /><span>{{ error() }}</span></div>
+        }
+        <app-product-claim-fields [group]="group" />
+        <p class="app-muted mt-3 mb-0">Os dados vão no próximo pedido ao credor. O relato do devedor continua na descrição.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-link" appDialogClose>Cancelar</button>
+        <button type="submit" class="btn btn-primary" [disabled]="busy()">Salvar</button>
+      </div>
+    </form>
+  `,
+})
+export class ProductClaimDialog {
+  protected readonly data = inject<ProductClaimData>(DIALOG_DATA);
+  private readonly ref = inject<DialogRef<DisputeView>>(DialogRef);
+  private readonly api = inject(DisputesApi);
+  private readonly notifications = inject(NotificationService);
+  protected readonly group = productClaimGroup(this.data.dispute.product);
+  protected readonly busy = signal(false);
+  protected readonly error = signal<string | null>(null);
+
+  protected save(): void {
+    if (this.group.invalid) {
+      this.group.markAllAsTouched();
+      return;
+    }
+    this.busy.set(true);
+    this.api
+      .recordProductClaim(this.data.dispute.id, toProductClaim(this.group)!)
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: (d) => {
+          this.notifications.success('Dados do produto salvos.');
+          this.ref.close(d);
         },
         error: (e) => this.error.set(userMessage(toApiError(e))),
       });

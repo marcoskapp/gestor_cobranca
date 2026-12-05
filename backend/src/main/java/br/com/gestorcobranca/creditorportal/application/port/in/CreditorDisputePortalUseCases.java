@@ -38,16 +38,33 @@ public interface CreditorDisputePortalUseCases {
                        boolean overdue, String subject, String body, List<DocumentItem> documents) {
     }
 
-    /** @param origin CREDITOR_PORTAL, INTEGRATION ou AGENCY; @param note só a escrita no portal */
+    /**
+     * @param origin            CREDITOR_PORTAL, INTEGRATION ou AGENCY
+     * @param note              só a escrita no portal
+     * @param commercialOutcome desfecho comercial (contestação de produto): REFUSED, RETURN_ACCEPTED,
+     *                          EXCHANGE_OR_REPAIR, DISCOUNT ou CANCELLATION; nulo = não informado
+     */
     record ResponseItem(UUID id, UUID requestId, String position, String origin, String note, Instant receivedAt,
-                        List<DocumentItem> documents, int documentsInVerification, int documentsRejected) {
+                        List<DocumentItem> documents, int documentsInVerification, int documentsRejected,
+                        String commercialOutcome, BigDecimal outcomeAmount, LocalDate returnDueDate) {
     }
 
+    /** @param product dados estruturados da alegação de produto (nunca o relato do devedor); nulo = outro tipo */
     record DisputeDetail(DisputeItem dispute, List<TitleItem> titles, List<RequestItem> requests,
-                         List<ResponseItem> responses) {
+                         List<ResponseItem> responses, ProductClaimItem product) {
     }
 
-    record RespondCommand(UUID requestId, String position, String note) {
+    /** @param request RETURN, EXCHANGE, REPAIR ou DISCOUNT */
+    record ProductClaimItem(String invoiceNumber, LocalDate receivedOn, String request, BigDecimal affectedAmount) {
+    }
+
+    /** Desfecho comercial só na contestação de produto ou serviço (mesmas regras da assessoria). */
+    record RespondCommand(UUID requestId, String position, String note, String commercialOutcome,
+                          BigDecimal outcomeAmount, LocalDate returnDueDate) {
+
+        public RespondCommand(UUID requestId, String position, String note) {
+            this(requestId, position, note, null, null, null);
+        }
     }
 
     record Upload(String fileName, String contentType, long size, InputStream content) {
