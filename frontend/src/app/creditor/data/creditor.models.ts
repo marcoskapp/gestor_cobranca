@@ -268,7 +268,8 @@ export type CreditorActivityAction =
   | 'PASSWORD_CHANGED'
   | 'MFA_ENROLLED'
   | 'FILE_DOWNLOADED'
-  | 'FILE_EXPORTED';
+  | 'FILE_EXPORTED'
+  | 'DISPUTE_RETURN_REPORTED';
 export type CreditorActivityReference = 'STATEMENT' | 'DISPUTE' | 'PAYMENT' | 'STATEMENT_FILE' | 'DISPUTE_DOCUMENT';
 
 export interface CreditorActivityItem {
@@ -381,7 +382,27 @@ export interface CreditorProductReturn {
   dueDate: string;
   overdue: boolean;
   receivedOn: string | null;
+  /** Declaração de recebimento mais recente do credor (fase C1); nula = nenhuma. */
+  report: CreditorReturnReport | null;
 }
+
+export type CreditorReturnReportOutcome = 'RECEIVED' | 'NOT_RECEIVED';
+
+/** Declaração de recebimento do produto devolvido: sem efeito até a assessoria confirmar (fase C1). */
+export interface CreditorReturnReport {
+  outcome: CreditorReturnReportOutcome;
+  reportedOn: string | null;
+  reportedAt: string;
+  /** Feita pela própria pessoa (as do time aparecem sem o nome). */
+  mine: boolean;
+  /** OPEN = a assessoria confirma; DECLINED vem com o motivo. */
+  status: 'OPEN' | 'CONFIRMED' | 'DECLINED' | 'SUPERSEDED';
+  decidedAt: string | null;
+  declineReason: string | null;
+}
+
+/** Limites da declaração de recebimento (os mesmos do servidor). */
+export const RETURN_REPORT_NOTE_MAX = 1000;
 
 export const CREDITOR_DISPUTE_TYPE_LABELS: Record<string, string> = {
   NOT_RECOGNIZED: 'Dívida não reconhecida',

@@ -36,7 +36,7 @@ import {
   NOTICE_CHANNEL_LABELS,
   PRODUCT_REQUEST_LABELS,
 } from '../data/collection.labels';
-import { CreditorResponseView, DisputeDetail, DisputeView, EvidenceView } from '../data/collection.models';
+import { CreditorResponseView, DisputeDetail, DisputeView, EvidenceView, ReturnReportView } from '../data/collection.models';
 import { daysBetween, zonedNow } from '../data/collection.rules';
 import {
   AssignDisputeData,
@@ -53,7 +53,7 @@ import {
   ResolveDisputeDialog,
 } from './dispute-dialogs';
 import { DisputeMailReplies, DisputeMailRepliesSource } from './dispute-mail-replies';
-import { adjustmentShortcut, canAwaitReturn, canWorkDispute, cancellationCodeFor, disputeActions, dueTone, isPending, latestCommercialResponse, nearestDue, protocolOf, returnDueSuggestion } from './dispute.rules';
+import { RETURN_REPORT_REASON_MAX, adjustmentShortcut, canAwaitReturn, canDecideReturnReport, canWorkDispute, cancellationCodeFor, disputeActions, dueTone, isPending, latestCommercialResponse, nearestDue, protocolOf, returnDueSuggestion, returnReportText } from './dispute.rules';
 import { AwaitReturnData, AwaitReturnDialog, CloseReturnData, CloseReturnDialog } from './product-return-dialogs';
 
 /** Resposta registrada do credor (pela API, por e-mail confirmado ou registrada à mão), no fio do pedido. */
@@ -298,15 +298,51 @@ export class CreditorResponseCard {
                             }
                           </div>
                           <div class="app-muted">A cobrança continua parada. Para resolver a contestação, primeiro registre se o produto foi devolvido.</div>
+                          @if (r.report; as rep) {
+                            @if (rep.status === 'OPEN') {
+                              <div class="dp-return-report mt-2" role="note" data-tour="dispute-return-report">
+                                <div>
+                                  <app-icon name="building" />
+                                  O credor informou no portal que {{ reportText(rep) }}
+                                  <span class="app-muted">({{ rep.reportedAt | appDate }})</span>.
+                                </div>
+                                @if (rep.note) {
+                                  <div class="dp-pre app-muted">Observação do credor: {{ rep.note }}</div>
+                                }
+                                @if (!rep.current) {
+                                  <div class="app-muted">Informado antes da mudança do prazo: não pode ser confirmado. O credor pode informar de novo.</div>
+                                } @else if (workable() && canDecideReport(d)) {
+                                  <div class="d-flex flex-wrap gap-2 mt-2">
+                                    <button class="btn btn-sm btn-primary" type="button" (click)="confirmReport(d, rep)" [disabled]="busy()">
+                                      {{ rep.outcome === 'RECEIVED' ? 'Confirmar recebimento' : 'Confirmar não devolução' }}
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-secondary" type="button" (click)="declineReport(d, rep)" [disabled]="busy()">Não confirmar</button>
+                                  </div>
+                                } @else {
+                                  <div class="app-muted">Quem confirma é o responsável pela contestação ou a gestão.</div>
+                                }
+                              </div>
+                            } @else if (rep.status === 'DECLINED') {
+                              <div class="app-muted mt-1">
+                                Informação do credor de {{ rep.reportedAt | appDate: 'date' }} não confirmada{{ rep.decidedByName ? ' por ' + rep.decidedByName : '' }}: {{ rep.declineReason }}
+                              </div>
+                            }
+                          }
                           @if (pending() && workable()) {
                             <button class="btn btn-sm btn-outline-secondary mt-2" type="button" (click)="awaitReturn(d, v.creditorResponses)">Prorrogar prazo</button>
                           }
                         }
                         @case ('RECEIVED') {
                           <div>Produto devolvido ao credor em {{ r.receivedOn | appDate: 'date' }}.</div>
+                          @if (r.closedFromReportId) {
+                            <div class="app-muted">Informado pelo credor no portal, confirmado por {{ r.closedByName ?? 'usuário da assessoria' }}.</div>
+                          }
                         }
                         @case ('NOT_RETURNED') {
                           <div>Produto não devolvido (registrado em {{ r.closedAt | appDate: 'date' }}).</div>
+                          @if (r.closedFromReportId) {
+                            <div class="app-muted">Informado pelo credor no portal, confirmado por {{ r.closedByName ?? 'usuário da assessoria' }}.</div>
+                          }
                         }
                         @case ('CANCELLED') {
                           <div>Espera da devolução encerrada com a desistência.</div>
@@ -544,6 +580,11 @@ export class CreditorResponseCard {
     .dp-pre {
       white-space: pre-line;
       overflow-wrap: anywhere;
+    }
+    .dp-return-report {
+      padding: var(--app-space-2) var(--app-space-3);
+      border-left: 3px solid var(--app-border);
+      background: var(--app-surface-raised);
     }
     .dp-list,
     .dp-evidence,
@@ -813,6 +854,40 @@ export class DisputePage {
       })
       .afterClosed()
       .subscribe((updated) => updated && this.reload());
+  }
+
+  protected readonly reportText = returnReportText;
+  protected readonly canDecideReport = canDecideReturnReport;
+
+  /** Confirma o que o credor informou: a espera é encerrada com a data dele (fase C1). */
+  protected confirmReport(d: DisputeView, r: ReturnReportView): void {
+    const received = r.outcome === 'RECEIVED';
+    this.confirm
+      .confirm({
+        title: received ? 'Confirmar recebimento' : 'Confirmar que o produto não foi devolvido',
+        message: received
+          ? 'A espera da devolução é encerrada com a data informada pelo credor. Depois, resolva a contestação.'
+          : 'A espera da devolução é encerrada como produto não devolvido. Depois, resolva a contestação.',
+        confirmLabel: 'Confirmar',
+        details: [{ label: 'O credor informou', value: returnReportText(r) }],
+      })
+      .subscribe(() => this.run(this.api.confirmReturnReport(d.id, r.id), received
+        ? 'Recebimento confirmado. Agora resolva a contestação.' : 'Não devolução confirmada. Agora resolva a contestação.'));
+  }
+
+  /** Não confirma, com o motivo que o credor vê no portal; a espera continua. */
+  protected declineReport(d: DisputeView, r: ReturnReportView): void {
+    this.confirm
+      .confirm({
+        title: 'Não confirmar a informação do credor',
+        message: 'A espera da devolução continua. O credor vê o motivo no portal e pode informar de novo.',
+        confirmLabel: 'Não confirmar',
+        reason: 'required',
+        reasonLabel: 'Motivo (o credor vê)',
+        reasonMaxLength: RETURN_REPORT_REASON_MAX,
+        details: [{ label: 'O credor informou', value: returnReportText(r) }],
+      })
+      .subscribe((reason) => this.run(this.api.declineReturnReport(d.id, r.id, reason), 'Informação do credor não confirmada.'));
   }
 
   protected closeReturn(d: DisputeView): void {

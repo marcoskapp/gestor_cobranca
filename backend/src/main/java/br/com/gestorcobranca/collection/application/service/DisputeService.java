@@ -30,6 +30,9 @@ import br.com.gestorcobranca.collection.domain.repository.DisputeDebtorNoticeRep
 import br.com.gestorcobranca.collection.domain.repository.DisputeEvidenceRepository;
 import br.com.gestorcobranca.collection.domain.repository.DisputeMailRepository;
 import br.com.gestorcobranca.collection.domain.repository.DisputeRepository;
+import br.com.gestorcobranca.collection.domain.repository.DisputeReturnReportRepository;
+import br.com.gestorcobranca.collection.domain.model.DisputeReturnReport;
+import br.com.gestorcobranca.collection.domain.model.ReturnReportStatus;
 import br.com.gestorcobranca.collection.domain.repository.DisputeSearchCriteria;
 import br.com.gestorcobranca.collection.domain.repository.DisputeSettingsRepository;
 import br.com.gestorcobranca.collection.domain.service.DisputeDeadlines;
@@ -112,6 +115,7 @@ class DisputeService implements DisputeUseCases {
     private final DisputeAdjustments adjustments;
     private final DisputeViews views;
     private final DisputeRepeatDetector repeats;
+    private final DisputeReturnReportRepository returnReports;
     private final AccessScope accessScope;
     private final CurrentActor currentActor;
     private final AccessLogger accessLogger;
@@ -132,7 +136,7 @@ class DisputeService implements DisputeUseCases {
                    DisputeEvidenceStore evidenceStore, DisputeAssignments assignments,
                    DisputeCreditorChannel creditorChannel, DisputeDebtorResponder debtorResponder,
                    DisputeAdjustments adjustments, DisputeViews views, DisputeRepeatDetector repeats,
-                   AccessScope accessScope,
+                   DisputeReturnReportRepository returnReports, AccessScope accessScope,
                    CurrentActor currentActor, AccessLogger accessLogger, AuditTrail auditTrail,
                    BusinessEventLogger businessEvents, ApplicationEventPublisher events, CollectionMetrics metrics,
                    Clock clock) {
@@ -161,6 +165,7 @@ class DisputeService implements DisputeUseCases {
         this.adjustments = adjustments;
         this.views = views;
         this.repeats = repeats;
+        this.returnReports = returnReports;
         this.accessScope = accessScope;
         this.currentActor = currentActor;
         this.accessLogger = accessLogger;
@@ -357,6 +362,10 @@ class DisputeService implements DisputeUseCases {
         if (!dispute.awaitReturn(command == null ? null : command.dueDate(), today)) {
             return view(dispute);
         }
+        if (previous != null) {
+            // prorrogada, a declaração aberta do credor deixa de valer para a nova espera (decisão 1880)
+            supersedeOpenReport(dispute, "extended");
+        }
         Dispute saved = disputes.save(dispute);
         LocalDate due = saved.getProductReturn().getDueDate();
         auditTrail.record(AuditEntry.of(previous == null ? "dispute.return_awaited" : "dispute.return_extended",
@@ -379,6 +388,8 @@ class DisputeService implements DisputeUseCases {
         Instant now = Instant.now(clock);
         LocalDate today = CollectionViews.today(clock);
         dispute.closeReturn(command.received(), command.receivedOn(), currentActor.actorId(), now, today);
+        // registro direto: a declaração aberta do credor fica substituída na mesma transação (decisão 1880)
+        supersedeOpenReport(dispute, "closed_directly");
         Dispute saved = disputes.save(dispute);
         var r = saved.getProductReturn();
         auditTrail.record(AuditEntry.of("dispute.return_closed", "dispute", saved.getId())
@@ -390,8 +401,83 @@ class DisputeService implements DisputeUseCases {
         metrics.disputeReturn(command.received() ? "received" : "not_returned");
         businessEvents.log(DisputeEvents.base(BusinessEventTypes.DISPUTE_RETURN_CLOSED, saved)
                 .attr("received", command.received())
-                .attr("afterDueDate", r.isOverdue()));
+                .attr("afterDueDate", r.isOverdue())
+                .attr("fromCreditorReport", false));
         return view(saved);
+    }
+
+    @Override
+    public DisputeView confirmReturnReport(UUID disputeId, UUID reportId) {
+        Dispute dispute = loadForWork(disputeId);
+        DisputeReturnReport report = reportOf(dispute, reportId);
+        Instant now = Instant.now(clock);
+        LocalDate today = CollectionViews.today(clock);
+        UUID by = currentActor.actorId();
+        report.confirm(dispute, by, now);
+        returnReports.save(report);
+        dispute.closeReturnFromReport(report, by, now, today);
+        Dispute saved = disputes.save(dispute);
+        var r = saved.getProductReturn();
+        auditTrail.record(AuditEntry.of("dispute.return_report_confirmed", "dispute", saved.getId())
+                .creditor(saved.getCreditorId())
+                .change("returnStatus", ProductReturnStatus.AWAITING, r.getStatus())
+                .change("returnReceivedOn", null, r.getReceivedOn())
+                .meta("reportId", report.getId())
+                .meta("reportOutcome", report.getOutcome())
+                .meta("returnDueDate", r.getDueDate())
+                .meta("returnOverdue", r.isOverdue()));
+        metrics.disputeReturn("report_confirmed");
+        metrics.disputeReturn(report.isReceived() ? "received" : "not_returned");
+        businessEvents.log(DisputeEvents.base(BusinessEventTypes.DISPUTE_RETURN_CLOSED, saved)
+                .attr("received", report.isReceived())
+                .attr("afterDueDate", r.isOverdue())
+                .attr("fromCreditorReport", true));
+        businessEvents.log(DisputeEvents.withoutDebtor(BusinessEventTypes.DISPUTE_RETURN_REPORT_CONFIRMED, saved)
+                .attr("outcome", report.getOutcome())
+                .attr("afterDueDate", r.isOverdue())
+                .durationMs(Duration.between(report.getReportedAt(), now).toMillis()));
+        return view(saved);
+    }
+
+    @Override
+    public DisputeView declineReturnReport(UUID disputeId, UUID reportId, String reason) {
+        Dispute dispute = loadForWork(disputeId);
+        DisputeReturnReport report = reportOf(dispute, reportId);
+        Instant now = Instant.now(clock);
+        report.decline(reason, currentActor.actorId(), now);
+        returnReports.save(report);
+        // a espera continua; o credor vê o motivo e pode declarar de novo
+        auditTrail.record(AuditEntry.of("dispute.return_report_declined", "dispute", dispute.getId())
+                .creditor(dispute.getCreditorId())
+                .reason(report.getDeclineReason())
+                .change("reportStatus", ReturnReportStatus.OPEN, ReturnReportStatus.DECLINED)
+                .meta("reportId", report.getId())
+                .meta("reportOutcome", report.getOutcome()));
+        metrics.disputeReturn("report_declined");
+        businessEvents.log(DisputeEvents.withoutDebtor(BusinessEventTypes.DISPUTE_RETURN_REPORT_DECLINED, dispute)
+                .attr("outcome", report.getOutcome())
+                .durationMs(Duration.between(report.getReportedAt(), now).toMillis()));
+        return view(disputes.save(dispute));
+    }
+
+    /** Declaração da contestação (de outra contestação ou inexistente → 404). */
+    private DisputeReturnReport reportOf(Dispute dispute, UUID reportId) {
+        return returnReports.findById(reportId)
+                .filter(r -> r.getDisputeId().equals(dispute.getId()))
+                .orElseThrow(() -> ResourceNotFoundException.of("dispute_return_report", reportId));
+    }
+
+    /** Substitui a declaração aberta do credor, se houver (registro direto, prorrogação ou desistência). */
+    private void supersedeOpenReport(Dispute dispute, String cause) {
+        returnReports.findFirstByDisputeIdAndStatus(dispute.getId(), ReturnReportStatus.OPEN).ifPresent(open -> {
+            open.supersede(currentActor.actorId(), Instant.now(clock));
+            returnReports.save(open);
+            auditTrail.record(AuditEntry.of("dispute.return_report_superseded", "dispute", dispute.getId())
+                    .creditor(dispute.getCreditorId())
+                    .change("reportStatus", ReturnReportStatus.OPEN, ReturnReportStatus.SUPERSEDED)
+                    .meta("reportId", open.getId())
+                    .meta("cause", cause));
+        });
     }
 
     /** Desfecho comercial da resposta mais recente do credor que trouxe um (nulo = nenhum). */
@@ -422,6 +508,7 @@ class DisputeService implements DisputeUseCases {
         boolean wasAwaitingReturn = dispute.isAwaitingReturn();
         dispute.withdraw(note, currentActor.actorId(), Instant.now(clock));
         if (wasAwaitingReturn) {
+            supersedeOpenReport(dispute, "withdrawn");
             // decisão 1866: a espera da devolução termina com a desistência
             auditTrail.record(AuditEntry.of("dispute.return_cancelled", "dispute", dispute.getId())
                     .creditor(dispute.getCreditorId())
@@ -575,7 +662,8 @@ class DisputeService implements DisputeUseCases {
                 CollectionEnums.parseSet(DisputeOrigin.class, query.origins(), "dispute.origin_invalid", "Origem"),
                 assignee, query.unassigned(), query.overdue(), query.dueUntil(), query.awaitingCreditor(),
                 query.noticePending(), query.adjustmentPending(),
-                query.supervision() ? CollectionViews.today(clock) : null, query.mailReplyPending(), query.debtorId());
+                query.supervision() ? CollectionViews.today(clock) : null, query.mailReplyPending(), query.debtorId(),
+                query.returnReportPending());
         Page<Dispute> result = disputes.search(criteria, page.toPageable(Sort.by("internalDueDate").ascending()
                 .and(Sort.by("responseDueDate")).and(Sort.by("id"))));
         return new PageResponse<>(views.views(result.getContent()), result.getNumber(), result.getSize(),

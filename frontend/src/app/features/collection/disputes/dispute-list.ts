@@ -136,6 +136,10 @@ export { toDisputeFilter } from './dispute.rules';
           <input class="form-check-input" type="checkbox" role="switch" id="dl-mail" formControlName="mailReplyPending" />
           <label class="form-check-label" for="dl-mail">Resposta por e-mail a confirmar</label>
         </div>
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="dl-return-report" formControlName="returnReportPending" />
+          <label class="form-check-label" for="dl-return-report">Recebimento informado pelo credor</label>
+        </div>
       </div>
     </form>
     </app-filter-bar>
@@ -300,6 +304,7 @@ export class DisputeList {
       noticePending: [DISPUTE_FORM_DEFAULTS.noticePending],
       adjustmentPending: [DISPUTE_FORM_DEFAULTS.adjustmentPending],
       mailReplyPending: [DISPUTE_FORM_DEFAULTS.mailReplyPending],
+      returnReportPending: [DISPUTE_FORM_DEFAULTS.returnReportPending],
     }),
     DISPUTE_URL_CODECS,
   );
@@ -364,7 +369,7 @@ export class DisputeList {
   }
 
   protected show(patch: Partial<ReturnType<typeof this.filters.getRawValue>>): void {
-    this.filters.patchValue({ awaiting: false, noticePending: false, adjustmentPending: false, mailReplyPending: false, ...patch });
+    this.filters.patchValue({ awaiting: false, noticePending: false, adjustmentPending: false, mailReplyPending: false, returnReportPending: false, ...patch });
   }
 
   protected take(d: DisputeView): void {

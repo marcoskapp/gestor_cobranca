@@ -125,6 +125,7 @@ describe('minha atividade no portal do credor', () => {
     expect(activityText(entry('FILE_DOWNLOADED', { referenceType: 'STATEMENT_FILE', referenceId: 'f1' }))).toBe('Baixou um arquivo de demonstrativo');
     expect(activityText(entry('FILE_DOWNLOADED', { referenceType: 'DISPUTE_DOCUMENT', referenceId: 'e1' }))).toBe('Baixou um documento de contestação');
     expect(activityText(entry('FILE_EXPORTED'))).toBe('Baixou o arquivo de baixas');
+    expect(activityText(entry('DISPUTE_RETURN_REPORTED'))).toBe('Informou o recebimento de um produto devolvido');
     expect(activityLink(entry('FILE_EXPORTED'), ['/credor', 'aurora'])).toBeNull();
     expect(activityText(entry('MFA_ENROLLED'))).toBe('Ativou o autenticador');
     expect(activityLink(entry('FILE_DOWNLOADED', { referenceType: 'STATEMENT_FILE', referenceId: 'f1' }), ['/credor', 'aurora'])).toBeNull();

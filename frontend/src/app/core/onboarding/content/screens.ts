@@ -486,7 +486,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'collection.disputes',
-    version: 5,
+    version: 6,
     path: '/cobranca/contestacoes',
     tourId: 'collection.disputes',
     changes: [
@@ -507,6 +507,7 @@ export const SCREENS: readonly ScreenGuide[] = [
           'No celular, os filtros ficam no botão "Filtros".',
         ],
       },
+      { version: 6, items: ['Filtro "Recebimento informado pelo credor" e pendência das informações de recebimento do produto a confirmar.'] },
     ],
   },
   {
@@ -518,7 +519,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'collection.dispute',
-    version: 6,
+    version: 7,
     path: '/cobranca/contestacoes/:id',
     tourId: 'collection.dispute',
     changes: [
@@ -559,6 +560,14 @@ export const SCREENS: readonly ScreenGuide[] = [
           '"Registrar devolução" diz se o produto voltou ou não. Só depois disso a contestação pode ser resolvida.',
           'Abatimento autorizado ou devolução de parte da compra: o atalho "Corrigir valor" já abre com o principal reduzido, para você conferir.',
           'O tour mostra a etapa da devolução no bloco do produto.',
+        ],
+      },
+      {
+        version: 7,
+        items: [
+          'O credor pode informar pelo portal se recebeu o produto devolvido. A informação aparece no bloco da devolução e não muda nada sozinha.',
+          '"Confirmar recebimento" encerra a espera com a data informada pelo credor; "Não confirmar" pede o motivo, que o credor vê.',
+          'Depois de confirmada, a devolução mostra "Informado pelo credor no portal, confirmado por" quem confirmou.',
         ],
       },
     ],
@@ -1356,7 +1365,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'creditor.disputes', version: 1, path: '/credor/:slug/contestacoes' },
   {
     key: 'creditor.dispute',
-    version: 3,
+    version: 4,
     path: '/credor/:slug/contestacoes/:id',
     changes: [
       {
@@ -1366,6 +1375,13 @@ export const SCREENS: readonly ScreenGuide[] = [
       {
         version: 3,
         items: ['Depois de aceitar a devolução, veja até quando a assessoria aguarda o produto e se a devolução foi confirmada.'],
+      },
+      {
+        version: 4,
+        items: [
+          '"Informar recebimento": diga se o produto devolvido chegou (e quando). "Não recebi" fica disponível depois do prazo.',
+          'A assessoria confere e confirma. Se não confirmar, você vê o motivo e pode informar de novo.',
+        ],
       },
     ],
   },

@@ -30,6 +30,8 @@ class CollectionPendingWork implements PendingWorkSource {
     static final String ADJUSTMENTS = "collection.dispute_adjustments";
     static final String MAIL_REPLIES = "collection.dispute_mail_replies";
     static final String MAIL_QUARANTINE = "collection.dispute_mail_quarantine";
+    /** Declarações de recebimento do produto feitas pelo credor no portal, a confirmar (fase C1). */
+    static final String RETURN_REPORTS = "collection.dispute_return_reported";
     /** Retornos perdidos continuam na agenda ("Atrasados") por 30 dias. */
     static final Duration MISSED_WINDOW = Duration.ofDays(30);
 
@@ -110,14 +112,22 @@ class CollectionPendingWork implements PendingWorkSource {
                     .hint("Leia o e-mail, confira os anexos e confirme a posição do credor (ou descarte com o motivo).")
                     .route("/cobranca/contestacoes").param("email-pendente", "1")
                     .singleRoute(id -> "/cobranca/contestacoes/" + id);
+            PendingWorkCount returnReports = queries.returnReportsPending(scope, owner);
+            PendingWorkItem.Builder returnReport = PendingWorkItem.of(RETURN_REPORTS,
+                            "Recebimentos de produto informados pelo credor a confirmar", returnReports)
+                    .hint("Confira o que o credor informou e confirme o recebimento (ou não confirme, com o motivo).")
+                    .route("/cobranca/contestacoes").param("devolucao-informada", "1")
+                    .singleRoute(id -> "/cobranca/contestacoes/" + id);
             if (!manage) {
                 notice.param("responsavel", "me");
                 adjustment.param("responsavel", "me");
                 mail.param("responsavel", "me");
+                returnReport.param("responsavel", "me");
             }
             items.add(notice.build());
             items.add(adjustment.build());
             items.add(mail.build());
+            items.add(returnReport.build());
         }
         if (manage) {
             PendingWorkCount quarantined = queries.mailRepliesQuarantined(scope);

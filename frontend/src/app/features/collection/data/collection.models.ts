@@ -523,6 +523,32 @@ export interface ProductReturnView {
   overdue: boolean;
   receivedOn: string | null;
   closedAt: string | null;
+  closedBy: string | null;
+  closedByName: string | null;
+  /** Declaração do credor que originou o encerramento, confirmada por uma pessoa (fase C1); nulo = registro direto. */
+  closedFromReportId: string | null;
+  /** Declaração de recebimento do credor no portal: a aberta, ou a mais recente (fase C1). */
+  report: ReturnReportView | null;
+}
+
+export type ReturnReportOutcome = 'RECEIVED' | 'NOT_RECEIVED';
+export type ReturnReportStatus = 'OPEN' | 'CONFIRMED' | 'DECLINED' | 'SUPERSEDED';
+
+/** `DisputeUseCases.ReturnReportView`. */
+export interface ReturnReportView {
+  id: string;
+  outcome: ReturnReportOutcome;
+  reportedOn: string | null;
+  reportedAt: string;
+  /** Observação do credor (texto livre). */
+  note: string | null;
+  status: ReturnReportStatus;
+  /** É da espera atual (ainda aguardando, com o mesmo prazo): só assim pode ser confirmada. */
+  current: boolean;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  decidedByName: string | null;
+  declineReason: string | null;
 }
 
 export interface ProductClaimView {
@@ -799,6 +825,8 @@ export interface DisputeFilter {
   supervision?: boolean | null;
   /** Com resposta do credor por e-mail aguardando confirmação. */
   mailReplyPending?: boolean | null;
+  /** Com recebimento do produto informado pelo credor a confirmar (fase C1). */
+  returnReportPending?: boolean | null;
   /** Contestações do devedor (vínculos da ficha do devedor; nunca vai para a URL da tela). */
   debtorId?: string | null;
 }

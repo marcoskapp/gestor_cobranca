@@ -2,6 +2,8 @@
 # Os itens de GET /disputes são o mesmo record de "dispute".
 # Decisão 1853 (devolução de produto, fase A): product (dados estruturados da alegação) e o desfecho comercial na resposta.
 # Decisão 1863 (devolução de produto, fase B): productReturn (etapa "aguardando devolução" na assessoria).
+# Fase C1 (decisões 1876–1882): productReturn.report (declaração de recebimento do credor) — os campos de productReturn
+# estão em dispute-detail-product-return.txt (aqui a contestação não aguardou devolução).
 dispute
 dispute.closedAt
 dispute.disputedAmount

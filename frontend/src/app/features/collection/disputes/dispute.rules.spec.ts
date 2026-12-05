@@ -6,6 +6,7 @@ import {
   DISPUTE_URL_CODECS,
   adjustmentShortcut,
   canAwaitReturn,
+  canDecideReturnReport,
   canWorkDispute,
   cancellationCodeFor,
   disputeActions,
@@ -13,6 +14,7 @@ import {
   nearestDue,
   protocolOf,
   returnDueSuggestion,
+  returnReportText,
   suggestedAdjustment,
   toDisputeFilter,
   unresolvedPlaceholders,
@@ -61,6 +63,8 @@ describe('regras de tela das contestações', () => {
     expect(toDisputeFilter({ creditor: [], status: 'PENDING', assignee: 'supervision' }).supervision).toBe(true);
     expect(toDisputeFilter({ creditor: [], status: 'PENDING', assignee: 'me' }).assignee).toBe('me');
     expect(toDisputeFilter({ creditor: [], status: '', mailReplyPending: true }).mailReplyPending).toBe(true);
+    expect(toDisputeFilter({ creditor: [], status: '', returnReportPending: true }).returnReportPending).toBe(true);
+    expect(toDisputeFilter({ creditor: [], status: '' }).returnReportPending).toBeUndefined();
   });
 
   it('filtros na URL: padrão fora, "Todas" explícita, valores fora da lista caem no padrão', () => {
@@ -125,5 +129,19 @@ describe('regras de tela das contestações', () => {
     expect(count(DISPUTE_FORM_DEFAULTS)).toBe(0);
     expect(count({ ...DISPUTE_FORM_DEFAULTS, creditor: ['c-1'], awaiting: true })).toBe(2);
     expect(count({ ...DISPUTE_FORM_DEFAULTS, status: '' })).toBe(1);
+  });
+
+  it('informação de recebimento do credor: texto sem códigos e só a aberta da espera atual é decidida (fase C1)', () => {
+    expect(returnReportText({ outcome: 'RECEIVED', reportedOn: '2026-12-01' })).toBe('recebeu o produto em 01/12/2026');
+    expect(returnReportText({ outcome: 'NOT_RECEIVED', reportedOn: null })).toBe('não recebeu o produto até o prazo');
+    const report = { id: 'r', outcome: 'RECEIVED' as const, reportedOn: '2026-12-01', reportedAt: '2026-12-02T12:00:00Z', note: null,
+      status: 'OPEN' as const, current: true, decidedAt: null, decidedBy: null, decidedByName: null, declineReason: null };
+    const ret = { status: 'AWAITING' as const, dueDate: '2026-12-20', overdue: false, receivedOn: null, closedAt: null, closedBy: null,
+      closedByName: null, closedFromReportId: null, report };
+    expect(canDecideReturnReport({ status: 'UNDER_REVIEW', productReturn: ret })).toBe(true);
+    expect(canDecideReturnReport({ status: 'UNDER_REVIEW', productReturn: { ...ret, report: { ...report, current: false } } })).toBe(false);
+    expect(canDecideReturnReport({ status: 'UNDER_REVIEW', productReturn: { ...ret, report: { ...report, status: 'DECLINED' } } })).toBe(false);
+    expect(canDecideReturnReport({ status: 'RESOLVED', productReturn: ret })).toBe(false);
+    expect(canDecideReturnReport({ status: 'OPEN', productReturn: null })).toBe(false);
   });
 });

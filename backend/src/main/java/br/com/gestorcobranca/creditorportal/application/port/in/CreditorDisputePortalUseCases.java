@@ -22,6 +22,16 @@ public interface CreditorDisputePortalUseCases {
 
     DisputeDetail respond(UUID disputeId, RespondCommand command, List<Upload> documents);
 
+    /**
+     * Declaração de recebimento do produto devolvido (fase C1): sem efeito até uma pessoa da assessoria confirmar.
+     * {@code idempotencyKey} obrigatória.
+     */
+    DisputeDetail reportReturn(UUID disputeId, ReturnReportCommand command, String idempotencyKey);
+
+    /** @param outcome RECEIVED ou NOT_RECEIVED; @param reportedOn só em RECEIVED; @param note opcional (até 1000) */
+    record ReturnReportCommand(String outcome, LocalDate reportedOn, String note) {
+    }
+
     /** @param situation AWAITING_YOU, ANSWERED ou CLOSED; @param outcome UPHELD, REJECTED, PARTIALLY_UPHELD ou WITHDRAWN */
     record DisputeItem(UUID id, String protocol, String type, String situation, String outcome, Instant openedAt,
                        BigDecimal disputedAmount, int titleCount, LocalDate requestedDueDate, boolean overdue,
@@ -59,7 +69,20 @@ public interface CreditorDisputePortalUseCases {
      *
      * @param status AWAITING, RECEIVED, NOT_RETURNED ou CANCELLED
      */
-    record ProductReturnItem(String status, LocalDate dueDate, boolean overdue, LocalDate receivedOn) {
+    record ProductReturnItem(String status, LocalDate dueDate, boolean overdue, LocalDate receivedOn,
+                             ReturnReportItem report) {
+    }
+
+    /**
+     * Declaração de recebimento mais recente do credor (fase C1); nula = nenhuma.
+     *
+     * @param outcome       RECEIVED ou NOT_RECEIVED
+     * @param status        OPEN (a assessoria confirma), CONFIRMED, DECLINED ou SUPERSEDED
+     * @param mine          feita pela própria pessoa
+     * @param declineReason motivo da assessoria para não confirmar (só em DECLINED)
+     */
+    record ReturnReportItem(String outcome, LocalDate reportedOn, Instant reportedAt, boolean mine, String status,
+                            Instant decidedAt, String declineReason) {
     }
 
     /** @param request RETURN, EXCHANGE, REPAIR ou DISCOUNT */

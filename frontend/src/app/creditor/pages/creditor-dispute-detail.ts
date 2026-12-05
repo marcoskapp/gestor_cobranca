@@ -37,6 +37,7 @@ import {
 } from '../data/creditor.models';
 import { disputeSituationText } from './creditor-disputes';
 import { injectCreditorAddress } from '../data/creditor-address';
+import { CreditorReturnReportDialog, ReturnReportDialogData, ReturnReportResult } from './creditor-return-report-dialog';
 
 /** Limites da resposta (os mesmos do servidor). */
 export const DISPUTE_RESPONSE_LIMITS = { files: 5, fileBytes: 10 * 1024 * 1024, note: 4000 } as const;
@@ -376,14 +377,39 @@ export class CreditorDisputeRespondDialog {
             <dd>
               @switch (r.status) {
                 @case ('AWAITING') {
-                  Aguardando o produto até {{ r.dueDate | appDate: 'date' }}{{ r.overdue ? ' (prazo vencido)' : '' }}.
-                  Se receber o produto, responda ao e-mail do pedido da assessoria com a data do recebimento.
+                  <div>Aguardando o produto até {{ r.dueDate | appDate: 'date' }}{{ r.overdue ? ' (prazo vencido)' : '' }}.</div>
+                  @if (r.report; as rep) {
+                    @if (rep.status === 'OPEN') {
+                      <div class="mt-1" data-tour="creditor-dispute-return-report">
+                        {{ rep.outcome === 'RECEIVED' ? 'Recebimento informado' : 'Não recebimento informado' }}
+                        {{ rep.mine ? 'por você' : 'pelo seu time' }} em {{ rep.reportedAt | appDate: 'date' }}{{ rep.outcome === 'RECEIVED' ? ' (recebido em ' + (rep.reportedOn | appDate: 'date') + ')' : '' }};
+                        a assessoria confirma.
+                      </div>
+                    } @else if (rep.status === 'DECLINED') {
+                      <div class="mt-1 cdd-late" role="note">
+                        A assessoria não confirmou a informação de {{ rep.reportedAt | appDate: 'date' }}: {{ rep.declineReason }}
+                      </div>
+                    }
+                  }
+                  @if (canRespond()) {
+                    <button class="btn btn-sm btn-outline-primary mt-2" type="button" (click)="reportReturn(d)" data-tour="creditor-dispute-return">
+                      <app-icon name="box-seam" /> Informar recebimento
+                    </button>
+                  } @else {
+                    <div class="app-muted mt-1">Quem informa o recebimento são os perfis Gestão de recuperação e Jurídico.</div>
+                  }
                 }
                 @case ('RECEIVED') {
                   Produto recebido em {{ r.receivedOn | appDate: 'date' }}.
+                  @if (r.report?.status === 'CONFIRMED') {
+                    <div class="app-muted">Confirmado pela assessoria a partir da informação do seu time.</div>
+                  }
                 }
                 @case ('NOT_RETURNED') {
                   Produto não devolvido.
+                  @if (r.report?.status === 'CONFIRMED') {
+                    <div class="app-muted">Confirmado pela assessoria a partir da informação do seu time.</div>
+                  }
                 }
                 @case ('CANCELLED') {
                   Espera encerrada: o devedor desistiu da contestação.
@@ -598,6 +624,27 @@ export class CreditorDisputeDetailPage {
             : 'Resposta enviada à assessoria.' });
         }
         // o botão de responder some com a mudança de situação: o foco vai para o título da ficha
+        afterNextRender(() => this.pageTitle()?.nativeElement.focus(), { injector: this.injector });
+      });
+  }
+
+  /** Informar se recebeu o produto devolvido (fase C1): sem efeito até a assessoria confirmar. */
+  protected reportReturn(d: CreditorDisputeDetail): void {
+    this.dialog
+      .open<CreditorReturnReportDialog, ReturnReportDialogData, ReturnReportResult>(CreditorReturnReportDialog, { data: { detail: d } })
+      .afterClosed()
+      .subscribe((result) => {
+        if (!result) {
+          return;
+        }
+        if ('reload' in result) {
+          this.updated.set(null);
+          this.detail.reload();
+          this.notice.set({ ok: false, text: result.message });
+        } else {
+          this.updated.set(result);
+          this.notice.set({ ok: true, text: 'Informação enviada. A assessoria confere e confirma o recebimento.' });
+        }
         afterNextRender(() => this.pageTitle()?.nativeElement.focus(), { injector: this.injector });
       });
   }

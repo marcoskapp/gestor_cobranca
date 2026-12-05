@@ -17,4 +17,16 @@ final class DisputeEvents {
                 .attr("type", d.getType())
                 .attr("origin", d.getOrigin());
     }
+
+    /**
+     * Base sem devedor nem caso (declaração de recebimento do credor, fase C1): credor, carteira, contestação, tipo e
+     * origem. O texto livre (observação, motivo) nunca entra.
+     */
+    static BusinessEvent withoutDebtor(String type, Dispute d) {
+        return BusinessEvent.of(type)
+                .creditor(d.getCreditorId()).portfolio(d.getPortfolioId())
+                .reference("dispute", d.getId())
+                .attr("type", d.getType())
+                .attr("origin", d.getOrigin());
+    }
 }

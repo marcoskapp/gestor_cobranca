@@ -18,6 +18,12 @@ public interface DisputeRepository {
 
     Optional<Dispute> findById(UUID id);
 
+    /**
+     * Carrega e incrementa a versão no commit ({@code OPTIMISTIC_FORCE_INCREMENT}) mesmo sem alterar a contestação: a
+     * declaração do credor e o registro da devolução pela assessoria na mesma contestação não passam os dois (fase C1).
+     */
+    Optional<Dispute> findByIdForcingVersionIncrement(UUID id);
+
     List<Dispute> findByIdIn(java.util.Collection<UUID> ids);
 
     List<Dispute> findByCaseIdOrderByOpenedAtDesc(UUID caseId);

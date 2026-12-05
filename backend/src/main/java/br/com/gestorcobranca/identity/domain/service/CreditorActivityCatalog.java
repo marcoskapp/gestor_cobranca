@@ -22,7 +22,9 @@ public final class CreditorActivityCatalog {
         STATEMENT_ACKNOWLEDGED, STATEMENT_CONTESTED, DISPUTE_RESPONDED, PAYMENT_REPORTED, SIGNED_IN, SIGNED_OUT,
         PASSWORD_CHANGED, MFA_ENROLLED, FILE_DOWNLOADED,
         /** Arquivo de baixas gerado no portal (SEG-20261202-13). */
-        FILE_EXPORTED
+        FILE_EXPORTED,
+        /** Informou se recebeu o produto devolvido numa contestação (devolução de produto, fase C1). */
+        DISPUTE_RETURN_REPORTED
     }
 
     /** Ações de auditoria da própria pessoa do credor que aparecem. */
@@ -30,6 +32,7 @@ public final class CreditorActivityCatalog {
             "settlement_statement.acknowledged", Activity.STATEMENT_ACKNOWLEDGED,
             "settlement_statement.contested", Activity.STATEMENT_CONTESTED,
             "dispute.creditor_responded", Activity.DISPUTE_RESPONDED,
+            "dispute.return_reported", Activity.DISPUTE_RETURN_REPORTED,
             "payment.creditor_portal_reported", Activity.PAYMENT_REPORTED);
 
     /**
@@ -61,7 +64,10 @@ public final class CreditorActivityCatalog {
             "creditor_user.password_reset_issued",
             // pedidos da assessoria ao credor e a autorização jurídica: ações da assessoria
             "dispute.creditor_requested", "dispute.creditor_request_cancelled", "dispute.creditor_request_overdue",
-            "creditor_authorization.requested", "creditor_authorization.decided");
+            "creditor_authorization.requested", "creditor_authorization.decided",
+            // confirmação, recusa e substituição da declaração de recebimento: ações da assessoria (fase C1); o credor
+            // vê o resultado na ficha da contestação
+            "dispute.return_report_confirmed", "dispute.return_report_declined", "dispute.return_report_superseded");
 
     /**
      * Tipos do log de acesso da própria pessoa que aparecem ({@code FILE_DOWNLOADED} e {@code DATA_EXPORTED} só com a

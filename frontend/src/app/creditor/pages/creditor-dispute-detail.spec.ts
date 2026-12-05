@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { NgbConfig, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { CreditorSession } from '../data/creditor-session';
-import { CreditorDisputeDetail, CreditorMe } from '../data/creditor.models';
+import { CreditorDisputeDetail, CreditorMe, CreditorReturnReport } from '../data/creditor.models';
 import { CreditorDisputeDetailPage } from './creditor-dispute-detail';
 import { disputeSituationText } from './creditor-disputes';
 
@@ -48,9 +48,9 @@ describe('ficha da contestação no portal do credor', () => {
       me: me(permissions) });
   }
 
-  async function open(): Promise<{ harness: RouterTestingHarness; root: HTMLElement }> {
+  async function open(value: CreditorDisputeDetail = detail()): Promise<{ harness: RouterTestingHarness; root: HTMLElement }> {
     const harness = await RouterTestingHarness.create('/credor/aurora/contestacoes/d1');
-    http.expectOne('/api/creditor/v1/disputes/d1').flush(detail());
+    http.expectOne('/api/creditor/v1/disputes/d1').flush(value);
     await harness.fixture.whenStable();
     harness.detectChanges();
     return { harness, root: harness.routeNativeElement! };
@@ -147,6 +147,38 @@ describe('ficha da contestação no portal do credor', () => {
     expect(document.querySelector<HTMLTextAreaElement>('ngb-modal-window textarea')!.value).toBe('Segue o contrato.');
     expect(document.querySelector('ngb-modal-window [role="alert"]')?.textContent).toContain('máximo de documentos');
     http.expectNone('/api/creditor/v1/disputes/d1');
+  });
+
+  /** Devolução de produto, fase C1: o credor informa o recebimento; a assessoria confirma. */
+  function awaitingReturn(report: CreditorReturnReport | null): CreditorDisputeDetail {
+    return { ...detail('ANSWERED'), dispute: { ...detail('ANSWERED').dispute, type: 'PRODUCT_OR_SERVICE' },
+      productReturn: { status: 'AWAITING', dueDate: '2099-12-20', overdue: false, receivedOn: null, report } };
+  }
+
+  it('devolução aguardada: "Informar recebimento" só com a permissão, no lugar do aviso por e-mail', async () => {
+    login(['CREDITOR_PORTAL_OVERVIEW']);
+    const readOnly = await open(awaitingReturn(null));
+    expect(readOnly.root.textContent).not.toContain('responda ao e-mail');
+    expect([...readOnly.root.querySelectorAll('button')].some((b) => b.textContent?.includes('Informar recebimento'))).toBe(false);
+    expect(readOnly.root.textContent).toContain('Quem informa o recebimento são os perfis Gestão de recuperação e Jurídico');
+  });
+
+  it('informação aberta mostra quem informou e que a assessoria confirma; a recusa mostra o motivo', async () => {
+    login(['CREDITOR_PORTAL_OVERVIEW', 'CREDITOR_DISPUTE_RESPOND']);
+    const open1 = await open(awaitingReturn({ outcome: 'RECEIVED', reportedOn: '2026-12-01', reportedAt: '2026-12-02T12:00:00Z',
+      mine: true, status: 'OPEN', decidedAt: null, declineReason: null }));
+    const block = open1.root.querySelector('[data-tour="creditor-dispute-return-report"]')!;
+    expect(block.textContent).toContain('Recebimento informado');
+    expect(block.textContent).toContain('por você em 02/12/2026');
+    expect(block.textContent).toContain('a assessoria confirma');
+    expect([...open1.root.querySelectorAll('button')].some((b) => b.textContent?.includes('Informar recebimento'))).toBe(true);
+  });
+
+  it('recusa da assessoria aparece com o motivo', async () => {
+    login(['CREDITOR_PORTAL_OVERVIEW', 'CREDITOR_DISPUTE_RESPOND']);
+    const { root } = await open(awaitingReturn({ outcome: 'RECEIVED', reportedOn: '2026-12-01', reportedAt: '2026-12-02T12:00:00Z',
+      mine: false, status: 'DECLINED', decidedAt: '2026-12-03T12:00:00Z', declineReason: 'O produto chegou de outra empresa' }));
+    expect(root.textContent).toContain('A assessoria não confirmou a informação de 02/12/2026: O produto chegou de outra empresa');
   });
 
   it('texto da situação', () => {

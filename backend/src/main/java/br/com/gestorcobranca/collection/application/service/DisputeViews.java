@@ -16,6 +16,10 @@ import br.com.gestorcobranca.collection.domain.model.DisputeDebtorNotice;
 import br.com.gestorcobranca.collection.domain.model.DisputeEvidence;
 import br.com.gestorcobranca.collection.domain.model.DisputeMail;
 import br.com.gestorcobranca.collection.domain.repository.DisputeEvidenceRepository;
+import br.com.gestorcobranca.collection.domain.repository.DisputeReturnReportRepository;
+import br.com.gestorcobranca.collection.domain.model.DisputeReturnReport;
+import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.ProductReturnView;
+import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.ReturnReportView;
 import br.com.gestorcobranca.debt.application.port.in.DebtTitleUseCases;
 import br.com.gestorcobranca.debt.application.port.in.DebtTitleUseCases.TitleView;
 import br.com.gestorcobranca.identity.application.port.in.UserDirectory;
@@ -46,11 +50,14 @@ class DisputeViews {
             .thenComparing(DisputedTitle::titleId);
 
     private final DisputeEvidenceRepository evidences;
+    private final DisputeReturnReportRepository returnReports;
     private final DebtTitleUseCases titles;
     private final UserDirectory users;
 
-    DisputeViews(DisputeEvidenceRepository evidences, DebtTitleUseCases titles, UserDirectory users) {
+    DisputeViews(DisputeEvidenceRepository evidences, DisputeReturnReportRepository returnReports,
+                 DebtTitleUseCases titles, UserDirectory users) {
         this.evidences = evidences;
+        this.returnReports = returnReports;
         this.titles = titles;
         this.users = users;
     }
@@ -64,8 +71,39 @@ class DisputeViews {
         disputes.stream().map(Dispute::getDebtorId).distinct()
                 .forEach(debtorId -> byDebtor.put(debtorId, titles.listByDebtor(debtorId).stream()
                         .collect(Collectors.toMap(TitleView::id, DisputeViews::title))));
-        Map<UUID, String> names = names(disputes.stream().map(Dispute::getAssigneeId));
-        return disputes.stream().map(d -> view(d, byDebtor.getOrDefault(d.getDebtorId(), Map.of()), names)).toList();
+        Map<UUID, DisputeReturnReport> reports = latestReports(disputes);
+        Map<UUID, String> names = names(Stream.concat(disputes.stream().flatMap(d -> Stream.of(d.getAssigneeId(),
+                d.getProductReturn() == null ? null : d.getProductReturn().getClosedBy())),
+                reports.values().stream().map(DisputeReturnReport::getDecidedBy)));
+        return disputes.stream().map(d -> view(d, byDebtor.getOrDefault(d.getDebtorId(), Map.of()), names, reports))
+                .toList();
+    }
+
+    /** Declaração de recebimento do credor mais recente de cada contestação que já aguardou devolução (fase C1). */
+    Map<UUID, DisputeReturnReport> latestReports(List<Dispute> disputes) {
+        List<UUID> ids = disputes.stream().filter(d -> d.getProductReturn() != null).map(Dispute::getId).toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return returnReports.findByDisputeIdIn(ids).stream().collect(Collectors.toMap(DisputeReturnReport::getDisputeId,
+                Function.identity(), (a, b) -> a.getReportedAt().isAfter(b.getReportedAt()) ? a : b));
+    }
+
+    /**
+     * Etapa da devolução com a declaração mais recente do credor e quem encerrou (nula = nunca aguardou devolução).
+     */
+    static ProductReturnView productReturn(Dispute d, DisputeReturnReport report, Map<UUID, String> names) {
+        var r = d.getProductReturn();
+        if (r == null) {
+            return null;
+        }
+        ReturnReportView reportView = report == null ? null : new ReturnReportView(report.getId(),
+                report.getOutcome().name(), report.getReportedOn(), report.getReportedAt(), report.getNote(),
+                report.getStatus().name(), report.isCurrentFor(d), report.getDecidedAt(), report.getDecidedBy(),
+                report.getDecidedBy() == null ? null : names.get(report.getDecidedBy()), report.getDeclineReason());
+        return new ProductReturnView(r.getStatus().name(), r.getDueDate(), r.isOverdue(), r.getReceivedOn(),
+                r.getClosedAt(), r.getClosedBy(), r.getClosedBy() == null ? null : names.get(r.getClosedBy()),
+                r.getClosedReportId(), reportView);
     }
 
     /**
@@ -80,14 +118,19 @@ class DisputeViews {
 
     /** Com os títulos já carregados pelo chamador (ex.: a ficha do caso). */
     DisputeView view(Dispute dispute, Map<UUID, DisputedTitle> knownTitles) {
-        return view(dispute, knownTitles, names(Stream.of(dispute.getAssigneeId())));
+        Map<UUID, DisputeReturnReport> reports = latestReports(List.of(dispute));
+        return view(dispute, knownTitles, names(Stream.of(dispute.getAssigneeId(),
+                dispute.getProductReturn() == null ? null : dispute.getProductReturn().getClosedBy(),
+                reports.containsKey(dispute.getId()) ? reports.get(dispute.getId()).getDecidedBy() : null)), reports);
     }
 
-    private DisputeView view(Dispute dispute, Map<UUID, DisputedTitle> knownTitles, Map<UUID, String> names) {
+    private DisputeView view(Dispute dispute, Map<UUID, DisputedTitle> knownTitles, Map<UUID, String> names,
+                             Map<UUID, DisputeReturnReport> reports) {
         List<DisputedTitle> disputed = dispute.getTitleIds().stream().map(knownTitles::get).filter(Objects::nonNull)
                 .sorted(BY_DUE).toList();
         return CollectionViews.dispute(dispute, (int) evidences.countByDisputeId(dispute.getId()), disputed,
-                dispute.getAssigneeId() == null ? null : names.get(dispute.getAssigneeId()));
+                dispute.getAssigneeId() == null ? null : names.get(dispute.getAssigneeId()),
+                productReturn(dispute, reports.get(dispute.getId()), names));
     }
 
     List<EvidenceView> evidences(Collection<DisputeEvidence> list) {

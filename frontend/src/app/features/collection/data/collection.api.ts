@@ -375,6 +375,16 @@ export class DisputesApi {
     return this.http.post<DisputeView>(`${BASE}/disputes/${id}/product-return/close`, { received, receivedOn });
   }
 
+  /** Confirma a declaração de recebimento do credor: encerra a espera com o que ele informou (fase C1). */
+  confirmReturnReport(id: string, reportId: string): Observable<DisputeView> {
+    return this.http.post<DisputeView>(`${BASE}/disputes/${id}/product-return/reports/${reportId}/confirm`, {});
+  }
+
+  /** Não confirma a declaração do credor, com o motivo que ele vê no portal; a espera continua. */
+  declineReturnReport(id: string, reportId: string, reason: string): Observable<DisputeView> {
+    return this.http.post<DisputeView>(`${BASE}/disputes/${id}/product-return/reports/${reportId}/decline`, { reason });
+  }
+
   /** Resposta do credor com os documentos recebidos (multipart: `response` em JSON + `files`). */
   registerCreditorResponse(id: string, request: CreditorResponseRequest, files: File[]): Observable<CreditorResponseView> {
     const body = new FormData();

@@ -7,6 +7,8 @@ import br.com.gestorcobranca.collection.application.port.in.creditor.CreditorDis
 import br.com.gestorcobranca.collection.application.port.in.creditor.CreditorDisputeUseCases.CreditorDisputeSummary;
 import br.com.gestorcobranca.collection.application.port.in.creditor.CreditorDisputeUseCases.CreditorDocumentContent;
 import br.com.gestorcobranca.collection.application.port.in.creditor.CreditorDisputeUseCases.CreditorDocumentUpload;
+import br.com.gestorcobranca.collection.application.port.in.creditor.CreditorDisputeUseCases.CreditorProductReturn;
+import br.com.gestorcobranca.collection.application.port.in.creditor.CreditorDisputeUseCases.CreditorReturnReportCommand;
 import br.com.gestorcobranca.creditorportal.application.port.in.CreditorDisputePortalUseCases;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,6 +55,12 @@ class CreditorDisputePortalService implements CreditorDisputePortalUseCases {
                 c.outcomeAmount(), c.returnDueDate()), uploads));
     }
 
+    @Override
+    public DisputeDetail reportReturn(UUID disputeId, ReturnReportCommand c, String idempotencyKey) {
+        return detail(collection.reportReturn(disputeId, c == null ? null
+                : new CreditorReturnReportCommand(c.outcome(), c.reportedOn(), c.note()), idempotencyKey));
+    }
+
     private static DisputeItem item(CreditorDisputeSummary s) {
         return new DisputeItem(s.id(), s.protocol(), s.type(), s.situation(), s.outcome(), s.openedAt(),
                 s.disputedAmount(), s.titleCount(), s.requestedDueDate(), s.overdue(), s.lastResponseAt(),
@@ -77,7 +85,16 @@ class CreditorDisputePortalService implements CreditorDisputePortalUseCases {
                         r.returnDueDate())).toList(),
                 d.product() == null ? null : new ProductClaimItem(d.product().invoiceNumber(), d.product().receivedOn(),
                         d.product().request(), d.product().affectedAmount()),
-                d.productReturn() == null ? null : new ProductReturnItem(d.productReturn().status(),
-                        d.productReturn().dueDate(), d.productReturn().overdue(), d.productReturn().receivedOn()));
+                productReturn(d.productReturn()));
+    }
+
+    private static ProductReturnItem productReturn(CreditorProductReturn r) {
+        if (r == null) {
+            return null;
+        }
+        var report = r.report();
+        return new ProductReturnItem(r.status(), r.dueDate(), r.overdue(), r.receivedOn(), report == null ? null
+                : new ReturnReportItem(report.outcome(), report.reportedOn(), report.reportedAt(), report.mine(),
+                report.status(), report.decidedAt(), report.declineReason()));
     }
 }

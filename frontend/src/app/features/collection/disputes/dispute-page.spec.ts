@@ -168,7 +168,7 @@ describe('DisputePage', () => {
     expect(buttons(before)).toContain('Resolver');
 
     const awaiting = await render(
-      detail(dispute({ type: 'PRODUCT_OR_SERVICE', product, productReturn: { status: 'AWAITING', dueDate: '2026-12-20', overdue: true, receivedOn: null, closedAt: null } }),
+      detail(dispute({ type: 'PRODUCT_OR_SERVICE', product, productReturn: { status: 'AWAITING', dueDate: '2026-12-20', overdue: true, receivedOn: null, closedAt: null, closedBy: null, closedByName: null, closedFromReportId: null, report: null } }),
         { creditorResponses: [accepted] }),
     );
     const block = (awaiting.nativeElement as HTMLElement).querySelector('[data-tour="dispute-return"]')!;
@@ -177,6 +177,56 @@ describe('DisputePage', () => {
     expect(buttons(awaiting)).toEqual(expect.arrayContaining(['Registrar devolução', 'Prorrogar prazo']));
     expect(buttons(awaiting)).not.toContain('Resolver');
     expect(buttons(awaiting)).not.toContain('Aguardar devolução');
+  });
+
+  /** Fase C1: o credor informou o recebimento no portal; o responsável confirma ou não confirma com motivo. */
+  const openReport = {
+    id: 'rr-1', outcome: 'RECEIVED' as const, reportedOn: '2026-12-01', reportedAt: '2026-12-02T12:00:00Z', note: 'Caixa amassada',
+    status: 'OPEN' as const, current: true, decidedAt: null, decidedBy: null, decidedByName: null, declineReason: null,
+  };
+  const awaitingWith = (report: typeof openReport | null) => dispute({
+    type: 'PRODUCT_OR_SERVICE', assigneeId: 'u-1', product: { request: 'RETURN', invoiceNumber: null, receivedOn: null, affectedAmount: null },
+    productReturn: { status: 'AWAITING', dueDate: '2026-12-20', overdue: false, receivedOn: null, closedAt: null, closedBy: null, closedByName: null, closedFromReportId: null, report },
+  });
+
+  it('informação do credor aberta: o responsável confirma o recebimento', async () => {
+    permissions.set(['DISPUTE_WORK']);
+    const f = await render(detail(awaitingWith(openReport)));
+    const block = (f.nativeElement as HTMLElement).querySelector('[data-tour="dispute-return-report"]')!;
+    expect(block.textContent).toContain('O credor informou no portal que recebeu o produto em 01/12/2026');
+    expect(block.textContent).toContain('Observação do credor: Caixa amassada');
+    [...block.querySelectorAll('button')].find((b) => b.textContent?.includes('Confirmar recebimento'))!.click();
+    expect(confirmations[0].details).toEqual([{ label: 'O credor informou', value: 'recebeu o produto em 01/12/2026' }]);
+    const req = http.expectOne({ method: 'POST', url: `/api/v1/collection/disputes/${ID}/product-return/reports/rr-1/confirm` });
+    req.flush(awaitingWith(null));
+  });
+
+  it('não confirmar pede o motivo, que vai ao servidor', async () => {
+    permissions.set(['DISPUTE_WORK']);
+    const f = await render(detail(awaitingWith(openReport)));
+    const block = (f.nativeElement as HTMLElement).querySelector('[data-tour="dispute-return-report"]')!;
+    [...block.querySelectorAll('button')].find((b) => b.textContent?.includes('Não confirmar'))!.click();
+    expect(confirmations[0].reason).toBe('required');
+    expect(confirmations[0].reasonMaxLength).toBe(500);
+    const req = http.expectOne({ method: 'POST', url: `/api/v1/collection/disputes/${ID}/product-return/reports/rr-1/decline` });
+    expect(req.request.body).toEqual({ reason: 'Credor corrigiu na origem' });
+    req.flush(awaitingWith(null));
+  });
+
+  it('quem não trabalha a contestação vê a informação do credor sem as ações; encerrada mostra a origem', async () => {
+    permissions.set(['DISPUTE_WORK']);
+    const other = await render(detail({ ...awaitingWith(openReport), assigneeId: 'u-9' }));
+    const block = (other.nativeElement as HTMLElement).querySelector('[data-tour="dispute-return-report"]')!;
+    expect(block.querySelectorAll('button').length).toBe(0);
+    expect(block.textContent).toContain('Quem confirma é o responsável pela contestação ou a gestão');
+
+    const closed = await render(detail(dispute({
+      type: 'PRODUCT_OR_SERVICE', product: { request: 'RETURN', invoiceNumber: null, receivedOn: null, affectedAmount: null },
+      productReturn: { status: 'RECEIVED', dueDate: '2026-12-20', overdue: false, receivedOn: '2026-12-01', closedAt: '2026-12-03T12:00:00Z',
+        closedBy: 'u-9', closedByName: 'Ana Analista', closedFromReportId: 'rr-1', report: { ...openReport, status: 'CONFIRMED' } },
+    })));
+    expect((closed.nativeElement as HTMLElement).querySelector('[data-tour="dispute-return"]')!.textContent)
+      .toContain('Informado pelo credor no portal, confirmado por Ana Analista');
   });
 
   it('outro motivo não mostra o bloco do produto', async () => {

@@ -42,6 +42,24 @@ public interface CreditorDisputeUseCases {
                                   List<CreditorDocumentUpload> documents);
 
     /**
+     * Declara se recebeu o produto devolvido ({@code CREDITOR_DISPUTE_RESPOND}; fase C1, decisões 1876–1882), na
+     * contestação aberta que aguarda a devolução (senão 409). <b>Sem efeito</b> na contestação: vira pendência na
+     * assessoria, onde uma pessoa confirma ou recusa com motivo. "Não recebi" só depois do prazo da devolução; a data do
+     * recebimento nem futura nem anterior ao início da espera (422). Nova declaração substitui a aberta. Instante e
+     * relógio do servidor; {@code idempotencyKey} (8 a 80 caracteres) obrigatória: a repetição com a mesma chave e o
+     * mesmo conteúdo devolve a ficha sem gravar de novo, com outro conteúdo → 409.
+     */
+    CreditorDisputeDetail reportReturn(UUID disputeId, CreditorReturnReportCommand command, String idempotencyKey);
+
+    /**
+     * @param outcome    RECEIVED ou NOT_RECEIVED
+     * @param reportedOn quando recebeu (só em RECEIVED)
+     * @param note       observação opcional (até 1000 caracteres; nunca vai para log, evento ou métrica)
+     */
+    record CreditorReturnReportCommand(String outcome, LocalDate reportedOn, String note) {
+    }
+
+    /**
      * @param type             natureza da contestação (NOT_RECOGNIZED, ALREADY_PAID, WRONG_AMOUNT, FRAUD, PRESCRIBED,
      *                         PRODUCT_OR_SERVICE ou OTHER)
      * @param situation        AWAITING_YOU (há pedido sem resposta), ANSWERED (respondida, em análise pela assessoria)
@@ -103,7 +121,20 @@ public interface CreditorDisputeUseCases {
      * Etapa da devolução na assessoria (decisão 1863): o credor vê se ela aguarda o produto, até quando e o que foi
      * confirmado. @param status AWAITING, RECEIVED, NOT_RETURNED ou CANCELLED
      */
-    record CreditorProductReturn(String status, LocalDate dueDate, boolean overdue, LocalDate receivedOn) {
+    record CreditorProductReturn(String status, LocalDate dueDate, boolean overdue, LocalDate receivedOn,
+                                 CreditorReturnReport report) {
+    }
+
+    /**
+     * Declaração de recebimento mais recente do credor (fase C1); nula = nenhuma.
+     *
+     * @param outcome       RECEIVED ou NOT_RECEIVED
+     * @param status        OPEN (a assessoria confirma), CONFIRMED, DECLINED (com o motivo) ou SUPERSEDED
+     * @param mine          feita pela própria pessoa (as do time aparecem sem o nome)
+     * @param declineReason motivo da assessoria para não confirmar (só em DECLINED)
+     */
+    record CreditorReturnReport(String outcome, LocalDate reportedOn, Instant reportedAt, boolean mine, String status,
+                                Instant decidedAt, String declineReason) {
     }
 
     /** @param request RETURN, EXCHANGE, REPAIR ou DISCOUNT */

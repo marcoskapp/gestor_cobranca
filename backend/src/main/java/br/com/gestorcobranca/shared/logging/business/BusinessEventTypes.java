@@ -104,6 +104,12 @@ public final class BusinessEventTypes {
     public static final String DISPUTE_RETURN_OVERDUE = "dispute.return_overdue";
     /** Pessoa da assessoria confirmou se o produto foi devolvido (decisão 1861). */
     public static final String DISPUTE_RETURN_CLOSED = "dispute.return_closed";
+    /** A pessoa do credor declarou no portal se recebeu o produto devolvido; sem efeito até a confirmação (fase C1). */
+    public static final String DISPUTE_RETURN_REPORTED_BY_CREDITOR = "dispute.return_reported_by_creditor";
+    /** Pessoa da assessoria confirmou a declaração do credor: a espera foi encerrada com o declarado (fase C1). */
+    public static final String DISPUTE_RETURN_REPORT_CONFIRMED = "dispute.return_reported_by_creditor_confirmed";
+    /** Pessoa da assessoria não confirmou a declaração do credor, com motivo (fase C1). */
+    public static final String DISPUTE_RETURN_REPORT_DECLINED = "dispute.return_reported_by_creditor_declined";
     public static final String DISPUTE_CREDITOR_DOCUMENT_SCANNED = "dispute.creditor_document_scanned";
     /** E-mail do credor recebido no endereço de resposta de um pedido (aceito para confirmação ou em quarentena). */
     public static final String DISPUTE_CREDITOR_MAIL_RECEIVED = "dispute.creditor_mail_received";

@@ -32,6 +32,9 @@ class CreditorActivityCatalogTest {
         assertThat(CreditorActivityCatalog.audit("settlement_statement.acknowledged")).contains(Activity.STATEMENT_ACKNOWLEDGED);
         assertThat(CreditorActivityCatalog.audit("dispute.creditor_responded")).contains(Activity.DISPUTE_RESPONDED);
         assertThat(CreditorActivityCatalog.audit("payment.creditor_portal_reported")).contains(Activity.PAYMENT_REPORTED);
+        // declaração de recebimento do produto (fase C1): aparece; a confirmação e a recusa são da assessoria
+        assertThat(CreditorActivityCatalog.audit("dispute.return_reported")).contains(Activity.DISPUTE_RETURN_REPORTED);
+        assertThat(CreditorActivityCatalog.audit("dispute.return_report_declined")).isEmpty();
         // o mesmo informe também grava payment.informed: fica fora para não aparecer duas vezes
         assertThat(CreditorActivityCatalog.audit("payment.informed")).isEmpty();
         assertThat(CreditorActivityCatalog.audit("creditor_user.revoked")).isEmpty();
@@ -80,7 +83,8 @@ class CreditorActivityCatalogTest {
             }
         }
         assertThat(found).as("a varredura achou as ações do portal").contains("settlement_statement.acknowledged",
-                "dispute.creditor_responded", "payment.creditor_portal_reported", "payment.informed");
+                "dispute.creditor_responded", "payment.creditor_portal_reported", "payment.informed",
+                "dispute.return_reported");
         Set<String> decided = new TreeSet<>(CreditorActivityCatalog.auditActions());
         decided.addAll(CreditorActivityCatalog.excludedAuditActions());
         assertThat(found).as("ação de auditoria do credor sem decisão para \"Minha atividade\" (CreditorActivityCatalog)")

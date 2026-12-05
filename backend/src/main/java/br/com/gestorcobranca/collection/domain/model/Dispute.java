@@ -353,7 +353,8 @@ public class Dispute extends TenantScopedEntity {
         if (productReturn != null && dueDate != null && dueDate.equals(productReturn.getDueDate()) && dueDate.isAfter(today)) {
             return false;
         }
-        this.productReturn = ProductReturn.awaiting(dueDate, today);
+        this.productReturn = ProductReturn.awaiting(dueDate, today,
+                productReturn == null ? today : productReturn.getAwaitedOn());
         return true;
     }
 
@@ -362,7 +363,22 @@ public class Dispute extends TenantScopedEntity {
         Guard.requireState(status.isOpen(), "dispute.not_open", "Contestação já encerrada");
         Guard.requireState(productReturn != null, "dispute.return_not_awaiting",
                 "A contestação não está aguardando devolução");
-        this.productReturn = productReturn.close(received, receivedOn, by, now, today);
+        this.productReturn = productReturn.close(received, receivedOn, by, now, today, null);
+    }
+
+    /**
+     * Encerra a espera com o que o credor declarou, depois que uma pessoa da assessoria confirmou a declaração (fase
+     * C1, decisão 1877): a data vem da declaração gravada, nunca de quem confirma; a origem fica registrada.
+     */
+    public void closeReturnFromReport(DisputeReturnReport report, UUID by, Instant now, LocalDate today) {
+        Guard.requireState(report != null && report.getStatus() == ReturnReportStatus.CONFIRMED
+                        && getId().equals(report.getDisputeId()), "dispute.return_report_not_confirmed",
+                "A declaração do credor não foi confirmada");
+        Guard.requireState(status.isOpen(), "dispute.not_open", "Contestação já encerrada");
+        Guard.requireState(productReturn != null, "dispute.return_not_awaiting",
+                "A contestação não está aguardando devolução");
+        this.productReturn = productReturn.close(report.isReceived(), report.getReportedOn(), by, now, today,
+                report.getId());
     }
 
     /** @return {@code true} se o prazo da devolução passou a estar vencido agora */

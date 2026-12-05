@@ -409,6 +409,26 @@ supervisão (`supervisionAsOf`) inclui a devolução aguardada com prazo vencido
 `CreditorDisputeDetail.productReturn` (só leitura). A porta `debt :: spi` `TitleDisputeReferences` é implementada por
 `DisputeTitleReferences` (contestação citada na correção de valor, decisões 1864–1867; ver [debt.md](debt.md) §19).
 
+### 7.8 Recebimento informado pelo credor (devolução B2B, fase C1 — `V0616`, decisões 1876–1882)
+
+O credor informa no portal se recebeu o produto devolvido; a informação **não tem efeito sozinha** (decisão 1861) e vira
+pendência da assessoria.
+
+| Peça | Onde | O quê |
+| --- | --- | --- |
+| Domínio | `DisputeReturnReport` (`ReturnReportOutcome` `RECEIVED`/`NOT_RECEIVED`, `ReturnReportStatus` `OPEN`/`CONFIRMED`/`DECLINED`/`SUPERSEDED`) | `report(...)`: contestação aberta e aguardando (`dispute.not_open`/`dispute.return_not_awaiting`, 409); "recebi" com data nem futura nem anterior ao início da espera; "não recebi" sem data e só depois do prazo (`dispute.return_report_not_due`, 422); observação até 1.000 caracteres sem caracteres de controle. Guarda o prazo da espera (`return_due_date`): `isCurrentFor` compara com o prazo atual. `confirm` (aberta e atual, senão `dispute.return_report_not_open`/`dispute.return_report_stale`, 409), `decline` (motivo até 500), `supersede`. `Dispute#closeReturnFromReport` exige a informação confirmada e grava `return_closed_report_id`. `ProductReturn.awaitedOn` (`return_awaited_on`) guarda o início da espera; a prorrogação mantém; para esperas anteriores à C1 vale a data de abertura da contestação. |
+| Banco | `V0616` | `collection.dispute_return_report` (RLS, sem `delete`, gatilho `dispute_return_report_guard` impede mudar o conteúdo e voltar de uma decisão; índice único parcial de uma aberta por contestação; índice parcial das abertas para a pendência); observação e motivo da recusa cifrados (`EncryptedStringConverter`). Em `dispute`: `return_awaited_on` e `return_closed_report_id` (FK; `check` só com a devolução `RECEIVED`/`NOT_RETURNED`). |
+| Credor | `CreditorDisputeUseCases#reportReturn` (`CreditorDisputeService`) | Ator `CREDITOR` com `CREDITOR_DISPUTE_RESPOND`; outro credor → 404 com `SCOPE_DENIED`; `Idempotency-Key` obrigatória (escopo `collection.creditor_return_report`, hash do pedido; repetição devolve a ficha); contestação carregada com `OPTIMISTIC_FORCE_INCREMENT` (`DisputeRepository#findByIdForcingVersionIncrement`); a aberta anterior vira `SUPERSEDED` (gravada antes da nova por causa do índice único). |
+| Assessoria | `DisputeUseCases#confirmReturnReport` / `#declineReturnReport` (`POST /collection/disputes/{id}/product-return/reports/{reportId}/confirm` e `/decline` com `reason`) | Mesmo acesso de `closeReturn` (responsável ou gestão, credor no escopo); informação de outra contestação → 404. Confirmar encerra a espera com a data informada (recebido) ou como não devolvido. `closeReturn` direto, prorrogação e desistência substituem a aberta (`dispute.return_report_superseded`, causa `closed_directly`/`extended`/`withdrawn`). |
+| Visões | `DisputeView.productReturn` | `closedFromReportId` e `report` (`ReturnReportView`: a mais recente, com `current`, quem decidiu e o motivo). Lista: filtro `returnReportPending` (`devolucao-informada=1`). Portal: `ProductReturnItem.report` (sem a observação de volta; `mine` diz se foi a própria pessoa), snapshot `creditor-portal/dispute-detail-product-return.txt`. |
+| Pendência | `collection.dispute_return_reported` | Informações abertas da espera atual (do responsável; gestão: todas do escopo), por idade. |
+| Auditoria | `dispute.return_reported` (ator `CREDITOR`; nunca a observação, só `noteInformed`), `dispute.return_report_confirmed`, `dispute.return_report_declined` (motivo no campo `reason`), `dispute.return_report_superseded` | `CreditorActivityCatalog`: `dispute.return_reported` aparece em "Minha atividade" do credor (`DISPUTE_RETURN_REPORTED`). |
+| Eventos e métrica | `dispute.return_reported_by_creditor`, `_confirmed`, `_declined` (sem texto e sem devedor); `collection.disputes.product_returns{event=reported\|report_confirmed\|report_declined}` | [logs-e-metricas.md](../logs-e-metricas.md). |
+| Testes | `DisputeReturnReportTest`, `CreditorReturnReportIT`, `CreditorActivityCatalogTest`; `creditor-return-report-dialog.spec.ts`, `creditor-dispute-detail.spec.ts`, `dispute-page.spec.ts`, `dispute.rules.spec.ts` | |
+
+A observação não é apagada na anonimização, como os demais textos livres da contestação (decisão 1881). Documentos na
+informação ficaram fora (decisão 1879).
+
 ### 7.1 Responsável, fila e distribuição
 
 Regras de negócio em [negocio/contestacoes.md](../../negocio/contestacoes.md). Colunas `assignee_id`/`assigned_at` em
@@ -517,7 +537,7 @@ Decisões 820–836; operação em [email-entrada.md](../operacao/email-entrada.
 
 `PendingWorkSource`: `collection.disputes_mine`, `collection.disputes_due` (supervisão: sem responsável ou vencidas),
 `collection.dispute_debtor_notices`, `collection.dispute_adjustments`, `collection.dispute_mail_replies` (respostas por
-e-mail a confirmar; responsável, ou todas para a gestão) e `collection.dispute_mail_quarantine` (gestão). Analytics: visões `src_dispute` e
+e-mail a confirmar; responsável, ou todas para a gestão), `collection.dispute_return_reported` (recebimento informado pelo credor a confirmar, §7.8) e `collection.dispute_mail_quarantine` (gestão). Analytics: visões `src_dispute` e
 `src_dispute_creditor_request` (`security_invoker`), `GET /analytics/disputes` e exportação `disputes`
 ([indicadores.md §7](../../negocio/indicadores.md#7-contestações)).
 

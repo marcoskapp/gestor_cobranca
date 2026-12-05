@@ -1004,12 +1004,12 @@ export const TOURS: readonly TourDefinition[] = [
   },
   {
     id: 'collection.dispute',
-    version: 4,
+    version: 5,
     title: 'Contestação',
     summary: 'Do pedido ao credor à resposta ao devedor, sem perder o prazo.',
     steps: [
       { anchor: 'dispute-summary', title: 'Três prazos', body: 'Interno da equipe, resposta ao devedor e o pedido ao credor. O prazo do devedor nunca é pausado.' },
-      { anchor: 'dispute-product', title: 'Produto ou serviço', body: 'Pedido do devedor e dados da compra vão ao credor. Com a devolução aceita, aguarde o produto e registre se voltou antes de resolver.' },
+      { anchor: 'dispute-product', title: 'Produto ou serviço', body: 'Pedido do devedor e dados da compra vão ao credor. Com a devolução aceita, aguarde o produto; o credor informa o recebimento e você confirma.' },
       { anchor: 'dispute-actions', title: 'Ações', body: 'Só o responsável ou a gestão trabalha a contestação. Sem responsável, assumir é o primeiro passo.' },
       {
         anchor: 'dispute-creditor-channel',

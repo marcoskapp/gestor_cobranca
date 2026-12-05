@@ -5,6 +5,11 @@ import br.com.gestorcobranca.creditorportal.application.port.in.CreditorDisputeP
 import br.com.gestorcobranca.creditorportal.application.port.in.CreditorDisputePortalUseCases.DisputeItem;
 import br.com.gestorcobranca.creditorportal.application.port.in.CreditorDisputePortalUseCases.DocumentContent;
 import br.com.gestorcobranca.creditorportal.application.port.in.CreditorDisputePortalUseCases.RespondCommand;
+import br.com.gestorcobranca.creditorportal.application.port.in.CreditorDisputePortalUseCases.ReturnReportCommand;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.server.ResponseStatusException;
 import br.com.gestorcobranca.creditorportal.application.port.in.CreditorDisputePortalUseCases.Upload;
 import br.com.gestorcobranca.shared.domain.BusinessRuleException;
 import br.com.gestorcobranca.shared.web.ApiPaths;
@@ -52,6 +57,9 @@ class CreditorDisputeController {
     /** Documentos por resposta e tamanho de cada um (os mesmos da API pública; conferidos de novo no caso de uso). */
     static final int MAX_DOCUMENTS = 5;
     static final long MAX_DOCUMENT_BYTES = 10L * 1024 * 1024;
+    /** Declarações de recebimento por pessoa e minuto. */
+    static final int RETURN_REPORT_LIMIT_PER_MINUTE = 10;
+    private static final java.util.regex.Pattern IDEMPOTENCY_KEY = java.util.regex.Pattern.compile("[A-Za-z0-9._:-]{8,80}");
 
     private final CreditorDisputePortalUseCases disputes;
     private final CreditorUploadLimiter uploadLimiter;
@@ -118,6 +126,28 @@ class CreditorDisputeController {
         }
         return disputes.respond(id, new RespondCommand(request.requestId(), request.position(), request.note(),
                 request.commercialOutcome(), request.outcomeAmount(), request.returnDueDate()), uploads);
+    }
+
+    /**
+     * Declaração de recebimento do produto devolvido (fase C1). Só perfis que respondem contestações (perfis sem a
+     * permissão → 403 sem gastar o limite); conta no limite por pessoa; {@code Idempotency-Key} obrigatória. Sem
+     * documentos nesta etapa. A declaração não muda a contestação: a assessoria confirma.
+     */
+    @PostMapping(path = "/{id}/return-report", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasAuthority('ACTOR_CREDITOR') and hasAuthority('CREDITOR_DISPUTE_RESPOND')")
+    DisputeDetail reportReturn(@PathVariable UUID id,
+                               @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+                               @Valid @RequestBody ReturnReportRequest request, HttpServletResponse http) {
+        uploadLimiter.acquire("dispute_return_report", RETURN_REPORT_LIMIT_PER_MINUTE, http);
+        if (idempotencyKey == null || !IDEMPOTENCY_KEY.matcher(idempotencyKey).matches()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key obrigatória (8 a 80 caracteres)");
+        }
+        return disputes.reportReturn(id, new ReturnReportCommand(request.outcome(), request.reportedOn(),
+                request.note()), idempotencyKey);
+    }
+
+    record ReturnReportRequest(@NotBlank @Pattern(regexp = "RECEIVED|NOT_RECEIVED") String outcome,
+                               LocalDate reportedOn, @Size(max = 1000) String note) {
     }
 
     record RespondRequest(@NotNull UUID requestId,

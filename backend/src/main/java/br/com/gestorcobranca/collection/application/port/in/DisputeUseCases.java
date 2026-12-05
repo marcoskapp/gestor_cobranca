@@ -59,6 +59,19 @@ public interface DisputeUseCases {
      */
     DisputeView closeReturn(UUID disputeId, CloseReturnCommand command);
 
+    /**
+     * Confirma a declaração de recebimento feita pelo credor no portal (fase C1, decisão 1877): encerra a espera com o
+     * que foi declarado (a data gravada na declaração, nunca do cliente) e registra a origem. Mesmo acesso do
+     * {@link #closeReturn}. Declaração já tratada ou de uma espera anterior (prorrogada ou encerrada) → 409.
+     */
+    DisputeView confirmReturnReport(UUID disputeId, UUID reportId);
+
+    /**
+     * Não confirma a declaração do credor, com o motivo (até 500 caracteres) que o credor vê no portal; a espera
+     * continua. Mesmo acesso do {@link #closeReturn}.
+     */
+    DisputeView declineReturnReport(UUID disputeId, UUID reportId, String reason);
+
     /** PDF, imagem, áudio ou texto até o tamanho máximo configurado; até 20 por contestação. */
     EvidenceView attachEvidence(UUID disputeId, EvidenceUpload upload);
 
@@ -171,7 +184,23 @@ public interface DisputeUseCases {
      * @param overdue  prazo vencido sem confirmação (sinalizado pela tarefa diária)
      * @param closedAt quando a pessoa confirmou se houve devolução
      */
-    record ProductReturnView(String status, LocalDate dueDate, boolean overdue, LocalDate receivedOn, Instant closedAt) {
+    record ProductReturnView(String status, LocalDate dueDate, boolean overdue, LocalDate receivedOn, Instant closedAt,
+                             UUID closedBy, String closedByName, UUID closedFromReportId, ReturnReportView report) {
+    }
+
+    /**
+     * Declaração de recebimento do credor no portal (fase C1): a aberta, ou a mais recente.
+     *
+     * @param outcome      RECEIVED ou NOT_RECEIVED
+     * @param reportedOn   quando o credor diz ter recebido (só em RECEIVED)
+     * @param note         observação do credor (texto livre, cifrado no banco)
+     * @param status       OPEN (a confirmar), CONFIRMED, DECLINED ou SUPERSEDED
+     * @param current      é da espera atual (ainda aguardando, com o mesmo prazo): só assim pode ser confirmada
+     * @param declineReason motivo da recusa (o credor vê)
+     */
+    record ReturnReportView(UUID id, String outcome, LocalDate reportedOn, Instant reportedAt, String note,
+                            String status, boolean current, Instant decidedAt, UUID decidedBy, String decidedByName,
+                            String declineReason) {
     }
 
     /**
@@ -207,11 +236,20 @@ public interface DisputeUseCases {
      * @param supervision visão do supervisor: sem responsável ou com prazo vencido
      * @param mailReplyPending com resposta do credor por e-mail aguardando confirmação
      * @param debtorId   contestações do devedor (vínculos da ficha do devedor)
+     * @param returnReportPending com declaração de recebimento do credor a confirmar (fase C1)
      */
     record DisputeQuery(UUID creditorId, Set<String> statuses, Set<String> types, Set<String> origins, String assignee,
                         boolean unassigned, boolean mine, Boolean overdue, LocalDate dueUntil, Boolean awaitingCreditor,
                         boolean noticePending, boolean adjustmentPending, boolean supervision,
-                        boolean mailReplyPending, UUID debtorId) {
+                        boolean mailReplyPending, UUID debtorId, boolean returnReportPending) {
+
+        public DisputeQuery(UUID creditorId, Set<String> statuses, Set<String> types, Set<String> origins,
+                            String assignee, boolean unassigned, boolean mine, Boolean overdue, LocalDate dueUntil,
+                            Boolean awaitingCreditor, boolean noticePending, boolean adjustmentPending,
+                            boolean supervision, boolean mailReplyPending, UUID debtorId) {
+            this(creditorId, statuses, types, origins, assignee, unassigned, mine, overdue, dueUntil, awaitingCreditor,
+                    noticePending, adjustmentPending, supervision, mailReplyPending, debtorId, false);
+        }
 
         public DisputeQuery(UUID creditorId, Set<String> statuses, Set<String> types, Set<String> origins,
                             String assignee, boolean unassigned, boolean mine, Boolean overdue, LocalDate dueUntil,

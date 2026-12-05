@@ -46,6 +46,11 @@ interface DisputeJpaRepository extends JpaRepository<Dispute, UUID>, JpaSpecific
             br.com.gestorcobranca.collection.domain.model.DisputeOutcome outcome, java.time.Instant resolvedSince);
 
     @Override
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.OPTIMISTIC_FORCE_INCREMENT)
+    @Query("select d from Dispute d where d.id = :id")
+    Optional<Dispute> findByIdForcingVersionIncrement(UUID id);
+
+    @Override
     @Query("""
             select case when count(d) > 0 then true else false end from Dispute d
              where d.caseId = :caseId and d.blocksCollection
@@ -141,6 +146,18 @@ interface DisputeJpaRepository extends JpaRepository<Dispute, UUID>, JpaSpecific
                 sub.select(cb.literal(1)).where(cb.equal(reply.get("disputeId"), root.get("id")),
                         cb.equal(reply.get("status"), br.com.gestorcobranca.collection.domain.model.MailReplyStatus.PENDING_CONFIRMATION));
                 return cb.exists(sub);
+            });
+        }
+        if (c.returnReportPending()) {
+            // o mesmo filtro da pendência (JdbcCollectionPendingWorkQueries#returnReportsPending): declaração aberta
+            // da espera atual, contestação aberta e ainda aguardando a devolução
+            spec = spec.and((root, query, cb) -> {
+                var sub = query.subquery(Integer.class);
+                var report = sub.from(br.com.gestorcobranca.collection.domain.model.DisputeReturnReport.class);
+                sub.select(cb.literal(1)).where(cb.equal(report.get("disputeId"), root.get("id")),
+                        cb.equal(report.get("status"), br.com.gestorcobranca.collection.domain.model.ReturnReportStatus.OPEN));
+                return cb.and(cb.exists(sub), root.get("status").in(DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW),
+                        cb.equal(root.get("productReturn").get("status"), ProductReturnStatus.AWAITING));
             });
         }
         if (c.supervisionAsOf() != null) {

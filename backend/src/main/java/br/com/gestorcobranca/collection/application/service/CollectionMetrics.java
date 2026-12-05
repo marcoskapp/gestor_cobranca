@@ -152,7 +152,8 @@ class CollectionMetrics {
     /**
      * Etapa "aguardando devolução" (decisões 1860–1862).
      *
-     * @param event awaited, extended, overdue, received, not_returned
+     * @param event awaited, extended, overdue, received, not_returned, cancelled; declaração do credor (fase C1):
+     *              reported, report_confirmed, report_declined
      */
     void disputeReturn(String event) {
         registry.counter("collection.disputes.product_returns", "event", event).increment();

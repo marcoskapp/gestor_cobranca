@@ -143,6 +143,11 @@ Caso típico do B2B: a empresa diz que precisa devolver a mercadoria que gerou a
   prazo vencer, a contestação vai para a supervisão; nada é retomado sozinho. Uma pessoa registra se o produto voltou
   (com a data) ou não, e só então resolve: procedente com cancelamento ("Devolução do produto") ou ajuste, ou
   improcedente com a retomada da cobrança. O credor vê a etapa no portal.
+- **Recebimento informado pelo credor** (fase C1, decisões 1876–1882): no portal, o credor informa se recebeu o produto
+  (com a data) ou, depois do prazo, que não recebeu. A informação não muda nada sozinha: vira pendência da assessoria,
+  que confirma (a espera se encerra com a data informada, e a ficha mostra "informado pelo credor, confirmado por") ou
+  não confirma, com um motivo que o credor vê. Uma nova informação substitui a anterior ainda não decidida; o registro
+  direto pela assessoria, a prorrogação e a desistência também a substituem.
 - **Abatimento e cancelamento parcial** (decisão 1864): a correção de valor ligada à contestação confere se ela é do
   título e não foi improcedente; o atalho já abre com o principal abatido pelo valor que o credor autorizou (ou pelo
   valor afetado, quando só parte da compra é devolvida ou cancelada). Acima do limite, continua a aprovação por outra

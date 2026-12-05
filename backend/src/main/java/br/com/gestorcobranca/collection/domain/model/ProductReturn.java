@@ -41,31 +41,46 @@ public class ProductReturn {
     @Column(name = "return_closed_by")
     private UUID closedBy;
 
+    /** Dia em que a espera começou (a prorrogação mantém); nulo nas esperas abertas antes da fase C1. */
+    @Column(name = "return_awaited_on")
+    private LocalDate awaitedOn;
+
+    /** Declaração do credor que originou o encerramento, confirmada por uma pessoa (fase C1); nulo = registro direto. */
+    @Column(name = "return_closed_report_id")
+    private UUID closedReportId;
+
     protected ProductReturn() {
     }
 
     private ProductReturn(ProductReturnStatus status, LocalDate dueDate, boolean overdue, LocalDate receivedOn,
-                          Instant closedAt, UUID closedBy) {
+                          Instant closedAt, UUID closedBy, LocalDate awaitedOn, UUID closedReportId) {
         this.status = status;
         this.dueDate = dueDate;
         this.overdue = overdue;
         this.receivedOn = receivedOn;
         this.closedAt = closedAt;
         this.closedBy = closedBy;
+        this.awaitedOn = awaitedOn;
+        this.closedReportId = closedReportId;
     }
 
-    /** Início (ou prorrogação) da espera: prazo depois de hoje e até {@value #MAX_DAYS} dias. */
-    static ProductReturn awaiting(LocalDate dueDate, LocalDate today) {
+    /**
+     * Início (ou prorrogação) da espera: prazo depois de hoje e até {@value #MAX_DAYS} dias.
+     *
+     * @param awaitedOn dia em que a espera começou (na prorrogação, o da espera em curso)
+     */
+    static ProductReturn awaiting(LocalDate dueDate, LocalDate today, LocalDate awaitedOn) {
         Guard.require(dueDate != null && dueDate.isAfter(today) && !dueDate.isAfter(today.plusDays(MAX_DAYS)),
                 "dispute.return_due_invalid",
                 "Prazo da devolução entre amanhã e %d dias a partir de hoje".formatted(MAX_DAYS));
-        return new ProductReturn(ProductReturnStatus.AWAITING, dueDate, false, null, null, null);
+        return new ProductReturn(ProductReturnStatus.AWAITING, dueDate, false, null, null, null, awaitedOn, null);
     }
 
     /**
      * @param receivedOn dia em que o credor recebeu o produto (só quando recebido): não futuro
+     * @param reportId   declaração do credor confirmada que originou o encerramento (nulo = registro direto)
      */
-    ProductReturn close(boolean received, LocalDate receivedOn, UUID by, Instant now, LocalDate today) {
+    ProductReturn close(boolean received, LocalDate receivedOn, UUID by, Instant now, LocalDate today, UUID reportId) {
         Guard.requireState(isAwaiting(), "dispute.return_not_awaiting", "A contestação não está aguardando devolução");
         if (received) {
             Guard.require(receivedOn != null && !receivedOn.isAfter(today), "dispute.return_received_on_invalid",
@@ -75,13 +90,13 @@ public class ProductReturn {
                     "Data de recebimento só quando o produto foi devolvido");
         }
         return new ProductReturn(received ? ProductReturnStatus.RECEIVED : ProductReturnStatus.NOT_RETURNED, dueDate,
-                isOverdue(), receivedOn, now, by);
+                isOverdue(), receivedOn, now, by, awaitedOn, reportId);
     }
 
     /** Desistência da contestação enquanto aguarda (decisão 1866): encerra a espera sem confirmar a devolução. */
     ProductReturn cancel(UUID by, Instant now) {
         Guard.requireState(isAwaiting(), "dispute.return_not_awaiting", "A contestação não está aguardando devolução");
-        return new ProductReturn(ProductReturnStatus.CANCELLED, dueDate, isOverdue(), null, now, by);
+        return new ProductReturn(ProductReturnStatus.CANCELLED, dueDate, isOverdue(), null, now, by, awaitedOn, null);
     }
 
     /** @return {@code true} se passou a estar vencida agora */
@@ -119,5 +134,13 @@ public class ProductReturn {
 
     public UUID getClosedBy() {
         return closedBy;
+    }
+
+    public LocalDate getAwaitedOn() {
+        return awaitedOn;
+    }
+
+    public UUID getClosedReportId() {
+        return closedReportId;
     }
 }

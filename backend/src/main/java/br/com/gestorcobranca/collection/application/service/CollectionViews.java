@@ -127,7 +127,8 @@ final class CollectionViews {
                 p.getResolutionReason(), version(p.getVersion()));
     }
 
-    static DisputeView dispute(Dispute d, int evidenceCount, List<DisputedTitle> titles, String assigneeName) {
+    static DisputeView dispute(Dispute d, int evidenceCount, List<DisputedTitle> titles, String assigneeName,
+                               DisputeUseCases.ProductReturnView productReturn) {
         return new DisputeView(d.getId(), d.getCaseId(), d.getDebtorId(), d.getCreditorId(), d.getPortfolioId(),
                 d.getTitleIds(), titles, d.getType().name(), d.getOrigin().name(), d.getStatus().name(), d.getDescription(),
                 d.isBlocksCollection(), amount(d.getDisputedAmount()), d.getOpenedAt(), d.getResponseDueDate(),
@@ -137,13 +138,7 @@ final class CollectionViews {
                 CollectionEnums.name(d.getDebtorNoticeStatus()), CollectionEnums.name(d.getAdjustmentAction()),
                 CollectionEnums.name(d.getAdjustmentStatus()), amount(d.getAdjustmentBaseline()), d.getAdjustmentNote(),
                 d.getAdjustmentClosedAt(), d.getOriginInteractionId(), version(d.getVersion()), product(d),
-                d.getRepeatOfDisputeId(), productReturn(d));
-    }
-
-    static DisputeUseCases.ProductReturnView productReturn(Dispute d) {
-        var r = d.getProductReturn();
-        return r == null ? null : new DisputeUseCases.ProductReturnView(r.getStatus().name(), r.getDueDate(),
-                r.isOverdue(), r.getReceivedOn(), r.getClosedAt());
+                d.getRepeatOfDisputeId(), productReturn);
     }
 
     static DisputeUseCases.ProductClaimView product(Dispute d) {

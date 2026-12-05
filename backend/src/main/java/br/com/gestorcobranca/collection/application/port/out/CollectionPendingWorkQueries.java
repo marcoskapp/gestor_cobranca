@@ -57,6 +57,15 @@ public interface CollectionPendingWorkQueries {
      */
     PendingWorkCount mailRepliesPending(Set<UUID> creditorScope, UUID userId);
 
+    /**
+     * Declarações de recebimento do produto feitas pelo credor no portal a confirmar (fase C1): abertas, de contestação
+     * aberta que ainda aguarda a devolução (idade desde a declaração; o item único leva à contestação). Mesmo filtro da
+     * lista com {@code returnReportPending}.
+     *
+     * @param userId responsável pela contestação (nulo = todas do escopo)
+     */
+    PendingWorkCount returnReportsPending(Set<UUID> creditorScope, UUID userId);
+
     /** E-mails do credor em quarentena (gestão; idade desde o recebimento; o item único leva à contestação). */
     PendingWorkCount mailRepliesQuarantined(Set<UUID> creditorScope);
 }

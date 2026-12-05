@@ -17,6 +17,16 @@ import br.com.gestorcobranca.collection.domain.repository.DisputeCreditorRespons
 import br.com.gestorcobranca.collection.domain.repository.DisputeDocumentQuarantineRepository;
 import br.com.gestorcobranca.collection.domain.repository.DisputeEvidenceRepository;
 import br.com.gestorcobranca.collection.domain.repository.DisputeRepository;
+import br.com.gestorcobranca.collection.domain.repository.DisputeReturnReportRepository;
+import br.com.gestorcobranca.collection.domain.model.DisputeReturnReport;
+import br.com.gestorcobranca.collection.domain.model.ReturnReportOutcome;
+import br.com.gestorcobranca.collection.domain.model.ReturnReportStatus;
+import br.com.gestorcobranca.shared.audit.AuditEntry;
+import br.com.gestorcobranca.shared.audit.AuditTrail;
+import br.com.gestorcobranca.shared.config.TimeConfig;
+import br.com.gestorcobranca.shared.idempotency.IdempotencyService;
+import br.com.gestorcobranca.shared.logging.business.BusinessEventLogger;
+import br.com.gestorcobranca.shared.logging.business.BusinessEventTypes;
 import br.com.gestorcobranca.shared.domain.BusinessRuleException;
 import br.com.gestorcobranca.shared.domain.Guard;
 import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
@@ -66,6 +76,8 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
     static final int RECENT_LIMIT = 300;
     private static final Set<CreditorRequestStatus> AWAITING = Set.of(CreditorRequestStatus.QUEUED,
             CreditorRequestStatus.SENT, CreditorRequestStatus.FAILED);
+    private static final String RETURN_REPORT_SCOPE = "collection.creditor_return_report";
+    private static final java.util.regex.Pattern IDEMPOTENCY_KEY = java.util.regex.Pattern.compile("[A-Za-z0-9._:-]{8,80}");
 
     private final DisputeRepository disputes;
     private final DisputeCreditorRequestRepository requests;
@@ -80,13 +92,20 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
     private final AccessLogger accessLogger;
     private final Clock clock;
     private final CreditorPortalReadTimeout readTimeout;
+    private final DisputeReturnReportRepository returnReports;
+    private final IdempotencyService idempotency;
+    private final AuditTrail auditTrail;
+    private final BusinessEventLogger businessEvents;
+    private final CollectionMetrics metrics;
 
     CreditorDisputeService(DisputeRepository disputes, DisputeCreditorRequestRepository requests,
                            DisputeCreditorResponseRepository responses, DisputeEvidenceRepository evidences,
                            DisputeDocumentQuarantineRepository quarantine, DisputeViews views,
                            DisputeCreditorChannel channel, FileStorage fileStorage, AccessScope accessScope,
                            CurrentActor currentActor, AccessLogger accessLogger, Clock clock,
-                           CreditorPortalReadTimeout readTimeout) {
+                           CreditorPortalReadTimeout readTimeout, DisputeReturnReportRepository returnReports,
+                           IdempotencyService idempotency, AuditTrail auditTrail, BusinessEventLogger businessEvents,
+                           CollectionMetrics metrics) {
         this.disputes = disputes;
         this.requests = requests;
         this.responses = responses;
@@ -100,6 +119,11 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
         this.accessLogger = accessLogger;
         this.clock = clock;
         this.readTimeout = readTimeout;
+        this.returnReports = returnReports;
+        this.idempotency = idempotency;
+        this.auditTrail = auditTrail;
+        this.businessEvents = businessEvents;
+        this.metrics = metrics;
     }
 
     @Override
@@ -199,6 +223,67 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
         return detail(d);
     }
 
+    @Override
+    public CreditorDisputeDetail reportReturn(UUID disputeId, CreditorReturnReportCommand command,
+                                              String idempotencyKey) {
+        UUID creditorId = creditor(Permission.CREDITOR_DISPUTE_RESPOND);
+        Guard.require(idempotencyKey != null && IDEMPOTENCY_KEY.matcher(idempotencyKey).matches(),
+                "dispute.return_report_key_invalid", "Envio sem identificador válido. Atualize a página e tente de novo.");
+        Guard.require(command != null, "dispute.return_report_outcome_required", "Informe se recebeu o produto");
+        // versão incrementada no commit: a declaração e o registro da devolução pela assessoria não passam os dois
+        Dispute d = load(disputeId, creditorId, true);
+        String hash = requestHash(d.getId(), command);
+        String scopedKey = "cu:" + currentActor.actorId() + ":" + idempotencyKey;
+        if (idempotency.find(RETURN_REPORT_SCOPE, scopedKey, hash).isPresent()) {
+            return detail(d);
+        }
+        ReturnReportOutcome outcome = CollectionEnums.parse(ReturnReportOutcome.class, command.outcome(),
+                "dispute.return_report_outcome_invalid", "Recebimento");
+        idempotency.execute(RETURN_REPORT_SCOPE, scopedKey, hash, () -> {
+            Instant now = Instant.now(clock);
+            UUID by = currentActor.actorId();
+            DisputeReturnReport report = DisputeReturnReport.report(d, outcome, command.reportedOn(), command.note(), by,
+                    now, waitStart(d), CollectionViews.today(clock));
+            // a aberta (se houver) sai antes de a nova entrar: nunca duas abertas (índice único)
+            returnReports.findFirstByDisputeIdAndStatus(d.getId(), ReturnReportStatus.OPEN).ifPresent(open -> {
+                open.supersede(by, now);
+                returnReports.saveAndFlush(open);
+            });
+            DisputeReturnReport saved = returnReports.save(report);
+            // o que o credor declarou, nunca a observação (texto livre)
+            auditTrail.record(AuditEntry.of("dispute.return_reported", RESOURCE, d.getId())
+                    .creditor(d.getCreditorId())
+                    .created("reportId", saved.getId())
+                    .created("outcome", saved.getOutcome())
+                    .created("reportedOn", saved.getReportedOn())
+                    .meta("returnDueDate", saved.getReturnDueDate())
+                    .meta("noteInformed", saved.getNote() != null));
+            metrics.disputeReturn("reported");
+            businessEvents.log(DisputeEvents.withoutDebtor(BusinessEventTypes.DISPUTE_RETURN_REPORTED_BY_CREDITOR, d)
+                    .attr("outcome", saved.getOutcome())
+                    .attr("afterDueDate", CollectionViews.today(clock).isAfter(saved.getReturnDueDate())));
+            return saved.getId();
+        });
+        return detail(d);
+    }
+
+    /** Início da espera (as abertas antes da fase C1 não o têm: vale o dia da abertura da contestação). */
+    private static LocalDate waitStart(Dispute d) {
+        LocalDate awaitedOn = d.getProductReturn() == null ? null : d.getProductReturn().getAwaitedOn();
+        return awaitedOn != null ? awaitedOn : d.getOpenedAt().atZone(TimeConfig.BUSINESS_ZONE).toLocalDate();
+    }
+
+    private static String requestHash(UUID disputeId, CreditorReturnReportCommand c) {
+        String canonical = String.join("|", disputeId.toString(), String.valueOf(c.outcome()),
+                String.valueOf(c.reportedOn()), String.valueOf(c.note() == null ? null : c.note().strip()));
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     // ------------------------------------------------------------------ apoio
 
     private UUID creditor(Permission permission) {
@@ -212,7 +297,13 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
 
     /** Contestação do credor com ao menos um pedido a ele; outro credor → 404 com {@code SCOPE_DENIED} (RS-06). */
     private Dispute load(UUID disputeId, UUID creditorId) {
-        Dispute d = disputes.findById(disputeId).orElseThrow(() -> ResourceNotFoundException.of(RESOURCE, disputeId));
+        return load(disputeId, creditorId, false);
+    }
+
+    /** @param forceIncrement incrementa a versão da contestação no commit ({@code OPTIMISTIC_FORCE_INCREMENT}) */
+    private Dispute load(UUID disputeId, UUID creditorId, boolean forceIncrement) {
+        Dispute d = (forceIncrement ? disputes.findByIdForcingVersionIncrement(disputeId) : disputes.findById(disputeId))
+                .orElseThrow(() -> ResourceNotFoundException.of(RESOURCE, disputeId));
         accessScope.requireVisible(RESOURCE, disputeId, d.getCreditorId());
         if (!d.getCreditorId().equals(creditorId) || requests.countByDisputeId(d.getId()) == 0) {
             throw ResourceNotFoundException.of(RESOURCE, disputeId);
@@ -251,9 +342,15 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
         var claim = CollectionViews.product(d);
         CreditorProductClaim product = claim == null ? null : new CreditorProductClaim(claim.invoiceNumber(),
                 claim.receivedOn(), claim.request(), claim.affectedAmount());
-        var ret = CollectionViews.productReturn(d);
-        CreditorProductReturn productReturn = ret == null ? null : new CreditorProductReturn(ret.status(), ret.dueDate(),
-                ret.overdue(), ret.receivedOn());
+        var ret = d.getProductReturn();
+        DisputeReturnReport latest = ret == null ? null
+                : returnReports.findFirstByDisputeIdOrderByReportedAtDesc(d.getId()).orElse(null);
+        UUID me = currentActor.actorId();
+        CreditorReturnReport report = latest == null ? null : new CreditorReturnReport(latest.getOutcome().name(),
+                latest.getReportedOn(), latest.getReportedAt(), latest.getReportedBy().equals(me),
+                latest.getStatus().name(), latest.getDecidedAt(), latest.getDeclineReason());
+        CreditorProductReturn productReturn = ret == null ? null : new CreditorProductReturn(ret.getStatus().name(),
+                ret.getDueDate(), ret.isOverdue(), ret.getReceivedOn(), report);
         return new CreditorDisputeDetail(summary(d, ofDispute, answers, today), titles, requestItems, responseItems,
                 product, productReturn);
     }

@@ -113,6 +113,31 @@ class JdbcCollectionPendingWorkQueries implements CollectionPendingWorkQueries {
         return mailReplies(creditorScope, new MapSqlParameterSource(), "r.status = 'QUARANTINED'");
     }
 
+    @Override
+    public PendingWorkCount returnReportsPending(Set<UUID> creditorScope, UUID userId) {
+        if (creditorScope != null && creditorScope.isEmpty()) {
+            return PendingWorkCount.NONE;
+        }
+        MapSqlParameterSource params = new MapSqlParameterSource().addValue("me", userId);
+        // o mesmo filtro da lista (DisputeJpaRepository, returnReportPending); índice ix_dispute_return_report_pending
+        StringBuilder sql = new StringBuilder("""
+                select count(*) as total, 0 as overdue, 0 as due_today, min(r.reported_at) as oldest_at,
+                       null::date as next_due,
+                       case when count(*) = 1 then (array_agg(r.dispute_id))[1] end as single_id
+                  from collection.dispute_return_report r
+                  join collection.dispute d on d.id = r.dispute_id
+                 where r.status = 'OPEN' and d.status in ('OPEN', 'UNDER_REVIEW') and d.return_status = 'AWAITING'
+                """);
+        if (userId != null) {
+            sql.append(" and d.assignee_id = :me");
+        }
+        if (creditorScope != null) {
+            sql.append(" and d.creditor_id in (:scope)");
+            params.addValue("scope", creditorScope);
+        }
+        return jdbc.queryForObject(sql.toString(), params, PendingWorkRows.COUNT);
+    }
+
     private PendingWorkCount mailReplies(Set<UUID> creditorScope, MapSqlParameterSource params, String filter) {
         if (creditorScope != null && creditorScope.isEmpty()) {
             return PendingWorkCount.NONE;

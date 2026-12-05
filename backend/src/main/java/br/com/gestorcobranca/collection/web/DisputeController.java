@@ -95,7 +95,8 @@ class DisputeController {
     /**
      * Fila de contestações. {@code assignee=me|<id>}; {@code unassigned}; {@code supervision} = sem responsável ou com
      * prazo vencido (visão do supervisor); {@code dueUntil} = prazo interno ou de resposta até a data; {@code debtorId} =
-     * contestações do devedor (ficha do devedor).
+     * contestações do devedor (ficha do devedor); {@code returnReportPending} = com declaração de recebimento do credor a
+     * confirmar (fase C1).
      */
     @GetMapping("/disputes")
     @PreAuthorize(READ)
@@ -113,12 +114,14 @@ class DisputeController {
                                      @RequestParam(required = false) Boolean supervision,
                                      @RequestParam(required = false) Boolean mailReplyPending,
                                      @RequestParam(required = false) UUID debtorId,
+                                     @RequestParam(required = false) Boolean returnReportPending,
                                      @RequestParam(required = false) Integer page,
                                      @RequestParam(required = false) Integer size) {
         return disputes.search(new DisputeQuery(creditorId, status, type, origin, assignee, Boolean.TRUE.equals(unassigned),
                 false, overdue, dueUntil, awaitingCreditor, Boolean.TRUE.equals(noticePending),
                 Boolean.TRUE.equals(adjustmentPending), Boolean.TRUE.equals(supervision),
-                Boolean.TRUE.equals(mailReplyPending), debtorId), PageQuery.of(page, size));
+                Boolean.TRUE.equals(mailReplyPending), debtorId, Boolean.TRUE.equals(returnReportPending)),
+                PageQuery.of(page, size));
     }
 
     @GetMapping("/disputes/{id}")
@@ -164,6 +167,21 @@ class DisputeController {
     @PreAuthorize(WORK)
     DisputeView closeReturn(@PathVariable UUID id, @Valid @RequestBody CloseReturnRequest request) {
         return disputes.closeReturn(id, new CloseReturnCommand(request.received(), request.receivedOn()));
+    }
+
+    /** Confirma a declaração de recebimento do credor (fase C1): encerra a espera com o que ele declarou. */
+    @PostMapping("/disputes/{id}/product-return/reports/{reportId}/confirm")
+    @PreAuthorize(WORK)
+    DisputeView confirmReturnReport(@PathVariable UUID id, @PathVariable UUID reportId) {
+        return disputes.confirmReturnReport(id, reportId);
+    }
+
+    /** Não confirma a declaração do credor, com o motivo que ele vê no portal; a espera continua. */
+    @PostMapping("/disputes/{id}/product-return/reports/{reportId}/decline")
+    @PreAuthorize(WORK)
+    DisputeView declineReturnReport(@PathVariable UUID id, @PathVariable UUID reportId,
+                                    @Valid @RequestBody DeclineReturnReportRequest request) {
+        return disputes.declineReturnReport(id, reportId, request.reason());
     }
 
     @PostMapping("/disputes/{id}/withdraw")
@@ -325,6 +343,9 @@ class DisputeController {
     }
 
     record AwaitReturnRequest(@NotNull LocalDate dueDate) {
+    }
+
+    record DeclineReturnReportRequest(@NotBlank @Size(max = 500) String reason) {
     }
 
     record CloseReturnRequest(@NotNull Boolean received, LocalDate receivedOn) {

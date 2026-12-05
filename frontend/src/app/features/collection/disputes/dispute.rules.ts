@@ -2,7 +2,7 @@
  * Regras de tela das contestações (funções puras, testadas em `dispute.rules.spec.ts`). As decisões são do servidor;
  * aqui só se escolhe o que mostrar e para onde levar o usuário.
  */
-import { AdjustmentAction, DisputeFilter, DisputeOutcome, DisputeType, DisputeView, CreditorResponseView } from '../data/collection.models';
+import { AdjustmentAction, DisputeFilter, DisputeOutcome, DisputeType, DisputeView, CreditorResponseView, ReturnReportView } from '../data/collection.models';
 import { daysBetween } from '../data/collection.rules';
 import { DISPUTE_TYPE_LABELS } from '../data/collection.labels';
 import { UrlCodec, UrlCodecs, urlParam } from '../../../shared/data/url-state';
@@ -56,6 +56,8 @@ export interface DisputeListForm {
   adjustmentPending: boolean;
   /** Com resposta do credor por e-mail a confirmar. */
   mailReplyPending?: boolean;
+  /** Com recebimento do produto informado pelo credor a confirmar (fase C1). */
+  returnReportPending?: boolean;
 }
 
 /**
@@ -93,6 +95,9 @@ export function toDisputeFilter(v: Partial<DisputeListForm> & { creditor: string
   if (v.mailReplyPending) {
     filter.mailReplyPending = true;
   }
+  if (v.returnReportPending) {
+    filter.returnReportPending = true;
+  }
   return filter;
 }
 
@@ -109,6 +114,7 @@ export const DISPUTE_FORM_DEFAULTS: DisputeListFormValue = {
   noticePending: false,
   adjustmentPending: false,
   mailReplyPending: false,
+  returnReportPending: false,
 };
 
 /** Opção do formulário ↔ valor curto em português na URL. */
@@ -124,7 +130,7 @@ const ALL_STATUSES = 'todas';
 
 /**
  * Filtros da fila na URL (`?credor=&situacao=&motivo=&responsavel=&prazo=&aguardando=1&resposta-pendente=1&
- * ajuste-pendente=1&email-pendente=1`). A situação padrão é "Pendentes"; "Todas" vira `situacao=todas`.
+ * ajuste-pendente=1&email-pendente=1&devolucao-informada=1`). A situação padrão é "Pendentes"; "Todas" vira `situacao=todas`.
  */
 export const DISPUTE_URL_CODECS: UrlCodecs<DisputeListFormValue> = {
   creditor: urlParam.ids('credor'),
@@ -140,6 +146,7 @@ export const DISPUTE_URL_CODECS: UrlCodecs<DisputeListFormValue> = {
   noticePending: urlParam.flag('resposta-pendente'),
   adjustmentPending: urlParam.flag('ajuste-pendente'),
   mailReplyPending: urlParam.flag('email-pendente'),
+  returnReportPending: urlParam.flag('devolucao-informada'),
 };
 
 /** Ajuste sugerido pelo tipo e pelo resultado (mesma regra do servidor); nulo quando o resultado não pede ajuste. */
@@ -177,6 +184,27 @@ export function cancellationCodeFor(responses: readonly CreditorResponseView[]):
 export const RETURN_DEFAULT_DAYS = 15;
 /** Prazo máximo para aguardar a devolução, a partir de hoje (mesmo limite do servidor). */
 export const RETURN_MAX_DAYS = 90;
+/** Motivo para não confirmar a informação do credor (o mesmo limite do servidor). */
+export const RETURN_REPORT_REASON_MAX = 500;
+
+function brDate(iso: string | null): string {
+  if (!iso) {
+    return '—';
+  }
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+}
+
+/** O que o credor informou no portal sobre o produto devolvido (fase C1), em texto para a tela. */
+export function returnReportText(r: Pick<ReturnReportView, 'outcome' | 'reportedOn'>): string {
+  return r.outcome === 'RECEIVED' ? `recebeu o produto em ${brDate(r.reportedOn)}` : 'não recebeu o produto até o prazo';
+}
+
+/** Declaração do credor que a pessoa pode confirmar agora: aberta e da espera atual. */
+export function canDecideReturnReport(d: Pick<DisputeView, 'status' | 'productReturn'>): boolean {
+  const r = d.productReturn;
+  return (d.status === 'OPEN' || d.status === 'UNDER_REVIEW') && r?.status === 'AWAITING' && r.report?.status === 'OPEN' && r.report.current;
+}
 
 /** Último desfecho comercial informado pelo credor (nulo = nenhum). */
 export function latestCommercialResponse(responses: readonly CreditorResponseView[]): CreditorResponseView | null {
