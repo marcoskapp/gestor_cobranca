@@ -2,6 +2,8 @@ package br.com.gestorcobranca.collection.web;
 
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.AssigneeOption;
+import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.AwaitReturnCommand;
+import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.CloseReturnCommand;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.CreditorRequestCommand;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.CreditorRequestDraft;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.CreditorRequestView;
@@ -148,6 +150,20 @@ class DisputeController {
     @PreAuthorize(WORK)
     DisputeView recordProductClaim(@PathVariable UUID id, @Valid @RequestBody ProductClaimRequest request) {
         return disputes.recordProductClaim(id, request.toInput());
+    }
+
+    /** Aguarda a devolução do produto até o prazo, ou prorroga (depois do aceite do credor). */
+    @PutMapping("/disputes/{id}/product-return")
+    @PreAuthorize(WORK)
+    DisputeView awaitReturn(@PathVariable UUID id, @Valid @RequestBody AwaitReturnRequest request) {
+        return disputes.awaitReturn(id, new AwaitReturnCommand(request.dueDate()));
+    }
+
+    /** Confirma se o produto foi devolvido (encerra a espera; a resolução vem depois). */
+    @PostMapping("/disputes/{id}/product-return/close")
+    @PreAuthorize(WORK)
+    DisputeView closeReturn(@PathVariable UUID id, @Valid @RequestBody CloseReturnRequest request) {
+        return disputes.closeReturn(id, new CloseReturnCommand(request.received(), request.receivedOn()));
     }
 
     @PostMapping("/disputes/{id}/withdraw")
@@ -306,6 +322,12 @@ class DisputeController {
         ProductClaimInput toInput() {
             return new ProductClaimInput(invoiceNumber, receivedOn, request, affectedAmount);
         }
+    }
+
+    record AwaitReturnRequest(@NotNull LocalDate dueDate) {
+    }
+
+    record CloseReturnRequest(@NotNull Boolean received, LocalDate receivedOn) {
     }
 
     /** @param adjustmentAction ação no título (nula = a sugerida pelo tipo; NONE = nenhuma) */

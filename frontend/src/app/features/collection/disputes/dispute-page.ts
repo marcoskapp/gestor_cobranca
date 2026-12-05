@@ -53,7 +53,8 @@ import {
   ResolveDisputeDialog,
 } from './dispute-dialogs';
 import { DisputeMailReplies, DisputeMailRepliesSource } from './dispute-mail-replies';
-import { adjustmentShortcut, canWorkDispute, cancellationCodeFor, disputeActions, dueTone, isPending, nearestDue, protocolOf } from './dispute.rules';
+import { adjustmentShortcut, canAwaitReturn, canWorkDispute, cancellationCodeFor, disputeActions, dueTone, isPending, latestCommercialResponse, nearestDue, protocolOf, returnDueSuggestion } from './dispute.rules';
+import { AwaitReturnData, AwaitReturnDialog, CloseReturnData, CloseReturnDialog } from './product-return-dialogs';
 
 /** Resposta registrada do credor (pela API, por e-mail confirmado ou registrada à mão), no fio do pedido. */
 @Component({
@@ -187,7 +188,15 @@ export class CreditorResponseCard {
                 <button class="btn btn-outline-secondary" type="button" (click)="withdraw(d)" [disabled]="busy()">Registrar desistência</button>
               }
               @if (actions().includes('resolve')) {
-                <button class="btn btn-primary" type="button" (click)="resolve(d)">Resolver</button>
+                @if (d.productReturn?.status === 'AWAITING') {
+                  <!-- enquanto aguarda a devolução, o próximo passo é registrá-la (a resolução vem depois, decisão 1861) -->
+                  <button class="btn btn-primary" type="button" (click)="closeReturn(d)">
+                    <app-icon name="box-seam" />
+                    Registrar devolução
+                  </button>
+                } @else {
+                  <button class="btn btn-primary" type="button" (click)="resolve(d)">Resolver</button>
+                }
               }
             }
           } @else if (d.debtorNoticeStatus === 'PENDING' && workable()) {
@@ -277,6 +286,38 @@ export class CreditorResponseCard {
                       <a class="ms-1" [routerLink]="['/cobranca/contestacoes', d.repeatOfDisputeId]">ver a contestação improcedente anterior</a>
                       <div class="app-muted">Mesma empresa, mesmo credor, nos últimos 90 dias. Só alerta: siga a análise normal.</div>
                     </div>
+                  }
+                  @if (d.productReturn; as r) {
+                    <div class="mt-2" data-tour="dispute-return">
+                      @switch (r.status) {
+                        @case ('AWAITING') {
+                          <div>
+                            Aguardando devolução até {{ r.dueDate | appDate: 'date' }}
+                            @if (r.overdue) {
+                              <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis border border-danger-subtle ms-1">Prazo vencido</span>
+                            }
+                          </div>
+                          <div class="app-muted">A cobrança continua parada. Para resolver a contestação, primeiro registre se o produto foi devolvido.</div>
+                          @if (pending() && workable()) {
+                            <button class="btn btn-sm btn-outline-secondary mt-2" type="button" (click)="awaitReturn(d, v.creditorResponses)">Prorrogar prazo</button>
+                          }
+                        }
+                        @case ('RECEIVED') {
+                          <div>Produto devolvido ao credor em {{ r.receivedOn | appDate: 'date' }}.</div>
+                        }
+                        @case ('NOT_RETURNED') {
+                          <div>Produto não devolvido (registrado em {{ r.closedAt | appDate: 'date' }}).</div>
+                        }
+                        @case ('CANCELLED') {
+                          <div>Espera da devolução encerrada com a desistência.</div>
+                        }
+                      }
+                    </div>
+                  } @else if (workable() && canAwaitReturn(d, v.creditorResponses)) {
+                    <button class="btn btn-sm btn-outline-primary mt-2 me-2" type="button" (click)="awaitReturn(d, v.creditorResponses)" data-tour="dispute-return">
+                      <app-icon name="box-seam" />
+                      Aguardar devolução
+                    </button>
                   }
                   @if (pending() && workable()) {
                     <button class="btn btn-sm btn-outline-secondary mt-2" type="button" (click)="editProduct(d)">
@@ -756,6 +797,27 @@ export class DisputePage {
   protected editProduct(d: DisputeView): void {
     this.dialog
       .open<ProductClaimDialog, ProductClaimData, DisputeView>(ProductClaimDialog, { data: { dispute: d } })
+      .afterClosed()
+      .subscribe((updated) => updated && this.reload());
+  }
+
+  protected readonly canAwaitReturn = canAwaitReturn;
+
+  protected awaitReturn(d: DisputeView, responses: readonly CreditorResponseView[]): void {
+    const latest = latestCommercialResponse(responses);
+    const today = zonedNow().date;
+    const suggested = d.productReturn?.status === 'AWAITING' ? d.productReturn.dueDate : returnDueSuggestion(responses, today);
+    this.dialog
+      .open<AwaitReturnDialog, AwaitReturnData, DisputeView>(AwaitReturnDialog, {
+        data: { dispute: d, suggestedDueDate: suggested > today ? suggested : returnDueSuggestion([], today), fromCreditor: !!latest?.returnDueDate && suggested === latest.returnDueDate },
+      })
+      .afterClosed()
+      .subscribe((updated) => updated && this.reload());
+  }
+
+  protected closeReturn(d: DisputeView): void {
+    this.dialog
+      .open<CloseReturnDialog, CloseReturnData, DisputeView>(CloseReturnDialog, { data: { dispute: d } })
       .afterClosed()
       .subscribe((updated) => updated && this.reload());
   }

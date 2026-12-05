@@ -47,6 +47,18 @@ public interface DisputeUseCases {
      */
     DisputeView recordProductClaim(UUID disputeId, ProductClaimInput input);
 
+    /**
+     * Aguarda a devolução do produto até o prazo (decisão 1860): só na contestação de produto aberta cuja última resposta
+     * do credor com desfecho comercial foi "devolução aceita". Chamada de novo enquanto aguarda, prorroga o prazo.
+     */
+    DisputeView awaitReturn(UUID disputeId, AwaitReturnCommand command);
+
+    /**
+     * Confirma se o produto foi devolvido (decisão 1861): encerra a espera; a contestação segue aberta para a resolução
+     * (procedente com cancelamento ou ajuste, ou improcedente com a retomada da cobrança).
+     */
+    DisputeView closeReturn(UUID disputeId, CloseReturnCommand command);
+
     /** PDF, imagem, áudio ou texto até o tamanho máximo configurado; até 20 por contestação. */
     EvidenceView attachEvidence(UUID disputeId, EvidenceUpload upload);
 
@@ -152,6 +164,29 @@ public interface DisputeUseCases {
     record ProductClaimInput(String invoiceNumber, LocalDate receivedOn, String request, BigDecimal affectedAmount) {
     }
 
+    /**
+     * Etapa "aguardando devolução" (decisão 1860).
+     *
+     * @param status   AWAITING, RECEIVED, NOT_RETURNED ou CANCELLED (desistência)
+     * @param overdue  prazo vencido sem confirmação (sinalizado pela tarefa diária)
+     * @param closedAt quando a pessoa confirmou se houve devolução
+     */
+    record ProductReturnView(String status, LocalDate dueDate, boolean overdue, LocalDate receivedOn, Instant closedAt) {
+    }
+
+    /**
+     * @param dueDate prazo para o devedor devolver o produto (amanhã até 90 dias)
+     */
+    record AwaitReturnCommand(LocalDate dueDate) {
+    }
+
+    /**
+     * @param received   o credor recebeu o produto
+     * @param receivedOn quando recebeu (só com {@code received})
+     */
+    record CloseReturnCommand(boolean received, LocalDate receivedOn) {
+    }
+
     /** @param request RETURN, EXCHANGE, REPAIR ou DISCOUNT */
     record ProductClaimView(String invoiceNumber, LocalDate receivedOn, String request, BigDecimal affectedAmount) {
     }
@@ -225,7 +260,8 @@ public interface DisputeUseCases {
                        LocalDate internalDueDate, String deadlineSource, Instant awaitingCreditorSince,
                        String debtorNoticeStatus, String adjustmentAction, String adjustmentStatus,
                        BigDecimal adjustmentBaseline, String adjustmentNote, Instant adjustmentClosedAt,
-                       UUID originInteractionId, long version, ProductClaimView product, UUID repeatOfDisputeId) {
+                       UUID originInteractionId, long version, ProductClaimView product, UUID repeatOfDisputeId,
+                       ProductReturnView productReturn) {
     }
 
     /**

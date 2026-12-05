@@ -166,11 +166,39 @@ export type AdjustmentShortcut =
  * (devolução aceita → devolução do produto); nos demais casos, contestação procedente.
  */
 export function cancellationCodeFor(responses: readonly CreditorResponseView[]): string {
-  const latest = [...responses].filter((r) => r.commercialOutcome).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))[0];
+  const latest = latestCommercialResponse(responses);
   if (latest?.commercialOutcome === 'RETURN_ACCEPTED') {
     return 'PRODUCT_RETURN';
   }
   return 'DISPUTE_UPHELD';
+}
+
+/** Prazo padrão sugerido para a devolução quando o credor não informou um (decisão 1860). */
+export const RETURN_DEFAULT_DAYS = 15;
+/** Prazo máximo para aguardar a devolução, a partir de hoje (mesmo limite do servidor). */
+export const RETURN_MAX_DAYS = 90;
+
+/** Último desfecho comercial informado pelo credor (nulo = nenhum). */
+export function latestCommercialResponse(responses: readonly CreditorResponseView[]): CreditorResponseView | null {
+  return [...responses].filter((r) => r.commercialOutcome).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))[0] ?? null;
+}
+
+/** Pode passar a aguardar a devolução: contestação de produto aberta, sem devolução registrada e com o aceite do credor. */
+export function canAwaitReturn(d: Pick<DisputeView, 'type' | 'status' | 'productReturn'>, responses: readonly CreditorResponseView[]): boolean {
+  return d.type === 'PRODUCT_OR_SERVICE' && isPending(d) && !d.productReturn
+    && latestCommercialResponse(responses)?.commercialOutcome === 'RETURN_ACCEPTED';
+}
+
+/**
+ * Prazo sugerido para a devolução: o informado pelo credor no aceite, se ainda estiver no intervalo aceito (amanhã até
+ * 90 dias); senão, {@link RETURN_DEFAULT_DAYS} dias a partir de hoje.
+ */
+export function returnDueSuggestion(responses: readonly CreditorResponseView[], today: string): string {
+  const informed = latestCommercialResponse(responses)?.returnDueDate ?? null;
+  if (informed && informed > today && informed <= addDaysIso(today, RETURN_MAX_DAYS)) {
+    return informed;
+  }
+  return addDaysIso(today, RETURN_DEFAULT_DAYS);
 }
 
 export function adjustmentShortcut(action: AdjustmentAction, titleIds: string[], protocol: string, disputeId: string,
@@ -186,7 +214,10 @@ export function adjustmentShortcut(action: AdjustmentAction, titleIds: string[],
     kind: 'title',
     titleId: titleIds[0],
     // corrigir o valor: abre a correção manual vinculada à contestação (decisão 811)
-    queryParams: action === 'CANCEL_TITLES' ? { acao: 'cancelar', motivo, codigo: cancellationCode } : { acao: 'corrigir-valor', contestacao: disputeId, motivo },
+    queryParams: action === 'CANCEL_TITLES'
+      ? { acao: 'cancelar', motivo, codigo: cancellationCode }
+      // o abatimento autorizado pelo credor é buscado no servidor pelo diálogo (decisão 1864), nunca vem pela URL
+      : { acao: 'corrigir-valor', contestacao: disputeId, motivo },
   };
 }
 

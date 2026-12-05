@@ -123,7 +123,7 @@ Atalhos para os fluxos existentes, com as regras e permissões deles: **cancelar
 ## 9. Produto ou serviço com problema (devolução, troca, conserto ou abatimento)
 
 Caso típico do B2B: a empresa diz que precisa devolver a mercadoria que gerou a dívida. Fase A entregue em 05/12/2026
-(decisões 1850–1858); fases B e C em andamento.
+(decisões 1850–1858); fase B entregue na mesma data (decisões 1860–1864 e 1870 em diante); fase C em andamento.
 
 - **Abertura**: contestação do tipo "Problema com produto ou serviço", pela estação, pela tabulação, pelo credor, pelo
   jurídico ou pelo devedor no portal ("O produto ou serviço teve problema"). Dados da alegação: o que o devedor pede
@@ -138,3 +138,12 @@ Caso típico do B2B: a empresa diz que precisa devolver a mercadoria que gerou a
   **mesmo credor** nos últimos 90 dias recebe o selo "Reincidente" e entra na visão do supervisor. É só alerta: não
   bloqueia, não muda prazo e o credor não vê.
 - **Remuneração**: título cancelado por devolução não gera honorário (padrão "nada"; outra regra só no contrato do credor).
+- **Aguardando devolução** (fase B, decisões 1860–1863): com o aceite do credor, a assessoria passa a aguardar o produto
+  até o prazo que o credor informou (ou 15 dias; no máximo 90). A contestação continua aberta e a cobrança, parada. Se o
+  prazo vencer, a contestação vai para a supervisão; nada é retomado sozinho. Uma pessoa registra se o produto voltou
+  (com a data) ou não, e só então resolve: procedente com cancelamento ("Devolução do produto") ou ajuste, ou
+  improcedente com a retomada da cobrança. O credor vê a etapa no portal.
+- **Abatimento e cancelamento parcial** (decisão 1864): a correção de valor ligada à contestação confere se ela é do
+  título e não foi improcedente; o atalho já abre com o principal abatido pelo valor que o credor autorizou (ou pelo
+  valor afetado, quando só parte da compra é devolvida ou cancelada). Acima do limite, continua a aprovação por outra
+  pessoa, que vê o que o credor autorizou.

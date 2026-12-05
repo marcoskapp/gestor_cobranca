@@ -13,6 +13,7 @@ import {
   AmountAdjustmentSettings,
   AmountAdjustmentApproval,
   AmountAdjustmentView,
+  AmountDisputeSupport,
   AmountDivergenceView,
   AddContactRequest,
   ContactNoveltySettings,
@@ -176,6 +177,11 @@ export class CompanyRepresentativesApi {
 export class TitleAmountApi {
   private readonly http = inject(HttpClient);
   private readonly files = inject(FileDownloadService);
+
+  /** Contestação citada e o que o credor autorizou nela, conferida no servidor (decisão 1864). */
+  disputeSupport(titleId: string, disputeId: string): Observable<AmountDisputeSupport> {
+    return this.http.get<AmountDisputeSupport>(`${API_V1}/titles/${titleId}/amount-adjustment-dispute`, { params: { disputeId } });
+  }
 
   context(titleId: string): Observable<AmountAdjustmentContext> {
     return this.http.get<AmountAdjustmentContext>(`${API_V1}/titles/${titleId}/amount-adjustment-context`);

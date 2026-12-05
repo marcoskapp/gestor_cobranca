@@ -51,6 +51,7 @@ describe('quanto passa do limite (pagamentos e correções de valor)', () => {
       excess: 100,
       cumulativeWindowDays: 30,
       ownRequest: false,
+      dispute: null,
     };
     const alone = adjustmentApprovalReasons({ ...base, reason: 'REDUCTION_ABOVE_LIMIT' });
     expect(alone).toHaveLength(1);

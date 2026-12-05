@@ -30,6 +30,7 @@ export const APP_ICONS = [
   'box-arrow-in-right',
   'box-arrow-right',
   'box-arrow-up-right',
+  'box-seam',
   'briefcase',
   'broadcast',
   'broadcast-pin',

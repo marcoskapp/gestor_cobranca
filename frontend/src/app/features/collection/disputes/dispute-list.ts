@@ -108,7 +108,7 @@ export { toDisputeFilter } from './dispute.rules';
           }
           <option value="none">Sem responsável</option>
           @if (canManage()) {
-            <option value="supervision">Sem responsável, vencidas ou reincidentes</option>
+            <option value="supervision">Sem responsável, vencidas, reincidentes ou devolução vencida</option>
           }
         </select>
       </app-field>
@@ -168,6 +168,13 @@ export { toDisputeFilter } from './dispute.rules';
         <a [routerLink]="['/cobranca/contestacoes', d.id]">{{ types[d.type] }}</a>
         @if (d.repeatOfDisputeId) {
           <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1">Reincidente</span>
+        }
+        @if (d.productReturn?.status === 'AWAITING') {
+          @if (d.productReturn.overdue) {
+            <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis border border-danger-subtle ms-1">Devolução vencida</span>
+          } @else {
+            <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle ms-1">Aguardando devolução</span>
+          }
         }
         <div class="app-muted">{{ origins[d.origin] }} · {{ d.openedAt | appDate: 'date' }}</div>
       </ng-template>

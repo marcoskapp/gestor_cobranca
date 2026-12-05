@@ -1,6 +1,7 @@
 # Contrato de GET /api/creditor/v1/disputes/{id} (portal do credor, fatia 5). Campo novo só com decisão (RS-26).
 # Os itens de GET /disputes são o mesmo record de "dispute".
 # Decisão 1853 (devolução de produto, fase A): product (dados estruturados da alegação) e o desfecho comercial na resposta.
+# Decisão 1863 (devolução de produto, fase B): productReturn (etapa "aguardando devolução" na assessoria).
 dispute
 dispute.closedAt
 dispute.disputedAmount
@@ -15,6 +16,7 @@ dispute.situation
 dispute.titleCount
 dispute.type
 product
+productReturn
 requests
 requests[].awaiting
 requests[].body

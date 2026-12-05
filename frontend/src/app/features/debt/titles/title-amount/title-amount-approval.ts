@@ -19,7 +19,7 @@ import { AppDatePipe } from '../../../../shared/pipes/date-time.pipe';
 import { CreditorNames } from '../../../organization/data/organization.lookups';
 import { TitleAmountApi } from '../../data/debt.api';
 import { AMOUNT_REASON_LABELS, LEDGER_COMPONENT_LABELS } from '../../data/debt.labels';
-import { AmountAdjustmentApproval } from '../../data/debt.models';
+import { AmountAdjustmentApproval, AmountDisputeSupport } from '../../data/debt.models';
 
 /** "+R$ 100,00 (50% acima)". */
 function excessText(excess: number, limit: number): string | null {
@@ -142,6 +142,23 @@ export function adjustmentApprovalReasons(a: AmountAdjustmentApproval): Approval
           <dd>{{ a.note }}</dd>
           <dt>Evidência</dt>
           <dd>{{ a.evidence ? a.evidence.fileName : a.disputeId ? 'Contestação vinculada' : '—' }}</dd>
+          @if (v.dispute; as d) {
+            <dt>Contestação</dt>
+            <dd>
+              @if (canOpenDispute() && d.standing) {
+                <a [routerLink]="['/cobranca/contestacoes', d.id]">Protocolo {{ d.id.slice(0, 8).toUpperCase() }}</a>
+              } @else {
+                Protocolo {{ d.id.slice(0, 8).toUpperCase() }}
+              }
+              · {{ disputeText(d) }}
+              @if (!d.valid) {
+                <div class="alert alert-warning d-flex gap-2 mt-2 mb-0" role="note">
+                  <app-icon name="exclamation-triangle" />
+                  <span>A contestação não sustenta mais esta correção, e a aprovação será recusada. Recuse e peça de novo com a evidência.</span>
+                </div>
+              }
+            </dd>
+          }
         </dl>
       </section>
     }
@@ -167,6 +184,29 @@ export class TitleAmountApproval {
   protected readonly approval = valueOr<AmountAdjustmentApproval | undefined>(this.resource, undefined);
   protected readonly busy = signal(false);
   protected readonly canApprove = computed(() => this.auth.hasPermission(Permission.TITLE_AMOUNT_APPROVE));
+  protected readonly canOpenDispute = computed(() => this.auth.hasAnyPermission([Permission.DISPUTE_MANAGE, Permission.DISPUTE_WORK]));
+
+  /** O que a contestação diz para quem aprova: situação e o que o credor autorizou (decisões 1864–1865). */
+  protected disputeText(d: AmountDisputeSupport): string {
+    if (!d.standing) {
+      return 'não é deste título';
+    }
+    const situation: Record<NonNullable<AmountDisputeSupport['standing']>, string> = {
+      PENDING: 'em andamento',
+      UPHELD: 'procedente',
+      PARTIALLY_UPHELD: 'procedente em parte',
+      REJECTED: 'improcedente',
+      WITHDRAWN: 'retirada pelo devedor',
+    };
+    const creditor: Record<NonNullable<AmountDisputeSupport['authorization']>, string> = {
+      REFUSED: 'o credor recusou',
+      RETURN: 'o credor aceitou a devolução',
+      EXCHANGE_OR_REPAIR: 'o credor fez troca ou conserto',
+      DISCOUNT: d.creditorAmount ? `o credor autorizou abatimento de ${formatAmount(d.creditorAmount)}` : 'o credor autorizou abatimento',
+      CANCELLATION: 'o credor autorizou o cancelamento',
+    };
+    return d.authorization ? `${situation[d.standing]}; ${creditor[d.authorization]}` : situation[d.standing];
+  }
   protected readonly creditors = nameMap(inject(CreditorNames), () => [this.approval()?.adjustment.creditorId]);
   protected readonly crumb = recordLabel(() => {
     const label = this.approval()?.adjustment.titleLabel;

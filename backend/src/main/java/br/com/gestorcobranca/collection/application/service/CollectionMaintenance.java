@@ -101,6 +101,10 @@ class CollectionMaintenance {
         return disputes.flagOverdue(BATCH);
     }
 
+    int flagOverdueReturns() {
+        return disputes.flagReturnOverdue(BATCH);
+    }
+
     /** Lembrete antes do prazo pedido ao credor e cobrança do retorno vencido. */
     int followUpCreditorRequests() {
         return disputeCreditorChannel.followUp(BATCH);

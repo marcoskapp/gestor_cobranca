@@ -6,6 +6,8 @@ import br.com.gestorcobranca.shared.paging.ChangeSpecifications;
 import br.com.gestorcobranca.collection.domain.model.Dispute;
 import br.com.gestorcobranca.collection.domain.model.DebtorNoticeStatus;
 import br.com.gestorcobranca.collection.domain.model.DisputeAdjustmentStatus;
+import br.com.gestorcobranca.collection.domain.model.DisputeStatus;
+import br.com.gestorcobranca.collection.domain.model.ProductReturnStatus;
 import br.com.gestorcobranca.collection.domain.repository.DisputeRepository;
 import br.com.gestorcobranca.collection.domain.repository.DisputeSearchCriteria;
 import org.springframework.data.domain.Limit;
@@ -65,6 +67,21 @@ interface DisputeJpaRepository extends JpaRepository<Dispute, UUID>, JpaSpecific
              order by d.responseDueDate, d.id
             """)
     List<Dispute> overdueCandidates(LocalDate today, Limit limit);
+
+    @Override
+    default List<Dispute> findReturnOverdueCandidates(LocalDate today, int limit) {
+        return returnOverdueCandidates(today, Limit.of(limit));
+    }
+
+    @Query("""
+            select d from Dispute d
+             where d.status in (br.com.gestorcobranca.collection.domain.model.DisputeStatus.OPEN,
+                                br.com.gestorcobranca.collection.domain.model.DisputeStatus.UNDER_REVIEW)
+               and d.productReturn.status = br.com.gestorcobranca.collection.domain.model.ProductReturnStatus.AWAITING
+               and d.productReturn.overdue = false and d.productReturn.dueDate < :today
+             order by d.productReturn.dueDate, d.id
+            """)
+    List<Dispute> returnOverdueCandidates(LocalDate today, Limit limit);
 
     @Override
     default List<Dispute> findChanges(UUID creditorId, ChangeQuery query) {
@@ -127,14 +144,17 @@ interface DisputeJpaRepository extends JpaRepository<Dispute, UUID>, JpaSpecific
             });
         }
         if (c.supervisionAsOf() != null) {
-            // supervisão: sem responsável, prazo vencido ou alegação de produto reincidente (decisão 1854)
+            // supervisão: sem responsável, prazo vencido, alegação de produto reincidente (decisão 1854) ou devolução
+            // aguardada com prazo vencido (decisão 1862)
             spec = spec.and((root, query, cb) -> cb.or(cb.isNull(root.get("assigneeId")),
                     cb.lessThan(root.get("internalDueDate"), c.supervisionAsOf()),
                     cb.lessThan(root.get("responseDueDate"), c.supervisionAsOf()),
                     // reincidente só enquanto aberta (casa com o índice parcial ix_dispute_repeat_open)
                     cb.and(cb.isNotNull(root.get("repeatOfDisputeId")),
-                            root.get("status").in(br.com.gestorcobranca.collection.domain.model.DisputeStatus.OPEN,
-                                    br.com.gestorcobranca.collection.domain.model.DisputeStatus.UNDER_REVIEW))));
+                            root.get("status").in(DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW)),
+                    cb.and(cb.equal(root.get("productReturn").get("status"), ProductReturnStatus.AWAITING),
+                            root.get("status").in(DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW),
+                            cb.lessThan(root.get("productReturn").get("dueDate"), c.supervisionAsOf()))));
         }
         return findAll(spec, pageable);
     }

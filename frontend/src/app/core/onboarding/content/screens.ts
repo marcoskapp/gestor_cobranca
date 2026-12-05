@@ -290,7 +290,18 @@ export const SCREENS: readonly ScreenGuide[] = [
     ],
   },
   // decisão da fila antes do detalhe do título (":id" casaria o caminho)
-  { key: 'debt.title-amount-approval', version: 1, path: '/titulos/correcoes-de-valor/:id', tourId: 'approval.decision' },
+  {
+    key: 'debt.title-amount-approval',
+    version: 2,
+    path: '/titulos/correcoes-de-valor/:id',
+    tourId: 'approval.decision',
+    changes: [
+      {
+        version: 2,
+        items: ['Pedido ligado a uma contestação: veja a situação dela e o que o credor autorizou (por exemplo, o valor do abatimento). Se ela foi julgada improcedente ou retirada depois do pedido, a aprovação é recusada.'],
+      },
+    ],
+  },
   {
     key: 'debt.title-detail',
     version: 10,
@@ -506,7 +517,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'collection.dispute',
-    version: 5,
+    version: 6,
     path: '/cobranca/contestacoes/:id',
     tourId: 'collection.dispute',
     changes: [
@@ -538,6 +549,15 @@ export const SCREENS: readonly ScreenGuide[] = [
           'Contestação de produto ou serviço: o resumo mostra o que o devedor pede, a nota fiscal, o recebimento e o valor afetado, com "Informar dados do produto" quando faltam.',
           'Selo "Reincidente" quando a mesma empresa (inclusive filial) teve contestação de produto improcedente no mesmo credor nos últimos 90 dias, com o link para ela. É só um alerta: a análise segue normal.',
           'A resposta do credor pode trazer o desfecho comercial (aceitou a devolução, troca ou conserto, abatimento, cancelamento ou recusa). Registrar o desfecho não resolve a contestação.',
+        ],
+      },
+      {
+        version: 6,
+        items: [
+          'Credor aceitou a devolução: "Aguardar devolução" com o prazo que ele informou. A cobrança continua parada; vencido o prazo, a contestação vai para a supervisão.',
+          '"Registrar devolução" diz se o produto voltou ou não. Só depois disso a contestação pode ser resolvida.',
+          'Abatimento autorizado ou devolução de parte da compra: o atalho "Corrigir valor" já abre com o principal reduzido, para você conferir.',
+          'O tour mostra a etapa da devolução no bloco do produto.',
         ],
       },
     ],
@@ -1335,12 +1355,16 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'creditor.disputes', version: 1, path: '/credor/:slug/contestacoes' },
   {
     key: 'creditor.dispute',
-    version: 2,
+    version: 3,
     path: '/credor/:slug/contestacoes/:id',
     changes: [
       {
         version: 2,
         items: ['Contestação de produto ou serviço: veja o que o devedor pede e os dados da compra, e diga na resposta o que você decide (aceitar a devolução, trocar ou consertar, dar abatimento, cancelar ou recusar).'],
+      },
+      {
+        version: 3,
+        items: ['Depois de aceitar a devolução, veja até quando a assessoria aguarda o produto e se a devolução foi confirmada.'],
       },
     ],
   },

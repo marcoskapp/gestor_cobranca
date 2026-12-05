@@ -149,6 +149,15 @@ class CollectionMetrics {
         registry.counter("collection.disputes.repeat_flagged", "origin", origin).increment();
     }
 
+    /**
+     * Etapa "aguardando devolução" (decisões 1860–1862).
+     *
+     * @param event awaited, extended, overdue, received, not_returned
+     */
+    void disputeReturn(String event) {
+        registry.counter("collection.disputes.product_returns", "event", event).increment();
+    }
+
     /** @param outcome queued, blocked, registered */
     void disputeDebtorNotice(String channel, String outcome) {
         registry.counter("collection.disputes.debtor_notices", "channel", channel, "outcome", outcome).increment();

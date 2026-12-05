@@ -38,6 +38,9 @@ public interface DisputeRepository {
     /** Abertas, ainda não marcadas como vencidas, com prazo antes de {@code today}. */
     List<Dispute> findOverdueCandidates(LocalDate today, int limit);
 
+    /** Abertas aguardando devolução com prazo anterior a {@code today}, ainda não sinalizadas (decisão 1862). */
+    List<Dispute> findReturnOverdueCandidates(LocalDate today, int limit);
+
     /** Leitura incremental: até {@code limit + 1} contestações do credor alteradas na janela, depois do cursor. */
     List<Dispute> findChanges(UUID creditorId, ChangeQuery query);
 

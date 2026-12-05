@@ -87,12 +87,13 @@ class CollectionJobs {
         forEachTenant("collection.callback_missed", maintenance::markMissedCallbacks);
     }
 
-    /** Diário, logo após a meia-noite no fuso de operação: promessas quebradas e contestações vencidas. */
+    /** Diário, logo após a meia-noite no fuso de operação: promessas quebradas, contestações e devoluções vencidas. */
     @Scheduled(cron = "${app.collection.daily-cron:0 10 0 * * *}", zone = TimeConfig.BUSINESS_ZONE_ID)
     @SchedulerLock(name = "collection.daily", lockAtMostFor = "PT1H", lockAtLeastFor = "PT1M")
     void daily() {
         forEachTenant("collection.promise_broken", maintenance::breakPromises);
         forEachTenant("collection.dispute_overdue", maintenance::flagOverdueDisputes);
+        forEachTenant("collection.dispute_return_overdue", maintenance::flagOverdueReturns);
         forEachTenant("collection.dispute_adjustments", maintenance::reconcileDisputeAdjustments);
         forEachTenant("collection.dispute_links", maintenance::purgeDisputeLinks);
     }

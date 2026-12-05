@@ -137,7 +137,13 @@ final class CollectionViews {
                 CollectionEnums.name(d.getDebtorNoticeStatus()), CollectionEnums.name(d.getAdjustmentAction()),
                 CollectionEnums.name(d.getAdjustmentStatus()), amount(d.getAdjustmentBaseline()), d.getAdjustmentNote(),
                 d.getAdjustmentClosedAt(), d.getOriginInteractionId(), version(d.getVersion()), product(d),
-                d.getRepeatOfDisputeId());
+                d.getRepeatOfDisputeId(), productReturn(d));
+    }
+
+    static DisputeUseCases.ProductReturnView productReturn(Dispute d) {
+        var r = d.getProductReturn();
+        return r == null ? null : new DisputeUseCases.ProductReturnView(r.getStatus().name(), r.getDueDate(),
+                r.isOverdue(), r.getReceivedOn(), r.getClosedAt());
     }
 
     static DisputeUseCases.ProductClaimView product(Dispute d) {

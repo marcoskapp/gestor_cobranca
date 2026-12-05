@@ -5,6 +5,7 @@ import br.com.gestorcobranca.debt.application.port.in.TitleAmountAdjustmentUseCa
 import br.com.gestorcobranca.debt.application.port.in.TitleAmountAdjustmentUseCases.AdjustmentContext;
 import br.com.gestorcobranca.debt.application.port.in.TitleAmountAdjustmentUseCases.AdjustmentView;
 import br.com.gestorcobranca.debt.application.port.in.TitleAmountAdjustmentUseCases.ApprovalView;
+import br.com.gestorcobranca.debt.application.port.in.TitleAmountAdjustmentUseCases.DisputeSupport;
 import br.com.gestorcobranca.debt.application.port.in.TitleAmountAdjustmentUseCases.PendingFilter;
 import br.com.gestorcobranca.debt.application.port.in.TitleAmountAdjustmentUseCases.DivergenceView;
 import br.com.gestorcobranca.debt.application.port.in.TitleAmountAdjustmentUseCases.SettingsView;
@@ -61,6 +62,13 @@ class TitleAmountAdjustmentController {
 
     TitleAmountAdjustmentController(TitleAmountAdjustmentUseCases adjustments) {
         this.adjustments = adjustments;
+    }
+
+    /** Contestação citada e o que o credor autorizou nela, para sugerir o abatimento (decisão 1864). */
+    @GetMapping("/titles/{id}/amount-adjustment-dispute")
+    @PreAuthorize(ADJUST)
+    DisputeSupport disputeSupport(@PathVariable UUID id, @RequestParam UUID disputeId) {
+        return adjustments.disputeSupport(id, disputeId);
     }
 
     @GetMapping("/titles/{id}/amount-adjustment-context")

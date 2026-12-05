@@ -1,21 +1,31 @@
 package br.com.gestorcobranca.collection;
 
+import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.AwaitReturnCommand;
+import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.CloseReturnCommand;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.CreditorResponseCommand;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.DisputeQuery;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.DisputeView;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.OpenDisputeCommand;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.ProductClaimInput;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.ResolveCommand;
+import br.com.gestorcobranca.collection.application.service.CollectionTestHooks;
 import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort.DebtorRecord;
+import br.com.gestorcobranca.debt.application.port.in.TitleAmountAdjustmentUseCases;
+import br.com.gestorcobranca.debt.application.port.in.TitleAmountAdjustmentUseCases.AdjustmentCommand;
+import br.com.gestorcobranca.identity.domain.model.DefaultRoles;
 import br.com.gestorcobranca.shared.domain.BusinessRuleException;
+import br.com.gestorcobranca.shared.domain.ConflictException;
 import br.com.gestorcobranca.shared.paging.PageQuery;
+import br.com.gestorcobranca.shared.security.CreditorScope;
 import br.com.gestorcobranca.support.TestCnpj;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -28,6 +38,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * supervisor e desfecho comercial do credor (sem resolver a contestação).
  */
 class DisputeProductClaimIT extends CollectionTestSupport {
+
+    @Autowired
+    TitleAmountAdjustmentUseCases amountAdjustments;
 
     @BeforeEach
     void setUp() {
@@ -121,6 +134,129 @@ class DisputeProductClaimIT extends CollectionTestSupport {
         assertThat(asManager(() -> disputes.get(d.id())).status()).isIn("OPEN", "UNDER_REVIEW");
         assertThatThrownBy(() -> asManager(() -> disputes.registerCreditorResponse(d.id(), new CreditorResponseCommand(
                 "CONFIRMS_DEBT", "Recusa", null, null, "CANCELLATION", null, null), List.of())))
+                .isInstanceOf(BusinessRuleException.class);
+    }
+
+    /** Fase B (decisões 1860–1863): aguardar devolução só após o aceite, sinal de vencido e confirmação humana. */
+    @Test
+    void awaitingReturnFlagsOverdueAndWaitsForTheHumanConfirmation() {
+        DisputeView d = openProduct(creditorA, portfolioA, company(TestCnpj.digits()), claim("RETURN"));
+        LocalDate due = LocalDate.now().plusDays(10);
+        assertThatThrownBy(() -> asManager(() -> disputes.awaitReturn(d.id(), new AwaitReturnCommand(due))))
+                .isInstanceOf(ConflictException.class);
+
+        asManager(() -> disputes.registerCreditorResponse(d.id(), new CreditorResponseCommand("ACCEPTS_CLAIM",
+                "Aceita a devolução", null, null, "RETURN_ACCEPTED", null, due), List.of()));
+        DisputeView awaiting = asManager(() -> disputes.awaitReturn(d.id(), new AwaitReturnCommand(due)));
+        assertThat(awaiting.productReturn().status()).isEqualTo("AWAITING");
+        assertThat(awaiting.productReturn().dueDate()).isEqualTo(due);
+        assertThat(awaiting.blocksCollection()).isTrue();
+
+        // prazo vencido: a tarefa sinaliza uma vez e a contestação entra na visão do supervisor
+        system(() -> jdbcTemplate.update("update collection.dispute set return_due_date = ? where id = ?",
+                LocalDate.now().minusDays(1), d.id()));
+        assertThat(system(() -> CollectionTestHooks.flagOverdueReturns(applicationContext))).isEqualTo(1);
+        assertThat(system(() -> CollectionTestHooks.flagOverdueReturns(applicationContext))).isZero();
+        assertThat(asManager(() -> disputes.get(d.id())).productReturn().overdue()).isTrue();
+        assertThat(asSupervisor(() -> disputes.search(new DisputeQuery(creditorA, Set.of(), Set.of(), Set.of(),
+                null, false, false, null, null, null, false, false, true), PageQuery.of(0, 50))).content())
+                .extracting(DisputeView::id).contains(d.id());
+        assertThat(count("select count(*) from shared.audit_event where action = 'dispute.return_overdue' "
+                + "and entity_id = ?", d.id())).isEqualTo(1);
+
+        // a resolução espera a confirmação de uma pessoa
+        assertThatThrownBy(() -> reject(d)).isInstanceOf(ConflictException.class);
+        DisputeView closed = asManager(() -> disputes.closeReturn(d.id(), new CloseReturnCommand(false, null)));
+        assertThat(closed.productReturn().status()).isEqualTo("NOT_RETURNED");
+        reject(d);
+        assertThat(asManager(() -> disputes.get(d.id())).blocksCollection()).isTrue();
+        assertThat(asManager(() -> disputes.get(d.id())).status()).isEqualTo("RESOLVED");
+    }
+
+    /** Fase B (decisões 1861 e 1866): recebido com a data e auditoria; desistência encerra a espera. */
+    @Test
+    void receivedReturnAndWithdrawalWhileAwaiting() {
+        LocalDate due = LocalDate.now().plusDays(10);
+        DisputeView received = openProduct(creditorA, portfolioA, company(TestCnpj.digits()), claim("RETURN"));
+        asManager(() -> disputes.registerCreditorResponse(received.id(), new CreditorResponseCommand("ACCEPTS_CLAIM",
+                "Aceita", null, null, "RETURN_ACCEPTED", null, due), List.of()));
+        asManager(() -> disputes.awaitReturn(received.id(), new AwaitReturnCommand(due)));
+        DisputeView closed = asManager(() -> disputes.closeReturn(received.id(),
+                new CloseReturnCommand(true, LocalDate.now().minusDays(1))));
+        assertThat(closed.productReturn().status()).isEqualTo("RECEIVED");
+        assertThat(closed.productReturn().receivedOn()).isEqualTo(LocalDate.now().minusDays(1));
+        assertThat(count("select count(*) from shared.audit_event where action = 'dispute.return_closed' "
+                + "and entity_id = ?", received.id())).isEqualTo(1);
+
+        DisputeView withdrawn = openProduct(creditorA, portfolioA, company(TestCnpj.digits()), claim("RETURN"));
+        asManager(() -> disputes.registerCreditorResponse(withdrawn.id(), new CreditorResponseCommand("ACCEPTS_CLAIM",
+                "Aceita", null, null, "RETURN_ACCEPTED", null, due), List.of()));
+        asManager(() -> disputes.awaitReturn(withdrawn.id(), new AwaitReturnCommand(due)));
+        asManager(() -> disputes.withdraw(withdrawn.id(), "Devedor desistiu"));
+        assertThat(asManager(() -> disputes.get(withdrawn.id())).productReturn().status()).isEqualTo("CANCELLED");
+        system(() -> jdbcTemplate.update("update collection.dispute set return_due_date = ? where id = ?",
+                LocalDate.now().minusDays(1), withdrawn.id()));
+        assertThat(system(() -> CollectionTestHooks.flagOverdueReturns(applicationContext))).isZero();
+    }
+
+    /** Fase B (decisão 1864): a contestação citada na correção de valor é conferida e o que o credor autorizou aparece. */
+    @Test
+    void amountAdjustmentChecksTheCitedDispute() {
+        DisputeView d = openProduct(creditorA, portfolioA, company(TestCnpj.digits()), claim("DISCOUNT"));
+        UUID title = d.titleIds().iterator().next();
+        AdjustmentCommand reduction = new AdjustmentCommand(Map.of("PRINCIPAL", new BigDecimal("200.00")),
+                "DISPUTE_UPHELD", "Abatimento autorizado pelo credor", d.id());
+        AdjustmentCommand fake = new AdjustmentCommand(Map.of("PRINCIPAL", new BigDecimal("200.00")),
+                "DISPUTE_UPHELD", "Abatimento", UUID.randomUUID());
+        assertThatThrownBy(() -> asManager(() -> amountAdjustments.request(title, fake, null)))
+                .isInstanceOf(BusinessRuleException.class);
+
+        asManager(() -> disputes.registerCreditorResponse(d.id(), new CreditorResponseCommand("PARTIAL",
+                "Abate parte da compra", null, null, "DISCOUNT", new BigDecimal("300.00"), null), List.of()));
+        asSupervisor(() -> disputes.resolve(d.id(), new ResolveCommand("PARTIALLY_UPHELD", "Credor abateu 300", null)));
+        UUID requester = UUID.randomUUID();
+        var requested = as(requester, DefaultRoles.GESTOR, CreditorScope.ALL,
+                () -> amountAdjustments.request(title, reduction, null));
+        assertThat(requested.status()).isEqualTo("PENDING_APPROVAL");
+        var approval = asManager(() -> amountAdjustments.approval(requested.id()));
+        assertThat(approval.dispute().authorization()).isEqualTo("DISCOUNT");
+        assertThat(approval.dispute().creditorAmount()).isEqualByComparingTo("300.00");
+        assertThat(approval.dispute().standing()).isEqualTo("PARTIALLY_UPHELD");
+        assertThat(approval.dispute().valid()).isTrue();
+        var support = asManager(() -> amountAdjustments.disputeSupport(title, d.id()));
+        assertThat(support.creditorAmount()).isEqualByComparingTo("300.00");
+        assertThat(support.titleCount()).isEqualTo(1);
+        as(requester, DefaultRoles.GESTOR, CreditorScope.ALL,
+                () -> amountAdjustments.cancel(requested.id(), "Refeito depois"));
+
+        // contestação de outro credor: recusada no pedido e sem dados na consulta
+        DisputeView ofB = openProduct(creditorB, portfolioB, company(TestCnpj.digits()), claim("DISCOUNT"));
+        assertThatThrownBy(() -> asManager(() -> amountAdjustments.request(title, new AdjustmentCommand(
+                Map.of("PRINCIPAL", new BigDecimal("200.00")), "DISPUTE_UPHELD", "Abatimento", ofB.id()), null)))
+                .isInstanceOf(BusinessRuleException.class);
+        var foreign = asManager(() -> amountAdjustments.disputeSupport(title, ofB.id()));
+        assertThat(foreign.valid()).isFalse();
+        assertThat(foreign.standing()).isNull();
+        assertThat(foreign.creditorAmount()).isNull();
+
+        // a contestação cai entre o pedido e a aprovação: a aprovação recusa (decisão 1865)
+        DisputeView open = openProduct(creditorA, portfolioA, company(TestCnpj.digits()), claim("DISCOUNT"));
+        UUID openTitle = open.titleIds().iterator().next();
+        var pending = as(requester, DefaultRoles.GESTOR, CreditorScope.ALL, () -> amountAdjustments.request(openTitle,
+                new AdjustmentCommand(Map.of("PRINCIPAL", new BigDecimal("200.00")), "DISPUTE_UPHELD", "Abatimento",
+                        open.id()), null));
+        asManager(() -> disputes.withdraw(open.id(), "Devedor desistiu"));
+        assertThat(asManager(() -> amountAdjustments.approval(pending.id())).dispute().valid()).isFalse();
+        assertThat(asManager(() -> amountAdjustments.approval(pending.id())).dispute().standing()).isEqualTo("WITHDRAWN");
+        assertThatThrownBy(() -> asManager(() -> amountAdjustments.approve(pending.id(), "Conferido")))
+                .isInstanceOf(ConflictException.class);
+
+        // improcedente não serve de justificativa
+        DisputeView rejected = openProduct(creditorA, portfolioA, company(TestCnpj.digits()), claim("RETURN"));
+        reject(rejected);
+        UUID other = rejected.titleIds().iterator().next();
+        assertThatThrownBy(() -> asManager(() -> amountAdjustments.request(other, new AdjustmentCommand(
+                Map.of("PRINCIPAL", new BigDecimal("200.00")), "DISPUTE_UPHELD", "Abatimento", rejected.id()), null)))
                 .isInstanceOf(BusinessRuleException.class);
     }
 

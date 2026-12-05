@@ -153,6 +153,10 @@ public class Dispute extends TenantScopedEntity {
     @Embedded
     private ProductClaim productClaim;
 
+    /** Etapa "aguardando devolução" (só na contestação de produto; nulo = nunca entrou nela). */
+    @Embedded
+    private ProductReturn productReturn;
+
     /**
      * Reincidência (decisão 1854): contestação de produto anterior do mesmo credor, da mesma empresa, julgada
      * improcedente nos últimos 90 dias. Só alerta o supervisor; não bloqueia nada nem aparece fora da assessoria.
@@ -334,6 +338,42 @@ public class Dispute extends TenantScopedEntity {
         this.repeatOfDisputeId = previousDisputeId;
     }
 
+    /**
+     * Aguarda a devolução do produto até o prazo, depois que o credor aceitou a devolução (quem confere o aceite é o
+     * serviço); chamada de novo enquanto aguarda, prorroga. A contestação continua aberta e a cobrança, parada.
+     *
+     * @return {@code true} se mudou o prazo
+     */
+    public boolean awaitReturn(LocalDate dueDate, LocalDate today) {
+        Guard.require(type == DisputeType.PRODUCT_OR_SERVICE, "dispute.return_wrong_type",
+                "Devolução só na contestação de produto ou serviço");
+        Guard.requireState(status.isOpen(), "dispute.not_open", "Contestação já encerrada");
+        Guard.requireState(productReturn == null || productReturn.isAwaiting(), "dispute.return_closed",
+                "A devolução já foi registrada");
+        if (productReturn != null && dueDate != null && dueDate.equals(productReturn.getDueDate()) && dueDate.isAfter(today)) {
+            return false;
+        }
+        this.productReturn = ProductReturn.awaiting(dueDate, today);
+        return true;
+    }
+
+    /** Confirma (pessoa da assessoria) se o produto foi devolvido; a contestação continua aberta para a resolução. */
+    public void closeReturn(boolean received, LocalDate receivedOn, UUID by, Instant now, LocalDate today) {
+        Guard.requireState(status.isOpen(), "dispute.not_open", "Contestação já encerrada");
+        Guard.requireState(productReturn != null, "dispute.return_not_awaiting",
+                "A contestação não está aguardando devolução");
+        this.productReturn = productReturn.close(received, receivedOn, by, now, today);
+    }
+
+    /** @return {@code true} se o prazo da devolução passou a estar vencido agora */
+    public boolean flagReturnOverdue(LocalDate today) {
+        return status.isOpen() && productReturn != null && productReturn.flagOverdue(today);
+    }
+
+    public boolean isAwaitingReturn() {
+        return productReturn != null && productReturn.isAwaiting();
+    }
+
     public void startReview() {
         Guard.requireState(status == DisputeStatus.OPEN, "dispute.not_open", "Contestação não está aberta");
         this.status = DisputeStatus.UNDER_REVIEW;
@@ -350,6 +390,8 @@ public class Dispute extends TenantScopedEntity {
     public void resolve(DisputeOutcome outcome, String note, UUID by, Instant now, DisputeAdjustmentAction adjustment,
                         Money baseline) {
         Guard.requireState(status.isOpen(), "dispute.not_open", "Contestação já encerrada");
+        Guard.requireState(!isAwaitingReturn(), "dispute.return_pending",
+                "Registre se o produto foi devolvido antes de resolver a contestação");
         Guard.require(adjustment == null || outcome != DisputeOutcome.REJECTED, "dispute.adjustment_not_applicable",
                 "Contestação improcedente não sugere ajuste no título");
         Guard.require(outcome != null, "dispute.outcome_required", "Resultado obrigatório");
@@ -371,6 +413,9 @@ public class Dispute extends TenantScopedEntity {
         Guard.require(note != null && !note.isBlank() && note.trim().length() <= DESCRIPTION_MAX,
                 "dispute.resolution_required", "Motivo da desistência obrigatório");
         this.status = DisputeStatus.WITHDRAWN;
+        if (isAwaitingReturn()) {
+            this.productReturn = productReturn.cancel(by, now);
+        }
         this.resolutionNote = note.trim();
         this.resolvedAt = now;
         this.resolvedBy = by;
@@ -394,6 +439,11 @@ public class Dispute extends TenantScopedEntity {
 
     public boolean isBlocking() {
         return blocksCollection && status.isOpen();
+    }
+
+    /** Etapa da devolução (nula = nunca aguardou devolução). */
+    public ProductReturn getProductReturn() {
+        return productReturn;
     }
 
     public UUID getCaseId() {

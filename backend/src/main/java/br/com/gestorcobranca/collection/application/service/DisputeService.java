@@ -5,6 +5,8 @@ import br.com.gestorcobranca.collection.domain.model.AssignmentMode;
 import br.com.gestorcobranca.collection.domain.model.CaseStatus;
 import br.com.gestorcobranca.collection.domain.model.CollectionCase;
 import br.com.gestorcobranca.collection.domain.model.CreditorResponseSource;
+import br.com.gestorcobranca.collection.domain.model.ProductReturnStatus;
+import br.com.gestorcobranca.collection.domain.model.CommercialOutcome;
 import br.com.gestorcobranca.collection.domain.model.Dispute;
 import br.com.gestorcobranca.collection.domain.model.ProductClaim;
 import br.com.gestorcobranca.collection.domain.model.ProductRequest;
@@ -72,6 +74,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -338,9 +341,66 @@ class DisputeService implements DisputeUseCases {
                 .change("productRequest", before == null ? null : before.getRequest(), claim.getRequest())
                 .change("productReceivedOn", before == null ? null : before.getReceivedOn(), claim.getReceivedOn())
                 .change("productAmount", before == null ? null : before.getAffectedAmount(), claim.getAffectedAmount())
-                .meta("productInvoiceChanged", !java.util.Objects.equals(before == null ? null : before.getInvoiceNumber(),
+                .meta("productInvoiceChanged", !Objects.equals(before == null ? null : before.getInvoiceNumber(),
                         claim.getInvoiceNumber())));
         return view(saved);
+    }
+
+    @Override
+    public DisputeView awaitReturn(UUID disputeId, AwaitReturnCommand command) {
+        Dispute dispute = loadForWork(disputeId);
+        Guard.requireState(lastCommercialOutcome(dispute) == CommercialOutcome.RETURN_ACCEPTED,
+                "dispute.return_not_accepted", "Aguardar devolução só depois que o credor aceitar a devolução");
+        LocalDate today = CollectionViews.today(clock);
+        LocalDate previous = dispute.isAwaitingReturn() ? dispute.getProductReturn().getDueDate() : null;
+        boolean wasOverdue = dispute.isAwaitingReturn() && dispute.getProductReturn().isOverdue();
+        if (!dispute.awaitReturn(command == null ? null : command.dueDate(), today)) {
+            return view(dispute);
+        }
+        Dispute saved = disputes.save(dispute);
+        LocalDate due = saved.getProductReturn().getDueDate();
+        auditTrail.record(AuditEntry.of(previous == null ? "dispute.return_awaited" : "dispute.return_extended",
+                        "dispute", saved.getId())
+                .creditor(saved.getCreditorId())
+                .change("returnDueDate", previous, due)
+                .change("returnOverdue", wasOverdue, false));
+        String event = previous == null ? "awaited" : "extended";
+        metrics.disputeReturn(event);
+        businessEvents.log(DisputeEvents.base(BusinessEventTypes.DISPUTE_RETURN_AWAITED, saved)
+                .attr("days", ChronoUnit.DAYS.between(today, due))
+                .attr("extension", previous != null));
+        return view(saved);
+    }
+
+    @Override
+    public DisputeView closeReturn(UUID disputeId, CloseReturnCommand command) {
+        Guard.require(command != null, "dispute.return_received_required", "Informe se o produto foi devolvido");
+        Dispute dispute = loadForWork(disputeId);
+        Instant now = Instant.now(clock);
+        LocalDate today = CollectionViews.today(clock);
+        dispute.closeReturn(command.received(), command.receivedOn(), currentActor.actorId(), now, today);
+        Dispute saved = disputes.save(dispute);
+        var r = saved.getProductReturn();
+        auditTrail.record(AuditEntry.of("dispute.return_closed", "dispute", saved.getId())
+                .creditor(saved.getCreditorId())
+                .change("returnStatus", ProductReturnStatus.AWAITING, r.getStatus())
+                .change("returnReceivedOn", null, r.getReceivedOn())
+                .meta("returnDueDate", r.getDueDate())
+                .meta("returnOverdue", r.isOverdue()));
+        metrics.disputeReturn(command.received() ? "received" : "not_returned");
+        businessEvents.log(DisputeEvents.base(BusinessEventTypes.DISPUTE_RETURN_CLOSED, saved)
+                .attr("received", command.received())
+                .attr("afterDueDate", r.isOverdue()));
+        return view(saved);
+    }
+
+    /** Desfecho comercial da resposta mais recente do credor que trouxe um (nulo = nenhum). */
+    private CommercialOutcome lastCommercialOutcome(Dispute dispute) {
+        return creditorResponses.findByDisputeIdOrderByReceivedAtAsc(dispute.getId()).stream()
+                .filter(r -> r.getCommercialOutcome() != null)
+                .reduce((first, second) -> second)
+                .map(DisputeCreditorResponse::getCommercialOutcome)
+                .orElse(null);
     }
 
     /** Dados do produto informados (nulo = nada informado). */
@@ -359,7 +419,15 @@ class DisputeService implements DisputeUseCases {
     public DisputeView withdraw(UUID disputeId, String note) {
         Dispute dispute = loadForWork(disputeId);
         DisputeStatus previous = dispute.getStatus();
+        boolean wasAwaitingReturn = dispute.isAwaitingReturn();
         dispute.withdraw(note, currentActor.actorId(), Instant.now(clock));
+        if (wasAwaitingReturn) {
+            // decisão 1866: a espera da devolução termina com a desistência
+            auditTrail.record(AuditEntry.of("dispute.return_cancelled", "dispute", dispute.getId())
+                    .creditor(dispute.getCreditorId())
+                    .change("returnStatus", ProductReturnStatus.AWAITING, ProductReturnStatus.CANCELLED));
+            metrics.disputeReturn("cancelled");
+        }
         return close(dispute, previous);
     }
 
@@ -657,6 +725,34 @@ class DisputeService implements DisputeUseCases {
                 LOG.atWarn().addKeyValue("disputeId", dispute.getId()).addKeyValue("type", dispute.getType().name())
                         .addKeyValue("responseDueDate", dispute.getResponseDueDate().toString())
                         .log("Contestação com prazo de resposta vencido");
+                flagged++;
+            }
+        }
+        return flagged;
+    }
+
+    /**
+     * Sinaliza devoluções aguardadas com o prazo vencido (decisão 1862): só alerta (auditoria, evento, métrica, WARN e a
+     * visão do supervisor); a cobrança continua parada até uma pessoa confirmar se houve devolução e resolver.
+     *
+     * @return quantidade sinalizada neste lote
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    int flagReturnOverdue(int limit) {
+        LocalDate today = CollectionViews.today(clock);
+        int flagged = 0;
+        for (Dispute dispute : disputes.findReturnOverdueCandidates(today, limit)) {
+            if (dispute.flagReturnOverdue(today)) {
+                disputes.save(dispute);
+                auditTrail.record(AuditEntry.of("dispute.return_overdue", "dispute", dispute.getId())
+                        .creditor(dispute.getCreditorId())
+                        .change("returnOverdue", false, true)
+                        .meta("returnDueDate", dispute.getProductReturn().getDueDate()));
+                metrics.disputeReturn("overdue");
+                businessEvents.log(DisputeEvents.base(BusinessEventTypes.DISPUTE_RETURN_OVERDUE, dispute));
+                LOG.atWarn().addKeyValue("disputeId", dispute.getId())
+                        .addKeyValue("returnDueDate", dispute.getProductReturn().getDueDate().toString())
+                        .log("Devolução aguardada com prazo vencido");
                 flagged++;
             }
         }

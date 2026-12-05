@@ -28,6 +28,10 @@ public final class CollectionTestHooks {
         return context.getBean(CollectionMaintenance.class).flagOverdueDisputes();
     }
 
+    public static int flagOverdueReturns(ApplicationContext context) {
+        return context.getBean(CollectionMaintenance.class).flagOverdueReturns();
+    }
+
     public static int followUpCreditorRequests(ApplicationContext context) {
         return context.getBean(CollectionMaintenance.class).followUpCreditorRequests();
     }

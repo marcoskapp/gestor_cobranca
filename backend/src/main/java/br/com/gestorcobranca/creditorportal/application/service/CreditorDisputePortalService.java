@@ -76,6 +76,8 @@ class CreditorDisputePortalService implements CreditorDisputePortalUseCases {
                         r.documentsInVerification(), r.documentsRejected(), r.commercialOutcome(), r.outcomeAmount(),
                         r.returnDueDate())).toList(),
                 d.product() == null ? null : new ProductClaimItem(d.product().invoiceNumber(), d.product().receivedOn(),
-                        d.product().request(), d.product().affectedAmount()));
+                        d.product().request(), d.product().affectedAmount()),
+                d.productReturn() == null ? null : new ProductReturnItem(d.productReturn().status(),
+                        d.productReturn().dueDate(), d.productReturn().overdue(), d.productReturn().receivedOn()));
     }
 }

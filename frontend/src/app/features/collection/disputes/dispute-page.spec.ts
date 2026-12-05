@@ -51,6 +51,7 @@ function dispute(o: Partial<DisputeView> = {}): DisputeView {
     originInteractionId: null,
     product: null,
     repeatOfDisputeId: null,
+    productReturn: null,
     version: 1,
     ...o,
   };
@@ -151,6 +152,31 @@ describe('DisputePage', () => {
     expect(product.querySelector('a')!.getAttribute('href')).toBe('/cobranca/contestacoes/old-1');
     expect([...product.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Corrigir dados do produto']);
     expect(el.textContent).toContain('Abatimento no valor');
+  });
+
+  it('devolução aceita pelo credor: aguardar devolução; enquanto aguarda, registrar devolução no lugar de resolver', async () => {
+    permissions.set(['DISPUTE_MANAGE']);
+    const accepted = {
+      id: 'cr-2', disputeId: ID, requestId: null, source: 'CREDITOR_PORTAL' as const, position: 'ACCEPTS_CLAIM' as const, note: 'Aceita',
+      receivedAt: '2026-11-05T10:00:00Z', recordedBy: 'u-9', recordedByName: 'Ana', evidenceIds: [], documentsInVerification: 0, documentsRejected: 0,
+      commercialOutcome: 'RETURN_ACCEPTED' as const, outcomeAmount: null, returnDueDate: '2026-12-20',
+    };
+    const product = { request: 'RETURN' as const, invoiceNumber: null, receivedOn: null, affectedAmount: null };
+    const before = await render(detail(dispute({ type: 'PRODUCT_OR_SERVICE', product }), { creditorResponses: [accepted] }));
+    const buttons = (f: typeof before) => [...(f.nativeElement as HTMLElement).querySelectorAll('button')].map((b) => b.textContent!.trim());
+    expect(buttons(before)).toContain('Aguardar devolução');
+    expect(buttons(before)).toContain('Resolver');
+
+    const awaiting = await render(
+      detail(dispute({ type: 'PRODUCT_OR_SERVICE', product, productReturn: { status: 'AWAITING', dueDate: '2026-12-20', overdue: true, receivedOn: null, closedAt: null } }),
+        { creditorResponses: [accepted] }),
+    );
+    const block = (awaiting.nativeElement as HTMLElement).querySelector('[data-tour="dispute-return"]')!;
+    expect(block.textContent).toContain('Aguardando devolução até');
+    expect(block.textContent).toContain('Prazo vencido');
+    expect(buttons(awaiting)).toEqual(expect.arrayContaining(['Registrar devolução', 'Prorrogar prazo']));
+    expect(buttons(awaiting)).not.toContain('Resolver');
+    expect(buttons(awaiting)).not.toContain('Aguardar devolução');
   });
 
   it('outro motivo não mostra o bloco do produto', async () => {

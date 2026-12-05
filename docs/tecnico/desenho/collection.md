@@ -395,6 +395,20 @@ em `DisputeView` (nunca no portal do credor nem na API). Desfecho comercial: `Di
 `DisputeCreditorChannel#respond` antes do `saveAndFlush` — único ponto das quatro vias; métrica
 `collection.disputes.commercial_outcomes{outcome}`. `DisputeCreditorChannel#draft` acrescenta o bloco do produto.
 
+**Aguardando devolução (fase B — `V0615`, decisões 1860–1864).** `Dispute.productReturn` (`@Embeddable ProductReturn`:
+`return_status` `AWAITING`/`RECEIVED`/`NOT_RETURNED`/`CANCELLED` (desistência, decisão 1866), `return_due_date`, `return_overdue`, `return_received_on`,
+`return_closed_at`/`_by`; `check` de coerência por situação e só no tipo `PRODUCT_OR_SERVICE`). `DisputeUseCases#awaitReturn`
+(`PUT /collection/disputes/{id}/product-return`) exige o último desfecho comercial `RETURN_ACCEPTED`
+(`dispute.return_not_accepted`, 409) e prazo entre amanhã e 90 dias; chamar de novo prorroga. `#closeReturn`
+(`POST …/product-return/close`) registra recebido (com data, não futura) ou não devolvido. `Dispute#resolve` recusa
+enquanto aguarda (`dispute.return_pending`); `Dispute#withdraw` encerra a espera (`CANCELLED`). Auditoria `dispute.return_awaited`/`return_extended`/`return_closed`/
+`return_overdue`/`return_cancelled`; eventos `dispute.return_awaited`, `dispute.return_closed`, `dispute.return_overdue`; métrica
+`collection.disputes.product_returns{event}`. Tarefa diária `collection.dispute_return_overdue`
+(`DisputeService#flagReturnOverdue`, lotes, índice parcial `ix_dispute_return_awaiting`): só sinaliza. O filtro da
+supervisão (`supervisionAsOf`) inclui a devolução aguardada com prazo vencido. O portal do credor recebe
+`CreditorDisputeDetail.productReturn` (só leitura). A porta `debt :: spi` `TitleDisputeReferences` é implementada por
+`DisputeTitleReferences` (contestação citada na correção de valor, decisões 1864–1867; ver [debt.md](debt.md) §19).
+
 ### 7.1 Responsável, fila e distribuição
 
 Regras de negócio em [negocio/contestacoes.md](../../negocio/contestacoes.md). Colunas `assignee_id`/`assigned_at` em

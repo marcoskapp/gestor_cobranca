@@ -371,6 +371,26 @@ export class CreditorDisputeRespondDialog {
               <dd><app-amount [value]="p.affectedAmount" /></dd>
             }
           }
+          @if (d.productReturn; as r) {
+            <dt>Devolução</dt>
+            <dd>
+              @switch (r.status) {
+                @case ('AWAITING') {
+                  Aguardando o produto até {{ r.dueDate | appDate: 'date' }}{{ r.overdue ? ' (prazo vencido)' : '' }}.
+                  Se receber o produto, responda ao e-mail do pedido da assessoria com a data do recebimento.
+                }
+                @case ('RECEIVED') {
+                  Produto recebido em {{ r.receivedOn | appDate: 'date' }}.
+                }
+                @case ('NOT_RETURNED') {
+                  Produto não devolvido.
+                }
+                @case ('CANCELLED') {
+                  Espera encerrada: o devedor desistiu da contestação.
+                }
+              }
+            </dd>
+          }
           @if (d.dispute.closedAt) {
             <dt>Encerrada em</dt>
             <dd>{{ d.dispute.closedAt | appDate: 'date' }}</dd>

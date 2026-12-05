@@ -372,6 +372,15 @@ export interface CreditorDisputeDetail {
   responses: CreditorDisputeResponse[];
   /** Só na contestação de produto ou serviço com os dados informados. */
   product: CreditorProductClaim | null;
+  /** Etapa da devolução na assessoria (decisão 1863); nula = não aguardou devolução. */
+  productReturn: CreditorProductReturn | null;
+}
+
+export interface CreditorProductReturn {
+  status: 'AWAITING' | 'RECEIVED' | 'NOT_RETURNED' | 'CANCELLED';
+  dueDate: string;
+  overdue: boolean;
+  receivedOn: string | null;
 }
 
 export const CREDITOR_DISPUTE_TYPE_LABELS: Record<string, string> = {

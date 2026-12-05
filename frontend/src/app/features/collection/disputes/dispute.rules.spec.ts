@@ -5,12 +5,14 @@ import {
   DISPUTE_FORM_DEFAULTS,
   DISPUTE_URL_CODECS,
   adjustmentShortcut,
+  canAwaitReturn,
   canWorkDispute,
   cancellationCodeFor,
   disputeActions,
   dueTone,
   nearestDue,
   protocolOf,
+  returnDueSuggestion,
   suggestedAdjustment,
   toDisputeFilter,
   unresolvedPlaceholders,
@@ -96,6 +98,19 @@ describe('regras de tela das contestações', () => {
     expect(cancellationCodeFor([r('RETURN_ACCEPTED', '2026-11-01T10:00:00Z'), r('CANCELLATION', '2026-11-03T10:00:00Z'), r(null, '2026-11-05T10:00:00Z')]))
       .toBe('DISPUTE_UPHELD');
     expect(adjustmentShortcut('CANCEL_TITLES', ['t1'], 'X', 'd-1', 'PRODUCT_RETURN')).toMatchObject({ queryParams: { codigo: 'PRODUCT_RETURN' } });
+  });
+
+  it('aguardar devolução: só com o aceite do credor e prazo sugerido (decisão 1860)', () => {
+    const accepted = (returnDueDate: string | null) => [{ commercialOutcome: 'RETURN_ACCEPTED', returnDueDate, receivedAt: '2026-11-01T10:00:00Z' }] as never;
+    const d = { type: 'PRODUCT_OR_SERVICE', status: 'OPEN', productReturn: null } as const;
+    expect(canAwaitReturn(d, accepted(null))).toBe(true);
+    expect(canAwaitReturn(d, [])).toBe(false);
+    expect(canAwaitReturn({ ...d, status: 'RESOLVED' }, accepted(null))).toBe(false);
+    expect(canAwaitReturn({ ...d, productReturn: { status: 'NOT_RETURNED' } } as never, accepted(null))).toBe(false);
+    expect(returnDueSuggestion(accepted('2026-12-20'), '2026-12-05')).toBe('2026-12-20');
+    expect(returnDueSuggestion(accepted('2026-12-01'), '2026-12-05')).toBe('2026-12-20');
+    expect(returnDueSuggestion(accepted('2027-06-01'), '2026-12-05')).toBe('2026-12-20');
+    expect(returnDueSuggestion([], '2026-12-05')).toBe('2026-12-20');
   });
 
   it('protocolo e variáveis por preencher', () => {

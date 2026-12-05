@@ -24,6 +24,7 @@ function detail(situation: 'AWAITING_YOU' | 'ANSWERED' = 'AWAITING_YOU'): Credit
       documents: [{ id: 'e1', fileName: 'comprovante.pdf', size: 9, sha256: 'b'.repeat(64) }] }],
     responses: [],
     product: null,
+    productReturn: null,
   };
 }
 

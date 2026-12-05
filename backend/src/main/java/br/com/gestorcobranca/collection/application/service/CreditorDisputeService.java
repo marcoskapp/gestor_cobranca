@@ -251,8 +251,11 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
         var claim = CollectionViews.product(d);
         CreditorProductClaim product = claim == null ? null : new CreditorProductClaim(claim.invoiceNumber(),
                 claim.receivedOn(), claim.request(), claim.affectedAmount());
+        var ret = CollectionViews.productReturn(d);
+        CreditorProductReturn productReturn = ret == null ? null : new CreditorProductReturn(ret.status(), ret.dueDate(),
+                ret.overdue(), ret.receivedOn());
         return new CreditorDisputeDetail(summary(d, ofDispute, answers, today), titles, requestItems, responseItems,
-                product);
+                product, productReturn);
     }
 
     /** Documentos que o credor pode baixar: os enviados nos pedidos e os trazidos pelas respostas do credor. */

@@ -365,6 +365,16 @@ export class DisputesApi {
     return this.http.put<DisputeView>(`${BASE}/disputes/${id}/product-claim`, product);
   }
 
+  /** Aguarda a devolução do produto até o prazo (ou prorroga), depois do aceite do credor. */
+  awaitReturn(id: string, dueDate: string): Observable<DisputeView> {
+    return this.http.put<DisputeView>(`${BASE}/disputes/${id}/product-return`, { dueDate });
+  }
+
+  /** Confirma se o produto foi devolvido (a resolução vem depois). */
+  closeReturn(id: string, received: boolean, receivedOn: string | null): Observable<DisputeView> {
+    return this.http.post<DisputeView>(`${BASE}/disputes/${id}/product-return/close`, { received, receivedOn });
+  }
+
   /** Resposta do credor com os documentos recebidos (multipart: `response` em JSON + `files`). */
   registerCreditorResponse(id: string, request: CreditorResponseRequest, files: File[]): Observable<CreditorResponseView> {
     const body = new FormData();

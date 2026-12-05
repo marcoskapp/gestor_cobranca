@@ -51,7 +51,15 @@ public interface CreditorDisputePortalUseCases {
 
     /** @param product dados estruturados da alegação de produto (nunca o relato do devedor); nulo = outro tipo */
     record DisputeDetail(DisputeItem dispute, List<TitleItem> titles, List<RequestItem> requests,
-                         List<ResponseItem> responses, ProductClaimItem product) {
+                         List<ResponseItem> responses, ProductClaimItem product, ProductReturnItem productReturn) {
+    }
+
+    /**
+     * Etapa da devolução na assessoria (decisão 1863); nula = não aguardou devolução.
+     *
+     * @param status AWAITING, RECEIVED, NOT_RETURNED ou CANCELLED
+     */
+    record ProductReturnItem(String status, LocalDate dueDate, boolean overdue, LocalDate receivedOn) {
     }
 
     /** @param request RETURN, EXCHANGE, REPAIR ou DISCOUNT */

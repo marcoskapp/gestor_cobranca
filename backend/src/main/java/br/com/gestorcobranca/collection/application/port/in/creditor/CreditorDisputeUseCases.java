@@ -96,7 +96,14 @@ public interface CreditorDisputeUseCases {
      */
     record CreditorDisputeDetail(CreditorDisputeSummary summary, List<CreditorDisputedTitle> titles,
                                  List<CreditorDisputeRequest> requests, List<CreditorDisputeResponse> responses,
-                                 CreditorProductClaim product) {
+                                 CreditorProductClaim product, CreditorProductReturn productReturn) {
+    }
+
+    /**
+     * Etapa da devolução na assessoria (decisão 1863): o credor vê se ela aguarda o produto, até quando e o que foi
+     * confirmado. @param status AWAITING, RECEIVED, NOT_RETURNED ou CANCELLED
+     */
+    record CreditorProductReturn(String status, LocalDate dueDate, boolean overdue, LocalDate receivedOn) {
     }
 
     /** @param request RETURN, EXCHANGE, REPAIR ou DISCOUNT */

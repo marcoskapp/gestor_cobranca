@@ -8,6 +8,9 @@
  * <p>
  * {@link br.com.gestorcobranca.debt.application.port.spi.ErasedSubjects}: o compliance informa se o documento é de
  * titular eliminado a pedido (decisão 1471) — o devedor e o coobrigado não são criados de novo.
+ * <p>
+ * {@link br.com.gestorcobranca.debt.application.port.spi.TitleDisputeReferences}: o collection informa a contestação
+ * citada na correção de valor e o que o credor autorizou nela (decisões 1864–1865).
  */
 @NamedInterface("spi")
 package br.com.gestorcobranca.debt.application.port.spi;

@@ -25,6 +25,12 @@ public interface TitleAmountAdjustmentUseCases {
     /** Saldos atuais, limite, se o título aceita correção agora (e por quê não) e o pedido pendente. */
     AdjustmentContext context(UUID titleId);
 
+    /**
+     * Contestação citada numa correção do título e o que o credor autorizou (decisão 1864): a tela sugere o abatimento a
+     * partir daqui, nunca de valor vindo da URL. {@code TITLE_AMOUNT_ADJUST} e título no escopo.
+     */
+    DisputeSupport disputeSupport(UUID titleId, UUID disputeId);
+
     /** Pedidos (todas as situações) e divergências do título, do mais recente ao mais antigo. */
     TitleAmountHistory history(UUID titleId);
 
@@ -71,7 +77,27 @@ public interface TitleAmountAdjustmentUseCases {
      */
     record ApprovalView(AdjustmentView adjustment, String reason, BigDecimal increases, BigDecimal decreases,
                         BigDecimal recentReductions, BigDecimal threshold, BigDecimal excess, long cumulativeWindowDays,
-                        boolean ownRequest) {
+                        boolean ownRequest, DisputeSupport dispute) {
+    }
+
+    /**
+     * Contestação citada e o que o credor autorizou nela (decisões 1864–1865), para quem aprova e para a sugestão do
+     * abatimento na tela.
+     *
+     * @param standing       PENDING, UPHELD, PARTIALLY_UPHELD, REJECTED ou WITHDRAWN (nulo quando não é do título)
+     * @param authorization  último desfecho do credor: REFUSED, RETURN, EXCHANGE_OR_REPAIR, DISCOUNT ou CANCELLATION
+     * @param creditorAmount abatimento autorizado pelo credor (só com DISCOUNT)
+     * @param affectedAmount valor afetado da alegação de produto (cancelamento parcial)
+     * @param titleCount     quantos títulos a contestação cobre (a sugestão só vale com um)
+     * @param valid          serve de justificativa: cobre o título, mesmo credor, nem improcedente nem retirada
+     */
+    record DisputeSupport(UUID id, String standing, String authorization, BigDecimal creditorAmount,
+                          BigDecimal affectedAmount, int titleCount, boolean valid) {
+
+        /** Contestação inexistente, de outro título ou de outro credor: nenhum dado dela. */
+        public static DisputeSupport invalid(UUID id) {
+            return new DisputeSupport(id, null, null, null, null, 0, false);
+        }
     }
 
     /** Divergências abertas no escopo. */
@@ -105,7 +131,9 @@ public interface TitleAmountAdjustmentUseCases {
      * @param components novo saldo por componente (PRINCIPAL, INTEREST, FINE, FEES, HONORARIUM); os omitidos não mudam
      * @param reason     CALCULATION_ERROR, CREDITOR_CONFIRMATION, DISPUTE_UPHELD, DUPLICATE_CHARGE, CONTRACT_TERMS,
      *                   PARTIAL_WAIVER ou OTHER
-     * @param disputeId  contestação que motivou a correção (opcional; referência rastreável, não validada aqui)
+     * @param disputeId  contestação que motivou a correção (opcional): precisa cobrir o título, ser do mesmo credor e não
+     *                   ter sido improcedente nem retirada (422 {@code title_amount.dispute_invalid}, decisão 1864); a
+     *                   aprovação confere de novo (409 {@code title_amount.dispute_no_longer_valid}, decisão 1865)
      */
     record AdjustmentCommand(Map<String, BigDecimal> components, String reason, String note, UUID disputeId) {
 

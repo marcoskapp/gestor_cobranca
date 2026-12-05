@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { finalize } from 'rxjs';
@@ -12,7 +12,7 @@ import { FORM_FIELD } from '../../../../shared/forms/field';
 import { AppValidators } from '../../../../shared/validation/validators';
 import { TitleAmountApi } from '../../data/debt.api';
 import { AMOUNT_BLOCKER_LABELS, AMOUNT_REASON_LABELS, LEDGER_COMPONENT_LABELS } from '../../data/debt.labels';
-import { AmountAdjustmentContext, AmountAdjustmentReason, AmountAdjustmentView, AmountComponent } from '../../data/debt.models';
+import { AmountAdjustmentContext, AmountAdjustmentReason, AmountAdjustmentView, AmountComponent, AmountDisputeSupport, disputeReduction } from '../../data/debt.models';
 import { adjustmentPreview } from './title-amount.rules';
 
 export interface TitleAmountDialogData {
@@ -62,6 +62,22 @@ const EVIDENCE_MAX = 20 * 1024 * 1024;
             Informe o novo saldo dos componentes a corrigir. A correção fica registrada no título com o motivo, quem pediu e quem aprovou; não altera
             pagamentos já recebidos.
           </p>
+          @if (appliedReduction(); as r) {
+            <div class="alert alert-info d-flex gap-2" role="note">
+              <app-icon name="info-circle" />
+              <span>
+                @if (r.source === 'DISCOUNT') {
+                  O principal já vem com o abatimento autorizado pelo credor (<app-amount [value]="r.applied" />).
+                } @else {
+                  O principal já vem reduzido pelo valor afetado da compra (<app-amount [value]="r.applied" />).
+                }
+                @if (r.applied < r.amount) {
+                  O valor da contestação (<app-amount [value]="r.amount" />) é maior que o saldo do principal.
+                }
+                Confira antes de pedir.
+              </span>
+            </div>
+          }
           <table class="table table-sm align-middle ta-table">
             <caption class="visually-hidden">Saldos por componente</caption>
             <thead>
@@ -185,6 +201,32 @@ export class TitleAmountDialog {
     }
     return c;
   });
+  /** Contestação citada, conferida no servidor (decisão 1864): a sugestão do abatimento vem daqui, nunca da URL. */
+  private readonly dispute = rxResource<AmountDisputeSupport, string | undefined>({
+    params: () => this.data.disputeId ?? undefined,
+    stream: ({ params }) => this.api.disputeSupport(this.data.titleId, params),
+  });
+  /** Abatimento aplicado ao principal ao abrir (limitado ao saldo do principal). */
+  protected readonly appliedReduction = signal<{ amount: number; applied: number; source: 'DISCOUNT' | 'AFFECTED' } | null>(null);
+  private reductionApplied = false;
+
+  constructor() {
+    effect(() => {
+      const c = this.ctx();
+      const reduction = disputeReduction(this.dispute.hasValue() ? this.dispute.value() : null);
+      const principal = c?.components.find((row) => row.component === 'PRINCIPAL');
+      const control = this.values.get('PRINCIPAL');
+      // nunca sobrescreve o que a pessoa já digitou (a contestação pode responder depois dos saldos)
+      if (this.reductionApplied || !reduction || !principal || principal.balance <= 0 || !control || control.dirty) {
+        return;
+      }
+      this.reductionApplied = true;
+      const applied = Math.min(reduction.amount, principal.balance);
+      control.setValue(Math.round((principal.balance - applied) * 100) / 100);
+      this.appliedReduction.set({ amount: reduction.amount, applied, source: reduction.source });
+    });
+  }
+
   protected readonly preview = computed(() => {
     this.changes();
     const c = this.ctx();

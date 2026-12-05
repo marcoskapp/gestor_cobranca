@@ -98,6 +98,12 @@ public final class BusinessEventTypes {
     public static final String DISPUTE_CREDITOR_RESPONDED = "dispute.creditor_responded";
     /** Contestação de produto reincidente: mesma empresa e mesmo credor, improcedente nos últimos 90 dias (decisão 1854). */
     public static final String DISPUTE_REPEAT_FLAGGED = "dispute.repeat_flagged";
+    /** Contestação de produto passou a aguardar a devolução (ou teve o prazo prorrogado) (decisão 1860). */
+    public static final String DISPUTE_RETURN_AWAITED = "dispute.return_awaited";
+    /** Prazo da devolução vencido sem confirmação: só sinaliza; quem decide é uma pessoa (decisão 1862). */
+    public static final String DISPUTE_RETURN_OVERDUE = "dispute.return_overdue";
+    /** Pessoa da assessoria confirmou se o produto foi devolvido (decisão 1861). */
+    public static final String DISPUTE_RETURN_CLOSED = "dispute.return_closed";
     public static final String DISPUTE_CREDITOR_DOCUMENT_SCANNED = "dispute.creditor_document_scanned";
     /** E-mail do credor recebido no endereço de resposta de um pedido (aceito para confirmação ou em quarentena). */
     public static final String DISPUTE_CREDITOR_MAIL_RECEIVED = "dispute.creditor_mail_received";

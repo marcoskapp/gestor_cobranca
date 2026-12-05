@@ -108,6 +108,10 @@ relato) e `ResponseItem` o desfecho comercial; `RespondCommand` aceita `commerci
 `returnDueDate`, validados no collection como nas demais vias. Contrato em
 `contracts/creditor-portal/dispute-detail.txt`.
 
+**Aguardando devolução (decisão 1863).** `DisputeDetail.productReturn` (`ProductReturnItem`: situação, prazo, vencido e
+data do recebimento) mostra ao credor a etapa da devolução na assessoria; só leitura nesta fase (o aviso de recebimento
+pelo credor fica para os pedidos e mensagens da fase C).
+
 | Peça | Onde | O quê |
 | --- | --- | --- |
 | Porta do dono | `collection.application.port.in.creditor.CreditorDisputeUseCases` (interface `collection :: creditor`; `CreditorDisputeService`) | Só o ator `CREDITOR` (outro tipo → `denyActorType`, 403) com `CREDITOR_PORTAL_OVERVIEW` (ler, baixar) ou `CREDITOR_DISPUTE_RESPOND` (responder); o credor vem do ator; só contestações com pedido ao credor (decisão 1423); outro credor → 404 com `SCOPE_DENIED`; sem pedido → 404 |

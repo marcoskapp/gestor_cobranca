@@ -499,6 +499,34 @@ export interface AmountAdjustmentApproval {
   excess: number;
   cumulativeWindowDays: number;
   ownRequest: boolean;
+  /** Contestação citada no pedido e o que o credor autorizou nela (decisão 1864); nula = sem contestação. */
+  dispute: AmountDisputeSupport | null;
+}
+
+export interface AmountDisputeSupport {
+  id: string;
+  /** Nulo quando a contestação não é do título ou do credor (nenhum dado dela vem). */
+  standing: 'PENDING' | 'UPHELD' | 'PARTIALLY_UPHELD' | 'REJECTED' | 'WITHDRAWN' | null;
+  authorization: 'REFUSED' | 'RETURN' | 'EXCHANGE_OR_REPAIR' | 'DISCOUNT' | 'CANCELLATION' | null;
+  creditorAmount: number | null;
+  affectedAmount: number | null;
+  titleCount: number;
+  /** Serve de justificativa: cobre o título, mesmo credor, nem improcedente nem retirada. */
+  valid: boolean;
+}
+
+/** Abatimento a sugerir a partir da contestação (decisão 1864): só com ela válida e de um único título. */
+export function disputeReduction(d: AmountDisputeSupport | null | undefined): { amount: number; source: 'DISCOUNT' | 'AFFECTED' } | null {
+  if (!d?.valid || d.titleCount !== 1) {
+    return null;
+  }
+  if (d.authorization === 'DISCOUNT' && d.creditorAmount) {
+    return { amount: d.creditorAmount, source: 'DISCOUNT' };
+  }
+  if ((d.authorization === 'RETURN' || d.authorization === 'CANCELLATION') && d.affectedAmount) {
+    return { amount: d.affectedAmount, source: 'AFFECTED' };
+  }
+  return null;
 }
 
 export interface AmountDivergenceView {

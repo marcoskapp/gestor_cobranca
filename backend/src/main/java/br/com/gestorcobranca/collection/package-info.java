@@ -10,7 +10,7 @@
  */
 @ApplicationModule(displayName = "Collection",
         allowedDependencies = {"shared", "organization :: usecases", "identity :: usecases", "debt :: usecases",
-                "compliance :: usecases"})
+                "debt :: spi", "compliance :: usecases"})
 package br.com.gestorcobranca.collection;
 
 import org.springframework.modulith.ApplicationModule;

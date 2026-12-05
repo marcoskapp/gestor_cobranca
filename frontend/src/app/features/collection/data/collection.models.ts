@@ -505,12 +505,26 @@ export interface DisputeView {
   product: ProductClaimView | null;
   /** Reincidência: contestação de produto anterior, do mesmo credor e da mesma empresa, improcedente nos últimos 90 dias. */
   repeatOfDisputeId: string | null;
+  /** Etapa "aguardando devolução" (decisão 1860); nula = nunca aguardou devolução. */
+  productReturn: ProductReturnView | null;
 }
 
 export type ProductRequest = 'RETURN' | 'EXCHANGE' | 'REPAIR' | 'DISCOUNT';
 export type CommercialOutcome = 'REFUSED' | 'RETURN_ACCEPTED' | 'EXCHANGE_OR_REPAIR' | 'DISCOUNT' | 'CANCELLATION';
 
 /** `DisputeUseCases.ProductClaimView` / `ProductClaimInput` */
+export type ProductReturnStatus = 'AWAITING' | 'RECEIVED' | 'NOT_RETURNED' | 'CANCELLED';
+
+/** `DisputeUseCases.ProductReturnView`. */
+export interface ProductReturnView {
+  status: ProductReturnStatus;
+  dueDate: string;
+  /** Prazo vencido sem confirmação (sinalizado pela tarefa diária). */
+  overdue: boolean;
+  receivedOn: string | null;
+  closedAt: string | null;
+}
+
 export interface ProductClaimView {
   invoiceNumber: string | null;
   receivedOn: string | null;

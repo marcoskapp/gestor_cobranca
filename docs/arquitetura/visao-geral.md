@@ -63,7 +63,7 @@ shared ◄── organization ◄── identity
               │       ▲  ▲
               │       │  └── compliance  (→ debt [usecases e spi: titular eliminado não volta, decisão 1600; usecases: retenção após estorno, H07 parte 3], organization, identity [responsável por solicitação de titular])
               │       │        ▲
-              ├── collection ──┘  (collection → debt, organization, identity, compliance)
+              ├── collection ──┘  (collection → debt [usecases e spi: contestação citada na correção de valor, decisão 1864], organization, identity, compliance)
               │       ▲
               ├── negotiation        (→ collection, compliance [salvaguarda de oferta], debt, organization, identity)
               │       ▲

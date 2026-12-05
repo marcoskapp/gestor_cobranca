@@ -5,6 +5,7 @@ import br.com.gestorcobranca.debt.application.port.in.TitleAmountAdjustmentUseCa
 import br.com.gestorcobranca.debt.application.port.in.TitlePrescriptionUseCases.EvidenceDownload;
 import br.com.gestorcobranca.debt.application.port.in.TitlePrescriptionUseCases.EvidenceUpload;
 import br.com.gestorcobranca.debt.application.port.spi.TitleAgreementGuard;
+import br.com.gestorcobranca.debt.application.port.spi.TitleDisputeReferences;
 import br.com.gestorcobranca.debt.application.service.TitleChangeNotifier.Trigger;
 import br.com.gestorcobranca.debt.domain.model.AmountAdjustmentMode;
 import br.com.gestorcobranca.debt.domain.model.AmountAdjustmentReason;
@@ -90,6 +91,7 @@ class TitleAmountAdjustmentService implements TitleAmountAdjustmentUseCases {
     private final TitleAmountDivergenceRepository divergences;
     private final AmountAdjustmentSettingsRepository settings;
     private final ObjectProvider<TitleAgreementGuard> agreementGuard;
+    private final ObjectProvider<TitleDisputeReferences> disputeReferences;
     private final AccessScope accessScope;
     private final CurrentActor currentActor;
     private final AuditTrail auditTrail;
@@ -107,7 +109,8 @@ class TitleAmountAdjustmentService implements TitleAmountAdjustmentUseCases {
     TitleAmountAdjustmentService(DebtTitleRepository titles, LedgerRecorder ledgerRecorder,
                                  TitleAmountAdjustmentRepository adjustments, TitleAmountDivergenceRepository divergences,
                                  AmountAdjustmentSettingsRepository settings,
-                                 ObjectProvider<TitleAgreementGuard> agreementGuard, AccessScope accessScope,
+                                 ObjectProvider<TitleAgreementGuard> agreementGuard,
+                                 ObjectProvider<TitleDisputeReferences> disputeReferences, AccessScope accessScope,
                                  CurrentActor currentActor, AuditTrail auditTrail, BusinessEventLogger businessEvents,
                                  AccessLogger accessLogger, FileStorage fileStorage, EvidenceFileCleanup fileCleanup,
                                  DebtProperties properties, DebtMetrics metrics, Clock clock,
@@ -118,6 +121,7 @@ class TitleAmountAdjustmentService implements TitleAmountAdjustmentUseCases {
         this.divergences = divergences;
         this.settings = settings;
         this.agreementGuard = agreementGuard;
+        this.disputeReferences = disputeReferences;
         this.accessScope = accessScope;
         this.currentActor = currentActor;
         this.auditTrail = auditTrail;
@@ -194,10 +198,12 @@ class TitleAmountAdjustmentService implements TitleAmountAdjustmentUseCases {
         TitleAmountAdjustment.ApprovalTrigger trigger = adjustment.approvalTrigger(threshold());
         Guard.require(trigger != null, "title_amount.not_dual_control",
                 "A correção foi aplicada dentro do limite, sem segunda pessoa");
-        return new ApprovalView(view(adjustment, titles.findById(adjustment.getTitleId()).orElse(null)),
+        DebtTitle title = titles.findById(adjustment.getTitleId()).orElse(null);
+        return new ApprovalView(view(adjustment, title),
                 trigger.reason().name(), trigger.increases().amount(), trigger.decreases().amount(),
                 trigger.recentReductions().amount(), trigger.threshold().amount(), trigger.excess().amount(),
-                cumulativeWindowDays(), currentActor.get().id().equals(adjustment.getRequestedBy()));
+                cumulativeWindowDays(), currentActor.get().id().equals(adjustment.getRequestedBy()),
+                title == null ? null : disputeSupport(title, adjustment.getDisputeId()));
     }
 
     @Override
@@ -238,6 +244,65 @@ class TitleAmountAdjustmentService implements TitleAmountAdjustmentUseCases {
         return fileCleanup.registerOrDiscard(evidence.key(), shortTx, () -> register(titleId, command, evidence));
     }
 
+    /**
+     * A contestação citada precisa existir, cobrir o título, ser do mesmo credor e não ter sido julgada improcedente nem
+     * retirada (decisão 1864). Sem a implementação da porta, recusa (a regra nunca some em silêncio).
+     */
+    private void requireSupportingDispute(DebtTitle title, UUID disputeId) {
+        if (disputeId == null) {
+            return;
+        }
+        TitleDisputeReferences references = disputeReferences.getIfAvailable();
+        boolean supported = references != null && references.find(disputeId)
+                .filter(r -> r.supports(title.getId(), title.getCreditorId())).isPresent();
+        Guard.require(supported, "title_amount.dispute_invalid",
+                "A contestação informada não é deste título ou foi julgada improcedente ou retirada");
+    }
+
+    /**
+     * A contestação citada, para quem trabalha o título (nulo = sem contestação ou sem a porta). Fora do título ou de
+     * outro credor: só o id, sem dados ({@code valid=false}); improcedente ou retirada: os dados, com {@code valid=false}.
+     */
+    private DisputeSupport disputeSupport(DebtTitle title, UUID disputeId) {
+        TitleDisputeReferences references = disputeId == null ? null : disputeReferences.getIfAvailable();
+        if (references == null) {
+            return null;
+        }
+        return references.find(disputeId)
+                .map(r -> r.covers(title.getId(), title.getCreditorId())
+                        ? new DisputeSupport(r.id(), r.standing().name(),
+                        r.authorization() == null ? null : r.authorization().name(), r.creditorAmount(),
+                        r.affectedAmount(), r.titleIds().size(), r.supports(title.getId(), title.getCreditorId()))
+                        : DisputeSupport.invalid(disputeId))
+                .orElseGet(() -> DisputeSupport.invalid(disputeId));
+    }
+
+    /**
+     * Na aprovação (decisão 1865): a contestação citada pode ter sido julgada improcedente ou retirada depois do pedido
+     * (ou o pedido é anterior à conferência). Recusa com orientação para pedir de novo.
+     */
+    private void requireDisputeStillSupports(DebtTitle title, UUID disputeId) {
+        if (disputeId == null) {
+            return;
+        }
+        TitleDisputeReferences references = disputeReferences.getIfAvailable();
+        boolean supported = references != null && references.find(disputeId)
+                .filter(r -> r.supports(title.getId(), title.getCreditorId())).isPresent();
+        if (!supported) {
+            throw new ConflictException("title_amount.dispute_no_longer_valid",
+                    "A contestação citada foi julgada improcedente, retirada ou não é deste título. Recuse este pedido e"
+                            + " peça de novo com a evidência.", Map.of("disputeId", disputeId.toString()));
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DisputeSupport disputeSupport(UUID titleId, UUID disputeId) {
+        accessScope.requirePermission(Permission.TITLE_AMOUNT_ADJUST);
+        Guard.require(disputeId != null, "title_amount.dispute_invalid", "Informe a contestação");
+        return disputeSupport(loadVisible(titleId), disputeId);
+    }
+
     private void requireNoPending(UUID titleId) {
         Guard.requireState(!adjustments.existsByTitleIdAndStatus(titleId, AmountAdjustmentStatus.PENDING_APPROVAL),
                 "title_amount.pending_exists", "Já há um pedido de correção aguardando aprovação neste título");
@@ -248,6 +313,7 @@ class TitleAmountAdjustmentService implements TitleAmountAdjustmentUseCases {
         DebtTitle title = lockForCommand(titleId);
         requireAdjustable(title);
         requireNoPending(titleId);
+        requireSupportingDispute(title, command.disputeId());
         AmountAdjustmentReason reason = DebtViews.parseEnum(AmountAdjustmentReason.class, command.reason(),
                 "title_amount.reason_invalid", "Motivo");
         Map<LedgerComponent, Money> targets = new EnumMap<>(LedgerComponent.class);
@@ -293,6 +359,7 @@ class TitleAmountAdjustmentService implements TitleAmountAdjustmentUseCases {
         TitleAmountAdjustment adjustment = load(adjustmentId);
         DebtTitle title = lockForCommand(adjustment.getTitleId());
         requireAdjustable(title);
+        requireDisputeStillSupports(title, adjustment.getDisputeId());
         List<TitleLedgerEntry> existing = ledgerRecorder.existingEntries(title);
         if (!adjustment.matchesCurrent(balances(existing), title)) {
             throw new ConflictException("title_amount.balances_changed",

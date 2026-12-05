@@ -538,3 +538,20 @@ exclusivo).
 * Porta `CompanyUnitsQueries#companyUnits(debtorId)` (`CompanyUnitsQueryService`, só leitura): o próprio devedor e os
   outros com o mesmo `document_root_hash` (matriz e filiais); usada pela reincidência das contestações de produto
   (collection, decisão 1854). Não devolve documento nem nome.
+
+## 19. Contestação citada na correção de valor (devolução B2B fase B, decisões 1864, 1865 e 1867)
+
+* Porta `debt :: spi` `TitleDisputeReferences#find(disputeId)` (ADR-0010), implementada pelo collection
+  (`DisputeTitleReferences`, só leitura): credor, títulos, `Standing` (`PENDING`, `UPHELD`, `PARTIALLY_UPHELD`,
+  `REJECTED`, `WITHDRAWN`), `CreditorAuthorization` do último desfecho do credor, valor autorizado no abatimento e valor
+  afetado da alegação. Tipos do debt, traduzidos pelo collection com `switch` exaustivo. O debt injeta por
+  `ObjectProvider`, mas **recusa** o pedido com contestação quando a implementação falta.
+* Pedido (`register`, título travado): `DisputeReference#supports` (cobre o título, mesmo credor, nem improcedente nem
+  retirada); senão `title_amount.dispute_invalid` (422). Antes a referência não era conferida.
+* Aprovação (`approve`): confere de novo; senão `title_amount.dispute_no_longer_valid` (409) — decisão 1865.
+* `DisputeSupport` (`ApprovalView.dispute` e `GET /titles/{id}/amount-adjustment-dispute?disputeId=`,
+  `TITLE_AMOUNT_ADJUST`): situação, desfecho, valores, quantidade de títulos e `valid`; contestação de outro título ou
+  credor volta só com o id (`DisputeSupport.invalid`).
+* Tela: o atalho da contestação procedente leva só `contestacao`; o diálogo busca o `DisputeSupport` e reduz o
+  principal pelo valor autorizado (abatimento) ou afetado (cancelamento parcial), limitado ao saldo e só com um título
+  (decisão 1867). Nenhum valor vem pela URL.
