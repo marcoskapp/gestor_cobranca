@@ -491,6 +491,22 @@ O original de cada lote (CSV, XLSX, registros da API em JSON e o CSV canônico g
   `ImportFileRetentionIT` (conferência fechada e arquivo apagado na hora; 409 e 422; lote em processamento para e o
   encerramento agenda a remoção), `AnonymizedSubjectImportIT#earlierPreviewWithTheSubjectsTitleIsBlockedByTheTitleReference`.
 
+### 8.3 Motivo do cancelamento informado pelo credor (devolução B2B fase B3, decisões 1870 e 1872–1873)
+
+Coluna opcional `motivo_cancelamento` (`CanonicalField.CANCELLATION_REASON`, acrescentada ao fim do layout canônico,
+versão 1 mantida; layouts de credor e mapas da Importação PDF a usam como qualquer campo — rótulo em `MapExplainer` e
+em `FIELD_LABELS` do front). O `RowValidator` converte o termo pelo vocabulário `LegalTerms.CANCELLATION_REASONS`
+(termos usuais em pt-BR sem acento/caixa e os próprios códigos do `CancellationReason` do debt) em
+`ParsedRow.cancellationReason`. Dado complementar: valor não reconhecido é **aviso** `row.cancellation_reason_invalid`
+e o motivo é ignorado (a linha segue e o título é suspenso como antes — diferente de `situacao` desconhecida, que é
+erro porque muda o tratamento do título); preenchido com outra situação → aviso
+`row.cancellation_reason_without_cancelled` (sem aviso a mais quando a própria `situacao` é inválida). O `RowWriter`
+passa o código a `DebtTitleUseCases#suspendReportedByCreditor`, que o grava no título suspenso
+(`reported_cancellation_reason_code`, [debt.md](debt.md) §18) e na auditoria `debt_title.suspended_by_creditor_report`.
+O valor bruto da coluna não é gravado (só o código) e os dois avisos vão sem o trecho do valor: o texto livre do
+credor pode trazer dado pessoal (minimização).
+Sem evento nem métrica nova.
+
 ## 9. Testes
 
 - Unitários: tabela de casos do `AmountParser` (`1.00`, `1,00`, `1.000`, `1,000`, `1.000,00`, `1,000.00`, `1.000.000`,
@@ -500,6 +516,9 @@ O original de cada lote (CSV, XLSX, registros da API em JSON e o CSV canônico g
 - Integração (`ImportFileRetentionIT`): política desabilitada não descarta; habilitada descarta o arquivo compartilhado
   pelo lote e pelo reprocessamento (uma auditoria, os dois lotes marcados), preserva o arquivo da conferência aberta e
   responde 409 no download, na nova conferência e no reprocessamento. Unitário `PdfRetentionTest` (rodadas até esvaziar).
+- Unitário `RowValidatorCancellationReasonTest` (termos e códigos de `motivo_cancelamento`, avisos) e integração
+  `IngestionModuleIT#cancellationReasonReportedByTheCreditorIsStoredOnTheSuspendedTitle` (coluna e auditoria gravadas
+  só com `CANCELADO` e motivo reconhecido).
 - Integração (`IngestionReviewIT`): separador misturado barrado até a decisão; totais divergentes bloqueiam e apontam
   a razão 10ⁿ; alertas revisados liberam; linha excluída não é gravada; aprovação de segunda pessoa; API com strings
   ambíguas falha sem decisão e importa com `numberFormat`; totais de controle da API; carteira empresarial sem o alerta

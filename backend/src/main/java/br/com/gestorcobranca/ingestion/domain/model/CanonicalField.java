@@ -101,7 +101,9 @@ public enum CanonicalField {
     REPRESENTATIVE_2_DOCUMENT("representante_2_documento", false, true),
     REPRESENTATIVE_2_NAME("representante_2_nome", false, true),
     REPRESENTATIVE_2_ROLE("representante_2_papel", false, false),
-    REPRESENTATIVE_2_NEGOTIATES("representante_2_negocia", false, false);
+    REPRESENTATIVE_2_NEGOTIATES("representante_2_negocia", false, false),
+    // motivo do cancelamento informado pelo credor (só com situacao CANCELADO; devolução B2B fase B3)
+    CANCELLATION_REASON("motivo_cancelamento", false, false);
 
     private static final Map<String, CanonicalField> BY_COLUMN = Arrays.stream(values())
             .collect(Collectors.toUnmodifiableMap(CanonicalField::column, Function.identity()));

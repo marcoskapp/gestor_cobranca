@@ -95,6 +95,10 @@
           <span class="app-muted"> — {{ t.statusReason }}</span>
         }
       </dd>
+      @if (t.status === 'SUSPENDED' && t.reportedCancellationReasonCode) {
+        <dt>Motivo do credor</dt>
+        <dd>{{ cancellationReasons[t.reportedCancellationReasonCode] }}</dd>
+      }
       <dt>Código no credor</dt>
       <dd class="text-nowrap">{{ t.externalId }}</dd>
       <dt>Parcela</dt>

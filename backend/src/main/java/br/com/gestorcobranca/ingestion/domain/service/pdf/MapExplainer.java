@@ -33,7 +33,8 @@ public final class MapExplainer {
             Map.entry("parcela", "número da parcela"), Map.entry("vencimento", "vencimento do título"),
             Map.entry("valor_principal", "valor original (principal) do título"),
             Map.entry("saldo", "saldo devedor do título"), Map.entry("data_saldo", "data-base do saldo"),
-            Map.entry("situacao", "situação do título no credor"));
+            Map.entry("situacao", "situação do título no credor"),
+            Map.entry("motivo_cancelamento", "motivo do cancelamento informado pelo credor"));
 
     private MapExplainer() {
     }

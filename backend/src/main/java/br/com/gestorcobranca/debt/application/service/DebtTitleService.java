@@ -342,8 +342,8 @@ class DebtTitleService implements DebtTitleUseCases {
      * for liberado pela frente do D01h, o método vai para o {@code DebtIngestionPort} (decisão 1580, AQ-04).
      */
     @Override
-    public TitleView suspendReportedByCreditor(UUID titleId, String reportedSituation, UUID importBatchId,
-                                               String reason) {
+    public TitleView suspendReportedByCreditor(UUID titleId, String reportedSituation, String reportedCancellationReason,
+                                               UUID importBatchId, String reason) {
         if (!currentActor.get().isSystem()) {
             throw accessScope.denyActorType("debt_title");
         }
@@ -354,12 +354,20 @@ class DebtTitleService implements DebtTitleUseCases {
             default -> throw new BusinessRuleException("title.reported_situation_invalid",
                     "Situação informada pelo credor inválida");
         };
+        CancellationReason cancellation = reportedCancellationReason == null || reportedCancellationReason.isBlank()
+                ? null : DebtViews.parseEnum(CancellationReason.class, reportedCancellationReason,
+                "title.reported_cancellation_reason_invalid", "Motivo do cancelamento informado pelo credor");
         Instant now = Instant.now(clock);
-        // uma única auditoria: a transição para SUSPENDED com o motivo codificado e o lote (RC-05)
-        return transition(titleId, null, t -> t.suspendReportedByCreditor(code, reason, importBatchId, now),
-                "debt_title.suspended_by_creditor_report", audit -> audit
-                        .created("suspensionReasonCode", code)
-                        .created("suspensionImportBatchId", importBatchId));
+        // uma única auditoria: a transição para SUSPENDED com o motivo codificado, o motivo do cancelamento informado
+        // (quando houver) e o lote (RC-05)
+        return transition(titleId, null,
+                t -> t.suspendReportedByCreditor(code, cancellation, reason, importBatchId, now),
+                "debt_title.suspended_by_creditor_report", audit -> {
+                    audit.created("suspensionReasonCode", code).created("suspensionImportBatchId", importBatchId);
+                    if (cancellation != null) {
+                        audit.created("reportedCancellationReasonCode", cancellation);
+                    }
+                });
     }
 
     /** Encerra o período aberto antes de abrir outro (índice único de período aberto por título). */

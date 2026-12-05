@@ -186,6 +186,46 @@ class IngestionModuleIT extends IngestionTestSupport {
                 Long.class, s1, paid.id()))).isEqualTo(1L);
     }
 
+    /**
+     * Devolução B2B fase B3 (decisão 1870): a coluna opcional {@code motivo_cancelamento} vai para o título suspenso
+     * por "credor informou cancelamento" e para a auditoria; valor não reconhecido ou sem a situação CANCELADO é aviso e
+     * o motivo é ignorado (o título é suspenso como antes).
+     */
+    @Test
+    void cancellationReasonReportedByTheCreditorIsStoredOnTheSuspendedTitle() {
+        uploadCsv("ativos.csv", file(
+                line(MARIA, "Maria Silva", "M-1", "100", "ATIVO"),
+                line(MARIA, "Maria Silva", "M-2", "100", "ATIVO"),
+                line(JOAO, "João Souza", "M-3", "100", "ATIVO")), null);
+        runJobs();
+        String header = HEADER + ";motivo_cancelamento";
+        ImportBatchView second = uploadCsv("cancelados.csv", header + "\n"
+                + line(MARIA, "Maria Silva", "M-1", "100", "cancelado") + ";Devolução do produto\n"
+                + line(MARIA, "Maria Silva", "M-2", "100", "BAIXADO") + ";motivo inventado\n"
+                + line(JOAO, "João Souza", "M-3", "100", "pago") + ";acordo\n", null);
+        runJobs();
+        ImportBatchView done = batch(second.id());
+        assertThat(done.counters().titlesSuspended()).isEqualTo(3);
+        assertThat(issues(done.id())).extracting(ImportIssueView::code).containsExactlyInAnyOrder(
+                "row.title_reported_cancelled", "row.title_reported_cancelled", "row.title_reported_paid",
+                "row.cancellation_reason_invalid", "row.cancellation_reason_without_cancelled");
+
+        UUID m1 = title(creditorA, "M-1").id();
+        assertThat(title(creditorA, "M-1").reportedCancellationReasonCode()).isEqualTo("PRODUCT_RETURN");
+        assertThat(system(() -> jdbcTemplate.queryForObject("select reported_cancellation_reason_code from debt.debt_title "
+                + "where id = ? and suspension_reason_code = 'CREDITOR_REPORTED_CANCELLED'", String.class, m1)))
+                .isEqualTo("PRODUCT_RETURN");
+        assertThat(system(() -> jdbcTemplate.queryForObject("select count(*) from shared.audit_event where entity_id = ? "
+                + "and action = 'debt_title.suspended_by_creditor_report' "
+                + "and after_state ->> 'reportedCancellationReasonCode' = 'PRODUCT_RETURN'", Long.class, m1))).isEqualTo(1L);
+        assertThat(title(creditorA, "M-2").status()).isEqualTo("SUSPENDED");
+        assertThat(title(creditorA, "M-2").reportedCancellationReasonCode()).isNull();
+        assertThat(title(creditorA, "M-3").status()).isEqualTo("SUSPENDED");
+        assertThat(title(creditorA, "M-3").reportedCancellationReasonCode()).isNull();
+        assertThat(system(() -> jdbcTemplate.queryForObject("select count(*) from debt.debt_title where creditor_id = ? "
+                + "and reported_cancellation_reason_code is not null", Long.class, creditorA))).isEqualTo(1L);
+    }
+
     @Test
     void xlsxWithCreditorLayoutWarnsAboutIgnoredAndFutureColumns() throws IOException {
         ImportLayoutView layout = asImporterOf(creditorA, () -> layouts.publish(new PublishLayoutCommand(creditorA,

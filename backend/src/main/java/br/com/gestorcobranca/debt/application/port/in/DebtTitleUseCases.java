@@ -68,9 +68,13 @@ public interface DebtTitleUseCases {
      * {@code IMPORT_EXECUTE}; os demais atores são recusados (403). Vai para o {@code DebtIngestionPort} quando o
      * {@code DebtIngestionService} for liberado (decisão 1580).
      *
-     * @param reportedSituation PAID ou CANCELLED
+     * @param reportedSituation          PAID ou CANCELLED
+     * @param reportedCancellationReason motivo do cancelamento informado pelo credor (coluna {@code motivo_cancelamento},
+     *                                   fase B3): um dos códigos de {@link #cancel(UUID, String, String, Long)}; só com
+     *                                   CANCELLED; nulo quando não informado
      */
-    TitleView suspendReportedByCreditor(UUID titleId, String reportedSituation, UUID importBatchId, String reason);
+    TitleView suspendReportedByCreditor(UUID titleId, String reportedSituation, String reportedCancellationReason,
+                                        UUID importBatchId, String reason);
 
     TitleView cancel(UUID titleId, String reason, Long expectedVersion);
 
@@ -124,13 +128,16 @@ public interface DebtTitleUseCases {
      * @param updatedAt última alteração do título
      * @param creditorPaidTotal parte de {@code paidTotal} paga diretamente ao credor (H07): positiva = selo
      *                          "Pago ao credor"
+     * @param cancellationReasonCode         motivo padronizado do cancelamento (decisão 1856); só em CANCELLED
+     * @param reportedCancellationReasonCode motivo do cancelamento informado pelo credor na carga (fase B3); só no
+     *                                       título suspenso porque o credor informou cancelamento
      */
     record TitleView(UUID id, UUID creditorId, UUID portfolioId, UUID debtorId, UUID originContractId,
                      String externalId, Integer installmentNumber, LocalDate dueDate, BigDecimal principalAmount,
                      BigDecimal openBalance, BigDecimal paidTotal, String status, String statusReason,
                      boolean disputeBlocked, UUID disputeId, Instant lastPaymentAt, long daysOverdue,
                      UUID importBatchId, long version, Instant updatedAt, BigDecimal creditorPaidTotal,
-                     String cancellationReasonCode) {
+                     String cancellationReasonCode, String reportedCancellationReasonCode) {
 
         public TitleView(UUID id, UUID creditorId, UUID portfolioId, UUID debtorId, UUID originContractId,
                          String externalId, Integer installmentNumber, LocalDate dueDate, BigDecimal principalAmount,
@@ -139,7 +146,7 @@ public interface DebtTitleUseCases {
                          UUID importBatchId, long version, Instant updatedAt, BigDecimal creditorPaidTotal) {
             this(id, creditorId, portfolioId, debtorId, originContractId, externalId, installmentNumber, dueDate,
                     principalAmount, openBalance, paidTotal, status, statusReason, disputeBlocked, disputeId,
-                    lastPaymentAt, daysOverdue, importBatchId, version, updatedAt, creditorPaidTotal, null);
+                    lastPaymentAt, daysOverdue, importBatchId, version, updatedAt, creditorPaidTotal, null, null);
         }
     }
 

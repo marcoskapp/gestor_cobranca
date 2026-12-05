@@ -14,8 +14,10 @@ export interface TitleCancelDialogData {
   details: readonly { label: string; value: string }[];
   /** Texto sugerido pelo atalho da contestação procedente. */
   suggestedReason?: string;
-  /** Motivo padronizado sugerido (ex.: contestação procedente). */
+  /** Motivo padronizado sugerido (ex.: contestação procedente ou o motivo informado pelo credor na carga). */
   suggestedCode?: CancellationReason;
+  /** O motivo sugerido veio da carga do credor (a dica diz de onde veio). */
+  suggestedByCreditor?: boolean;
 }
 
 export interface TitleCancelResult {
@@ -54,7 +56,7 @@ const CONFIRMATION = 'CANCELAR';
         <app-icon name="info-circle" />
         <span>Esta ação não pode ser desfeita.</span>
       </div>
-      <app-field class="mb-3" label="Motivo" hint="Usado nos indicadores da carteira (ex.: quantos títulos saem por devolução do produto)."
+      <app-field class="mb-3" label="Motivo" [hint]="codeHint"
                  error="Escolha o motivo.">
         <select appInput [formControl]="code" required>
           <option value="" disabled>Selecione</option>
@@ -90,6 +92,9 @@ export class TitleCancelDialog {
   private readonly ref = inject<DialogRef<TitleCancelResult>>(DialogRef);
   protected readonly confirmation = CONFIRMATION;
   protected readonly maxReason = Limits.reason;
+  protected readonly codeHint = this.data.suggestedByCreditor
+    ? 'Sugerido pelo motivo que o credor informou na carga. Usado nos indicadores da carteira.'
+    : 'Usado nos indicadores da carteira (ex.: quantos títulos saem por devolução do produto).';
   protected readonly codes = Object.entries(CANCELLATION_REASON_LABELS).map(([value, label]) => ({ value: value as CancellationReason, label }));
   protected readonly code = new FormControl<CancellationReason | ''>(this.data.suggestedCode ?? '', {
     nonNullable: true,

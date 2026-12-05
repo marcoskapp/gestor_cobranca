@@ -26,6 +26,7 @@ export const FIELD_LABELS: Readonly<Record<string, string>> = {
   saldo: 'Saldo devedor',
   data_saldo: 'Data-base do saldo',
   situacao: 'Situação no credor',
+  motivo_cancelamento: 'Motivo do cancelamento',
 };
 
 export function targetLabel(target: string): string {

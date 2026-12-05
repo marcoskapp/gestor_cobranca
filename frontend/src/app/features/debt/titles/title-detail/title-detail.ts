@@ -250,17 +250,28 @@ export class TitleDetail {
     });
   }
 
-  /** Código do atalho, só se for um dos conhecidos; sem ele, "Contestação procedente". */
-  private suggestedCode(): CancellationReason {
+  /**
+   * Motivo sugerido: o código do atalho da contestação (só se for um dos conhecidos) tem precedência; senão, o motivo
+   * que o credor informou na carga ao suspender o título; no atalho sem nenhum dos dois, "Contestação procedente".
+   */
+  private suggestedCode(t: TitleView, fromShortcut: boolean): { code?: CancellationReason; fromCreditor: boolean } {
     const code = this.codigo();
-    return code && code in CANCELLATION_REASON_LABELS ? (code as CancellationReason) : 'DISPUTE_UPHELD';
+    if (fromShortcut && code && code in CANCELLATION_REASON_LABELS) {
+      return { code: code as CancellationReason, fromCreditor: false };
+    }
+    const reported = t.status === 'SUSPENDED' ? t.reportedCancellationReasonCode : null;
+    if (reported) {
+      return { code: reported, fromCreditor: true };
+    }
+    return { code: fromShortcut ? 'DISPUTE_UPHELD' : undefined, fromCreditor: false };
   }
 
-  /** Cancelamento irreversível com o motivo padronizado; o atalho da contestação procedente já sugere o motivo. */
+  /** Cancelamento irreversível com o motivo padronizado; o atalho da contestação e o motivo do credor já o sugerem. */
   private cancel(t: TitleView, suggestedReason?: string): void {
+    const suggestion = this.suggestedCode(t, !!suggestedReason);
     this.dialog
       .open<TitleCancelDialog, TitleCancelDialogData, TitleCancelResult>(TitleCancelDialog, {
-        data: { details: this.impact(t), suggestedReason, suggestedCode: suggestedReason ? this.suggestedCode() : undefined },
+        data: { details: this.impact(t), suggestedReason, suggestedCode: suggestion.code, suggestedByCreditor: suggestion.fromCreditor },
       })
       .afterClosed()
       .subscribe((result) => {

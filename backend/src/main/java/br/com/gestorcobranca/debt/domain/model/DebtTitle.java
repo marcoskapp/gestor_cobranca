@@ -16,6 +16,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -140,6 +141,14 @@ public class DebtTitle extends TenantScopedEntity {
     @Column(name = "suspended_at")
     private Instant suspendedAt;
 
+    /**
+     * Motivo do cancelamento informado pelo credor na carga (coluna {@code motivo_cancelamento}, devolução B2B fase B3):
+     * só na suspensão por "credor informou cancelamento"; limpo com as demais colunas da suspensão.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reported_cancellation_reason_code", length = 30)
+    private CancellationReason reportedCancellationReasonCode;
+
     /** Como a carga do credor deve tratar o principal informado. */
     public enum CreditorPrincipal {
         /** Sem correção manual: o valor do credor vale (ajuste no razão se diferente). */
@@ -238,12 +247,26 @@ public class DebtTitle extends TenantScopedEntity {
      */
     public TitleStatus suspendReportedByCreditor(TitleSuspensionReason code, String reason, UUID importBatchId,
                                                  Instant at) {
+        return suspendReportedByCreditor(code, null, reason, importBatchId, at);
+    }
+
+    /**
+     * @param reportedCancellation motivo do cancelamento informado pelo credor (fase B3); só com
+     *                             {@code CREDITOR_REPORTED_CANCELLED}, nulo quando não informado
+     * @return status anterior
+     */
+    public TitleStatus suspendReportedByCreditor(TitleSuspensionReason code, CancellationReason reportedCancellation,
+                                                 String reason, UUID importBatchId, Instant at) {
         Guard.require(code != null && importBatchId != null && at != null, "title.import_batch_required",
                 "Lote de importação obrigatório");
+        Guard.require(reportedCancellation == null || code == TitleSuspensionReason.CREDITOR_REPORTED_CANCELLED,
+                "title.reported_cancellation_reason_invalid",
+                "Motivo do cancelamento só vale quando o credor informou cancelamento");
         TitleStatus previous = manualTransition(TitleStatus.SUSPENDED, requiredReason(reason));
         this.suspensionReasonCode = code;
         this.suspensionImportBatchId = importBatchId;
         this.suspendedAt = at;
+        this.reportedCancellationReasonCode = reportedCancellation;
         return previous;
     }
 
@@ -422,6 +445,7 @@ public class DebtTitle extends TenantScopedEntity {
         this.suspensionReasonCode = null;
         this.suspensionImportBatchId = null;
         this.suspendedAt = null;
+        this.reportedCancellationReasonCode = null;
     }
 
     private static String requiredReason(String reason) {
@@ -590,6 +614,19 @@ public class DebtTitle extends TenantScopedEntity {
 
     public UUID getSuspensionImportBatchId() {
         return suspensionImportBatchId;
+    }
+
+    public CancellationReason getReportedCancellationReasonCode() {
+        return reportedCancellationReasonCode;
+    }
+
+    /**
+     * Motivo do cancelamento informado pelo credor que ainda vale: só enquanto o título está suspenso porque o credor
+     * informou cancelamento (a coluna de uma versão anterior que não a limpou nunca aparece).
+     */
+    public Optional<CancellationReason> reportedCancellationReason() {
+        return status == TitleStatus.SUSPENDED && suspensionReasonCode == TitleSuspensionReason.CREDITOR_REPORTED_CANCELLED
+                ? Optional.ofNullable(reportedCancellationReasonCode) : Optional.empty();
     }
 
     public UUID getImportBatchId() {

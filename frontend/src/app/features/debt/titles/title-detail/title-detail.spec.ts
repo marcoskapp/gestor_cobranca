@@ -173,6 +173,47 @@ describe('TitleDetail', () => {
     http.expectOne({ method: 'POST', url: '/api/v1/titles/t-1/cancel' }).flush({ ...base, status: 'CANCELLED' });
   });
 
+  it('título suspenso porque o credor informou cancelamento mostra o motivo e já o sugere no cancelamento', async () => {
+    permissions.set(['DEBTOR_VIEW', 'DEBT_TITLE_MANAGE']);
+    const reported: TitleView = {
+      ...base,
+      status: 'SUSPENDED',
+      statusReason: 'Credor informou cancelamento; aguardando confirmação (carga L-1)',
+      reportedCancellationReasonCode: 'PRODUCT_RETURN',
+    };
+    const fixture = await render(reported);
+    const text = (fixture.nativeElement as HTMLElement).textContent!;
+    expect(text).toContain('Motivo do credor');
+    expect(text).toContain('Devolução do produto');
+    expect(text).not.toContain('PRODUCT_RETURN');
+    const open = vi.spyOn(TestBed.inject(DialogService), 'open').mockReturnValue({ afterClosed: () => of(undefined) } as never);
+    const cancel = [...fixture.nativeElement.querySelectorAll('[data-tour="title-actions"] button')].find((b: HTMLButtonElement) => b.textContent?.trim() === 'Cancelar') as HTMLButtonElement;
+    cancel.click();
+    expect(open.mock.calls[0][1]).toMatchObject({ data: { suggestedCode: 'PRODUCT_RETURN', suggestedByCreditor: true } });
+  });
+
+  it('motivo do credor só aparece com o título suspenso', async () => {
+    permissions.set(['DEBTOR_VIEW']);
+    const fixture = await render({ ...base, reportedCancellationReasonCode: 'PRODUCT_RETURN' });
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Motivo do credor');
+  });
+
+  it('no atalho da contestação o código da URL tem precedência sobre o motivo do credor', async () => {
+    permissions.set(['DEBTOR_VIEW', 'DEBT_TITLE_MANAGE']);
+    const reported: TitleView = { ...base, status: 'SUSPENDED', reportedCancellationReasonCode: 'PAID_TO_CREDITOR' };
+    const open = vi.spyOn(TestBed.inject(DialogService), 'open').mockReturnValue({ afterClosed: () => of(undefined) } as never);
+    await render(reported, { acao: 'cancelar', motivo: 'Contestação ABC12345 procedente', codigo: 'PRODUCT_RETURN' });
+    expect(open.mock.calls[0][1]).toMatchObject({ data: { suggestedCode: 'PRODUCT_RETURN', suggestedByCreditor: false } });
+  });
+
+  it('no atalho sem código válido vale o motivo do credor', async () => {
+    permissions.set(['DEBTOR_VIEW', 'DEBT_TITLE_MANAGE']);
+    const reported: TitleView = { ...base, status: 'SUSPENDED', reportedCancellationReasonCode: 'PAID_TO_CREDITOR' };
+    const open = vi.spyOn(TestBed.inject(DialogService), 'open').mockReturnValue({ afterClosed: () => of(undefined) } as never);
+    await render(reported, { acao: 'cancelar', motivo: 'Contestação ABC12345 procedente', codigo: 'XYZ' });
+    expect(open.mock.calls[0][1]).toMatchObject({ data: { suggestedCode: 'PAID_TO_CREDITOR', suggestedByCreditor: true } });
+  });
+
   it('atalho sem permissão de gerir títulos não abre nada', async () => {
     permissions.set(['DEBTOR_VIEW']);
     const open = vi.spyOn(TestBed.inject(DialogService), 'open');

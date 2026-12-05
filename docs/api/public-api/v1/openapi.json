@@ -1884,6 +1884,11 @@
       "Title" : {
         "description" : "Título (dívida) do credor",
         "properties" : {
+          "cancellationReasonCode" : {
+            "description" : "Motivo padronizado do cancelamento, só em CANCELLED; nulo quando o cancelamento não trouxe motivo padronizado",
+            "enum" : [ "PRODUCT_RETURN", "PAID_TO_CREDITOR", "REGISTRATION_ERROR", "CREDITOR_AGREEMENT", "DISPUTE_UPHELD", "OTHER" ],
+            "type" : "string"
+          },
           "daysOverdue" : {
             "format" : "int64",
             "type" : "integer"
@@ -1945,6 +1950,22 @@
             "type" : "integer"
           }
         },
+        "type" : "object"
+      },
+      "TitleCancelRequest" : {
+        "properties" : {
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "reasonCode" : {
+            "description" : "Motivo padronizado do cancelamento (opcional): PRODUCT_RETURN (devolução do produto), PAID_TO_CREDITOR (pago direto ao credor), REGISTRATION_ERROR (título enviado por engano ou com dados errados), CREDITOR_AGREEMENT (acordo do credor com o devedor), DISPUTE_UPHELD (contestação procedente) ou OTHER",
+            "pattern" : "PRODUCT_RETURN|PAID_TO_CREDITOR|REGISTRATION_ERROR|CREDITOR_AGREEMENT|DISPUTE_UPHELD|OTHER",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
         "type" : "object"
       },
       "TitleReasonRequest" : {
@@ -7990,7 +8011,7 @@
     },
     "/public-api/v1/titles/{id}/cancel" : {
       "post" : {
-        "description" : "Cancelamento pelo credor (ex.: título indevido), com motivo.",
+        "description" : "Cancelamento pelo credor (ex.: título indevido), com motivo em texto e, opcionalmente, o motivo padronizado (reasonCode).",
         "operationId" : "cancel",
         "parameters" : [ {
           "in" : "path",
@@ -8012,7 +8033,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/TitleReasonRequest"
+                "$ref" : "#/components/schemas/TitleCancelRequest"
               }
             }
           },

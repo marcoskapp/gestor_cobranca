@@ -372,7 +372,8 @@ Decisões 1576–1581 e 1632–1633. Resposta 2 do responsável (25/11/2026): a 
   do D01h (decisão 1580). A saída da suspensão — manual (`transition`) ou pelo razão
   (`TitleLedger.Posting.previousSuspensionImportBatchId`, registrado pelo `LedgerRecorder`) — registra a mudança de
   `suspensionImportBatchId` na auditoria. O texto livre do motivo nunca é lido: sem tratamento de títulos suspensos antes
-  da `V0314` (o sistema não está em produção e o sandbox é recriado; decisão 1579).
+  da `V0314` (o sistema não está em produção e o sandbox é recriado; decisão 1579). Com `CREDITOR_REPORTED_CANCELLED`, a
+  suspensão grava também o motivo do cancelamento informado pelo credor, quando a linha o traz (§18, `V0326`).
 - **Expand/contract**: a `V0314` (expand) só acrescenta colunas anuláveis e `check`s que a versão anterior não viola; a
   coerência com o status (lote só em `SETTLED`, motivo só em `SUSPENDED`) fica para a migration de **contract** (pendência
   registrada). A leitura sempre filtra pelo status.
@@ -390,13 +391,21 @@ Decisões 1576–1581 e 1632–1633. Resposta 2 do responsável (25/11/2026): a 
      where settled_by_import_batch_id is not null and status <> 'SETTLED';
     update debt.debt_title set suspension_reason_code = null, suspension_import_batch_id = null, suspended_at = null
      where suspension_reason_code is not null and status <> 'SUSPENDED';
+    -- motivo do cancelamento informado pelo credor (V0326, §18): só com CREDITOR_REPORTED_CANCELLED
+    update debt.debt_title set reported_cancellation_reason_code = null
+     where reported_cancellation_reason_code is not null
+       and suspension_reason_code is distinct from 'CREDITOR_REPORTED_CANCELLED';
     alter table debt.debt_title
         add constraint ck_debt_title_settled_by_import_status
             check (settled_by_import_batch_id is null or status = 'SETTLED') not valid,
         add constraint ck_debt_title_suspension_reason_status
-            check (suspension_reason_code is null or status = 'SUSPENDED') not valid;
+            check (suspension_reason_code is null or status = 'SUSPENDED') not valid,
+        add constraint ck_debt_title_reported_cancellation_suspension
+            check (reported_cancellation_reason_code is null
+                or suspension_reason_code = 'CREDITOR_REPORTED_CANCELLED') not valid;
     alter table debt.debt_title validate constraint ck_debt_title_settled_by_import_status;
     alter table debt.debt_title validate constraint ck_debt_title_suspension_reason_status;
+    alter table debt.debt_title validate constraint ck_debt_title_reported_cancellation_suspension;
     ```
   - **Rollback**: o rollback da aplicação não reverte o banco (as migrations só avançam). Voltar para a versão anterior à
     `V0314` funciona com as colunas presentes (ela as ignora). Depois da contract, voltar para uma versão anterior a ela
@@ -527,14 +536,30 @@ nenhuma chamada externa.
   global de referência × arquivo no S3 com carga filtrada), com custo, job mensal com trava e minimização do quadro de
   sócios.
 
-## 18. Motivo padronizado do cancelamento e unidades da empresa (`V0324`, devolução B2B fase A)
+## 18. Motivo padronizado do cancelamento e unidades da empresa (`V0324`, devolução B2B fase A; `V0326`, fase B3)
 
 * `debt_title.cancellation_reason_code` (`CancellationReason`: `PRODUCT_RETURN`, `PAID_TO_CREDITOR`,
   `REGISTRATION_ERROR`, `CREDITOR_AGREEMENT`, `DISPUTE_UPHELD`, `OTHER`; check: só com `status = CANCELLED`, criado `not valid` na V0324 e validado na V0325 para não varrer a tabela sob lock
 exclusivo).
   `DebtTitle#cancel(CancellationReason, String)`; `DebtTitleUseCases#cancel(id, reasonCode, reason, version)` audita o
-  código; `TitleView.cancellationReasonCode`. Opcional no contrato (decisão 1856): a tela exige, a API pública e o arquivo
-  de baixas ainda não enviam.
+  código; `TitleView.cancellationReasonCode`. Opcional no contrato (decisão 1856): a tela exige; a API pública aceita
+  `reasonCode` opcional em `POST /public-api/v1/titles/{id}/cancel` e devolve `cancellationReasonCode` no `TitleDto`
+  (fase B3, decisão 1871).
+* **Motivo do cancelamento informado pelo credor na carga** (fase B3, decisões 1870 e 1872–1873;
+  `V0326`/`V0327`): `debt_title.reported_cancellation_reason_code` (mesmos códigos de `CancellationReason`; `check` só
+  dos valores, criado `not valid` na V0326 e validado na V0327, como a V0324/V0325). Gravado por
+  `DebtTitle#suspendReportedByCreditor(code, reportedCancellation, reason, lote, instante)` — só com
+  `CREDITOR_REPORTED_CANCELLED` (guarda `title.reported_cancellation_reason_invalid`) — e limpo com as demais colunas da
+  suspensão em `DebtTitle#moveTo` (reativação, cancelamento, devolução, quitação). Contrato:
+  `DebtTitleUseCases#suspendReportedByCreditor(titleId, reportedSituation, reportedCancellationReason, importBatchId,
+  reason)` (código inválido ou fora de `CANCELLED` → 422 `title.reported_cancellation_reason_invalid`); a auditoria
+  `debt_title.suspended_by_creditor_report` leva `reportedCancellationReasonCode` quando informado. Leitura:
+  `DebtTitle#reportedCancellationReason()` (só em `SUSPENDED` com `CREDITOR_REPORTED_CANCELLED`) →
+  `TitleView.reportedCancellationReasonCode`; a tela do título mostra "Motivo do credor" e o sugere no cancelamento (o
+  `codigo` do atalho da contestação tem precedência). Expand/contract como a `V0314`: a coerência com a suspensão fica no
+  domínio; a migration de contract da `V0314` (§14) limpa também esta coluna fora de `CREDITOR_REPORTED_CANCELLED`
+  antes dos `check`s de coerência. O título que já estava suspenso não é alterado por uma carga posterior (o motivo de
+  uma nova linha `CANCELADO` não é gravado), como o restante da suspensão.
 * Porta `CompanyUnitsQueries#companyUnits(debtorId)` (`CompanyUnitsQueryService`, só leitura): o próprio devedor e os
   outros com o mesmo `document_root_hash` (matriz e filiais); usada pela reincidência das contestações de produto
   (collection, decisão 1854). Não devolve documento nem nome.

@@ -8,12 +8,14 @@ import br.com.gestorcobranca.publicapi.web.v1.PublicApiSupport.ListResponse;
 import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
 import br.com.gestorcobranca.shared.web.ApiPaths;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
@@ -103,11 +105,12 @@ class TitleController {
 
     @PostMapping("/{id}/cancel")
     @PreAuthorize("hasAuthority('SCOPE_titles:write')")
-    @Operation(summary = "Cancelar título", description = "Cancelamento pelo credor (ex.: título indevido), com motivo.")
+    @Operation(summary = "Cancelar título", description = "Cancelamento pelo credor (ex.: título indevido), com motivo "
+            + "em texto e, opcionalmente, o motivo padronizado (reasonCode).")
     ResponseEntity<TitleDto> cancel(@PathVariable UUID id, @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
-                                    @Valid @RequestBody TitleReasonRequest r, HttpServletRequest http) {
+                                    @Valid @RequestBody TitleCancelRequest r, HttpServletRequest http) {
         own(id);
-        titles.cancel(id, r.reason(), PublicApiSupport.ifMatch(ifMatch));
+        titles.cancel(id, r.reasonCode(), r.reason(), PublicApiSupport.ifMatch(ifMatch));
         return done(id, http);
     }
 
@@ -138,4 +141,16 @@ class TitleController {
 
     record TitleReasonRequest(@NotBlank @Size(max = 500) String reason) {
     }
+
+    record TitleCancelRequest(@NotBlank @Size(max = 500) String reason,
+                              @Schema(description = "Motivo padronizado do cancelamento (opcional): PRODUCT_RETURN "
+                                      + "(devolução do produto), PAID_TO_CREDITOR (pago direto ao credor), "
+                                      + "REGISTRATION_ERROR (título enviado por engano ou com dados errados), "
+                                      + "CREDITOR_AGREEMENT (acordo do credor com o devedor), DISPUTE_UPHELD "
+                                      + "(contestação procedente) ou OTHER")
+                              @Pattern(regexp = CANCELLATION_REASONS) String reasonCode) {
+    }
+
+    static final String CANCELLATION_REASONS =
+            "PRODUCT_RETURN|PAID_TO_CREDITOR|REGISTRATION_ERROR|CREDITOR_AGREEMENT|DISPUTE_UPHELD|OTHER";
 }

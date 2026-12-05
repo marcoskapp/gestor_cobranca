@@ -73,7 +73,8 @@ final class DebtViews {
                 t.getOpenBalance().amount(), t.getPaidTotal().amount(), t.getStatus().name(), t.getStatusReason(),
                 t.isDisputeBlocked(), t.getDisputeId(), t.getLastPaymentAt(), t.daysOverdue(today), t.getImportBatchId(),
                 t.getVersion() == null ? 0L : t.getVersion(), t.getUpdatedAt(), t.getCreditorPaidTotal().amount(),
-                t.getCancellationReasonCode() == null ? null : t.getCancellationReasonCode().name());
+                t.getCancellationReasonCode() == null ? null : t.getCancellationReasonCode().name(),
+                t.reportedCancellationReason().map(Enum::name).orElse(null));
     }
 
     static ContractView contract(OriginContract c) {

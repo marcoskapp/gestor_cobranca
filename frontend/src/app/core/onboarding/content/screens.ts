@@ -304,7 +304,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'debt.title-detail',
-    version: 10,
+    version: 11,
     path: '/titulos/:id',
     tourId: 'debt.title-detail',
     changes: [
@@ -332,6 +332,7 @@ export const SCREENS: readonly ScreenGuide[] = [
       { version: 8, items: ['No razão, o lançamento de pagamento tem "Ver pagamento", que abre a ficha do pagamento (para quem consulta pagamentos).'] },
       { version: 9, items: ['Aviso "Estorno em conferência" no título com pagamento ao credor estornado, com "Ver pagamento" para quem vê pagamentos: não cobre este valor até a liberação.'] },
       { version: 10, items: ['Cancelar título pede o motivo padronizado (devolução do produto, pago ao credor, erro de cadastro, acordo com o credor, contestação procedente ou outro) além do detalhe; o motivo aparece ao lado da situação.'] },
+      { version: 11, items: ['Título suspenso porque o credor informou o cancelamento na carga mostra o "Motivo do credor", quando informado; ao cancelar, esse motivo já vem sugerido.'] },
     ],
   },
   {

@@ -145,7 +145,8 @@ class RowWriter {
                 titleId == null ? null : debt.lockReportedTitle(target.creditorId(), titleId).status());
         if (!decision.write()) {
             if (decision.suspendExisting()) {
-                debtTitles.suspendReportedByCreditor(titleId, row.situation().name(), target.batchId(),
+                debtTitles.suspendReportedByCreditor(titleId, row.situation().name(), row.cancellationReason(),
+                        target.batchId(),
                         TitleSituationPolicy.suspensionReason(row.situation(), target.batchReference()));
             }
             if (decision.warningCode() != null) {

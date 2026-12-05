@@ -95,6 +95,38 @@ class DebtTitleTest {
         assertThat(t.getSuspensionReasonCode()).isNull();
     }
 
+    /** Devolução B2B fase B3: o motivo do cancelamento informado pelo credor vale só na suspensão por cancelamento. */
+    @Test
+    void reportedCancellationReasonIsKeptOnlyWhileSuspendedByCreditorCancellation() {
+        UUID batch = UUID.randomUUID();
+        java.time.Instant at = java.time.Instant.parse("2026-12-05T12:00:00Z");
+        DebtTitle paid = title("100.00", LocalDate.of(2026, 1, 10));
+        assertThatThrownBy(() -> paid.suspendReportedByCreditor(TitleSuspensionReason.CREDITOR_REPORTED_PAID,
+                CancellationReason.PRODUCT_RETURN, "motivo", batch, at)).isInstanceOf(BusinessRuleException.class)
+                .hasFieldOrPropertyWithValue("code", "title.reported_cancellation_reason_invalid");
+        assertThat(paid.getStatus()).isEqualTo(TitleStatus.OPEN);
+
+        DebtTitle t = title("100.00", LocalDate.of(2026, 1, 10));
+        t.suspendReportedByCreditor(TitleSuspensionReason.CREDITOR_REPORTED_CANCELLED, CancellationReason.PRODUCT_RETURN,
+                "Credor informou cancelamento; aguardando confirmação (carga 1)", batch, at);
+        assertThat(t.getReportedCancellationReasonCode()).isEqualTo(CancellationReason.PRODUCT_RETURN);
+        assertThat(t.reportedCancellationReason()).contains(CancellationReason.PRODUCT_RETURN);
+        t.reactivate();
+        assertThat(t.getReportedCancellationReasonCode()).isNull();
+        assertThat(t.reportedCancellationReason()).isEmpty();
+
+        DebtTitle withoutReason = title("100.00", LocalDate.of(2026, 1, 10));
+        withoutReason.suspendReportedByCreditor(TitleSuspensionReason.CREDITOR_REPORTED_CANCELLED, null,
+                "Credor informou cancelamento; aguardando confirmação (carga 1)", batch, at);
+        assertThat(withoutReason.reportedCancellationReason()).isEmpty();
+        // cancelar o título suspenso também limpa o motivo informado (fica o motivo padronizado do cancelamento)
+        t.suspendReportedByCreditor(TitleSuspensionReason.CREDITOR_REPORTED_CANCELLED, CancellationReason.OTHER,
+                "Credor informou cancelamento; aguardando confirmação (carga 2)", batch, at);
+        t.cancel(CancellationReason.OTHER, "Confirmado com o credor");
+        assertThat(t.getReportedCancellationReasonCode()).isNull();
+        assertThat(t.getCancellationReasonCode()).isEqualTo(CancellationReason.OTHER);
+    }
+
     @Test
     void manualChangesRequireReason() {
         DebtTitle t = title("100.00", LocalDate.of(2026, 1, 10));

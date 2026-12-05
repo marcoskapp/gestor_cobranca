@@ -216,6 +216,8 @@ export interface TitleView {
   creditorPaidTotal: Amount;
   /** Motivo padronizado do cancelamento (só com a situação cancelada; nulo nos cancelamentos antigos). */
   cancellationReasonCode?: CancellationReason | null;
+  /** Motivo do cancelamento informado pelo credor na carga (só no título suspenso porque o credor informou cancelamento). */
+  reportedCancellationReasonCode?: CancellationReason | null;
 }
 
 export type CancellationReason = 'PRODUCT_RETURN' | 'PAID_TO_CREDITOR' | 'REGISTRATION_ERROR' | 'CREDITOR_AGREEMENT' | 'DISPUTE_UPHELD' | 'OTHER';

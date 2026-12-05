@@ -160,6 +160,7 @@ public final class RowValidator {
         BigDecimal principal = principal(ctx);
         ReportedBalance balance = reportedBalance(ctx);
         TitleSituation situation = situation(ctx);
+        String cancellationReason = cancellationReason(ctx, situation);
         rejectFormulas(ctx);
         ParsedLegal legal = legal(ctx, contract, document);
 
@@ -168,7 +169,8 @@ public final class RowValidator {
         }
         ParsedRow row = new ParsedRow(source.rowNumber(), document, name, birthDate, contacts, contract, externalId,
                 installment, dueDate, principal, balance == null ? null : balance.amount(),
-                balance == null ? null : balance.referenceDate(), situation, legal, tradeName, representatives);
+                balance == null ? null : balance.referenceDate(), situation, legal, tradeName, representatives,
+                cancellationReason);
         return new RowValidation(source.rowNumber(), row, ctx.issues);
     }
 
@@ -370,6 +372,35 @@ public final class RowValidator {
                     "Situação deve ser ATIVO, PAGO, SUSPENSO, CONTESTADO ou CANCELADO");
             return null;
         })).orElse(TitleSituation.ACTIVE);
+    }
+
+    /**
+     * Motivo do cancelamento informado pelo credor (devolução B2B fase B3): dado complementar, logo problema é
+     * <b>aviso</b> e o motivo é ignorado — o título é suspenso como antes. Só vale com a situação {@code CANCELADO}.
+     */
+    private static String cancellationReason(Context ctx, TitleSituation situation) {
+        Optional<String> raw = ctx.source.get(CANCELLATION_REASON);
+        if (raw.isEmpty()) {
+            return null;
+        }
+        if (situation != TitleSituation.CANCELLED) {
+            // situação inválida já é erro da linha: o aviso só faz sentido com uma situação reconhecida
+            boolean situationInvalid = ctx.source.get(TITLE_SITUATION).filter(s -> TitleSituation.parse(s).isEmpty())
+                    .isPresent();
+            if (!situationInvalid) {
+                ctx.warning(CANCELLATION_REASON, "row.cancellation_reason_without_cancelled",
+                        "Motivo do cancelamento só vale com a situação CANCELADO: dado ignorado", null);
+            }
+            return null;
+        }
+        Optional<String> code = LegalTerms.parse(LegalTerms.CANCELLATION_REASONS, raw.get());
+        if (code.isEmpty()) {
+            // sem o trecho do valor: texto livre do credor pode trazer dado pessoal (minimização)
+            ctx.warning(CANCELLATION_REASON, "row.cancellation_reason_invalid",
+                    "Motivo do cancelamento deve ser DEVOLUCAO, PAGO AO CREDOR, ERRO DE CADASTRO, ACORDO, "
+                            + "CONTESTACAO PROCEDENTE ou OUTRO: dado ignorado", null);
+        }
+        return code.orElse(null);
     }
 
     /**

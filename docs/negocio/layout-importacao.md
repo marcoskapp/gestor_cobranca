@@ -40,6 +40,7 @@ Obrigatórias em **negrito**. "Pessoal" indica dado do devedor: no relatório de
 | saldo | saldo informado pelo credor (conciliação) | valor ≥ 0 | inválido → aviso, ignorado |
 | data_saldo | data-base do saldo | data; obrigatória com `saldo` | ausente/inválida → aviso, saldo ignorado |
 | situacao | situação do título no credor (§4) | `ATIVO`, `PAGO`, `SUSPENSO`, `CONTESTADO`, `CANCELADO` (aceita `EM ABERTO`, `QUITADO`, `LIQUIDADO`, `EM CONTESTACAO`, `BAIXADO`) | desconhecida → erro |
+| motivo_cancelamento | motivo do cancelamento informado pelo credor, só com `situacao` = `CANCELADO`/`BAIXADO` (§4) | `DEVOLUCAO` (aceita `DEVOLUCAO DO PRODUTO`, `PRODUTO DEVOLVIDO`, `DEVOLUCAO DE MERCADORIA`), `PAGO AO CREDOR` (aceita `PAGO DIRETO`), `ERRO DE CADASTRO` (aceita `ERRO CADASTRAL`, `ENVIADO POR ENGANO`, `TITULO INDEVIDO`), `ACORDO` (aceita `ACORDO COM O CREDOR`, `ACORDO COMERCIAL`), `CONTESTACAO PROCEDENTE`, `OUTRO`; também os códigos `PRODUCT_RETURN`, `PAID_TO_CREDITOR`, `REGISTRATION_ERROR`, `CREDITOR_AGREEMENT`, `DISPUTE_UPHELD`, `OTHER`. Sem diferenciar acentos e maiúsculas | desconhecido → aviso `row.cancellation_reason_invalid`, motivo ignorado; com outra situação → aviso `row.cancellation_reason_without_cancelled`, motivo ignorado |
 
 ### 2.0 Cobrança B2B: empresa, pessoa de contato e representantes
 
@@ -100,7 +101,7 @@ A coluna `situacao` **nunca** dá baixa financeira nem encerra títulos — isso
 
 **Redução do principal** (correção da decisão 31, resposta do responsável de 25/11/2026): quando a carga informa um principal menor que o atual e o novo saldo chega a zero (o que já foi pago ou descontado cobre o novo principal), o título **é encerrado** (`SETTLED`) pelo ajuste no razão. O título guarda o lote que o zerou (`settled_by_import_batch_id`, H07 parte 2b) e aparece em "Pagamentos › Baixas informadas pelo credor", aba "Pela carga do credor", como "Saldo zerado pela carga do credor". Se o título reabrir (por exemplo, por estorno), o lote deixa de valer.
 
-Título informado como `PAGO` ou `CANCELADO` e suspenso pela carga grava também o motivo codificado e o lote (mesma aba, "Credor informou pagamento/cancelamento").
+Título informado como `PAGO` ou `CANCELADO` e suspenso pela carga grava também o motivo codificado e o lote (mesma aba, "Credor informou pagamento/cancelamento"). Com `CANCELADO` e a coluna `motivo_cancelamento` preenchida com um motivo reconhecido, o título suspenso guarda também o motivo informado pelo credor: aparece no detalhe do título ("Motivo do credor") e já vem sugerido quando a assessoria confirma o cancelamento. O motivo não cancela o título nem tem efeito financeiro, e não é gravado se o título já estava suspenso.
 
 | Situação | Título inexistente | Em cobrança | Já suspenso | Encerrado |
 | --- | --- | --- | --- | --- |

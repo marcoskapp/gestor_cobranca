@@ -106,11 +106,16 @@ final class PublicApiModels {
                     BigDecimal paidTotal,
                     @Schema(allowableValues = {"OPEN", "SETTLED", "CANCELLED", "SUSPENDED", "RETURNED"}) String status,
                     String statusReason, boolean disputeBlocked, Instant lastPaymentAt, long daysOverdue,
-                    @Schema(description = "Versão (também no cabeçalho ETag)") long version, Instant updatedAt) {
+                    @Schema(description = "Versão (também no cabeçalho ETag)") long version, Instant updatedAt,
+                    @Schema(description = "Motivo padronizado do cancelamento, só em CANCELLED; nulo quando o "
+                            + "cancelamento não trouxe motivo padronizado",
+                            allowableValues = {"PRODUCT_RETURN", "PAID_TO_CREDITOR", "REGISTRATION_ERROR",
+                                    "CREDITOR_AGREEMENT", "DISPUTE_UPHELD", "OTHER"}) String cancellationReasonCode) {
         static TitleDto of(TitleView v) {
             return new TitleDto(v.id(), v.portfolioId(), v.debtorId(), v.externalId(), v.installmentNumber(),
                     v.dueDate(), v.principalAmount(), v.openBalance(), v.paidTotal(), v.status(), v.statusReason(),
-                    v.disputeBlocked(), v.lastPaymentAt(), v.daysOverdue(), v.version(), v.updatedAt());
+                    v.disputeBlocked(), v.lastPaymentAt(), v.daysOverdue(), v.version(), v.updatedAt(),
+                    v.cancellationReasonCode());
         }
     }
 

@@ -365,7 +365,7 @@ class CreditorReportedIsolationIT extends PaymentTestSupport {
 
         // suspensão estruturada pela carga; a suspensão comum com o mesmo texto não entra (o texto nunca é lido)
         UUID reportBatch = Ids.newId();
-        system(() -> debtTitles.suspendReportedByCreditor(title60, "PAID", reportBatch,
+        system(() -> debtTitles.suspendReportedByCreditor(title60, "PAID", null, reportBatch,
                 "Credor informou pagamento; aguardando conciliação (carga 1)"));
         system(() -> debtTitles.suspend(title30, "Credor informou cancelamento; aguardando confirmação (carga 0)", null));
         List<ReportedTitleItem> suspended = asAdmin(() -> importSettlements.search(importPeriod(),
@@ -386,13 +386,22 @@ class CreditorReportedIsolationIT extends PaymentTestSupport {
         assertThat(count("select count(*) from debt.debt_title where id = ? and suspension_reason_code is null "
                 + "and suspension_import_batch_id is null", title60)).isEqualTo(1);
         // só o processamento da carga (ator SYSTEM, com a permissão) grava a suspensão estruturada (SEG-03)
-        assertThatThrownBy(() -> asAdmin(() -> debtTitles.suspendReportedByCreditor(title60, "PAID", Ids.newId(),
+        assertThatThrownBy(() -> asAdmin(() -> debtTitles.suspendReportedByCreditor(title60, "PAID", null, Ids.newId(),
                 "Credor informou pagamento; aguardando conciliação (carga 2)")))
                 .isInstanceOf(ScopeAccessDeniedException.class);
-        assertThatThrownBy(() -> asOperator(() -> debtTitles.suspendReportedByCreditor(title60, "PAID", Ids.newId(),
+        assertThatThrownBy(() -> asOperator(() -> debtTitles.suspendReportedByCreditor(title60, "PAID", null, Ids.newId(),
                 "Credor informou pagamento; aguardando conciliação (carga 2)")))
                 .isInstanceOf(ScopeAccessDeniedException.class);
-        assertThatThrownBy(() -> system(() -> debtTitles.suspendReportedByCreditor(title60, "ACTIVE", Ids.newId(),
+        assertThatThrownBy(() -> system(() -> debtTitles.suspendReportedByCreditor(title60, "ACTIVE", null, Ids.newId(),
                 "x"))).isInstanceOf(BusinessRuleException.class);
+        // motivo do cancelamento informado (fase B3): só com CANCELLED e só os códigos do motivo padronizado
+        assertThatThrownBy(() -> system(() -> debtTitles.suspendReportedByCreditor(title60, "PAID", "PRODUCT_RETURN",
+                Ids.newId(), "x"))).isInstanceOf(BusinessRuleException.class)
+                .hasFieldOrPropertyWithValue("code", "title.reported_cancellation_reason_invalid");
+        assertThatThrownBy(() -> system(() -> debtTitles.suspendReportedByCreditor(title60, "CANCELLED", "DEVOLUCAO",
+                Ids.newId(), "x"))).isInstanceOf(BusinessRuleException.class)
+                .hasFieldOrPropertyWithValue("code", "title.reported_cancellation_reason_invalid");
+        assertThat(count("select count(*) from debt.debt_title where id = ? and status = 'OPEN' "
+                + "and reported_cancellation_reason_code is null", title60)).isEqualTo(1);
     }
 }
