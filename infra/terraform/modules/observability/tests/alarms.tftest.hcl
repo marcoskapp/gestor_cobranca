@@ -261,6 +261,9 @@ run "memoria_livre_do_rds_no_painel" {
 # (method, key, type, operation, source, action…) sem aspas fazem o PutMetricAlarm recusar a consulta no apply, o que o
 # plan com provider simulado não pega. Lista: docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/
 # cloudwatch-metrics-insights-reserved-keywords.html
+# No WHERE, depois de WHERE, AND ou OR (em qualquer caixa) vem sempre aspas ou parêntese, e depois de parêntese aberto,
+# aspas (ou aspas simples, na lista do IN): pega a dimensão sem aspas com qualquer operador (=, !=, IN, LIKE), com ou
+# sem espaço antes dele, também dentro de parênteses. NOT não é conferido (nenhuma consulta usa).
 # Alarme novo com SELECT … FROM SCHEMA, em qualquer arquivo do módulo, entra na lista abaixo na mesma mudança.
 run "consultas_metrics_insights_com_dimensoes_entre_aspas" {
   command = plan
@@ -280,7 +283,7 @@ run "consultas_metrics_insights_com_dimensoes_entre_aspas" {
       ) : [for q in a.metric_query : q.expression if strcontains(coalesce(q.expression, ""), "SCHEMA(")]],
       ]) :
       length(regexall("SCHEMA\\(\"[^\"]+\"(, \"[A-Za-z_]+\")+\\)", e)) == 1
-      && length(regexall("(?:WHERE|AND) [A-Za-z_]+ ", e)) == 0
+      && length(regexall("(?i)(?:\\b(?:WHERE|AND|OR)\\s+|\\(\\s*)[^\"('\\s]", e)) == 0
     ])
     error_message = "dimensão sem aspas numa consulta do Metrics Insights (SCHEMA ou WHERE)"
   }
