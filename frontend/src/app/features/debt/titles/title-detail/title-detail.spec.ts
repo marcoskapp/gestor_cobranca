@@ -190,6 +190,7 @@ describe('TitleDetail', () => {
     const cancel = [...fixture.nativeElement.querySelectorAll('[data-tour="title-actions"] button')].find((b: HTMLButtonElement) => b.textContent?.trim() === 'Cancelar') as HTMLButtonElement;
     cancel.click();
     expect(open.mock.calls[0][1]).toMatchObject({ data: { suggestedCode: 'PRODUCT_RETURN', suggestedByCreditor: true } });
+    expect(open.mock.calls[0][1]).toMatchObject({ data: { details: expect.arrayContaining([{ label: 'Motivo do credor', value: 'Devolução do produto' }]) } });
   });
 
   it('motivo do credor só aparece com o título suspenso', async () => {

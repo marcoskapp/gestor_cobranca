@@ -1961,7 +1961,8 @@
           },
           "reasonCode" : {
             "description" : "Motivo padronizado do cancelamento (opcional): PRODUCT_RETURN (devolução do produto), PAID_TO_CREDITOR (pago direto ao credor), REGISTRATION_ERROR (título enviado por engano ou com dados errados), CREDITOR_AGREEMENT (acordo do credor com o devedor), DISPUTE_UPHELD (contestação procedente) ou OTHER",
-            "pattern" : "PRODUCT_RETURN|PAID_TO_CREDITOR|REGISTRATION_ERROR|CREDITOR_AGREEMENT|DISPUTE_UPHELD|OTHER",
+            "enum" : [ "PRODUCT_RETURN", "PAID_TO_CREDITOR", "REGISTRATION_ERROR", "CREDITOR_AGREEMENT", "DISPUTE_UPHELD", "OTHER" ],
+            "pattern" : "^(PRODUCT_RETURN|PAID_TO_CREDITOR|REGISTRATION_ERROR|CREDITOR_AGREEMENT|DISPUTE_UPHELD|OTHER)$",
             "type" : "string"
           }
         },

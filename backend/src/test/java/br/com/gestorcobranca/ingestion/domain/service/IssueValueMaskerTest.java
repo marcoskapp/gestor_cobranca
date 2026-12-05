@@ -12,6 +12,10 @@ class IssueValueMaskerTest {
         assertThat(IssueValueMasker.excerpt(CanonicalField.DEBTOR_DOCUMENT, "529.982.247-24")).isEqualTo("***.***.***-24");
         assertThat(IssueValueMasker.excerpt(CanonicalField.DEBTOR_NAME, "Maria Silva")).isEqualTo("***** ***va");
         assertThat(IssueValueMasker.excerpt(CanonicalField.EMAIL_1, "maria@x.com")).doesNotContain("maria");
+        // texto livre do credor no motivo do cancelamento (SEG-20261205-63): mascarado como dado pessoal
+        assertThat(CanonicalField.CANCELLATION_REASON.personal()).isTrue();
+        assertThat(IssueValueMasker.excerpt(CanonicalField.CANCELLATION_REASON, "Devolvido, recebido por Fulano"))
+                .doesNotContain("Fulano");
     }
 
     @Test

@@ -147,10 +147,12 @@ class TitleController {
                                       + "(devolução do produto), PAID_TO_CREDITOR (pago direto ao credor), "
                                       + "REGISTRATION_ERROR (título enviado por engano ou com dados errados), "
                                       + "CREDITOR_AGREEMENT (acordo do credor com o devedor), DISPUTE_UPHELD "
-                                      + "(contestação procedente) ou OTHER")
+                                      + "(contestação procedente) ou OTHER",
+                                      allowableValues = {"PRODUCT_RETURN", "PAID_TO_CREDITOR", "REGISTRATION_ERROR",
+                                              "CREDITOR_AGREEMENT", "DISPUTE_UPHELD", "OTHER"})
                               @Pattern(regexp = CANCELLATION_REASONS) String reasonCode) {
     }
 
     static final String CANCELLATION_REASONS =
-            "PRODUCT_RETURN|PAID_TO_CREDITOR|REGISTRATION_ERROR|CREDITOR_AGREEMENT|DISPUTE_UPHELD|OTHER";
+            "^(PRODUCT_RETURN|PAID_TO_CREDITOR|REGISTRATION_ERROR|CREDITOR_AGREEMENT|DISPUTE_UPHELD|OTHER)$";
 }

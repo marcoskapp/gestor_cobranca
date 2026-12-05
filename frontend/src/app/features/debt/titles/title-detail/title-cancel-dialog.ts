@@ -92,8 +92,8 @@ export class TitleCancelDialog {
   private readonly ref = inject<DialogRef<TitleCancelResult>>(DialogRef);
   protected readonly confirmation = CONFIRMATION;
   protected readonly maxReason = Limits.reason;
-  protected readonly codeHint = this.data.suggestedByCreditor
-    ? 'Sugerido pelo motivo que o credor informou na carga. Usado nos indicadores da carteira.'
+  protected readonly codeHint = this.data.suggestedByCreditor && this.data.suggestedCode
+    ? `O credor informou "${CANCELLATION_REASON_LABELS[this.data.suggestedCode]}" na carga. Confira antes de confirmar; o motivo entra nos indicadores da carteira.`
     : 'Usado nos indicadores da carteira (ex.: quantos títulos saem por devolução do produto).';
   protected readonly codes = Object.entries(CANCELLATION_REASON_LABELS).map(([value, label]) => ({ value: value as CancellationReason, label }));
   protected readonly code = new FormControl<CancellationReason | ''>(this.data.suggestedCode ?? '', {

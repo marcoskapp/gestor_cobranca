@@ -504,8 +504,11 @@ erro porque muda o tratamento do título); preenchido com outra situação → a
 passa o código a `DebtTitleUseCases#suspendReportedByCreditor`, que o grava no título suspenso
 (`reported_cancellation_reason_code`, [debt.md](debt.md) §18) e na auditoria `debt_title.suspended_by_creditor_report`.
 O valor bruto da coluna não é gravado (só o código) e os dois avisos vão sem o trecho do valor: o texto livre do
-credor pode trazer dado pessoal (minimização).
-Sem evento nem métrica nova.
+credor pode trazer dado pessoal (minimização). Pelo mesmo motivo o campo é marcado como pessoal
+(`personal = true`, decisão 1875, SEG-20261205-63): sai mascarado pelo `IssueValueMasker` nos relatórios e na
+visualização mascarada dos registros da Importação PDF. Os códigos aceitos são amarrados ao `CancellationReason` do debt
+por `CancellationReasonCodesTest` (vocabulário da carga e `@Pattern` da API pública).
+Sem evento nem métrica nova (a auditoria ganha o campo; [logs-e-metricas.md](../logs-e-metricas.md)).
 
 ## 9. Testes
 

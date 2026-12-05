@@ -321,6 +321,7 @@ class DebtTitleService implements DebtTitleUseCases {
         DebtTitle title = lockForCommand(titleId);
         requireVersion(title, expectedVersion);
         UUID previousSuspensionBatch = title.getSuspensionImportBatchId();
+        CancellationReason previousReportedCancellation = title.getReportedCancellationReasonCode();
         TitleStatus previous = change.apply(title);
         titles.save(title);
         AuditEntry audit = AuditEntry.of(auditAction, "debt_title", titleId)
@@ -329,6 +330,10 @@ class DebtTitleService implements DebtTitleUseCases {
         if (previousSuspensionBatch != null && !previousSuspensionBatch.equals(title.getSuspensionImportBatchId())) {
             // suspensão pela carga do credor encerrada: o motivo codificado e o lote deixam de valer (H07 2b)
             audit.change("suspensionImportBatchId", previousSuspensionBatch, title.getSuspensionImportBatchId());
+            if (previousReportedCancellation != null) {
+                audit.change("reportedCancellationReasonCode", previousReportedCancellation,
+                        title.getReportedCancellationReasonCode());
+            }
         }
         details.accept(audit);
         auditTrail.record(audit);

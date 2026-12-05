@@ -58,6 +58,18 @@ class PublicApiTitleCancelIT extends PublicApiTestSupport {
         assertThat(body(read)).containsEntry("cancellationReasonCode", "PRODUCT_RETURN");
     }
 
+    @Test
+    void cancelOfAnotherCreditorsTitleIsNotFoundAndChangesNothing() throws Exception {
+        IssuedToken tokenB = issue(creditorB, Set.of("titles:read", "titles:write"), null, List.of());
+        UUID titleOfA = titleOfNewDebtor(33);
+
+        HttpResponse<String> response = cancel(tokenB, titleOfA,
+                "{\"reason\":\"Devolução do produto aceita\",\"reasonCode\":\"PRODUCT_RETURN\"}");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(404);
+        assertThat(system(() -> jdbc.queryForObject("select status from debt.debt_title where id = ?", String.class,
+                titleOfA))).isEqualTo("OPEN");
+    }
+
     private HttpResponse<String> cancel(IssuedToken token, UUID titleId, String json) throws Exception {
         return call("POST", "/public-api/v1/titles/" + titleId + "/cancel", token.token(), json, Map.of());
     }

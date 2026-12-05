@@ -50,6 +50,8 @@ class IngestionModuleIT extends IngestionTestSupport {
     @Autowired
     ImportLayoutUseCases layouts;
     @Autowired
+    br.com.gestorcobranca.debt.application.port.in.DebtTitleUseCases debtTitles;
+    @Autowired
     br.com.gestorcobranca.debt.application.port.in.OriginContractUseCases contractsQuery;
     @Autowired
     br.com.gestorcobranca.debt.application.port.in.ObligationPartyUseCases parties;
@@ -224,6 +226,13 @@ class IngestionModuleIT extends IngestionTestSupport {
         assertThat(title(creditorA, "M-3").reportedCancellationReasonCode()).isNull();
         assertThat(system(() -> jdbcTemplate.queryForObject("select count(*) from debt.debt_title where creditor_id = ? "
                 + "and reported_cancellation_reason_code is not null", Long.class, creditorA))).isEqualTo(1L);
+
+        // saída manual da suspensão: o motivo do credor deixa de valer e a limpeza fica na auditoria (decisão 1875)
+        system(() -> debtTitles.reactivate(m1, null));
+        assertThat(title(creditorA, "M-1").reportedCancellationReasonCode()).isNull();
+        assertThat(system(() -> jdbcTemplate.queryForObject("select count(*) from shared.audit_event where entity_id = ? "
+                + "and before_state ->> 'reportedCancellationReasonCode' = 'PRODUCT_RETURN'", Long.class, m1)))
+                .isEqualTo(1L);
     }
 
     @Test

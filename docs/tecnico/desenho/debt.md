@@ -559,7 +559,12 @@ exclusivo).
   `codigo` do atalho da contestação tem precedência). Expand/contract como a `V0314`: a coerência com a suspensão fica no
   domínio; a migration de contract da `V0314` (§14) limpa também esta coluna fora de `CREDITOR_REPORTED_CANCELLED`
   antes dos `check`s de coerência. O título que já estava suspenso não é alterado por uma carga posterior (o motivo de
-  uma nova linha `CANCELADO` não é gravado), como o restante da suspensão.
+  uma nova linha `CANCELADO` não é gravado), como o restante da suspensão. A saída da suspensão pela transição manual
+  audita também a limpeza de `reportedCancellationReasonCode` (decisão 1875). Limites da troca de versão: uma instância
+  anterior à B3 que reative e volte a suspender o título pela carga com `CANCELADO` não limpa a coluna, e o motivo
+  antigo reaparece até a próxima transição (só classificação, sem efeito financeiro; aceito enquanto não há produção).
+  Voltar para uma versão anterior à B3 depois que algum layout ou mapa da Importação PDF usar `motivo_cancelamento`
+  impede o carregamento desse layout (enum desconhecido em `LayoutColumn`, padrão já existente nos campos canônicos).
 * Porta `CompanyUnitsQueries#companyUnits(debtorId)` (`CompanyUnitsQueryService`, só leitura): o próprio devedor e os
   outros com o mesmo `document_root_hash` (matriz e filiais); usada pela reincidência das contestações de produto
   (collection, decisão 1854). Não devolve documento nem nome.

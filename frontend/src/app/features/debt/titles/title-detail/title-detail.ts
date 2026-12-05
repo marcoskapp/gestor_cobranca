@@ -317,6 +317,9 @@ export class TitleDetail {
       { label: 'Carteira', value: this.portfolios.name(t.portfolioId) },
       { label: 'Saldo em aberto', value: formatAmount(t.openBalance) },
       { label: 'Situação atual', value: describeStatus('title', t.status).label },
+      ...(t.status === 'SUSPENDED' && t.reportedCancellationReasonCode
+        ? [{ label: 'Motivo do credor', value: CANCELLATION_REASON_LABELS[t.reportedCancellationReasonCode] }]
+        : []),
     ];
   }
 }
