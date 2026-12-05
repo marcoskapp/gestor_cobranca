@@ -26,6 +26,7 @@ import br.com.gestorcobranca.shared.domain.Ids;
 import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
 import br.com.gestorcobranca.shared.paging.PageQuery;
 import br.com.gestorcobranca.shared.security.Actor;
+import br.com.gestorcobranca.shared.security.ActorAuthentication;
 import br.com.gestorcobranca.shared.security.Permission;
 import br.com.gestorcobranca.shared.security.ScopeAccessDeniedException;
 import br.com.gestorcobranca.support.TestCnpj;
@@ -33,9 +34,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -43,6 +53,11 @@ import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Devolução de produto B2B, fase C1 (decisões 1876–1882), contra o PostgreSQL real: a pessoa do credor informa no portal
@@ -63,6 +78,10 @@ class CreditorReturnReportIT extends CollectionTestSupport {
     CollectionPendingWorkQueries pendingWork;
     @Autowired
     tools.jackson.databind.json.JsonMapper json;
+    @Autowired
+    WebApplicationContext context;
+    @Autowired
+    Clock clock;
 
     private final UUID creditorUser = Ids.newId();
     private final UUID colleague = Ids.newId();
@@ -124,15 +143,28 @@ class CreditorReturnReportIT extends CollectionTestSupport {
         assertThat(after.productReturn().receivedOn()).isNull();
         assertThat(after.productReturn().report().note()).isEqualTo(SECRET_NOTE);
         assertThat(after.productReturn().report().current()).isTrue();
+        // a observação só na ficha da contestação: nas listas vem nula (decisão 1883)
+        assertThat(asOperator(operatorX, () -> disputes.search(new DisputeQuery(null, null, null, null, "me", false, false,
+                null, null, null, false, false, false, false, null, true), PageQuery.of(0, 20))).content())
+                .extracting(v -> v.productReturn().report().note()).containsOnlyNulls();
         assertThat(system(() -> cases.get(caseId)).status()).isEqualTo(caseStatus);
         assertThat(after.titles().getFirst().status()).isEqualTo(titleStatus);
         // a observação fica cifrada no banco
         assertThat(count("select count(*) from collection.dispute_return_report where dispute_id = ? "
                 + "and note_encrypted like '%Joaquim%'", d.id())).isZero();
 
-        // a mesma chave com o mesmo conteúdo não grava de novo; com outro conteúdo, 409
+        // a observação não entra em claro nem com hash sem chave na impressão do pedido idempotente (SEG-20261205-70)
+        assertThat(count("select count(*) from shared.idempotency_key where scope = 'collection.creditor_return_report' "
+                + "and resource_id = ?", after.productReturn().report().id())).isEqualTo(1);
+        assertThat(count("select count(*) from shared.idempotency_key where request_hash = ?",
+                sha256(String.join("|", d.id().toString(), "RECEIVED", LocalDate.now().toString(), SECRET_NOTE))))
+                .isZero();
+
+        // a mesma chave com o mesmo conteúdo não grava de novo nem muda a versão; com outro conteúdo, 409
+        long versionBeforeReplay = after.version();
         asCreditor(creditorA, role(CreditorRole.JURIDICO), creditorUser, () -> portal.reportReturn(d.id(), received, firstKey));
         assertThat(count("select count(*) from collection.dispute_return_report where dispute_id = ?", d.id())).isEqualTo(1);
+        assertThat(asOperator(operatorX, () -> disputes.get(d.id())).version()).isEqualTo(versionBeforeReplay);
         assertThatThrownBy(() -> asCreditor(creditorA, role(CreditorRole.JURIDICO), creditorUser,
                 () -> portal.reportReturn(d.id(), new ReturnReportCommand("RECEIVED", LocalDate.now(), "outra"), firstKey)))
                 .isInstanceOf(ConflictException.class);
@@ -147,6 +179,12 @@ class CreditorReturnReportIT extends CollectionTestSupport {
                 d.id())).isEqualTo(1);
         assertThat(count("select count(*) from collection.dispute_return_report where dispute_id = ? "
                 + "and status = 'SUPERSEDED'", d.id())).isEqualTo(1);
+        // a substituição pelo credor também é auditada, com a causa, e a nova declaração cita a substituída
+        assertThat(count("select count(*) from shared.audit_event where action = 'dispute.return_report_superseded' "
+                + "and actor_type = 'CREDITOR' and entity_id = ? and metadata ->> 'cause' = 'new_report'", d.id()))
+                .isEqualTo(1);
+        assertThat(count("select count(*) from shared.audit_event where action = 'dispute.return_reported' "
+                + "and entity_id = ? and metadata ->> 'supersededReportId' is not null", d.id())).isEqualTo(1);
 
         // auditoria (ator CREDITOR) e evento de negócio sem o texto da observação nem o devedor
         assertThat(count("select count(*) from shared.audit_event where action = 'dispute.return_reported' "
@@ -257,6 +295,16 @@ class CreditorReturnReportIT extends CollectionTestSupport {
         // a declaração incrementa a versão da contestação sem alterá-la (corrida com o registro direto, decisão 1880)
         assertThat(asOperator(operatorX, () -> disputes.get(d.id())).version()).isGreaterThan(version);
         UUID reportId = openReport(d);
+        // só a declaração da espera atual entra na pendência e no filtro: com outro prazo, sai das duas
+        assertThat(system(() -> pendingWork.returnReportsPending(null, operatorX)).total()).isEqualTo(1);
+        system(() -> jdbcTemplate.update("update collection.dispute set return_due_date = ? where id = ?",
+                LocalDate.now().minusDays(2), d.id()));
+        assertThat(system(() -> pendingWork.returnReportsPending(null, operatorX)).total()).isZero();
+        assertThat(asOperator(operatorX, () -> disputes.search(new DisputeQuery(null, null, null, null, "me", false, false,
+                null, null, null, false, false, false, false, null, true), PageQuery.of(0, 20))).content()).isEmpty();
+        system(() -> jdbcTemplate.update("update collection.dispute set return_due_date = ? where id = ?",
+                LocalDate.now().minusDays(1), d.id()));
+        assertThat(system(() -> pendingWork.returnReportsPending(null, operatorX)).total()).isEqualTo(1);
         DisputeView confirmed = asOperator(operatorX, () -> disputes.confirmReturnReport(d.id(), reportId));
         assertThat(confirmed.productReturn().status()).isEqualTo("NOT_RETURNED");
         assertThat(confirmed.productReturn().receivedOn()).isNull();
@@ -266,7 +314,47 @@ class CreditorReturnReportIT extends CollectionTestSupport {
                 + "and attributes ->> 'outcome' = 'NOT_RECEIVED'", d.id())).isEqualTo(1);
     }
 
+    @Test
+    void httpChecksPermissionBeforeTheLimitAndRequiresTheIdempotencyKey() throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        UUID person = Ids.newId();
+        String path = "/api/creditor/v1/disputes/" + Ids.newId() + "/return-report";
+        String body = "{\"outcome\":\"RECEIVED\",\"reportedOn\":\"" + LocalDate.now() + "\"}";
+        // a janela do limitador é o minuto do relógio: começa longe da virada para as chamadas caberem nela
+        long second = Instant.now(clock).getEpochSecond() % 60;
+        if (second > 40) {
+            Thread.sleep((61 - second) * 1000);
+        }
+        // perfil sem a permissão: 403 sempre, sem gastar o limite da pessoa
+        var reader = authentication(ActorAuthentication.of(Actor.creditor(tenant, person, Ids.newId(), creditorA,
+                role(CreditorRole.LEITURA))));
+        for (int i = 0; i < 12; i++) {
+            mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body).header("Idempotency-Key", key())
+                    .with(reader)).andExpect(status().isForbidden());
+        }
+        // com a permissão: sem Idempotency-Key -> 400 (conta no limite); a 11ª no minuto -> 429 com Retry-After
+        var responder = authentication(ActorAuthentication.of(Actor.creditor(tenant, person, Ids.newId(), creditorA,
+                role(CreditorRole.JURIDICO))));
+        for (int i = 0; i < 10; i++) {
+            mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body).with(responder))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body).header("Idempotency-Key", key())
+                        .with(responder))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"));
+    }
+
     // ------------------------------------------------------------------ apoio
+
+    private static String sha256(String text) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     private UUID openReport(DisputeView d) {
         return asOperator(operatorX, () -> disputes.get(d.id())).productReturn().report().id();

@@ -20,6 +20,7 @@ product.invoiceNumber
 product.receivedOn
 product.request
 productReturn
+productReturn.awaitedOn
 productReturn.dueDate
 productReturn.overdue
 productReturn.receivedOn

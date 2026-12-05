@@ -116,12 +116,17 @@ pelo credor fica para os pedidos e mensagens da fase C).
 (`CreditorDisputePortalUseCases#reportReturn` → `CreditorDisputeUseCases#reportReturn`; JSON `outcome`
 `RECEIVED`/`NOT_RECEIVED`, `reportedOn`, `note` até 1.000; cabeçalho `Idempotency-Key` obrigatório, senão 400).
 `@PreAuthorize` no método exige `CREDITOR_DISPUTE_RESPOND` antes do limitador (`dispute_return_report`, 10 por minuto
-por pessoa), para perfis sem a permissão receberem 403 sem gastar o limite. A informação não muda a contestação: a
-assessoria confirma ou não, com o motivo ([collection.md §7.8](collection.md)). `ProductReturnItem.report`
-(`ReturnReportItem`: escolha, data, quando, `mine`, situação, quando foi decidida e o motivo da recusa; nunca a
+por pessoa; recusas na métrica `creditor_portal.document_uploads.rejected{operation=dispute_return_report}`, no alarme
+`creditor-rate-limited`), para perfis sem a permissão receberem 403 sem gastar o limite (teste HTTP em
+`CreditorReturnReportIT`, com o 400 sem `Idempotency-Key` e o 429 com `Retry-After`). A informação não muda a contestação: a
+assessoria confirma ou não, com o motivo ([collection.md §7.8](collection.md)). `ProductReturnItem.awaitedOn` (início da
+espera, data mínima do recebimento) e `ProductReturnItem.report` (`ReturnReportItem`: escolha, data, quando, `mine`, situação, quando foi decidida e o motivo da recusa; nunca a
 observação) mostra ao credor a informação mais recente; snapshot `dispute-detail-product-return.txt`. Tela: diálogo
-"Informar recebimento" em `creditor-return-report-dialog.ts` (data de hoje preenchida, "não recebi" desabilitado antes do
-prazo, chave de idempotência mantida entre tentativas; 404/409 de estado fecham e recarregam a ficha). Atividade
+"Informar recebimento" em `creditor-return-report-dialog.ts` (data de hoje preenchida, entre o início da espera e hoje;
+"não recebi" desabilitado antes do prazo; com uma informação aberta, avisa que o envio a substitui e já vem com o que foi
+informado; chave de idempotência mantida entre tentativas; 404 e 409 de estado ou de integridade fecham e recarregam a
+ficha). A ficha diz quando a assessoria mudou o prazo depois da informação (substituída) e troca o botão para "Informar
+de novo" com uma informação aberta. Atividade
 `DISPUTE_RETURN_REPORTED` em "Minha atividade". Sem documentos e sem MFA adicional nesta fase (decisão 1879).
 
 | Peça | Onde | O quê |

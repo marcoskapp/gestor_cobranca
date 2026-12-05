@@ -127,6 +127,7 @@ class JdbcCollectionPendingWorkQueries implements CollectionPendingWorkQueries {
                   from collection.dispute_return_report r
                   join collection.dispute d on d.id = r.dispute_id
                  where r.status = 'OPEN' and d.status in ('OPEN', 'UNDER_REVIEW') and d.return_status = 'AWAITING'
+                   and r.return_due_date = d.return_due_date
                 """);
         if (userId != null) {
             sql.append(" and d.assignee_id = :me");

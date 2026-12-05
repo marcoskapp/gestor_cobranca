@@ -62,11 +62,17 @@ class DisputeViews {
         this.users = users;
     }
 
+    /** Ficha da contestação: a única visão com a observação da declaração do credor (decisão 1883). */
     DisputeView view(Dispute dispute) {
-        return views(List.of(dispute)).getFirst();
+        return views(List.of(dispute), true).getFirst();
     }
 
+    /** Listas, histórico do caso e feed de mudanças: sem a observação da declaração do credor. */
     List<DisputeView> views(List<Dispute> disputes) {
+        return views(disputes, false);
+    }
+
+    private List<DisputeView> views(List<Dispute> disputes, boolean withNote) {
         Map<UUID, Map<UUID, DisputedTitle>> byDebtor = new HashMap<>();
         disputes.stream().map(Dispute::getDebtorId).distinct()
                 .forEach(debtorId -> byDebtor.put(debtorId, titles.listByDebtor(debtorId).stream()
@@ -75,8 +81,8 @@ class DisputeViews {
         Map<UUID, String> names = names(Stream.concat(disputes.stream().flatMap(d -> Stream.of(d.getAssigneeId(),
                 d.getProductReturn() == null ? null : d.getProductReturn().getClosedBy())),
                 reports.values().stream().map(DisputeReturnReport::getDecidedBy)));
-        return disputes.stream().map(d -> view(d, byDebtor.getOrDefault(d.getDebtorId(), Map.of()), names, reports))
-                .toList();
+        return disputes.stream().map(d -> view(d, byDebtor.getOrDefault(d.getDebtorId(), Map.of()), names, reports,
+                withNote)).toList();
     }
 
     /** Declaração de recebimento do credor mais recente de cada contestação que já aguardou devolução (fase C1). */
@@ -85,20 +91,25 @@ class DisputeViews {
         if (ids.isEmpty()) {
             return Map.of();
         }
-        return returnReports.findByDisputeIdIn(ids).stream().collect(Collectors.toMap(DisputeReturnReport::getDisputeId,
-                Function.identity(), (a, b) -> a.getReportedAt().isAfter(b.getReportedAt()) ? a : b));
+        return returnReports.findLatestByDisputeIdIn(ids).stream().collect(Collectors.toMap(
+                DisputeReturnReport::getDisputeId, Function.identity(),
+                (a, b) -> a.getReportedAt().isAfter(b.getReportedAt()) ? a : b));
     }
 
     /**
      * Etapa da devolução com a declaração mais recente do credor e quem encerrou (nula = nunca aguardou devolução).
+     *
+     * @param withNote inclui a observação do credor (só na ficha da contestação)
      */
-    static ProductReturnView productReturn(Dispute d, DisputeReturnReport report, Map<UUID, String> names) {
+    static ProductReturnView productReturn(Dispute d, DisputeReturnReport report, Map<UUID, String> names,
+                                           boolean withNote) {
         var r = d.getProductReturn();
         if (r == null) {
             return null;
         }
         ReturnReportView reportView = report == null ? null : new ReturnReportView(report.getId(),
-                report.getOutcome().name(), report.getReportedOn(), report.getReportedAt(), report.getNote(),
+                report.getOutcome().name(), report.getReportedOn(), report.getReportedAt(),
+                withNote ? report.getNote() : null,
                 report.getStatus().name(), report.isCurrentFor(d), report.getDecidedAt(), report.getDecidedBy(),
                 report.getDecidedBy() == null ? null : names.get(report.getDecidedBy()), report.getDeclineReason());
         return new ProductReturnView(r.getStatus().name(), r.getDueDate(), r.isOverdue(), r.getReceivedOn(),
@@ -116,21 +127,22 @@ class DisputeViews {
                 .map(DisputeViews::title).sorted(BY_DUE).toList();
     }
 
-    /** Com os títulos já carregados pelo chamador (ex.: a ficha do caso). */
+    /** Com os títulos já carregados pelo chamador (ex.: a ficha do caso); sem a observação do credor. */
     DisputeView view(Dispute dispute, Map<UUID, DisputedTitle> knownTitles) {
         Map<UUID, DisputeReturnReport> reports = latestReports(List.of(dispute));
         return view(dispute, knownTitles, names(Stream.of(dispute.getAssigneeId(),
                 dispute.getProductReturn() == null ? null : dispute.getProductReturn().getClosedBy(),
-                reports.containsKey(dispute.getId()) ? reports.get(dispute.getId()).getDecidedBy() : null)), reports);
+                reports.containsKey(dispute.getId()) ? reports.get(dispute.getId()).getDecidedBy() : null)), reports,
+                false);
     }
 
     private DisputeView view(Dispute dispute, Map<UUID, DisputedTitle> knownTitles, Map<UUID, String> names,
-                             Map<UUID, DisputeReturnReport> reports) {
+                             Map<UUID, DisputeReturnReport> reports, boolean withNote) {
         List<DisputedTitle> disputed = dispute.getTitleIds().stream().map(knownTitles::get).filter(Objects::nonNull)
                 .sorted(BY_DUE).toList();
         return CollectionViews.dispute(dispute, (int) evidences.countByDisputeId(dispute.getId()), disputed,
                 dispute.getAssigneeId() == null ? null : names.get(dispute.getAssigneeId()),
-                productReturn(dispute, reports.get(dispute.getId()), names));
+                productReturn(dispute, reports.get(dispute.getId()), names, withNote));
     }
 
     List<EvidenceView> evidences(Collection<DisputeEvidence> list) {

@@ -152,7 +152,7 @@ describe('ficha da contestação no portal do credor', () => {
   /** Devolução de produto, fase C1: o credor informa o recebimento; a assessoria confirma. */
   function awaitingReturn(report: CreditorReturnReport | null): CreditorDisputeDetail {
     return { ...detail('ANSWERED'), dispute: { ...detail('ANSWERED').dispute, type: 'PRODUCT_OR_SERVICE' },
-      productReturn: { status: 'AWAITING', dueDate: '2099-12-20', overdue: false, receivedOn: null, report } };
+      productReturn: { status: 'AWAITING', dueDate: '2099-12-20', overdue: false, receivedOn: null, report, awaitedOn: '2026-11-20' } };
   }
 
   it('devolução aguardada: "Informar recebimento" só com a permissão, no lugar do aviso por e-mail', async () => {
@@ -168,10 +168,10 @@ describe('ficha da contestação no portal do credor', () => {
     const open1 = await open(awaitingReturn({ outcome: 'RECEIVED', reportedOn: '2026-12-01', reportedAt: '2026-12-02T12:00:00Z',
       mine: true, status: 'OPEN', decidedAt: null, declineReason: null }));
     const block = open1.root.querySelector('[data-tour="creditor-dispute-return-report"]')!;
-    expect(block.textContent).toContain('Recebimento informado');
-    expect(block.textContent).toContain('por você em 02/12/2026');
-    expect(block.textContent).toContain('a assessoria confirma');
-    expect([...open1.root.querySelectorAll('button')].some((b) => b.textContent?.includes('Informar recebimento'))).toBe(true);
+    expect(block.textContent?.replace(/\s+/g, ' ')).toContain('Você informou em 02/12/2026 que recebeu o produto em 01/12/2026.');
+    expect(block.textContent).toContain('Aguardando a confirmação da assessoria.');
+    // com uma informação aberta, o botão diz que substitui
+    expect([...open1.root.querySelectorAll('button')].some((b) => b.textContent?.includes('Informar de novo'))).toBe(true);
   });
 
   it('recusa da assessoria aparece com o motivo', async () => {
@@ -179,6 +179,14 @@ describe('ficha da contestação no portal do credor', () => {
     const { root } = await open(awaitingReturn({ outcome: 'RECEIVED', reportedOn: '2026-12-01', reportedAt: '2026-12-02T12:00:00Z',
       mine: false, status: 'DECLINED', decidedAt: '2026-12-03T12:00:00Z', declineReason: 'O produto chegou de outra empresa' }));
     expect(root.textContent).toContain('A assessoria não confirmou a informação de 02/12/2026: O produto chegou de outra empresa');
+    expect([...root.querySelectorAll('button')].some((b) => b.textContent?.includes('Informar recebimento'))).toBe(true);
+  });
+
+  it('informação substituída pela assessoria (prazo mudou): pede que informe de novo', async () => {
+    login(['CREDITOR_PORTAL_OVERVIEW', 'CREDITOR_DISPUTE_RESPOND']);
+    const { root } = await open(awaitingReturn({ outcome: 'NOT_RECEIVED', reportedOn: null, reportedAt: '2026-12-02T12:00:00Z',
+      mine: false, status: 'SUPERSEDED', decidedAt: '2026-12-03T12:00:00Z', declineReason: null }));
+    expect(root.textContent).toContain('A assessoria mudou o prazo depois da sua informação de 02/12/2026. Se o produto já chegou, informe de novo.');
   });
 
   it('texto da situação', () => {

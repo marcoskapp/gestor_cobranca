@@ -54,4 +54,31 @@ describe('diálogos da devolução', () => {
     expect(req.request.body).toEqual({ received: false, receivedOn: null });
     req.flush({ id: 'd-1' });
   });
+
+  const openReport = { id: 'r-1', outcome: 'RECEIVED', reportedOn: '2026-12-01', reportedAt: '2026-12-02T12:00:00Z', note: null,
+    status: 'OPEN', current: true, decidedAt: null, decidedBy: null, decidedByName: null, declineReason: null };
+
+  it('registrar devolução com a informação do credor aberta: já vem preenchido e avisa que ela deixa de valer', () => {
+    setup({ dispute, report: openReport });
+    const fixture = TestBed.createComponent(CloseReturnDialog);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.textContent).toContain('O credor informou no portal que recebeu o produto em 01/12/2026');
+    expect(root.textContent).toContain('Ao registrar aqui, essa informação deixa de valer');
+    expect(root.textContent).toContain('"Confirmar recebimento"');
+    expect(root.querySelector<HTMLInputElement>('#return-received')!.checked).toBe(true);
+    root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    const req = http.expectOne((r) => r.url.endsWith('/disputes/d-1/product-return/close'));
+    expect(req.request.body).toEqual({ received: true, receivedOn: '2026-12-01' });
+    req.flush({ id: 'd-1' });
+  });
+
+  it('prorrogar com a informação do credor aberta avisa que ela deixa de valer', () => {
+    const awaiting = { id: 'd-1', productReturn: { status: 'AWAITING', dueDate: '2099-01-10', report: openReport } };
+    setup({ dispute: awaiting, suggestedDueDate: '2099-01-10', fromCreditor: false });
+    const fixture = TestBed.createComponent(AwaitReturnDialog);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent)
+      .toContain('A informação do credor de 02/12/2026 deixa de valer; ele pode informar de novo.');
+  });
 });

@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.UUID;
 
 interface DisputeJpaRepository extends JpaRepository<Dispute, UUID>, JpaSpecificationExecutor<Dispute>,
-        DisputeRepository {
+        DisputeRepository, DisputeVersionLocking {
 
     @Override
     default Optional<Dispute> findLatestRejectedProductClaim(UUID creditorId, java.util.Collection<UUID> debtorIds,
@@ -45,10 +45,6 @@ interface DisputeJpaRepository extends JpaRepository<Dispute, UUID>, JpaSpecific
             br.com.gestorcobranca.collection.domain.model.DisputeType type,
             br.com.gestorcobranca.collection.domain.model.DisputeOutcome outcome, java.time.Instant resolvedSince);
 
-    @Override
-    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.OPTIMISTIC_FORCE_INCREMENT)
-    @Query("select d from Dispute d where d.id = :id")
-    Optional<Dispute> findByIdForcingVersionIncrement(UUID id);
 
     @Override
     @Query("""
@@ -155,7 +151,8 @@ interface DisputeJpaRepository extends JpaRepository<Dispute, UUID>, JpaSpecific
                 var sub = query.subquery(Integer.class);
                 var report = sub.from(br.com.gestorcobranca.collection.domain.model.DisputeReturnReport.class);
                 sub.select(cb.literal(1)).where(cb.equal(report.get("disputeId"), root.get("id")),
-                        cb.equal(report.get("status"), br.com.gestorcobranca.collection.domain.model.ReturnReportStatus.OPEN));
+                        cb.equal(report.get("status"), br.com.gestorcobranca.collection.domain.model.ReturnReportStatus.OPEN),
+                        cb.equal(report.get("returnDueDate"), root.get("productReturn").get("dueDate")));
                 return cb.and(cb.exists(sub), root.get("status").in(DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW),
                         cb.equal(root.get("productReturn").get("status"), ProductReturnStatus.AWAITING));
             });

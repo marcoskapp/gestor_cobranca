@@ -138,7 +138,7 @@ export { toDisputeFilter } from './dispute.rules';
         </div>
         <div class="form-check form-switch">
           <input class="form-check-input" type="checkbox" role="switch" id="dl-return-report" formControlName="returnReportPending" />
-          <label class="form-check-label" for="dl-return-report">Recebimento informado pelo credor</label>
+          <label class="form-check-label" for="dl-return-report">Recebimento do credor a confirmar</label>
         </div>
       </div>
     </form>
@@ -178,6 +178,11 @@ export { toDisputeFilter } from './dispute.rules';
             <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis border border-danger-subtle ms-1">Devolução vencida</span>
           } @else {
             <span class="badge rounded-pill bg-info-subtle text-info-emphasis border border-info-subtle ms-1">Aguardando devolução</span>
+          }
+          @if (d.productReturn.report; as rep) {
+            @if (rep.status === 'OPEN' && rep.current) {
+              <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle ms-1">Recebimento a confirmar</span>
+            }
           }
         }
         <div class="app-muted">{{ origins[d.origin] }} · {{ d.openedAt | appDate: 'date' }}</div>

@@ -193,7 +193,8 @@ public interface DisputeUseCases {
      *
      * @param outcome      RECEIVED ou NOT_RECEIVED
      * @param reportedOn   quando o credor diz ter recebido (só em RECEIVED)
-     * @param note         observação do credor (texto livre, cifrado no banco)
+     * @param note         observação do credor (texto livre, cifrado no banco); só na ficha da contestação
+     *                     ({@code get} e as ações sobre ela), nula nas listas, na ficha do caso e no feed (decisão 1883)
      * @param status       OPEN (a confirmar), CONFIRMED, DECLINED ou SUPERSEDED
      * @param current      é da espera atual (ainda aguardando, com o mesmo prazo): só assim pode ser confirmada
      * @param declineReason motivo da recusa (o credor vê)

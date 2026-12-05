@@ -67,10 +67,11 @@ public interface CreditorDisputePortalUseCases {
     /**
      * Etapa da devolução na assessoria (decisão 1863); nula = não aguardou devolução.
      *
-     * @param status AWAITING, RECEIVED, NOT_RETURNED ou CANCELLED
+     * @param status    AWAITING, RECEIVED, NOT_RETURNED ou CANCELLED
+     * @param awaitedOn início da espera: o recebimento informado não pode ser anterior (fase C1)
      */
     record ProductReturnItem(String status, LocalDate dueDate, boolean overdue, LocalDate receivedOn,
-                             ReturnReportItem report) {
+                             ReturnReportItem report, LocalDate awaitedOn) {
     }
 
     /**

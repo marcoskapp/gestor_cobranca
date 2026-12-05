@@ -120,9 +120,11 @@ public interface CreditorDisputeUseCases {
     /**
      * Etapa da devolução na assessoria (decisão 1863): o credor vê se ela aguarda o produto, até quando e o que foi
      * confirmado. @param status AWAITING, RECEIVED, NOT_RETURNED ou CANCELLED
+     * @param awaitedOn início da espera (data mínima do recebimento informado; nas esperas anteriores à fase C1, o dia
+     *                  da abertura da contestação)
      */
     record CreditorProductReturn(String status, LocalDate dueDate, boolean overdue, LocalDate receivedOn,
-                                 CreditorReturnReport report) {
+                                 CreditorReturnReport report, LocalDate awaitedOn) {
     }
 
     /**

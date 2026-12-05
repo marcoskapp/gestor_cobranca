@@ -95,6 +95,6 @@ class CreditorDisputePortalService implements CreditorDisputePortalUseCases {
         var report = r.report();
         return new ProductReturnItem(r.status(), r.dueDate(), r.overdue(), r.receivedOn(), report == null ? null
                 : new ReturnReportItem(report.outcome(), report.reportedOn(), report.reportedAt(), report.mine(),
-                report.status(), report.decidedAt(), report.declineReason()));
+                report.status(), report.decidedAt(), report.declineReason()), r.awaitedOn());
     }
 }

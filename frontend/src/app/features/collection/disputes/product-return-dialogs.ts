@@ -12,9 +12,9 @@ import { FORM_FIELD } from '../../../shared/forms/field';
 import { toDateStruct } from '../../../shared/models/dates';
 import { AppDatePipe } from '../../../shared/pipes/date-time.pipe';
 import { DisputesApi } from '../data/collection.api';
-import { DisputeView } from '../data/collection.models';
+import { DisputeView, ReturnReportView } from '../data/collection.models';
 import { addDays, zonedNow } from '../data/collection.rules';
-import { RETURN_MAX_DAYS } from './dispute.rules';
+import { RETURN_MAX_DAYS, returnReportText } from './dispute.rules';
 
 export interface AwaitReturnData {
   dispute: DisputeView;
@@ -57,6 +57,12 @@ export interface AwaitReturnData {
         </app-field>
         @if (extending && data.dispute.productReturn; as r) {
           <p class="app-muted mt-2 mb-0">Prazo atual: {{ r.dueDate | appDate: 'date' }}.</p>
+          @if (openReport; as rep) {
+            <div class="alert alert-warning d-flex gap-2 mt-3 mb-0" role="note">
+              <app-icon name="exclamation-triangle" />
+              <span>A informação do credor de {{ rep.reportedAt | appDate: 'date' }} deixa de valer; ele pode informar de novo.</span>
+            </div>
+          }
         }
       </div>
       <div class="modal-footer">
@@ -73,6 +79,8 @@ export class AwaitReturnDialog {
   private readonly notifications = inject(NotificationService);
   private readonly today = zonedNow().date;
   protected readonly extending = this.data.dispute.productReturn?.status === 'AWAITING';
+  /** Informação do credor ainda aberta: a prorrogação a substitui (decisão 1880). */
+  protected readonly openReport = this.data.dispute.productReturn?.report?.status === 'OPEN' ? this.data.dispute.productReturn.report : null;
   protected readonly minDate = toDateStruct(addDays(this.today, 1));
   protected readonly maxDate = toDateStruct(addDays(this.today, RETURN_MAX_DAYS));
   protected readonly hint = this.data.fromCreditor && !this.extending ? 'Prazo informado pelo credor no aceite.' : 'Até 90 dias a partir de hoje.';
@@ -106,6 +114,8 @@ export class AwaitReturnDialog {
 
 export interface CloseReturnData {
   dispute: DisputeView;
+  /** Informação do credor aberta e da espera atual: pré-preenche e avisa que ela deixa de valer. */
+  report?: ReturnReportView | null;
 }
 
 /**
@@ -125,6 +135,15 @@ export interface CloseReturnData {
       <div class="modal-body">
         @if (error()) {
           <div class="alert alert-danger d-flex gap-2" role="alert"><app-icon name="exclamation-circle" /><span>{{ error() }}</span></div>
+        }
+        @if (data.report; as rep) {
+          <div class="alert alert-warning d-flex gap-2" role="note">
+            <app-icon name="exclamation-triangle" />
+            <span>
+              O credor informou no portal que {{ reportText(rep) }}. Ao registrar aqui, essa informação deixa de valer.
+              Para aproveitá-la, use "{{ rep.outcome === 'RECEIVED' ? 'Confirmar recebimento' : 'Confirmar não devolução' }}".
+            </span>
+          </div>
         }
         <fieldset class="mb-3" [attr.aria-describedby]="choiceMissing() ? 'return-received-error' : null">
           <legend class="form-label fs-6">O credor recebeu o produto?</legend>
@@ -168,11 +187,14 @@ export class CloseReturnDialog {
   private readonly notifications = inject(NotificationService);
   private readonly today = zonedNow().date;
   protected readonly maxDate = toDateStruct(this.today);
+  protected readonly reportText = returnReportText;
+  /** Com a informação do credor aberta, o que ele informou já vem escolhido. */
+  private readonly prefill = this.data.report ? this.data.report.outcome === 'RECEIVED' : null;
   protected readonly form = new FormGroup({
-    received: new FormControl<boolean | null>(null, [Validators.required]),
-    receivedOn: new FormControl<string | null>(this.today),
+    received: new FormControl<boolean | null>(this.prefill, [Validators.required]),
+    receivedOn: new FormControl<string | null>(this.data.report?.reportedOn ?? this.today),
   });
-  protected readonly received = toSignal(this.form.controls.received.valueChanges, { initialValue: null });
+  protected readonly received = toSignal(this.form.controls.received.valueChanges, { initialValue: this.prefill });
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly choiceMissing = signal(false);

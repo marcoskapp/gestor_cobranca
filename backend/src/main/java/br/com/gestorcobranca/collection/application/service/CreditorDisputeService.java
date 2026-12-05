@@ -24,6 +24,7 @@ import br.com.gestorcobranca.collection.domain.model.ReturnReportStatus;
 import br.com.gestorcobranca.shared.audit.AuditEntry;
 import br.com.gestorcobranca.shared.audit.AuditTrail;
 import br.com.gestorcobranca.shared.config.TimeConfig;
+import br.com.gestorcobranca.shared.crypto.BlindIndex;
 import br.com.gestorcobranca.shared.idempotency.IdempotencyService;
 import br.com.gestorcobranca.shared.logging.business.BusinessEventLogger;
 import br.com.gestorcobranca.shared.logging.business.BusinessEventTypes;
@@ -77,6 +78,8 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
     private static final Set<CreditorRequestStatus> AWAITING = Set.of(CreditorRequestStatus.QUEUED,
             CreditorRequestStatus.SENT, CreditorRequestStatus.FAILED);
     private static final String RETURN_REPORT_SCOPE = "collection.creditor_return_report";
+    /** Finalidade do HMAC da observação na impressão do pedido idempotente (SEG-20261205-70, como a decisão 1463). */
+    static final String NOTE_DIGEST_PURPOSE = "collection.return_report_note";
     private static final java.util.regex.Pattern IDEMPOTENCY_KEY = java.util.regex.Pattern.compile("[A-Za-z0-9._:-]{8,80}");
 
     private final DisputeRepository disputes;
@@ -97,6 +100,7 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
     private final AuditTrail auditTrail;
     private final BusinessEventLogger businessEvents;
     private final CollectionMetrics metrics;
+    private final BlindIndex blindIndex;
 
     CreditorDisputeService(DisputeRepository disputes, DisputeCreditorRequestRepository requests,
                            DisputeCreditorResponseRepository responses, DisputeEvidenceRepository evidences,
@@ -105,7 +109,7 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
                            CurrentActor currentActor, AccessLogger accessLogger, Clock clock,
                            CreditorPortalReadTimeout readTimeout, DisputeReturnReportRepository returnReports,
                            IdempotencyService idempotency, AuditTrail auditTrail, BusinessEventLogger businessEvents,
-                           CollectionMetrics metrics) {
+                           CollectionMetrics metrics, BlindIndex blindIndex) {
         this.disputes = disputes;
         this.requests = requests;
         this.responses = responses;
@@ -124,6 +128,7 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
         this.auditTrail = auditTrail;
         this.businessEvents = businessEvents;
         this.metrics = metrics;
+        this.blindIndex = blindIndex;
     }
 
     @Override
@@ -230,13 +235,15 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
         Guard.require(idempotencyKey != null && IDEMPOTENCY_KEY.matcher(idempotencyKey).matches(),
                 "dispute.return_report_key_invalid", "Envio sem identificador válido. Atualize a página e tente de novo.");
         Guard.require(command != null, "dispute.return_report_outcome_required", "Informe se recebeu o produto");
-        // versão incrementada no commit: a declaração e o registro da devolução pela assessoria não passam os dois
-        Dispute d = load(disputeId, creditorId, true);
-        String hash = requestHash(d.getId(), command);
+        Dispute d = load(disputeId, creditorId);
+        String hash = requestHash(d, command);
         String scopedKey = "cu:" + currentActor.actorId() + ":" + idempotencyKey;
         if (idempotency.find(RETURN_REPORT_SCOPE, scopedKey, hash).isPresent()) {
+            // repetição: nada é gravado e a versão da contestação não muda
             return detail(d);
         }
+        // versão incrementada no commit: a declaração e o registro da devolução pela assessoria não passam os dois
+        disputes.forceVersionIncrement(d);
         ReturnReportOutcome outcome = CollectionEnums.parse(ReturnReportOutcome.class, command.outcome(),
                 "dispute.return_report_outcome_invalid", "Recebimento");
         idempotency.execute(RETURN_REPORT_SCOPE, scopedKey, hash, () -> {
@@ -245,19 +252,29 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
             DisputeReturnReport report = DisputeReturnReport.report(d, outcome, command.reportedOn(), command.note(), by,
                     now, waitStart(d), CollectionViews.today(clock));
             // a aberta (se houver) sai antes de a nova entrar: nunca duas abertas (índice único)
-            returnReports.findFirstByDisputeIdAndStatus(d.getId(), ReturnReportStatus.OPEN).ifPresent(open -> {
-                open.supersede(by, now);
-                returnReports.saveAndFlush(open);
-            });
+            DisputeReturnReport superseded = returnReports.findFirstByDisputeIdAndStatus(d.getId(),
+                    ReturnReportStatus.OPEN).orElse(null);
+            if (superseded != null && superseded.supersede(by, now)) {
+                returnReports.saveAndFlush(superseded);
+                auditTrail.record(AuditEntry.of("dispute.return_report_superseded", RESOURCE, d.getId())
+                        .creditor(d.getCreditorId())
+                        .change("reportStatus", ReturnReportStatus.OPEN, ReturnReportStatus.SUPERSEDED)
+                        .meta("reportId", superseded.getId())
+                        .meta("cause", "new_report"));
+            }
             DisputeReturnReport saved = returnReports.save(report);
             // o que o credor declarou, nunca a observação (texto livre)
-            auditTrail.record(AuditEntry.of("dispute.return_reported", RESOURCE, d.getId())
+            AuditEntry entry = AuditEntry.of("dispute.return_reported", RESOURCE, d.getId())
                     .creditor(d.getCreditorId())
                     .created("reportId", saved.getId())
                     .created("outcome", saved.getOutcome())
                     .created("reportedOn", saved.getReportedOn())
                     .meta("returnDueDate", saved.getReturnDueDate())
-                    .meta("noteInformed", saved.getNote() != null));
+                    .meta("noteInformed", saved.getNote() != null);
+            if (superseded != null) {
+                entry.meta("supersededReportId", superseded.getId());
+            }
+            auditTrail.record(entry);
             metrics.disputeReturn("reported");
             businessEvents.log(DisputeEvents.withoutDebtor(BusinessEventTypes.DISPUTE_RETURN_REPORTED_BY_CREDITOR, d)
                     .attr("outcome", saved.getOutcome())
@@ -273,9 +290,15 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
         return awaitedOn != null ? awaitedOn : d.getOpenedAt().atZone(TimeConfig.BUSINESS_ZONE).toLocalDate();
     }
 
-    private static String requestHash(UUID disputeId, CreditorReturnReportCommand c) {
-        String canonical = String.join("|", disputeId.toString(), String.valueOf(c.outcome()),
-                String.valueOf(c.reportedOn()), String.valueOf(c.note() == null ? null : c.note().strip()));
+    /**
+     * Impressão do pedido para a idempotência. A observação entra como HMAC por assessoria (chave de blind index), nunca
+     * em claro nem com hash sem chave, que seria reversível por força bruta (SEG-20261205-70); nula e em branco são iguais.
+     */
+    private String requestHash(Dispute d, CreditorReturnReportCommand c) {
+        String note = c.note() == null || c.note().isBlank() ? ""
+                : blindIndex.of(d.getTenantId(), NOTE_DIGEST_PURPOSE, c.note().strip());
+        String canonical = String.join("|", d.getId().toString(), String.valueOf(c.outcome()),
+                String.valueOf(c.reportedOn()), note);
         try {
             return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
                     .digest(canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
@@ -297,12 +320,7 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
 
     /** Contestação do credor com ao menos um pedido a ele; outro credor → 404 com {@code SCOPE_DENIED} (RS-06). */
     private Dispute load(UUID disputeId, UUID creditorId) {
-        return load(disputeId, creditorId, false);
-    }
-
-    /** @param forceIncrement incrementa a versão da contestação no commit ({@code OPTIMISTIC_FORCE_INCREMENT}) */
-    private Dispute load(UUID disputeId, UUID creditorId, boolean forceIncrement) {
-        Dispute d = (forceIncrement ? disputes.findByIdForcingVersionIncrement(disputeId) : disputes.findById(disputeId))
+        Dispute d = disputes.findById(disputeId)
                 .orElseThrow(() -> ResourceNotFoundException.of(RESOURCE, disputeId));
         accessScope.requireVisible(RESOURCE, disputeId, d.getCreditorId());
         if (!d.getCreditorId().equals(creditorId) || requests.countByDisputeId(d.getId()) == 0) {
@@ -350,7 +368,7 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
                 latest.getReportedOn(), latest.getReportedAt(), latest.getReportedBy().equals(me),
                 latest.getStatus().name(), latest.getDecidedAt(), latest.getDeclineReason());
         CreditorProductReturn productReturn = ret == null ? null : new CreditorProductReturn(ret.getStatus().name(),
-                ret.getDueDate(), ret.isOverdue(), ret.getReceivedOn(), report);
+                ret.getDueDate(), ret.isOverdue(), ret.getReceivedOn(), report, waitStart(d));
         return new CreditorDisputeDetail(summary(d, ofDispute, answers, today), titles, requestItems, responseItems,
                 product, productReturn);
     }

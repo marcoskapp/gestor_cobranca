@@ -23,5 +23,6 @@ public interface DisputeReturnReportRepository {
     /** A mais recente da contestação (a aberta, se houver, é sempre a mais recente). */
     Optional<DisputeReturnReport> findFirstByDisputeIdOrderByReportedAtDesc(UUID disputeId);
 
-    List<DisputeReturnReport> findByDisputeIdIn(Collection<UUID> disputeIds);
+    /** Só a mais recente de cada contestação (listas: uma linha por contestação, sem carregar o histórico). */
+    List<DisputeReturnReport> findLatestByDisputeIdIn(Collection<UUID> disputeIds);
 }

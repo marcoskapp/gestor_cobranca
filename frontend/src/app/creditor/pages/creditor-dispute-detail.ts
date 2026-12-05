@@ -381,19 +381,24 @@ export class CreditorDisputeRespondDialog {
                   @if (r.report; as rep) {
                     @if (rep.status === 'OPEN') {
                       <div class="mt-1" data-tour="creditor-dispute-return-report">
-                        {{ rep.outcome === 'RECEIVED' ? 'Recebimento informado' : 'Não recebimento informado' }}
-                        {{ rep.mine ? 'por você' : 'pelo seu time' }} em {{ rep.reportedAt | appDate: 'date' }}{{ rep.outcome === 'RECEIVED' ? ' (recebido em ' + (rep.reportedOn | appDate: 'date') + ')' : '' }};
-                        a assessoria confirma.
+                        {{ rep.mine ? 'Você' : 'Seu time' }} informou em {{ rep.reportedAt | appDate: 'date' }} que
+                        {{ rep.outcome === 'RECEIVED' ? 'recebeu o produto em ' + (rep.reportedOn | appDate: 'date') : 'não recebeu o produto' }}.
+                        Aguardando a confirmação da assessoria.
                       </div>
                     } @else if (rep.status === 'DECLINED') {
                       <div class="mt-1 cdd-late" role="note">
                         A assessoria não confirmou a informação de {{ rep.reportedAt | appDate: 'date' }}: {{ rep.declineReason }}
                       </div>
+                    } @else if (rep.status === 'SUPERSEDED') {
+                      <!-- a mais recente só fica substituída pela assessoria (nova informação do credor seria a mais recente) -->
+                      <div class="mt-1 cdd-late" role="note">
+                        A assessoria mudou o prazo depois da sua informação de {{ rep.reportedAt | appDate: 'date' }}. Se o produto já chegou, informe de novo.
+                      </div>
                     }
                   }
                   @if (canRespond()) {
                     <button class="btn btn-sm btn-outline-primary mt-2" type="button" (click)="reportReturn(d)" data-tour="creditor-dispute-return">
-                      <app-icon name="box-seam" /> Informar recebimento
+                      <app-icon name="box-seam" /> {{ r.report?.status === 'OPEN' ? 'Informar de novo' : 'Informar recebimento' }}
                     </button>
                   } @else {
                     <div class="app-muted mt-1">Quem informa o recebimento são os perfis Gestão de recuperação e Jurídico.</div>

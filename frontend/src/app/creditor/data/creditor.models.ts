@@ -384,6 +384,8 @@ export interface CreditorProductReturn {
   receivedOn: string | null;
   /** Declaração de recebimento mais recente do credor (fase C1); nula = nenhuma. */
   report: CreditorReturnReport | null;
+  /** Início da espera (yyyy-MM-dd): o recebimento informado não pode ser anterior. */
+  awaitedOn: string;
 }
 
 export type CreditorReturnReportOutcome = 'RECEIVED' | 'NOT_RECEIVED';

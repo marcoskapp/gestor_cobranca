@@ -507,7 +507,7 @@ export const SCREENS: readonly ScreenGuide[] = [
           'No celular, os filtros ficam no botão "Filtros".',
         ],
       },
-      { version: 6, items: ['Filtro "Recebimento informado pelo credor" e pendência das informações de recebimento do produto a confirmar.'] },
+      { version: 6, items: ['Filtro "Recebimento do credor a confirmar", selo na lista e pendência das informações de recebimento do produto a confirmar.'] },
     ],
   },
   {
@@ -567,6 +567,7 @@ export const SCREENS: readonly ScreenGuide[] = [
         items: [
           'O credor pode informar pelo portal se recebeu o produto devolvido. A informação aparece no bloco da devolução e não muda nada sozinha.',
           '"Confirmar recebimento" encerra a espera com a data informada pelo credor; "Não confirmar" pede o motivo, que o credor vê.',
+          'Com a informação aberta, "Registrar devolução" e "Prorrogar prazo" avisam que ela deixa de valer.',
           'Depois de confirmada, a devolução mostra "Informado pelo credor no portal, confirmado por" quem confirmou.',
         ],
       },
@@ -1380,7 +1381,7 @@ export const SCREENS: readonly ScreenGuide[] = [
         version: 4,
         items: [
           '"Informar recebimento": diga se o produto devolvido chegou (e quando). "Não recebi" fica disponível depois do prazo.',
-          'A assessoria confere e confirma. Se não confirmar, você vê o motivo e pode informar de novo.',
+          'A assessoria confere e confirma. Se não confirmar ou mudar o prazo, a ficha avisa e você pode informar de novo.',
         ],
       },
     ],

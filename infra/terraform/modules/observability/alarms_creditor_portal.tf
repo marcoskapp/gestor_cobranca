@@ -8,7 +8,7 @@ locals {
   creditor_home_sources      = ["indicators", "transfer", "disputes", "statements", "payments"]
   creditor_overview_caches   = ["hit", "miss", "none"]
   creditor_read_operations   = ["overview", "awaiting", "activity"]
-  creditor_upload_operations = ["payment_report", "payment_title_search", "dispute_response"]
+  creditor_upload_operations = ["payment_report", "payment_title_search", "dispute_response", "dispute_return_report"]
 
   creditor_auth_alarms = {
     login-failure = {

@@ -23,7 +23,13 @@ export interface ReturnReportDialogData {
 export type ReturnReportResult = CreditorDisputeDetail | { reload: true; message: string };
 
 /** Conflitos em que a declaração não cabe mais (a espera mudou): o diálogo fecha e a ficha recarrega. */
-const RELOAD_CONFLICTS = new Set(['dispute.return_not_awaiting', 'dispute.not_open', 'concurrent_modification']);
+const RELOAD_CONFLICTS = new Set(['dispute.return_not_awaiting', 'dispute.not_open', 'concurrent_modification', 'data_integrity']);
+
+/** yyyy-MM-dd para dd/mm/aaaa (mensagem de erro do campo). */
+function brDate(iso: string): string {
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+}
 
 function reportMessage(error: ApiError): string {
   if (error.status === 404) {
@@ -60,6 +66,12 @@ function reportMessage(error: ApiError): string {
         <p class="app-dialog-message">
           A assessoria confere a sua informação e confirma o recebimento. Até lá, nada muda na contestação.
         </p>
+        @if (open; as o) {
+          <div class="alert alert-info d-flex gap-2" role="note">
+            <app-icon name="info-circle" />
+            <span>Já há uma informação {{ o.mine ? 'sua' : 'do seu time' }} aguardando a assessoria. Este envio a substitui.</span>
+          </div>
+        }
         <fieldset class="mb-3" [attr.aria-describedby]="choiceMissing() ? 'rr-outcome-error' : 'rr-outcome-hint'">
           <legend class="form-label fs-6">O produto devolvido chegou?</legend>
           <div class="form-check">
@@ -67,7 +79,12 @@ function reportMessage(error: ApiError): string {
             <label class="form-check-label" for="rr-received">Recebi o produto</label>
           </div>
           <div class="form-check">
-            <input class="form-check-input" type="radio" id="rr-not" formControlName="outcome" value="NOT_RECEIVED" [attr.disabled]="canSayNotReceived ? null : true" />
+            @if (canSayNotReceived) {
+              <input class="form-check-input" type="radio" id="rr-not" formControlName="outcome" value="NOT_RECEIVED" />
+            } @else {
+              <!-- antes do prazo a opção não existe no formulário: rádio nativo desabilitado, fora do controle reativo -->
+              <input class="form-check-input" type="radio" id="rr-not" disabled aria-describedby="rr-outcome-hint" />
+            }
             <label class="form-check-label" for="rr-not">Não recebi</label>
           </div>
           <div class="form-text" id="rr-outcome-hint">
@@ -82,10 +99,10 @@ function reportMessage(error: ApiError): string {
           }
         </fieldset>
         @if (outcome() === 'RECEIVED') {
-          <app-field class="mb-3" label="Recebido em" error="Informe a data do recebimento (até hoje).">
+          <app-field class="mb-3" label="Recebido em" [error]="dateError">
             <div class="input-group">
               <input appInput ngbDatepicker #on="ngbDatepicker" formControlName="reportedOn" placeholder="dd/mm/aaaa"
-                     [maxDate]="maxDate" required />
+                     [minDate]="minDate" [maxDate]="maxDate" required />
               <button type="button" class="btn btn-outline-secondary" (click)="on.toggle()" aria-label="Abrir calendário">
                 <app-icon name="calendar-event" />
               </button>
@@ -102,7 +119,7 @@ function reportMessage(error: ApiError): string {
       </div>
       <div class="modal-footer">
         <button class="btn btn-link" type="button" appDialogClose>Cancelar</button>
-        <button class="btn btn-primary" type="submit" [disabled]="busy()">Informar</button>
+        <button class="btn btn-primary" type="submit" [disabled]="busy()">Enviar informação</button>
       </div>
     </form>
   `,
@@ -119,12 +136,20 @@ export class CreditorReturnReportDialog {
   /** Mesma regra do servidor: "não recebi" só depois do prazo. */
   protected readonly canSayNotReceived = !!this.dueDate && this.today > this.dueDate;
   protected readonly maxDate = toDateStruct(this.today);
+  /** Início da espera: o recebimento não pode ser anterior (mesma regra do servidor). */
+  private readonly awaitedOn = this.data.detail.productReturn?.awaitedOn ?? this.data.detail.dispute.openedAt.slice(0, 10);
+  protected readonly minDate = toDateStruct(this.awaitedOn);
+  protected readonly dateError = `Informe uma data entre ${brDate(this.awaitedOn)} e hoje.`;
+  /** Informação ainda aberta: este envio a substitui; o que ela disse já vem escolhido. */
+  protected readonly open = this.data.detail.productReturn?.report?.status === 'OPEN' ? this.data.detail.productReturn.report : null;
+  private readonly prefill: CreditorReturnReportOutcome | null =
+    this.open && (this.open.outcome === 'RECEIVED' || this.canSayNotReceived) ? this.open.outcome : null;
   protected readonly form = new FormGroup({
-    outcome: new FormControl<CreditorReturnReportOutcome | null>(null, [Validators.required]),
-    reportedOn: new FormControl<string | null>(this.today),
+    outcome: new FormControl<CreditorReturnReportOutcome | null>(this.prefill, [Validators.required]),
+    reportedOn: new FormControl<string | null>(this.open?.reportedOn ?? this.today),
     note: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(RETURN_REPORT_NOTE_MAX)] }),
   });
-  protected readonly outcome = toSignal(this.form.controls.outcome.valueChanges, { initialValue: null });
+  protected readonly outcome = toSignal(this.form.controls.outcome.valueChanges, { initialValue: this.prefill });
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly choiceMissing = signal(false);
@@ -132,7 +157,8 @@ export class CreditorReturnReportDialog {
   protected submit(): void {
     const { outcome, reportedOn, note } = this.form.getRawValue();
     this.choiceMissing.set(outcome === null);
-    const badDate = outcome === 'RECEIVED' && (!reportedOn || reportedOn > this.today);
+    const badDate = outcome === 'RECEIVED'
+      && (!reportedOn || reportedOn > this.today || reportedOn < this.awaitedOn);
     if (badDate) {
       this.form.controls.reportedOn.setErrors({ range: true });
     }

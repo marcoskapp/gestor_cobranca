@@ -195,6 +195,11 @@ describe('DisputePage', () => {
     const block = (f.nativeElement as HTMLElement).querySelector('[data-tour="dispute-return-report"]')!;
     expect(block.textContent).toContain('O credor informou no portal que recebeu o produto em 01/12/2026');
     expect(block.textContent).toContain('Observação do credor: Caixa amassada');
+    // uma ação primária só: a confirmação; "Registrar devolução" fica secundária
+    const all = [...(f.nativeElement as HTMLElement).querySelectorAll('button')];
+    const direct = all.find((b) => b.textContent?.includes('Registrar devolução'))!;
+    expect(direct.className).toContain('btn-outline-secondary');
+    expect(all.filter((b) => b.classList.contains('btn-primary')).map((b) => b.textContent!.trim())).toEqual(['Confirmar recebimento']);
     [...block.querySelectorAll('button')].find((b) => b.textContent?.includes('Confirmar recebimento'))!.click();
     expect(confirmations[0].details).toEqual([{ label: 'O credor informou', value: 'recebeu o produto em 01/12/2026' }]);
     const req = http.expectOne({ method: 'POST', url: `/api/v1/collection/disputes/${ID}/product-return/reports/rr-1/confirm` });

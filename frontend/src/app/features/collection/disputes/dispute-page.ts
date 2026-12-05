@@ -190,7 +190,8 @@ export class CreditorResponseCard {
               @if (actions().includes('resolve')) {
                 @if (d.productReturn?.status === 'AWAITING') {
                   <!-- enquanto aguarda a devolução, o próximo passo é registrá-la (a resolução vem depois, decisão 1861) -->
-                  <button class="btn btn-primary" type="button" (click)="closeReturn(d)">
+                  <!-- com a informação do credor a confirmar, a ação primária é a dela (uma primária só, decisão 1883) -->
+                  <button [class]="canDecideReport(d) ? 'btn btn-outline-secondary' : 'btn btn-primary'" type="button" (click)="closeReturn(d)">
                     <app-icon name="box-seam" />
                     Registrar devolução
                   </button>
@@ -892,7 +893,9 @@ export class DisputePage {
 
   protected closeReturn(d: DisputeView): void {
     this.dialog
-      .open<CloseReturnDialog, CloseReturnData, DisputeView>(CloseReturnDialog, { data: { dispute: d } })
+      .open<CloseReturnDialog, CloseReturnData, DisputeView>(CloseReturnDialog, {
+        data: { dispute: d, report: canDecideReturnReport(d) ? d.productReturn?.report : null },
+      })
       .afterClosed()
       .subscribe((updated) => updated && this.reload());
   }

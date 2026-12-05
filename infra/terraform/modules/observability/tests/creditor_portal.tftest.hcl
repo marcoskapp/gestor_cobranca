@@ -149,7 +149,7 @@ run "painel_do_portal_do_credor" {
       [for s in ["indicators", "transfer", "disputes", "statements", "payments"] : "src_${s}"],
       [for c in ["hit", "miss", "none"] : "open_${c}"],
       [for o in ["overview", "awaiting", "activity"] : "read_${o}"],
-      [for o in ["payment_report", "payment_title_search", "dispute_response"] : "up_${o}"],
+      [for o in ["payment_report", "payment_title_search", "dispute_response", "dispute_return_report"] : "up_${o}"],
     ))
     error_message = "as métricas de base entram ocultas, com o id que a expressão do alarme usa"
   }
