@@ -249,6 +249,22 @@ public final class BusinessEventTypes {
     public static final String COMPLAINT_OVERDUE = "complaint.overdue";
     public static final String COMPLAINT_EVIDENCE_SCANNED = "complaint.evidence_scanned";
 
+    // Mensagens do credor (módulo creditorrequest, fase C2) — sem texto, nome de arquivo, devedor ou pessoa
+    /** Mensagem do credor na conversa (direction = from_creditor; quantidade de documentos). */
+    public static final String CREDITOR_REQUEST_MESSAGE_SENT = "creditor_request.message_sent";
+    /**
+     * Resposta de uma pessoa da assessoria ao credor (direction = to_creditor; answeredPending = havia mensagem sem
+     * resposta). O pedido formal e o encerramento tiram a conversa da pendência sem este evento.
+     */
+    public static final String CREDITOR_REQUEST_MESSAGE_ANSWERED = "creditor_request.message_answered";
+    /** Documento da mensagem do credor juntado como evidência da contestação por uma pessoa da assessoria. */
+    public static final String CREDITOR_REQUEST_DOCUMENT_ATTACHED = "creditor_request.document_attached";
+    public static final String CREDITOR_REQUEST_DOCUMENT_QUARANTINED = "creditor_request.document_quarantined";
+    public static final String CREDITOR_REQUEST_DOCUMENT_RELEASED = "creditor_request.document_released";
+    public static final String CREDITOR_REQUEST_DOCUMENT_INFECTED = "creditor_request.document_infected";
+    /** Envio recusado por um teto diário ({@code limit} = qual teto). */
+    public static final String CREDITOR_REQUEST_DAILY_LIMIT = "creditor_request.daily_limit";
+
     // Telefonia (telephony) — atributos em docs/tecnico/logs-e-metricas.md §3.7
     public static final String CALL_DIALED = "call.dialed";
     public static final String CALL_BLOCKED = "call.blocked";

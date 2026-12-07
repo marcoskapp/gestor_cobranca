@@ -1,0 +1,22 @@
+package br.com.gestorcobranca.creditorrequest.application.service;
+
+import br.com.gestorcobranca.creditorrequest.domain.model.CreditorRequest;
+import br.com.gestorcobranca.shared.logging.business.BusinessEvent;
+
+import java.util.Locale;
+
+/**
+ * Base dos eventos de negócio {@code creditor_request.*}: credor, a contestação (referência) e o contexto. Nunca o
+ * texto, o nome do arquivo, a pessoa do credor nem o devedor.
+ */
+final class CreditorRequestEvents {
+
+    private CreditorRequestEvents() {
+    }
+
+    static BusinessEvent base(String type, CreditorRequest r) {
+        return BusinessEvent.of(type).creditor(r.getCreditorId())
+                .reference(r.getContextType().name().toLowerCase(Locale.ROOT), r.getContextId())
+                .attr("context", r.getContextType().name().toLowerCase(Locale.ROOT));
+    }
+}

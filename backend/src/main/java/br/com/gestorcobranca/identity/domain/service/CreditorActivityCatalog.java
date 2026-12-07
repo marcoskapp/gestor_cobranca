@@ -24,7 +24,9 @@ public final class CreditorActivityCatalog {
         /** Arquivo de baixas gerado no portal (SEG-20261202-13). */
         FILE_EXPORTED,
         /** Informou se recebeu o produto devolvido numa contestação (devolução de produto, fase C1). */
-        DISPUTE_RETURN_REPORTED
+        DISPUTE_RETURN_REPORTED,
+        /** Enviou mensagem à assessoria numa contestação (fase C2, decisão 1891). */
+        DISPUTE_MESSAGE_SENT
     }
 
     /** Ações de auditoria da própria pessoa do credor que aparecem. */
@@ -33,7 +35,8 @@ public final class CreditorActivityCatalog {
             "settlement_statement.contested", Activity.STATEMENT_CONTESTED,
             "dispute.creditor_responded", Activity.DISPUTE_RESPONDED,
             "dispute.return_reported", Activity.DISPUTE_RETURN_REPORTED,
-            "payment.creditor_portal_reported", Activity.PAYMENT_REPORTED);
+            "payment.creditor_portal_reported", Activity.PAYMENT_REPORTED,
+            "creditor_request.message_sent", Activity.DISPUTE_MESSAGE_SENT);
 
     /**
      * Ações de auditoria com decisão de <b>não</b> aparecer: feitas pela assessoria ou pelo sistema sobre o credor ou
@@ -68,7 +71,14 @@ public final class CreditorActivityCatalog {
             // confirmação, recusa e substituição da declaração de recebimento (fase C1): ações da assessoria, ou, na
             // substituição pela nova declaração do credor (causa new_report), repetição de dispute.return_reported, que já
             // aparece; o credor vê o resultado na ficha da contestação
-            "dispute.return_report_confirmed", "dispute.return_report_declined", "dispute.return_report_superseded");
+            "dispute.return_report_confirmed", "dispute.return_report_declined", "dispute.return_report_superseded",
+            // mensagens do credor (fase C2): a resposta, a juntada como evidência (nos dois módulos), o registro do
+            // pedido formal e o encerramento são da assessoria ou do sistema; a verificação de malware e a
+            // anonimização são do sistema
+            "creditor_request.message_answered", "creditor_request.document_attached",
+            "dispute.creditor_document_attached", "creditor_request.formal_request_recorded", "creditor_request.closed",
+            "creditor_request.document_released", "creditor_request.document_infected",
+            "creditor_request.document_failed", "creditor_request.anonymized");
 
     /**
      * Tipos do log de acesso da própria pessoa que aparecem ({@code FILE_DOWNLOADED} e {@code DATA_EXPORTED} só com a

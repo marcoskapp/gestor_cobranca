@@ -47,7 +47,31 @@ public class DisputeEvidence extends TenantScopedEntity {
     @Column(name = "mail_reply_id", updatable = false)
     private UUID mailReplyId;
 
+    /**
+     * Documento de uma mensagem do credor no portal juntado por uma pessoa da assessoria (fase C2; módulo
+     * {@code creditorrequest}): nulo = outra origem.
+     */
+    @Column(name = "creditor_message_document_id", updatable = false)
+    private UUID creditorMessageDocumentId;
+
     protected DisputeEvidence() {
+    }
+
+    /**
+     * Documento de mensagem do credor aceito como evidência pelo analista (decisão D5 da fase C2): só com a contestação
+     * aberta; o arquivo já é a cópia conferida (tipo e SHA-256) na categoria EVIDENCE.
+     */
+    public static DisputeEvidence fromCreditorMessage(Dispute dispute, String fileKey, String fileName,
+                                                      String contentType, long size, String sha256,
+                                                      UUID creditorMessageDocumentId) {
+        Guard.require(creditorMessageDocumentId != null, "dispute.evidence_invalid", "Documento de origem obrigatório");
+        DisputeEvidence evidence = new DisputeEvidence(dispute, fileKey, fileName, contentType, size, sha256, null, true);
+        evidence.creditorMessageDocumentId = creditorMessageDocumentId;
+        return evidence;
+    }
+
+    public UUID getCreditorMessageDocumentId() {
+        return creditorMessageDocumentId;
     }
 
     public DisputeEvidence(Dispute dispute, String fileKey, String fileName, String contentType, long size,

@@ -18,7 +18,12 @@ public enum FileCategory {
     /** Arquivo vindo de sistema externo aguardando a verificação de malware; nunca é servido daqui. */
     QUARANTINE("quarantine"),
     /** Original (.eml) do e-mail do credor recebido na contestação: cadeia de custódia, servido só para conferência. */
-    INBOUND_MAIL("inbound-mail");
+    INBOUND_MAIL("inbound-mail"),
+    /**
+     * Documento enviado pela pessoa do credor numa mensagem da contestação, já liberado da quarentena (fase C2): fica na
+     * conversa e só vira evidência da contestação quando o analista aceita a juntada (cópia para EVIDENCE).
+     */
+    CREDITOR_REQUEST_DOCUMENT("creditor-requests");
 
     private final String prefix;
 

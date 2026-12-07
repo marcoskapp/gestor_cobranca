@@ -847,6 +847,8 @@ export interface EvidenceView {
   creditorResponseId: string | null;
   /** E-mail do credor que trouxe o anexo (nulo = não veio por e-mail). */
   mailReplyId: string | null;
+  /** Documento de mensagem do credor juntado pelo analista (fase C2; nulo = não veio de mensagem). */
+  creditorMessageDocumentId: string | null;
 }
 
 export type MailReplyStatus = 'PENDING_CONFIRMATION' | 'QUARANTINED' | 'CONFIRMED' | 'DISMISSED';

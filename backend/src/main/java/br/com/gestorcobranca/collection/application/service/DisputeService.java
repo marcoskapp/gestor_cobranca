@@ -45,6 +45,7 @@ import br.com.gestorcobranca.shared.domain.Guard;
 import br.com.gestorcobranca.shared.domain.Ids;
 import br.com.gestorcobranca.shared.domain.Money;
 import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
+import br.com.gestorcobranca.shared.events.collection.DisputeCreditorRequested;
 import br.com.gestorcobranca.shared.events.collection.DisputeStatusChanged;
 import br.com.gestorcobranca.shared.logging.access.AccessEvent;
 import br.com.gestorcobranca.shared.logging.access.AccessEventType;
@@ -725,6 +726,9 @@ class DisputeService implements DisputeUseCases {
         if (previous != d.getStatus()) {
             publish(d);
         }
+        // a conversa do credor registra o pedido formal e deixa de aguardar a assessoria (fase C2); só ids
+        events.publishEvent(new DisputeCreditorRequested(Ids.newId(), currentActor.tenantId(), Instant.now(clock),
+                d.getId(), d.getCreditorId(), request.getId(), request.getSequenceNumber()));
         return views.creditorRequests(List.of(request), mails.findByRequestIdIn(List.of(request.getId()))).getFirst();
     }
 

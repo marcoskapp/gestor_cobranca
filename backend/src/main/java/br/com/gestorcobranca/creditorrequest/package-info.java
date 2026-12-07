@@ -1,0 +1,17 @@
+/**
+ * Pedidos e mensagens da pessoa do credor com a assessoria (ADR 0016; docs/tecnico/desenho/creditorrequest.md). Na
+ * fase C2, só as mensagens da contestação: conversa por contestação visível no portal (decisão 1423), documentos pela
+ * quarentena própria (viram evidência só quando o analista aceita a juntada), "a assessoria responde até" em dias
+ * úteis, tetos diários contados no banco, pendência "Mensagens do credor sem resposta" e a fila "Mensagens dos credores".
+ * <p>
+ * No alto do grafo, logo abaixo do {@code creditorportal} (que declara {@code creditorrequest :: creditor}). Depende do
+ * collection só por {@code collection :: requests} (contexto da contestação e juntada, sem duplicar a regra de acesso),
+ * do compliance só pelos feriados ({@code HolidayUseCases}) e do identity só pelos nomes dos usuários internos
+ * ({@code UserDisplayNames}). O collection nunca conhece este módulo: as reações (contestação encerrada, pedido formal,
+ * devedor anonimizado) chegam por eventos de {@code shared.events}. Nenhum caminho de IA lê este módulo.
+ */
+@ApplicationModule(displayName = "Creditor requests",
+        allowedDependencies = {"shared", "collection :: requests", "compliance :: usecases", "identity :: usecases"})
+package br.com.gestorcobranca.creditorrequest;
+
+import org.springframework.modulith.ApplicationModule;

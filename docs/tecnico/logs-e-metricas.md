@@ -38,6 +38,7 @@ Definido em `shared/logging/business/BusinessEventTypes`. Os nomes são contrato
 | Campanhas | `campaign.activated`, `campaign.paused`, `campaign.finished`, `campaign.step_executed`, `campaign.step_skipped`, `campaign.replied`, `campaign.cadence_exhausted`, `experiment.variant_assigned` |
 | Compliance | `contact.opt_out`, `contact.restricted`, `contact.restriction_revoked`, `contact.denied`, `data_subject_request.opened`, `data_subject_request.completed`, `retention.run_completed`, `creditor_erasure_notice.opened`, `creditor_erasure_notice.notified`, `erased_subject.return_refused`, `erased_subject.return_reviewed`, `vulnerability.registered`, `vulnerability.retired`, `vulnerability.capacity_changed`, `vulnerability.suggested`, `vulnerability.suggestion_resolved` (§3.1a) |
 | Reclamações (complaint) | `complaint.registered`, `complaint.assigned`, `complaint.answered`, `complaint.closed`, `complaint.overdue`, `complaint.evidence_scanned` (§3.15) |
+| Mensagens do credor (creditorrequest) | `creditor_request.message_sent`, `creditor_request.message_answered`, `creditor_request.document_quarantined`, `creditor_request.document_released`, `creditor_request.document_infected`, `creditor_request.document_attached`, `creditor_request.daily_limit` (§3.17) |
 | Jurídico (legal) | `legal.matter_referred`, `legal.stage_changed`, `legal.matter_assigned`, `legal.viability_assessed`, `legal.authorization_requested`, `legal.authorization_decided`, `legal.measure_registered`, `legal.measure_status_changed`, `legal.lawsuit_filed`, `legal.movement_recorded`, `legal.recovery_recorded`, `legal.deadline_created`, `legal.deadline_approaching`, `legal.deadline_met`, `legal.deadline_missed`, `legal.hearing_scheduled`, `legal.hearing_held`, `legal.expense_recorded`, `legal.expense_cancelled`, `legal.expense_reimbursed`, `legal.agreement_linked`, `legal.agreement_broken`, `legal.titles_settled`, `legal.prescription_alert`, `legal.matter_closed` |
 | Telefonia (telephony) | `call.dialed`, `call.blocked`, `call.completed`, `call.abandoned`, `call.tabulated`, `call.recording_stored`, `dialer.campaign_activated`, `dialer.campaign_paused`, `dialer.campaign_finished`, `agent.presence_changed` |
 | Assistente de IA (assistant) | `assistant.replied`, `assistant.handoff` (publicado pelo communication na transferência), `assistant.handoff_triggered`, `assistant.draft_proposed`, `assistant.approval_requested`, `assistant.guardrail_blocked`, `assistant.reply_blocked`, `assistant.turn_failed`, `assistant.policy_retired`, `assistant.portfolio_disabled`, `assistant.review_recorded`, `assistant.pix_issued`, `assistant.pix_denied`, `assistant.pix_suggested`, `assistant.pix_delivery`, `assistant.pix_paid`; `policy.published` com `policyKind = assistant` |
@@ -639,6 +640,25 @@ banco — inclusive o tempo limite de `app.creditor-portal.source-timeout`, padr
 `creditor_portal.activity.requests{scope}` e `creditor_portal.sources.unavailable{source}` (§5). Nenhuma tag de
 assessoria, credor ou pessoa.
 
+### 3.17 Mensagens do credor na contestação (creditorrequest, fase C2)
+
+Credor, `context` (`dispute`) e a referência `dispute` em todos. **Nunca** o texto, o nome do arquivo, a pessoa do
+credor, o usuário da assessoria nem o devedor (decisões 1885–1897 e 1901).
+
+| Evento | Quando | Atributos |
+| --- | --- | --- |
+| `creditor_request.message_sent` | pessoa do credor enviou mensagem pelo portal | `direction` (`from_creditor`), `documents` (quantidade), `awaitingBefore` |
+| `creditor_request.message_answered` | assessoria respondeu à mensagem | `direction` (`to_creditor`), `answeredPending`, `overdue` (respondida depois do "responde até") |
+| `creditor_request.document_quarantined` | documento da mensagem gravado na quarentena | `contentType`, `size` |
+| `creditor_request.document_released` / `creditor_request.document_infected` | varredura terminou (liberado, inclusive sem verificação, ou infectado) | `verdict`, `engine`, `attempts`, `minutesInQuarantine` |
+| `creditor_request.document_attached` | analista juntou o documento como evidência | `contentType` |
+| `creditor_request.daily_limit` | envio recusado por teto diário (gravado na mesma transação da recusa, que é confirmada; decisão 1898) | `limit` (`dispute_messages`, `dispute_documents`, `conversation_documents`, `creditor_messages`, `creditor_bytes`) |
+
+Log de acesso: `SENSITIVE_DATA_VIEWED` (`resource=creditor_request`, `fields=messages`, `disputeId`) ao abrir a conversa na assessoria (quando
+há mensagens); `FILE_DOWNLOADED` (`resource=creditor_request_document`, `origin=creditor_portal|internal`);
+`MALWARE_DETECTED` (`sha256`, `signature`). Auditoria em [creditorrequest.md](desenho/creditorrequest.md) §7.
+Envios simultâneos do mesmo credor que esperam a trava por mais de 3 s recebem 429 `creditor_request.busy` (`Retry-After: 3`), sem evento nem métrica próprios: a recusa é de capacidade, não de uso (SEG-20261205-77).
+
 ## 4. Consultas úteis (CloudWatch Logs Insights)
 
 ```
@@ -744,6 +764,9 @@ fields @timestamp, tenantId, callId, instance, process
 | `compliance.vulnerability.markers{action}`, `compliance.vulnerability.suggestions{outcome}`, `compliance.vulnerability.offer_blocks{code}`, `assistant.vulnerability_suggestions{outcome}` | marcadores `registered`/`retired`/`erased` (sem categoria), sugestões no compliance do assistente (`created`, `ignored_marked`, `ignored_pending`, `confirmed`, `dismissed`), condições bloqueadas pela salvaguarda (`vulnerability.payment_capacity_exceeded`, `vulnerability.automated_channel_blocked`) e o resultado da sugestão no assistente (`created`, `ignored`, `rejected`, `error` — alarme em `error`) |
 | `complaint.registered{channel}`, `complaint.answered{channel,on_time}`, `complaint.closed{channel,outcome}`, `complaint.overdue{channel}` | reclamações por canal; `complaint.overdue` = prazos vencidos sem resposta (alarme sugerido: qualquer ocorrência no canal `BACEN` ou `PROCON`) |
 | `complaint.evidence.scans{engine,verdict}`, `complaint.evidence.scan.duration{engine}` | verificação de malware das evidências de reclamação (`clean`, `not_scanned`, `infected`, `unavailable`) |
+| `creditor_requests.messages{direction,context}` | mensagens das conversas com o credor (`from_creditor`/`to_creditor`; `context=dispute`); sem dimensão de assessoria, credor ou pessoa |
+| `creditor_requests.documents{engine,verdict}`, `creditor_requests.documents.scan.duration{engine}`, `creditor_requests.documents.attached` | varredura dos documentos das mensagens e juntadas como evidência |
+| `creditor_requests.daily_limit.rejected{limit}` | envios recusados por teto diário (429 `creditor_request.daily_limit`; decisão 1887) |
 | `collection.disputes.portal_intake{outcome}`, `portal.dispute_intake{outcome}` | contestações do portal registradas no collection (`OPENED`, `ALREADY_OPEN`, `NO_CASE`, `NO_TITLES`); `NO_CASE` crescendo = portal com carteira sem caso ativo |
 | `compliance.restrictions.expired`, `compliance.retention.runs{category,dryRun,outcome}`, `compliance.retention.debtors{outcome}` | fim de vigência de restrições e execuções de retenção |
 | `collection.cases.opened{trigger}`, `collection.cases.closed{reason}`, `collection.cases.transitions{from,to}` | ciclo de vida dos casos |
@@ -769,9 +792,9 @@ fields @timestamp, tenantId, callId, instance, process
 | `integration.calls{provider=sqs\|s3,operation=inbound_mail,outcome}` | leitura da fila e do bucket do SES inbound; erros contínuos = fila parada (alarmes `…-inbound-mail-age` e `…-inbound-mail-dlq`, [email-entrada.md](operacao/email-entrada.md) §4) |
 | `collection.disputes.document_scans{engine,outcome}`, `collection.disputes.document_scan.duration{engine}` | verificação de malware dos documentos do credor pela API: `clean`, `not_scanned`, `infected`, `unavailable` (daemon fora; job tenta de novo) — `infected` > 0 e `unavailable` contínuo pedem alarme |
 | `publicapi.document_uploads.rejected{operation}` | envios com documentos recusados pelo limite próprio por token (429) |
-| `creditor_portal.document_uploads.rejected{operation}` | envios do portal do credor recusados pelo limite por pessoa do credor (429; `operation=dispute_response`, ou `dispute_return_report` — recebimento do produto informado, fase C1, que não envia documento; o nome da métrica é o do limitador compartilhado) |
+| `creditor_portal.document_uploads.rejected{operation}` | envios do portal do credor recusados pelo limite por pessoa do credor (429; `operation=dispute_response`, `dispute_message` — mensagem do credor na contestação, fase C2 —, ou `dispute_return_report` — recebimento do produto informado, fase C1, que não envia documento; o nome da métrica é o do limitador compartilhado) |
 | `creditor_portal.overview.duration{cache}` (p50/p95/p99) | tempo do Início do portal do credor (indicadores + repasse estimado); `cache=hit`/`miss` do cache curto dos indicadores (60 s, por assessoria, credor e período), `none` quando os indicadores estão fora do ar |
-| `creditor_portal.reads.rejected{operation,reason}` | leituras do portal do credor recusadas (429): pelo limite por pessoa (`reason=rate_limited`; `operation=overview\|awaiting\|activity\|statement_movements\|statement_download\|reconciliation_export`) ou, no arquivo de baixas, pelo portão de gerações simultâneas (`operation=reconciliation_export`, `reason=busy`: 2 por instância e 1 por pessoa) |
+| `creditor_portal.reads.rejected{operation,reason}` | leituras do portal do credor recusadas (429): pelo limite por pessoa (`reason=rate_limited`; `operation=overview\|awaiting\|activity\|statement_movements\|statement_download\|reconciliation_export\|dispute_messages\|dispute_message_download`) ou, no arquivo de baixas, pelo portão de gerações simultâneas (`operation=reconciliation_export`, `reason=busy`: 2 por instância e 1 por pessoa) |
 | `creditor_portal.reconciliation.exports{format,outcome}` | arquivos de baixas pedidos (`format=csv`; `outcome=generated\|too_large\|invalid\|denied\|timeout\|failed`; `timeout` = 503 `reconciliation.timeout` da duração máxima, que também conta no alarme de 5xx do ALB); `failed` ou `timeout` contínuos pedem atenção, `too_large` frequente sugere rever os tetos |
 | `creditor_portal.reconciliation.duration{outcome}` (p50/p95/p99) | tempo da geração do arquivo de baixas (acima de 2 s, WARN com a duração) |
 | `creditor_portal.reconciliation.rows` | linhas de movimento por arquivo gerado (distribuição) |
@@ -1097,14 +1120,15 @@ Filtros do log de acesso (namespace `GestorCobranca/Logs`, dimensões só `env` 
 `access.creditor_auth_failures` (`$.route = "/api/creditor/v1/*"`: a entrada em `/auth/*` e a nova verificação do MFA nas ações, como aceite e informe; `eventType` `LOGIN_FAILURE`, `MFA_FAILURE`,
 `LOGIN_BLOCKED` ou `RATE_LIMITED`; a rota é o padrão do Spring no campo `route`) e `access.creditor_scope_denied`
 (`SCOPE_DENIED` com `actorType = "CREDITOR"`). Nenhum alarme tem dimensão de assessoria, credor, pessoa, e-mail ou IP
-(RS-93): quem, de onde e qual registro estão no log de acesso. No painel operacional, os seis ficam no widget "Alarmes" e
+(RS-93): quem, de onde e qual registro estão no log de acesso. No painel operacional, os sete ficam no widget "Alarmes" e
 no gráfico "Portal do credor (alarmes)", montado das próprias consultas dos alarmes (as somas e a condição do Início
 visíveis, as métricas de base ocultas; os filtros do log com o período de cada alarme).
 
 | Alarme | Condição | O que fazer |
 | --- | --- | --- |
 | `creditor-home-sources-unavailable` | Falhas de fonte do Início (`creditor_portal.sources.unavailable`, soma das 5 fontes de `overview` e `awaiting`) acima de metade das aberturas do Início (`creditor_portal.overview.duration.count`, soma de `cache`), com mínimo de 3 aberturas, ou 3+ falhas, em 3 de 3 períodos de 5 min; uma fonte fora por 15 min dispara | Log técnico do `CreditorHomeService` (qual fonte, `TemporarilyUnavailableException`/`DataAccessException`); RDS (CPU, conexões) e o tempo limite das fontes (`app.creditor-portal.source-timeout`, 2 s) |
-| `creditor-rate-limited` | `creditor_portal.reads.rejected` (`overview`, `awaiting`, `activity`) + `creditor_portal.document_uploads.rejected` (`payment_report`, `payment_title_search`, `dispute_response`, `dispute_return_report` — esta sem documento) > 50 em 5 min | Pela métrica (o log registra só a 1ª recusa da janela, decisão 1563): no log de acesso, `RATE_LIMITED` com `scope=creditor_read`/`creditor_upload` mostra a pessoa; tela em laço (defeito) ou uso automatizado (revogar a pessoa pela ficha do credor) |
+| `creditor-daily-limit` | `creditor_requests.daily_limit.rejected` (soma dos 5 tetos: `dispute_messages`, `dispute_documents`, `conversation_documents`, `creditor_messages`, `creditor_bytes`) ≥ 5 em 1 h | Envio automatizado ou em laço nas mensagens do credor: no log de negócio, `creditor_request.daily_limit` (credor, contestação e `limit`); repetido, falar com o credor pela assessoria e, se for abuso, revogar a pessoa (SEG-20261205-77) |
+| `creditor-rate-limited` | `creditor_portal.reads.rejected` (`overview`, `awaiting`, `activity`, `dispute_messages`, `dispute_message_download`, `statement_movements`, `statement_download`) + `creditor_portal.document_uploads.rejected` (`payment_report`, `payment_title_search`, `dispute_response`, `dispute_message`, `dispute_return_report` — esta sem documento) > 50 em 5 min | Pela métrica (o log registra só a 1ª recusa da janela, decisão 1563): no log de acesso, `RATE_LIMITED` com `scope=creditor_read`/`creditor_upload` mostra a pessoa; tela em laço (defeito) ou uso automatizado (revogar a pessoa pela ficha do credor) |
 | `creditor-login-failure` | `LOGIN_FAILURE` ≥ 20 em 5 min | Tentativa de adivinhar senhas: `access.creditor_auth_failures` e o log de acesso por IP; o limite por IP já bloqueia; persistente, regra de taxa no WAF (#5, #18) |
 | `creditor-login-blocked` | `LOGIN_BLOCKED` ≥ 3 em 15 min (conta o bloqueio e cada nova tentativa de quem está bloqueado; não é o número de pessoas) | Entradas recusadas por bloqueio: confirmar com a assessoria; desbloqueio por "Refazer acesso" na ficha do credor |
 | `creditor-mfa-failure` | `MFA_FAILURE` ≥ 5 em 15 min | Senha conhecida e código errado (senha vazada?) ou relógio do celular errado: avisar a pessoa pela assessoria; repetido, "Refazer acesso" |
@@ -1114,8 +1138,8 @@ As listas de fontes, caches e operações ficam no `alarms_creditor_portal.tf`: 
 ajuste no alarme na mesma mudança. `RATE_LIMITED` entra no filtro de autenticação só para painel e consulta (sem
 alarme; a pressão de leitura e envio é vigiada pela métrica da aplicação). Custo por ambiente (o CloudWatch cobra
 US$ 0,10 por métrica dentro de cada alarme, inclusive em metric math, e US$ 0,30 por métrica de filtro e `eventType`):
-alarmes ~US$ 1,80/mês (fontes 8 métricas, limite 6, autenticação 3, escopo 1) e filtros ~US$ 1,50/mês (até 4
-`eventType` + 1), total ~US$ 3,30/mês. Pendência: um contador da aplicação no momento do bloqueio (ex.:
+alarmes ~US$ 2,90/mês (fontes 8 métricas, limite 12, teto diário 5, autenticação 3, escopo 1) e filtros ~US$ 1,50/mês
+(até 4 `eventType` + 1), total ~US$ 4,40/mês. Pendência: um contador da aplicação no momento do bloqueio (ex.:
 `identity.creditor.lockouts`) para o alarme contar pessoas bloqueadas, e não tentativas recusadas por bloqueio.
 No sandbox, a carga registra a etapa no log técnico com `step=creditor_portal` (fase, assessoria, pessoas, ativadas,
 ações e `durationMs`) e na métrica `sandbox.seed.step{step}`; nunca e-mail, segredo, código, link, token ou sessão.

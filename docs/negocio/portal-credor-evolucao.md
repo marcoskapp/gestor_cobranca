@@ -37,6 +37,17 @@ implementadas, viram decisões autônomas numeradas em [decisoes-autonomas.md](d
 > **Fase C1 implementada em 05/12/2026 com ajustes** (decisões 1876–1883, [collection.md §7.8](../tecnico/desenho/collection.md)):
 > sem documentos (1879); data mínima no início da espera; sem prazo de confirmação para a assessoria; a pendência vai ao
 > responsável e a gestão vê todas do escopo. As mensagens (H-C2 e H-C3) ficam para a fase C2, no módulo `creditorrequest`.
+>
+> **Fase C2 implementada em 07/12/2026** (ADR 0016, decisões 1885–1901, [creditorrequest.md](../tecnico/desenho/creditorrequest.md)):
+> mensagem do credor com texto obrigatório e até 5 documentos (1885); resposta da assessoria só com texto (1893);
+> documento vira evidência só quando o analista junta (1890); "a assessoria responde até" em 2 dias úteis, só lembrete
+> (1888); tetos diários no banco (1887); a conversa fecha com a contestação (1886); fila "Mensagens dos credores"
+> (`/cobranca/mensagens-dos-credores`, 1900; o nome "Pedidos dos credores" fica para a central de pedidos) e
+> pendência "Mensagens do credor sem resposta" (1895), com link direto para o bloco na contestação. Devedor anonimizado
+> não recebe mensagem nova e a cópia juntada sai da conversa (1899). Erros que o credor pode ver:
+> `creditor_request.daily_limit` e `creditor_request.busy` (429), `creditor_request.too_many_documents` e os de texto e
+> documento (`creditor_request.text_*`, `creditor_request.document_*`, 422), contestação encerrada e devedor
+> anonimizado (409). Retenção por prazo pendente do jurídico.
 
 ### Problema e objetivo
 - Hoje o credor vê a etapa "aguardando devolução" (decisão 1863), mas para avisar que recebeu o produto precisa responder ao e-mail.

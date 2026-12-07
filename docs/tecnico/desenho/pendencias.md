@@ -18,7 +18,7 @@ Pedido do responsável: *"apresentar ao usuário logado o que ele pode fazer (it
                                                        communication, legal, assistant, scoring
 ```
 
-- **Contrato no kernel** (`shared.pendingwork`): `PendingWorkSource` (`id`, `label`, `appliesTo(actor)`, `pendingFor(request)`), `PendingWorkItem` (tipo estável, rótulo, orientação, contagens, rota e filtro), `PendingWorkCount`, `PendingWorkSeverity`, `PendingWorkRequest` (mesmo "agora" e mesma data de negócio para todas as fontes) e `PendingWorkRows` (leitura padronizada de uma linha de contagem JDBC). É linguagem publicada, como os eventos de integração.
+- **Contrato no kernel** (`shared.pendingwork`): `PendingWorkSource` (`id`, `label`, `appliesTo(actor)`, `pendingFor(request)`), `PendingWorkItem` (tipo estável, rótulo, orientação, contagens, rota, filtro e, opcional, a âncora da seção na tela de destino — `fragment`, decisão 1900), `PendingWorkCount`, `PendingWorkSeverity`, `PendingWorkRequest` (mesmo "agora" e mesma data de negócio para todas as fontes) e `PendingWorkRows` (leitura padronizada de uma linha de contagem JDBC). É linguagem publicada, como os eventos de integração.
 - **Fonte em cada módulo dono**: `application/service/<Modulo>PendingWork` (regra de visibilidade e destino) + porta `application/port/out/<Modulo>PendingWorkQueries` + adaptador `infrastructure/persistence/Jdbc<Modulo>PendingWorkQueries` (contagem indexada, RLS da transação). Quando a tela de destino já tem a regra em Java (fila de aprovação de propostas por alçada), a fonte reutiliza o mesmo componente (`ProposalApprovalQueue`).
 - **Agregador** (`pendingwork`, dependências: só `shared`): não conhece os módulos; recebe as implementações por injeção. Uma fonte nova não altera o agregador nem o grafo.
 
@@ -58,6 +58,7 @@ Pedido do responsável: *"apresentar ao usuário logado o que ele pode fazer (it
 | `collection.dispute_adjustments` | `DISPUTE_WORK` ou `DISPUTE_MANAGE` | resolvidas com ajuste no título pendente (do usuário; gestão: todas do escopo) | idade | `/cobranca/contestacoes?situacao=RESOLVED&ajuste-pendente=1[&responsavel=me]` |
 | `collection.dispute_mail_replies` | `DISPUTE_WORK` ou `DISPUTE_MANAGE` | respostas do credor por e-mail aguardando a confirmação da posição (das contestações do usuário; gestão: todas do escopo) | idade desde o recebimento | `/cobranca/contestacoes?email-pendente=1[&responsavel=me]` (1 contestação: a página dela) |
 | `collection.dispute_return_reported` | `DISPUTE_WORK` ou `DISPUTE_MANAGE` | recebimento do produto informado pelo credor no portal a confirmar (aberto e da espera atual; das contestações do usuário; gestão: todas do escopo) | idade desde a informação | `/cobranca/contestacoes?devolucao-informada=1` (`&responsavel=me` fora da gestão) |
+| `creditorrequest.dispute_messages` (fonte `creditorrequest`, "Mensagens dos credores") | `DISPUTE_WORK` ou `DISPUTE_MANAGE` | mensagens do credor pelo portal sem resposta da assessoria (conversa aberta aguardando; filtro de credores na SQL; das contestações abertas **sob responsabilidade do usuário**; gestão: todas do escopo; decisão 1895) | vencida = além do "a assessoria responde até" (2 dias úteis) | `/cobranca/mensagens-dos-credores?situacao=AWAITING` (`&minhas=1` fora da gestão); um item abre `/cobranca/contestacoes/{id}#mensagens-do-credor` (campo `fragment`, decisão 1900) |
 | `collection.dispute_mail_quarantine` | `DISPUTE_MANAGE` | e-mails do credor em quarentena no escopo (remetente, autenticação, vírus, limites) | idade desde o recebimento | `/cobranca/contestacoes/configuracao?aba=emails` |
 | `communication.my_conversations` | `INBOX_VIEW` | conversas **do usuário** aguardando resposta | vencida = além do limite do SLA de primeira resposta do canal | `/conversas?aba=mine&aguardando=true` |
 | `communication.queue_conversations` | `INBOX_VIEW` | conversas na fila (dono fila/nenhum) aguardando, no escopo | idem | `/conversas?aba=queue&aguardando=true` |
@@ -89,7 +90,7 @@ Severidade: `OVERDUE` (algum item vencido), `DUE_TODAY` (algum vence hoje), `NOR
 ## 4. Segurança e LGPD
 
 - `GET /api/v1/me/pending-work` com `ACTOR_USER`; nunca há id de usuário na URL. `Cache-Control: no-store`.
-- Só contagens, datas e ids técnicos (o id do único item, para o link). Nenhum nome, documento, contato ou valor. `PendingWorkItem` valida o formato do tipo, da rota (relativa, sem query) e dos filtros (só códigos e ids).
+- Só contagens, datas e ids técnicos (o id do único item, para o link). Nenhum nome, documento, contato ou valor. `PendingWorkItem` valida o formato do tipo, da rota (relativa, sem query), dos filtros (só códigos e ids) e da âncora (`[a-z][a-z0-9-]{0,39}`).
 - Cada fonte aplica a mesma regra da tela de destino: permissão, escopo por credor (`AccessScope` + RLS) e segregação de funções.
 
 ## 5. Logs e métricas

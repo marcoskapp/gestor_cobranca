@@ -150,7 +150,7 @@ final class CollectionViews {
     static EvidenceView evidence(DisputeEvidence e, String createdByName) {
         return new EvidenceView(e.getId(), e.getDisputeId(), e.getFileName(), e.getContentType(), e.getSize(),
                 e.getSha256(), e.getCreatedAt(), e.getCreatedBy(), createdByName, e.getCreditorResponseId(),
-                e.getMailReplyId());
+                e.getMailReplyId(), e.getCreditorMessageDocumentId());
     }
 
     static BigDecimal amount(Money money) {

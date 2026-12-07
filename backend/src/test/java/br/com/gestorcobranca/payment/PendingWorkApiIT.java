@@ -120,6 +120,24 @@ class PendingWorkApiIT extends PaymentTestSupport {
                 .satisfies(i -> assertThat(i).containsEntry("count", 1)
                         .containsEntry("route", "/prestacao-de-contas/demonstrativos/" + statement));
 
+        // mensagens do credor sem resposta (fonte creditorrequest): uma conversa aguardando a assessoria; o item único
+        // abre a contestação direto no bloco das mensagens (âncora), sem dado pessoal
+        UUID disputeId = Ids.newId();
+        system(() -> jdbcTemplate.update("insert into creditorrequest.request (id, tenant_id, version, created_at, "
+                + "updated_at, creditor_id, context_type, context_id, context_reference, theme, status, "
+                + "awaiting_agency_since, agency_due_on, last_message_at, last_sequence, opened_by) values (?, ?, 0, "
+                + "now(), now(), ?, 'DISPUTE', ?, 'ABCD1234', 'DISPUTE_MESSAGE', 'OPEN', now(), current_date + 2, now(), "
+                + "1, ?)", Ids.newId(), tenant, creditorA, disputeId, Ids.newId()));
+        String supervisorView = fetch(mvc, auth(manager, DefaultRoles.GESTOR, CreditorScope.ALL));
+        assertThat(items(supervisorView, "creditorrequest.dispute_messages")).singleElement().satisfies(i -> {
+            assertThat(i).containsEntry("count", 1).containsEntry("source", "creditorrequest")
+                    .containsEntry("route", "/cobranca/contestacoes/" + disputeId)
+                    .containsEntry("fragment", "mensagens-do-credor");
+        });
+        String otherCreditor = fetch(mvc, auth(manager, DefaultRoles.GESTOR, CreditorScope.of(Set.of(creditorB))));
+        assertThat(items(otherCreditor, "creditorrequest.dispute_messages"))
+                .allSatisfy(i -> assertThat(i).containsEntry("count", 0));
+
         // todas as fontes reais executam sob RLS para quem tem todas as permissões, sem indisponibilidade
         UUID everyone = Ids.newId();
         ActorAuthentication all = ActorAuthentication.of(new Actor(Actor.ActorType.USER, everyone, tenant, Ids.newId(),
@@ -128,7 +146,8 @@ class PendingWorkApiIT extends PaymentTestSupport {
         assertThat(JsonPath.<List<Object>>read(full, "$.unavailable")).isEmpty();
         assertThat(items(full, "payment.external_review")).hasSize(1);
         assertThat(items(full, "settlement.statement_approval")).hasSize(1);
-        assertThat(JsonPath.<Integer>read(full, "$.total")).isGreaterThanOrEqualTo(2);
+        assertThat(items(full, "creditorrequest.dispute_messages")).hasSize(1);
+        assertThat(JsonPath.<Integer>read(full, "$.total")).isGreaterThanOrEqualTo(3);
 
         // log de negócio: uma observação por usuário, tipo e dia, mesmo com consultas repetidas
         fetch(mvc, auth(finance2, DefaultRoles.FINANCEIRO, CreditorScope.ALL));

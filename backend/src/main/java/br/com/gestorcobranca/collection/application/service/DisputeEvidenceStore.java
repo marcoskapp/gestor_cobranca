@@ -107,15 +107,18 @@ class DisputeEvidenceStore {
      * o arquivo seria aberto depois num leitor que executa o conteúdo ativo.
      */
     private byte[] withoutActiveContent(java.io.InputStream content) {
+        return withoutActiveContent(content, properties.disputes().apiMaxDocumentBytes());
+    }
+
+    /** @param maxBytes tamanho máximo lido (sem confiar no tamanho declarado, RC-04) */
+    static byte[] withoutActiveContent(java.io.InputStream content, long maxBytes) {
         byte[] bytes;
         try {
-            // até o máximo configurado, sem confiar no tamanho declarado (RC-04)
-            bytes = content.readNBytes(Math.toIntExact(properties.disputes().apiMaxDocumentBytes()) + 1);
+            bytes = content.readNBytes(Math.toIntExact(maxBytes) + 1);
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException("Falha ao ler o documento enviado", e);
         }
-        Guard.require(bytes.length <= properties.disputes().apiMaxDocumentBytes(), "dispute.evidence_too_large",
-                "Documento excede o tamanho máximo");
+        Guard.require(bytes.length <= maxBytes, "dispute.evidence_too_large", "Documento excede o tamanho máximo");
         switch (br.com.gestorcobranca.shared.storage.PdfActiveContent.inspect(bytes)) {
             case ACTIVE_CONTENT -> throw new BusinessRuleException("dispute.evidence_pdf_active_content",
                     "O PDF contém JavaScript ou conteúdo ativo (arquivo embutido, ação automática) e foi recusado por segurança. Gere o arquivo de novo sem scripts (por exemplo, \"imprimir como PDF\")");
@@ -207,16 +210,36 @@ class DisputeEvidenceStore {
                 "Arquivo de evidência vazio");
         Guard.require(upload.size() <= properties.evidence().maxSizeBytes(), "dispute.evidence_too_large",
                 "Arquivo de evidência excede o tamanho máximo");
-        String contentType = upload.contentType() == null ? ""
+        String declared = upload.contentType() == null ? ""
                 : upload.contentType().toLowerCase(Locale.ROOT).split(";")[0].trim();
-        Guard.require(EVIDENCE_TYPES.contains(contentType), "dispute.evidence_type_invalid",
+        Guard.require(EVIDENCE_TYPES.contains(declared), "dispute.evidence_type_invalid",
                 "Tipo de arquivo não aceito como evidência");
         if (evidences.countByDisputeId(dispute.getId()) >= DisputeEvidence.MAX_PER_DISPUTE) {
             throw new ConflictException("dispute.evidence_limit", "Limite de %d evidências por contestação"
                     .formatted(DisputeEvidence.MAX_PER_DISPUTE));
         }
-        StoredFile stored = fileStorage.store(FileCategory.EVIDENCE, upload.fileName(), contentType, upload.content(),
-                upload.size());
+        // SEG-20261205-76 (decisão da fase C2): o tipo de documento e imagem vem do conteúdo, nunca só do declarado — o
+        // detectado é o gravado; declarado como PDF/PNG/JPEG sem a assinatura → 422; PDF com conteúdo ativo → 422
+        FileSignatures.Sniffed sniffed = FileSignatures.sniff(upload.content());
+        String contentType;
+        java.io.InputStream content;
+        long size = upload.size();
+        if (sniffed.contentType().isPresent()) {
+            contentType = sniffed.contentType().get();
+            if ("application/pdf".equals(contentType)) {
+                byte[] pdf = withoutActiveContent(sniffed.content(), properties.evidence().maxSizeBytes());
+                content = new java.io.ByteArrayInputStream(pdf);
+                size = pdf.length;
+            } else {
+                content = sniffed.content();
+            }
+        } else {
+            Guard.require(!FileSignatures.DOCUMENT_TYPES.contains(declared), "dispute.evidence_type_mismatch",
+                    "O conteúdo do arquivo não corresponde ao tipo informado (PDF, PNG ou JPEG)");
+            contentType = declared;
+            content = sniffed.content();
+        }
+        StoredFile stored = fileStorage.store(FileCategory.EVIDENCE, upload.fileName(), contentType, content, size);
         fileCleanup.deleteOnRollback(stored.key());
         DisputeEvidence evidence = evidences.save(new DisputeEvidence(dispute, stored.key(), stored.originalName(),
                 contentType, stored.size(), stored.sha256(), creditorResponseId));

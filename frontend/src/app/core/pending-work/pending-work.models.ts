@@ -21,6 +21,8 @@ export interface PendingWorkItem {
   /** Rota da tela de ação (com um único item, a do próprio item). */
   route: string;
   queryParams: Record<string, string>;
+  /** Âncora da seção na tela de destino (ex.: `mensagens-do-credor`); nula = topo. */
+  fragment?: string | null;
 }
 
 /** @param reason TIMEOUT, ERROR ou BUSY */

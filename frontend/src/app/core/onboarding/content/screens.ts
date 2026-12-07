@@ -499,7 +499,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'collection.disputes',
-    version: 6,
+    version: 7,
     path: '/cobranca/contestacoes',
     tourId: 'collection.disputes',
     changes: [
@@ -521,6 +521,7 @@ export const SCREENS: readonly ScreenGuide[] = [
         ],
       },
       { version: 6, items: ['Filtro "Recebimento do credor a confirmar", selo na lista e pendência das informações de recebimento do produto a confirmar.'] },
+      { version: 7, items: ['Nova tela "Mensagens dos credores" (menu Cobrança): o que os credores escreveram pelo portal nas contestações, com o prazo de resposta e o link direto para as mensagens na contestação.'] },
     ],
   },
   {
@@ -532,7 +533,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'collection.dispute',
-    version: 7,
+    version: 8,
     path: '/cobranca/contestacoes/:id',
     tourId: 'collection.dispute',
     changes: [
@@ -584,8 +585,18 @@ export const SCREENS: readonly ScreenGuide[] = [
           'Depois de confirmada, a devolução mostra "Informado pelo credor no portal, confirmado por" quem confirmou.',
         ],
       },
+      {
+        version: 8,
+        items: [
+          '"Mensagens do credor": o que a pessoa do credor escreveu pelo portal nesta contestação, com o prazo de resposta da assessoria. Abrir as mensagens fica registrado.',
+          'Responda só com texto; o credor lê a resposta no portal. Para pedir documentos com prazo, continue usando "Solicitar ao credor".',
+          '"Juntar como evidência" leva o documento enviado pelo credor às evidências, com o mesmo código de integridade.',
+          'A tela "Mensagens dos credores" (menu Cobrança) reúne as conversas de todas as contestações e abre direto neste bloco.',
+        ],
+      },
     ],
   },
+  { key: 'collection.creditor-requests', version: 1, path: '/cobranca/mensagens-dos-credores' },
   {
     key: 'negotiation.simulator',
     version: 4,
@@ -1380,7 +1391,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'creditor.disputes', version: 1, path: '/credor/:slug/contestacoes' },
   {
     key: 'creditor.dispute',
-    version: 4,
+    version: 5,
     path: '/credor/:slug/contestacoes/:id',
     changes: [
       {
@@ -1396,6 +1407,13 @@ export const SCREENS: readonly ScreenGuide[] = [
         items: [
           '"Informar recebimento": diga se o produto devolvido chegou (e quando). "Não recebi" fica disponível depois do prazo.',
           'A assessoria confere e confirma. Se não confirmar ou mudar o prazo, a ficha avisa e você pode informar de novo.',
+        ],
+      },
+      {
+        version: 5,
+        items: [
+          '"Mensagens à assessoria": escreva à assessoria e envie até 5 documentos em PDF ou imagem. A ficha mostra até quando a assessoria responde.',
+          'A conversa fica só para leitura quando a contestação é encerrada.',
         ],
       },
     ],

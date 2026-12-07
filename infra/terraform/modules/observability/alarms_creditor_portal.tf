@@ -5,10 +5,12 @@
 # -----------------------------------------------------------------------------
 
 locals {
-  creditor_home_sources      = ["indicators", "transfer", "disputes", "statements", "payments"]
-  creditor_overview_caches   = ["hit", "miss", "none"]
-  creditor_read_operations   = ["overview", "awaiting", "activity"]
-  creditor_upload_operations = ["payment_report", "payment_title_search", "dispute_response", "dispute_return_report"]
+  creditor_home_sources    = ["indicators", "transfer", "disputes", "statements", "payments"]
+  creditor_overview_caches = ["hit", "miss", "none"]
+  creditor_read_operations = ["overview", "awaiting", "activity", "dispute_messages", "dispute_message_download", "statement_movements", "statement_download"]
+  # tetos diários das mensagens do credor (creditor_requests.daily_limit.rejected, tag limit; decisão 1887)
+  creditor_daily_limits      = ["dispute_messages", "dispute_documents", "conversation_documents", "creditor_messages", "creditor_bytes"]
+  creditor_upload_operations = ["payment_report", "payment_title_search", "dispute_response", "dispute_return_report", "dispute_message"]
 
   creditor_auth_alarms = {
     login-failure = {
@@ -140,6 +142,41 @@ resource "aws_cloudwatch_metric_alarm" "creditor_rate_limited" {
         metric_name = "creditor_portal.document_uploads.rejected.count"
         dimensions  = merge(local.app_dimensions, { operation = metric_query.value })
         period      = 300
+        stat        = "Sum"
+      }
+    }
+  }
+}
+
+# Tetos diários das mensagens do credor atingidos (SEG-20261205-77, decisão 1887): 5 ou mais recusas em 1 hora, somados
+# os tetos. Uma pessoa que esbarra no teto uma vez não dispara; envio automatizado ou em laço, sim.
+resource "aws_cloudwatch_metric_alarm" "creditor_daily_limit" {
+  alarm_name          = "${local.alarm_prefix}-creditor-daily-limit"
+  alarm_description   = "5 ou mais mensagens do portal do credor recusadas por teto diario em 1 hora (creditor_requests.daily_limit.rejected, somados os tetos): envio automatizado ou em laco. Ver o log de negocio creditor_request.daily_limit (atributo limit)."
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 5
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+
+  metric_query {
+    id          = "daily_limited"
+    expression  = join(" + ", [for l in local.creditor_daily_limits : "FILL(dl_${l}, 0)"])
+    label       = "Recusas por teto diario nas mensagens do credor (soma)"
+    return_data = true
+  }
+
+  dynamic "metric_query" {
+    for_each = toset(local.creditor_daily_limits)
+    content {
+      id = "dl_${metric_query.value}"
+      metric {
+        namespace   = var.metrics_namespace
+        metric_name = "creditor_requests.daily_limit.rejected.count"
+        dimensions  = merge(local.app_dimensions, { limit = metric_query.value })
+        period      = 3600
         stat        = "Sum"
       }
     }

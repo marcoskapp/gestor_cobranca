@@ -53,6 +53,7 @@ import {
   ResolveDisputeDialog,
 } from './dispute-dialogs';
 import { DisputeMailReplies, DisputeMailRepliesSource } from './dispute-mail-replies';
+import { DisputeCreditorMessages } from '../../creditor-requests/dispute-creditor-messages';
 import { RETURN_REPORT_REASON_MAX, adjustmentShortcut, canAwaitReturn, canDecideReturnReport, canWorkDispute, cancellationCodeFor, disputeActions, dueTone, isPending, latestCommercialResponse, nearestDue, protocolOf, returnDueSuggestion, returnReportText } from './dispute.rules';
 import { AwaitReturnData, AwaitReturnDialog, CloseReturnData, CloseReturnDialog } from './product-return-dialogs';
 
@@ -151,7 +152,7 @@ export class CreditorResponseCard {
 @Component({
   selector: 'app-dispute-page',
   providers: [DisputeMailRepliesSource],
-  imports: [RouterLink, PageHeader, StatusChip, Skeleton, EmptyState, Amount, AppDatePipe, Icon, DisputeMailReplies, CreditorResponseCard],
+  imports: [RouterLink, PageHeader, StatusChip, Skeleton, EmptyState, Amount, AppDatePipe, Icon, DisputeMailReplies, CreditorResponseCard, DisputeCreditorMessages],
   template: `
     @if (detail.error()) {
       <app-empty-state icon="cloud-slash" tone="error" title="Não foi possível carregar a contestação." message="Ela pode não existir ou não estar no seu escopo de credores.">
@@ -490,14 +491,21 @@ export class CreditorResponseCard {
 
           </section>
 
+          @if (canWork()) {
+            <!-- mensagens do credor pelo portal (fase C2): carregadas à parte; uma falha não derruba a ficha -->
+            <app-dispute-creditor-messages [disputeId]="d.id" [workable]="workable()" (changed)="reload()" />
+          }
+
           <section class="app-card" aria-labelledby="dp-evidence">
             <h2 class="app-card__title" id="dp-evidence">Evidências ({{ evidenceRows().length }})</h2>
             <ul class="dp-evidence">
               @for (e of evidenceRows(); track e.id) {
-                <li>
+                <li [id]="'evidencia-' + e.id">
                   <app-icon name="file-earmark-text" />
                   <span>{{ e.fileName }}</span>
-                  @if (e.creditorResponseId || e.mailReplyId) {
+                  @if (e.creditorMessageDocumentId) {
+                    <span class="badge rounded-pill bg-info-subtle text-info-emphasis">do credor, por mensagem no portal</span>
+                  } @else if (e.creditorResponseId || e.mailReplyId) {
                     <span class="badge rounded-pill bg-info-subtle text-info-emphasis">{{ e.mailReplyId ? 'do credor, por e-mail' : 'do credor' }}</span>
                   }
                   <span class="app-muted">{{ size(e) }} · {{ e.createdAt | appDate }}{{ e.createdByName ? ' · ' + e.createdByName : '' }}</span>

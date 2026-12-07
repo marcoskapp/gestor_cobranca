@@ -4,7 +4,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /** Montagem e validação das chaves de objeto com isolamento por tenant. */
-final class StorageKeys {
+public final class StorageKeys {
 
     private StorageKeys() {
     }
@@ -21,7 +21,11 @@ final class StorageKeys {
         }
     }
 
-    static String sanitize(String name) {
+    /**
+     * Nome de arquivo seguro (só letras sem acento, dígitos, ponto, hífen e sublinhado; sem caminho; até 120
+     * caracteres): usado na chave e no {@code Content-Disposition} dos downloads de arquivos recebidos de fora.
+     */
+    public static String sanitize(String name) {
         if (name == null || name.isBlank()) {
             return "arquivo";
         }

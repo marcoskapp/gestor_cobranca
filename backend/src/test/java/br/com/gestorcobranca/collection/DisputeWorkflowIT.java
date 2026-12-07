@@ -240,7 +240,24 @@ class DisputeWorkflowIT extends CollectionTestSupport {
         DisputeView dispute = openDispute("ALREADY_PAID");
         asSupervisor(() -> disputes.assign(dispute.id(), operatorX, "Analista"));
         var evidence = asWorker(operatorX, () -> disputes.attachEvidence(dispute.id(), new EvidenceUpload("comprovante.pdf",
-                "application/pdf", 9, new ByteArrayInputStream("%PDF-1.4\n".getBytes(StandardCharsets.US_ASCII)))));
+                "application/pdf", br.com.gestorcobranca.support.TestPdfs.blank().length,
+                new ByteArrayInputStream(br.com.gestorcobranca.support.TestPdfs.blank()))));
+        // SEG-20261205-76: o tipo da evidência é o do conteúdo; PDF com JavaScript ou "PDF" sem assinatura → 422
+        byte[] active = br.com.gestorcobranca.support.TestPdfs.withJavaScript();
+        assertThatThrownBy(() -> asWorker(operatorX, () -> disputes.attachEvidence(dispute.id(), new EvidenceUpload(
+                "ativo.pdf", "application/pdf", active.length, new ByteArrayInputStream(active)))))
+                .isInstanceOf(br.com.gestorcobranca.shared.domain.BusinessRuleException.class);
+        byte[] fake = "não é um PDF".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> asWorker(operatorX, () -> disputes.attachEvidence(dispute.id(), new EvidenceUpload(
+                "falso.pdf", "application/pdf", fake.length, new ByteArrayInputStream(fake)))))
+                .isInstanceOf(br.com.gestorcobranca.shared.domain.BusinessRuleException.class)
+                .hasFieldOrPropertyWithValue("code", "dispute.evidence_type_mismatch");
+        // a imagem declarada como PDF é gravada com o tipo detectado
+        byte[] png = java.util.Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+        var detected = asWorker(operatorX, () -> disputes.attachEvidence(dispute.id(), new EvidenceUpload("foto.pdf",
+                "application/pdf", png.length, new ByteArrayInputStream(png))));
+        assertThat(detected.contentType()).isEqualTo("image/png");
 
         CreditorRequestDraft draft = asWorker(operatorX, () -> disputes.draftCreditorRequest(dispute.id()));
         assertThat(draft.to()).containsExactly("contestacoes@bancoa.test");
@@ -311,8 +328,8 @@ class DisputeWorkflowIT extends CollectionTestSupport {
         // resposta do credor registrada pela assessoria, com documento
         var response = asWorker(operatorX, () -> disputes.registerCreditorResponse(dispute.id(),
                 new CreditorResponseCommand("ACCEPTS_CLAIM", "Credor confirmou a baixa do título", null, null),
-                List.of(new EvidenceUpload("baixa.pdf", "application/pdf", 9,
-                        new ByteArrayInputStream("%PDF-1.4\n".getBytes(StandardCharsets.US_ASCII))))));
+                List.of(new EvidenceUpload("baixa.pdf", "application/pdf", br.com.gestorcobranca.support.TestPdfs.blank().length,
+                        new ByteArrayInputStream(br.com.gestorcobranca.support.TestPdfs.blank())))));
         assertThat(response.source()).isEqualTo("MANUAL");
         assertThat(response.requestId()).isEqualTo(request.id());
         assertThat(response.evidenceIds()).hasSize(1);

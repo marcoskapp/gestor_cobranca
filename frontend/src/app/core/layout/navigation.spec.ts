@@ -54,10 +54,10 @@ const DEFAULT_ROLES: Record<string, readonly string[]> = {
  * (quem tem a tarefa da área continua com ela). As seções recolhíveis cuidam dos perfis amplos (gestor, administrador).
  */
 const MENU_COUNTS: Record<string, number> = {
-  ADMIN: 102,
-  GESTOR: 83,
-  SUPERVISOR: 53,
-  OPERADOR: 17,
+  ADMIN: 103,
+  GESTOR: 84,
+  SUPERVISOR: 54,
+  OPERADOR: 18,
   FINANCEIRO: 45,
   AUDITOR: 53,
   JURIDICO: 19,
@@ -93,6 +93,7 @@ describe('menu por tarefa (D6)', () => {
       'Propostas',
       'Acordos',
       'Contestações',
+      'Mensagens dos credores',
       'Pedidos do portal',
       'Pagamentos',
       'Baixas informadas pelo credor',

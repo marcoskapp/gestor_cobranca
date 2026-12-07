@@ -145,6 +145,7 @@ export const NAVIGATION: readonly NavSection[] = [
     items: [
       { label: 'Filas e distribuição', icon: 'view-list', route: '/cobranca/filas', permissions: [P.QUEUE_MANAGE, P.CASE_ASSIGN] },
       { label: 'Contestações', icon: 'patch-exclamation', route: '/cobranca/contestacoes', permissions: [P.DISPUTE_MANAGE, P.DISPUTE_WORK] },
+      { label: 'Mensagens dos credores', icon: 'chat-square-dots', route: '/cobranca/mensagens-dos-credores', permissions: [P.DISPUTE_MANAGE, P.DISPUTE_WORK] },
       { label: 'Tabulações', icon: 'tag', route: '/cobranca/tabulacoes', permissions: [P.TABULATION_MANAGE] },
       { label: 'Parâmetros da operação', icon: 'sliders', route: '/cobranca/parametros', permissions: [P.QUEUE_MANAGE] },
     ],

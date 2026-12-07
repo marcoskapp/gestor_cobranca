@@ -16,15 +16,35 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Teto do corpo dos envios com arquivos do portal do credor, conferido <b>antes</b> de o multipart ser lido (o limite
- * geral da aplicação é de 105 MB): acima de 5 documentos de 10 MB mais folga → 413; multipart sem
- * {@code Content-Length} → 411. Roda depois da autenticação (ordem padrão dos filtros da aplicação), então só alcança
- * a pessoa do credor já autenticada (SEG-F01 da fatia 5).
+ * geral da aplicação é de 105 MB), <b>por rota</b> (decisão 1894): resposta à contestação e mensagem do credor → 5
+ * documentos de 10 MB mais folga; pagamento informado → 1 documento de 10 MB mais folga; qualquer outra rota multipart
+ * do portal → só a folga (1 MiB). Acima do teto → 413; multipart sem {@code Content-Length} → 411. Roda depois da
+ * autenticação (ordem padrão dos filtros da aplicação), então só alcança a pessoa do credor já autenticada (SEG-F01 da
+ * fatia 5).
  */
 @Component
 class CreditorRequestSizeFilter extends OncePerRequestFilter {
 
+    /** Folga para as partes JSON e os cabeçalhos do multipart; também o teto das rotas multipart não listadas. */
+    static final long SLACK_BYTES = 1024 * 1024;
     static final long MAX_MULTIPART_BYTES = CreditorDisputeController.MAX_DOCUMENTS
-            * CreditorDisputeController.MAX_DOCUMENT_BYTES + 1024 * 1024;
+            * CreditorDisputeController.MAX_DOCUMENT_BYTES + SLACK_BYTES;
+    static final long MAX_SINGLE_DOCUMENT_BYTES = CreditorDisputeController.MAX_DOCUMENT_BYTES + SLACK_BYTES;
+    private static final java.util.regex.Pattern DISPUTE_UPLOADS = java.util.regex.Pattern.compile(
+            java.util.regex.Pattern.quote(ApiPaths.CREDITOR) + "/disputes/[^/]+/(responses|messages)/?");
+    private static final java.util.regex.Pattern PAYMENT_UPLOADS = java.util.regex.Pattern.compile(
+            java.util.regex.Pattern.quote(ApiPaths.CREDITOR) + "/payments/?");
+
+    /** Teto da rota pelo caminho decodificado. */
+    static long limitFor(String path) {
+        if (DISPUTE_UPLOADS.matcher(path).matches()) {
+            return MAX_MULTIPART_BYTES;
+        }
+        if (PAYMENT_UPLOADS.matcher(path).matches()) {
+            return MAX_SINGLE_DOCUMENT_BYTES;
+        }
+        return SLACK_BYTES;
+    }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -43,10 +63,13 @@ class CreditorRequestSizeFilter extends OncePerRequestFilter {
                     "Envio de arquivos sem o tamanho informado. Tente de novo.");
             return;
         }
-        if (length > MAX_MULTIPART_BYTES) {
-            reject(response, HttpStatus.PAYLOAD_TOO_LARGE, "request.too_large",
-                    "Envio grande demais: no máximo %d documentos de até 10 MB cada."
-                            .formatted(CreditorDisputeController.MAX_DOCUMENTS));
+        long limit = limitFor(UrlPathHelper.defaultInstance.getPathWithinApplication(request));
+        if (length > limit) {
+            reject(response, HttpStatus.PAYLOAD_TOO_LARGE, "request.too_large", limit == MAX_MULTIPART_BYTES
+                    ? "Envio grande demais: no máximo %d documentos de até 10 MB cada."
+                    .formatted(CreditorDisputeController.MAX_DOCUMENTS)
+                    : limit == MAX_SINGLE_DOCUMENT_BYTES ? "Envio grande demais: o documento pode ter até 10 MB."
+                    : "Envio grande demais para esta operação.");
             return;
         }
         chain.doFilter(request, response);

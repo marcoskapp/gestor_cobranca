@@ -19,3 +19,4 @@ Cada decisão estrutural fica registrada com contexto, decisão e consequências
 | [0013](0013-settlement-le-referencia-do-titulo-pelo-debt.md) | O settlement lê a referência de exibição do título pelo debt (`debt :: references`), só para o arquivo de baixas e a ficha do demonstrativo do portal do credor | Aceita |
 | [0014](0014-base-aberta-do-cnpj-em-tabela-global-de-referencia.md) | Base aberta do CNPJ em tabela global de referência, minimizada, no módulo `companyregistry` (qualificação do devedor PJ, F2) | Aceita |
 | [0015](0015-forma-canonica-do-documento-cnpj-alfanumerico.md) | Forma canônica do documento (CPF e CNPJ alfanumérico, maiúsculas antes do DV e do HMAC) e detector único de documento em texto | Aceita |
+| [0016](0016-modulo-creditorrequest-para-mensagens-do-credor.md) | Módulo `creditorrequest` para as mensagens do credor (fase C2), com o collection exposto só por `collection :: requests` | Aceita |

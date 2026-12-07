@@ -46,7 +46,7 @@ export const INDICATOR_MAX_ITEMS = 6;
           }
           @case ('ready') {
             @for (item of items(); track item.type) {
-              <a ngbDropdownItem role="menuitem" class="pwind__item" [routerLink]="item.route" [queryParams]="params(item)">
+              <a ngbDropdownItem role="menuitem" class="pwind__item" [routerLink]="item.route" [queryParams]="params(item)" [fragment]="item.fragment ?? undefined">
                 <app-pending-work-item [item]="item" />
               </a>
             } @empty {

@@ -1017,7 +1017,7 @@ export const TOURS: readonly TourDefinition[] = [
   },
   {
     id: 'collection.dispute',
-    version: 5,
+    version: 6,
     title: 'Contestação',
     summary: 'Do pedido ao credor à resposta ao devedor, sem perder o prazo.',
     steps: [
@@ -1029,8 +1029,16 @@ export const TOURS: readonly TourDefinition[] = [
         title: 'Canal com o credor',
         body: 'Pedidos por modelo, lembretes automáticos e as respostas do credor. A resposta por e-mail chega "a confirmar": confirme a posição ou descarte com motivo.',
       },
-      { anchor: 'dispute-resolution', title: 'Ajuste no título', body: 'Procedente sugere o ajuste. Use o atalho para o fluxo do título ou dispense com motivo.' },
-      { anchor: 'dispute-notify', title: 'Resposta ao devedor', body: 'Texto pelo modelo do resultado, por e-mail ou WhatsApp, respeitando descadastro, restrições e horário.' },
+      {
+        anchor: 'dispute-creditor-messages',
+        title: 'Mensagens do credor',
+        body: 'O que o credor escreve pelo portal. Responda só com texto e junte o documento como evidência quando servir.',
+      },
+      {
+        anchor: 'dispute-resolution',
+        title: 'Desfecho',
+        body: 'Procedente sugere o ajuste no título. A resposta ao devedor sai pelo modelo, respeitando descadastro, restrições e horário.',
+      },
     ],
   },
   {

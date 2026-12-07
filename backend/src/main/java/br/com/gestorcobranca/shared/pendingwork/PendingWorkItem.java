@@ -17,14 +17,17 @@ import java.util.regex.Pattern;
  * @param count       contagens, item mais antigo e prazo mais próximo
  * @param route       rota do frontend (começa com {@code /}); com um único item, a do próprio item
  * @param queryParams filtro da tela de destino na query string (apenas códigos e ids, nunca dado pessoal)
+ * @param fragment    âncora da seção na tela de destino (opcional; minúsculas com hífen), ex.: a seção das
+ *                    mensagens do credor na contestação
  */
 public record PendingWorkItem(String type, String label, String hint, PendingWorkCount count, String route,
-                              Map<String, String> queryParams) {
+                              Map<String, String> queryParams, String fragment) {
 
     private static final Pattern TYPE = Pattern.compile("[a-z]+(\\.[a-z_]+)+");
     /** Nome do parâmetro da lista de destino: minúsculas com hífen entre palavras (`resposta-pendente`), até 31 caracteres. */
     private static final Pattern PARAM = Pattern.compile("(?=.{1,31}$)[a-z][a-zA-Z]*(-[a-z][a-zA-Z]*)*");
     private static final Pattern VALUE = Pattern.compile("[A-Za-z0-9_,:-]{1,80}");
+    private static final Pattern FRAGMENT = Pattern.compile("[a-z][a-z0-9-]{0,39}");
 
     public PendingWorkItem {
         Objects.requireNonNull(type, "type");
@@ -47,6 +50,14 @@ public record PendingWorkItem(String type, String label, String hint, PendingWor
             });
         }
         queryParams = Collections.unmodifiableMap(copy);
+        if (fragment != null && !FRAGMENT.matcher(fragment).matches()) {
+            throw new IllegalArgumentException("Âncora de destino inválida: " + fragment);
+        }
+    }
+
+    public PendingWorkItem(String type, String label, String hint, PendingWorkCount count, String route,
+                           Map<String, String> queryParams) {
+        this(type, label, hint, count, route, queryParams, null);
     }
 
     public PendingWorkSeverity severity() {
@@ -67,6 +78,7 @@ public record PendingWorkItem(String type, String label, String hint, PendingWor
         private String route;
         private final Map<String, String> params = new LinkedHashMap<>();
         private Function<UUID, String> single;
+        private String singleFragment;
 
         private Builder(String type, String label, PendingWorkCount count) {
             this.type = type;
@@ -97,9 +109,16 @@ public record PendingWorkItem(String type, String label, String hint, PendingWor
             return this;
         }
 
+        /** Âncora da seção na tela do item único (ex.: {@code mensagens-do-credor}). */
+        public Builder singleFragment(String fragment) {
+            this.singleFragment = fragment;
+            return this;
+        }
+
         public PendingWorkItem build() {
             if (single != null && count.singleId() != null) {
-                return new PendingWorkItem(type, label, hint, count, single.apply(count.singleId()), Map.of());
+                return new PendingWorkItem(type, label, hint, count, single.apply(count.singleId()), Map.of(),
+                        singleFragment);
             }
             return new PendingWorkItem(type, label, hint, count, route, params);
         }

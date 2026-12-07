@@ -270,6 +270,23 @@ Pedido e decisões do responsável de 02/12/2026; requisitos RS-125..141; decis�
 Pendências: paridade na assessoria (D1) e na API pública (D2); correção monetária separada dos encargos (C4); trocar
 a leitura síncrona da conciliação do `SettlementStatementCalculator` pela `settlement.payment_reconciliation`.
 
+## 3j. Mensagens do credor na contestação (fase C2, 07/12/2026)
+
+A pessoa do credor escreve à assessoria numa contestação que vê (regra 1423) e que está aberta, com até 5 documentos.
+O dono é o módulo `creditorrequest` ([creditorrequest.md](creditorrequest.md), ADR 0016, decisões 1885–1897 e 1901); o portal
+só declara `creditorrequest :: creditor` e serve os endpoints, com records próprios e sem `creditorId`.
+
+| Peça | Onde | O quê |
+| --- | --- | --- |
+| Porta | `CreditorDisputeMessagesUseCases` (`creditorportal`) → `creditorrequest.application.port.in.creditor.CreditorRequestUseCases` | Só o ator `CREDITOR`; credor do ator; outro credor → 404 com `SCOPE_DENIED`; sem pedido → o mesmo 404 |
+| Conversa | `GET /api/creditor/v1/disputes/{id}/messages` (`CREDITOR_PORTAL_OVERVIEW`) | `readOnly`, `awaitingAgency`, `agencyDueOn`, `agencyOverdue`, mensagens (autor `YOU`/`TEAM`/`AGENCY`, nunca o nome de quem respondeu na assessoria) e documentos com situação; limite de leitura `dispute_messages`; `no-store` |
+| Envio | `POST /disputes/{id}/messages` (multipart `message` + `files`; `CREDITOR_DISPUTE_RESPOND`) | `@PreAuthorize` antes do limitador `dispute_message` (10/min); `Idempotency-Key` obrigatória (400 sem); texto até 4.000; até 5 documentos (6 → 422 `creditor_request.too_many_documents`); tetos diários → 429 `creditor_request.daily_limit` com `Retry-After`; encerrada → 409 |
+| Download | `GET /disputes/{id}/messages/documents/{documentId}/content` | Só documento `AVAILABLE` da conversa do credor (cadeia documento → mensagem → conversa → contestação → credor; qualquer quebra → 404); limite `dispute_message_download`; `X-Content-SHA256`; `FILE_DOWNLOADED` `origin=creditor_portal` |
+| Tamanho | `CreditorRequestSizeFilter`, `application.yml` | Teto por rota (mensagens e respostas: 5 × 10 MB + 1 MiB) e `max-part-count: 20` (decisão 1894) |
+| Minha atividade | `CreditorActivityCatalog` | `DISPUTE_MESSAGE_SENT` ("Enviou mensagem à assessoria numa contestação"); respostas da assessoria e eventos do sistema ficam fora |
+| Tela | `creditor-dispute-messages.ts` na ficha (`creditor-dispute-detail.ts`) | Conversa, "A assessoria responde até", compositor só com a permissão, só leitura depois do encerramento, download com conferência estrita do código de integridade |
+| Testes | `CreditorDisputeMessagesIT`, `CreditorRequestRulesTest`, `CreditorRequestSizeFilterTest`, snapshot `contracts/creditor-portal/dispute-messages.txt`, `creditor-dispute-messages.spec.ts`, `creditor-dispute-detail.spec.ts` | |
+
 ## 4. Requisitos de segurança (checklist das próximas fatias)
 
 Da avaliação preventiva (RS-xx). Crítica ou Alta confirmada bloqueia o commit da fatia.

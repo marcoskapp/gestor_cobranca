@@ -65,4 +65,24 @@ class PendingWorkItemTest {
                     .as(bad).isInstanceOf(IllegalArgumentException.class);
         }
     }
+
+    @Test
+    void fragmentOnlyOnTheSingleItemAndOnlyAsAStableAnchor() {
+        UUID id = UUID.randomUUID();
+        PendingWorkItem one = PendingWorkItem.of("creditorrequest.dispute_messages", "Mensagens",
+                        new PendingWorkCount(1, 0, 0, T, null, id))
+                .route("/cobranca/mensagens-dos-credores").singleRoute(x -> "/cobranca/contestacoes/" + x)
+                .singleFragment("mensagens-do-credor").build();
+        assertThat(one.route()).isEqualTo("/cobranca/contestacoes/" + id);
+        assertThat(one.fragment()).isEqualTo("mensagens-do-credor");
+        PendingWorkItem many = PendingWorkItem.of("creditorrequest.dispute_messages", "Mensagens", PendingWorkCount.of(2, T))
+                .route("/cobranca/mensagens-dos-credores").singleRoute(x -> "/cobranca/contestacoes/" + x)
+                .singleFragment("mensagens-do-credor").build();
+        assertThat(many.fragment()).isNull();
+        for (String bad : new String[] {"Mensagens", "#x", "a b", "x".repeat(41), "1a"}) {
+            assertThatThrownBy(() -> PendingWorkItem.of("payment.review", "x", new PendingWorkCount(1, 0, 0, T, null, id))
+                    .route("/a").singleRoute(x -> "/a/" + x).singleFragment(bad).build())
+                    .as(bad).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
 }

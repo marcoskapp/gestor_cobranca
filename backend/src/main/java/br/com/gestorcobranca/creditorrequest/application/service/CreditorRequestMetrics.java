@@ -1,0 +1,43 @@
+package br.com.gestorcobranca.creditorrequest.application.service;
+
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+
+/**
+ * Métricas técnicas do módulo (docs/tecnico/logs-e-metricas.md): só direção, contexto, veredito e qual teto — nunca
+ * assessoria, credor, pessoa, contestação ou texto (RS-93).
+ */
+@Component
+class CreditorRequestMetrics {
+
+    private final MeterRegistry registry;
+
+    CreditorRequestMetrics(MeterRegistry registry) {
+        this.registry = registry;
+    }
+
+    /** @param direction from_creditor ou to_creditor */
+    void message(String direction, String context) {
+        registry.counter("creditor_requests.messages", "direction", direction, "context", context).increment();
+    }
+
+    /** @param verdict clean, not_scanned, infected, unavailable ou failed */
+    void documentScan(String engine, String verdict) {
+        registry.counter("creditor_requests.documents", "engine", engine, "verdict", verdict).increment();
+    }
+
+    void documentScanDuration(String engine, Duration duration) {
+        registry.timer("creditor_requests.documents.scan.duration", "engine", engine).record(duration);
+    }
+
+    void documentAttached() {
+        registry.counter("creditor_requests.documents.attached").increment();
+    }
+
+    /** @param limit qual teto diário recusou o envio */
+    void dailyLimit(String limit) {
+        registry.counter("creditor_requests.daily_limit.rejected", "limit", limit).increment();
+    }
+}

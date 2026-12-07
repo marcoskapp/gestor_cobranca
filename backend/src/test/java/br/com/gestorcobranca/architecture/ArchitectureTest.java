@@ -146,13 +146,87 @@ class ArchitectureTest {
                 .map(p -> p.substring(ROOT.length() + 1, p.indexOf('.', ROOT.length() + 1)))
                 .collect(java.util.stream.Collectors.toSet());
         org.assertj.core.api.Assertions.assertThat(owners)
-                .containsExactlyInAnyOrder("identity", "settlement", "collection", "payment", "analytics");
+                .containsExactlyInAnyOrder("identity", "settlement", "collection", "payment", "analytics", "creditorrequest");
         for (String owner : owners) {
             noClasses().that().resideOutsideOfPackages(ROOT + ".creditorportal..", ROOT + "." + owner + "..")
                     .should().dependOnClassesThat().resideInAPackage(ROOT + "." + owner + ".application.port.in.creditor..")
                     .because("as portas do credor tiram o credor do ator e só servem ao portal do credor (ADR 0011)")
                     .check(classes);
         }
+    }
+
+    /**
+     * O contexto de mensagens da contestação ({@code collection :: requests}, ADR 0016) só serve ao módulo de mensagens
+     * do credor: entrega a conversa já com a regra de acesso da contestação e a juntada de documento como evidência.
+     */
+    @Test
+    void onlyCreditorRequestUsesDisputeRequestContexts() {
+        noClasses().that().resideOutsideOfPackages(ROOT + ".collection..", ROOT + ".creditorrequest..")
+                .should().dependOnClassesThat().resideInAPackage(ROOT + ".collection.application.port.in.requests..")
+                .because("o contexto de mensagens da contestação só serve ao creditorrequest (ADR 0016)")
+                .check(classes);
+    }
+
+    /**
+     * O {@code creditorrequest} nunca serve a API do portal do credor: os endpoints do credor ficam só no
+     * {@code creditorportal.web} (lista de campos permitidos e limites do portal, ADR 0011/0016).
+     */
+    @Test
+    void creditorRequestNeverServesTheCreditorApi() {
+        java.util.List<String> offenders = new java.util.ArrayList<>();
+        for (JavaClass c : classes) {
+            if (!c.getPackageName().startsWith(ROOT + ".creditorrequest")) {
+                continue;
+            }
+            Class<?> type = c.reflect();
+            // caminho efetivo = prefixo da classe + caminho do método (um "/api" na classe e "/creditor/..." no
+            // método também conta) (AQ-06)
+            java.util.List<String> prefixes = paths(type);
+            if (prefixes.isEmpty()) {
+                prefixes = java.util.List.of("");
+            }
+            for (String prefix : prefixes) {
+                if (prefix.startsWith(br.com.gestorcobranca.shared.web.ApiPaths.CREDITOR)) {
+                    offenders.add(c.getName() + " " + prefix);
+                }
+                for (java.lang.reflect.Method method : type.getDeclaredMethods()) {
+                    for (String path : paths(method)) {
+                        String full = (prefix + "/" + path).replaceAll("/{2,}", "/");
+                        if (full.startsWith(br.com.gestorcobranca.shared.web.ApiPaths.CREDITOR)) {
+                            offenders.add(c.getName() + "#" + method.getName() + " " + full);
+                        }
+                    }
+                }
+            }
+        }
+        org.assertj.core.api.Assertions.assertThat(offenders)
+                .as("o creditorrequest nunca expõe /api/creditor (ADR 0016)").isEmpty();
+    }
+
+    private static java.util.List<String> paths(java.lang.reflect.AnnotatedElement element) {
+        org.springframework.web.bind.annotation.RequestMapping mapping = org.springframework.core.annotation
+                .AnnotatedElementUtils.findMergedAnnotation(element,
+                        org.springframework.web.bind.annotation.RequestMapping.class);
+        if (mapping == null) {
+            return java.util.List.of();
+        }
+        // ApiPaths.CREDITOR é constante: o compilador grava o valor na anotação
+        java.util.List<String> all = java.util.stream.Stream.concat(java.util.Arrays.stream(mapping.path()),
+                java.util.Arrays.stream(mapping.value())).distinct().toList();
+        return all.isEmpty() ? java.util.List.of("") : all;
+    }
+
+    /**
+     * R-27: os caminhos de IA (assistente, chat de suporte, {@code shared.ai} e o caminho de IA da importação) nunca
+     * dependem das mensagens do credor — o texto do credor não vira contexto de modelo sem decisão (ADR 0016).
+     */
+    @Test
+    void aiPathsNeverDependOnCreditorRequests() {
+        noClasses().that().resideInAnyPackage(ROOT + ".assistant..", ROOT + ".helpdesk..", ROOT + ".shared.ai..",
+                        ROOT + ".ingestion..")
+                .should().dependOnClassesThat().resideInAPackage(ROOT + ".creditorrequest..")
+                .because("o texto do credor não entra em contexto de IA (R-27, ADR 0016)")
+                .check(classes);
     }
 
     /**

@@ -35,10 +35,11 @@ public interface PendingWorkUseCases {
      * @param nextDueDate prazo mais próximo (inclusive vencido), quando a pendência tem prazo
      * @param route       rota do frontend; com um único item, a do próprio item
      * @param queryParams filtro da tela de destino
+     * @param fragment    âncora da seção na tela de destino (nula = topo)
      */
     record ItemView(String type, String source, String area, String label, String hint, long count, long overdue,
                     long dueToday, String severity, Instant oldestAt, LocalDate nextDueDate, String route,
-                    Map<String, String> queryParams) {
+                    Map<String, String> queryParams, String fragment) {
     }
 
     /** @param reason TIMEOUT, ERROR ou BUSY (executor saturado) */

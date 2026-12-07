@@ -101,7 +101,7 @@ locals {
 # contagens. Alarmes de métrica única (filtros do log de acesso) entram como a própria métrica, no período do alarme.
 # Após o apply, o provider devolve expression "" e metric vazio onde o plano tem null: os filtros cobrem os dois, e as
 # consultas são percorridas por id (ordem de chave), não pela ordem do conjunto metric_query, que muda com o conteúdo.
-# Dimensões só application/env e as técnicas (fonte, operação, eventType): nunca assessoria, credor ou pessoa (RS-93).
+# Dimensões só application/env e as técnicas (fonte, operação, teto, eventType): nunca assessoria, credor ou pessoa (RS-93).
 locals {
   window_label = { 300 = "5 min", 900 = "15 min", 3600 = "1 h" }
 
@@ -109,6 +109,7 @@ locals {
     creditor_portal = [
       aws_cloudwatch_metric_alarm.creditor_home_sources_unavailable,
       aws_cloudwatch_metric_alarm.creditor_rate_limited,
+      aws_cloudwatch_metric_alarm.creditor_daily_limit,
     ]
     compliance = [aws_cloudwatch_metric_alarm.erased_subject_returns_refused]
   }

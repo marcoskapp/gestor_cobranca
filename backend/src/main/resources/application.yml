@@ -105,6 +105,11 @@ server:
       tracking-modes: []
   tomcat:
     max-swallow-size: 105MB
+    # Teto de partes e do cabeçalho de cada parte do multipart (decisão 1894): o maior envio legítimo é a resposta
+    # interna do credor registrada pela assessoria (1 parte JSON + até 20 evidências); com folga, 25. Acima disso o
+    # Tomcat recusa antes de gravar qualquer parte em disco. O portal do credor limita a 5 documentos no caso de uso.
+    max-part-count: 25
+    max-part-header-size: 1KB
     mbeanregistry:
       enabled: true
 

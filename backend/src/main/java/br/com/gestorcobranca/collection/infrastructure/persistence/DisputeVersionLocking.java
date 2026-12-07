@@ -6,4 +6,6 @@ import br.com.gestorcobranca.collection.domain.model.Dispute;
 interface DisputeVersionLocking {
 
     void forceVersionIncrement(Dispute dispute);
+
+    void lockForShare(Dispute dispute);
 }

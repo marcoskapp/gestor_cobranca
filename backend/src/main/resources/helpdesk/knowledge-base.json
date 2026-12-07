@@ -1,6 +1,6 @@
 {
  "generatedBy": "frontend/scripts/export-knowledge-base.mjs",
- "contentVersion": "b3f8e756791d1bdc",
+ "contentVersion": "8eab77eb1588133a",
  "schemaVersion": 2,
  "profiles": {
   "TODOS": "Todos os usuários",
@@ -1947,7 +1947,7 @@
    "objective": "Trabalhe a contestação do pedido ao credor até a resposta ao devedor, sem perder o prazo.",
    "purpose": [
     "Três prazos: o interno da equipe, o de resposta ao devedor e o pedido ao credor. O prazo do devedor nunca é pausado enquanto se aguarda o credor.",
-    "\"Solicitar ao credor\" envia um e-mail formal pelo modelo do tipo, editável, aos contatos de contestação do credor. As evidências vão por link de acesso restrito com validade; lembrete e cobrança do retorno são automáticos. A resposta do credor é registrada aqui, chega pela integração dele ou vem da própria pessoa do credor pelo portal do credor (com os documentos em verificação de segurança); em nenhum caso a resposta encerra a contestação. Com a leitura de e-mail ligada, a resposta por e-mail aparece \"a confirmar\", em texto puro e com os anexos verificados: confirme a posição do credor ou descarte com motivo; o que falha nas verificações vai para a quarentena da gestão.",
+    "\"Solicitar ao credor\" envia um e-mail formal pelo modelo do tipo, editável, aos contatos de contestação do credor. As evidências vão por link de acesso restrito com validade; lembrete e cobrança do retorno são automáticos. A resposta do credor é registrada aqui, chega pela integração dele ou vem da própria pessoa do credor pelo portal do credor (com os documentos em verificação de segurança); em nenhum caso a resposta encerra a contestação. Com a leitura de e-mail ligada, a resposta por e-mail aparece \"a confirmar\", em texto puro e com os anexos verificados: confirme a posição do credor ou descarte com motivo; o que falha nas verificações vai para a quarentena da gestão. Em \"Mensagens do credor\", a pessoa do credor também pode escrever pelo portal a qualquer momento da contestação, com até 5 documentos; a assessoria responde em até 2 dias úteis (é um lembrete de prazo, não um bloqueio), só com texto, sem copiar o relato do devedor. Abrir as mensagens fica registrado. \"Juntar como evidência\" leva um documento já verificado às evidências, com o mesmo código de integridade; a juntada não se desfaz. Se os dados do devedor forem anonimizados, os documentos saem da conversa (o juntado continua nas evidências, com o selo \"do credor, por mensagem no portal\"). Com a contestação encerrada, a conversa fica só para leitura.",
     "Procedente sugere um ajuste no título, pendente até ser feito pelo fluxo do título ou do pagamento, ou dispensado com motivo. A resposta ao devedor sai por e-mail ou WhatsApp como comunicação de serviço: descadastro, restrições e horário continuam valendo. Produto ou serviço com problema (por exemplo, a empresa diz que precisa devolver a mercadoria): registre o que o devedor pede (devolver, trocar, consertar ou abatimento), a nota fiscal, quando recebeu e o valor afetado. Esses dados vão no pedido ao credor; o relato do devedor fica na descrição e nunca vai ao credor. A resposta do credor pode trazer o desfecho comercial (aceitou a devolução, com prazo; troca ou conserto; abatimento, com o valor; cancelamento sem devolução; ou recusa). O desfecho não resolve a contestação: a decisão continua com o analista, e o cancelamento ou ajuste do título segue o fluxo de sempre, com o motivo padronizado. O selo \"Reincidente\" aparece quando a mesma empresa (inclusive filial, pela raiz do CNPJ) teve uma contestação de produto julgada improcedente no mesmo credor nos últimos 90 dias. É só um alerta: o selo aparece na ficha e na lista, e a contestação aberta entra no filtro \"Sem responsável, vencidas, reincidentes ou devolução vencida\". Não bloqueia nada. Quando o credor aceita a devolução, use \"Aguardar devolução\": o prazo já vem com a data que o credor informou (ou 15 dias), até 90 dias. A cobrança continua parada; se o prazo vencer, a ficha mostra \"Prazo vencido\" e a contestação entra no mesmo filtro da supervisão. Nada é retomado sozinho: em \"Registrar devolução\" você diz se o produto voltou (com a data) ou não, e só então resolve a contestação, procedente para cancelar ou ajustar o título ou improcedente para retomar a cobrança. Se o devedor desistir enquanto você aguarda, a espera é encerrada. O credor também pode informar pelo portal que recebeu (ou, depois do prazo, que não recebeu) o produto: a informação aparece no bloco da devolução e vira pendência (\"Recebimentos de produto informados pelo credor a confirmar\", filtro \"Recebimento do credor a confirmar\" e selo \"Recebimento a confirmar\" na lista), sem mudar nada sozinha; enquanto ela estiver aberta, \"Confirmar recebimento\" é a ação principal. \"Confirmar recebimento\" encerra a espera com a data que o credor informou e registra a origem (\"informado pelo credor no portal, confirmado por\" você); \"Não confirmar\" pede um motivo curto, que o credor vê no portal. Se você prorrogar o prazo ou registrar a devolução direto, a informação aberta do credor deixa de valer (os dois diálogos avisam, e \"Registrar devolução\" já vem com o que o credor informou). Quando o credor autoriza abatimento (ou só parte da compra é devolvida), o atalho \"Corrigir valor\" abre a correção com o principal já reduzido. Acima do seu limite, a correção vai para outra pessoa aprovar, que vê o que o credor autorizou; se a contestação for julgada improcedente ou retirada antes disso, a aprovação é recusada."
    ],
    "profiles": [
@@ -1986,6 +1986,49 @@
    "path": "/cobranca/contestacoes/:id",
    "access": {
     "kind": "CONTEXT",
+    "permissions": [
+     "DISPUTE_MANAGE",
+     "DISPUTE_WORK"
+    ]
+   }
+  },
+  {
+   "id": "collection.creditor-requests",
+   "module": "cobranca",
+   "title": "Mensagens dos credores",
+   "objective": "Veja as mensagens que os credores enviaram pelo portal nas contestações e responda dentro do prazo.",
+   "purpose": [
+    "Cada linha é a conversa de uma contestação: quando o credor escreveu por último, até quando a assessoria responde e a situação (sem resposta, respondida ou encerrada). O texto das mensagens nunca aparece aqui: ele fica na contestação, onde a abertura é registrada.",
+    "O link de cada linha abre a contestação direto no bloco \"Mensagens do credor\". Responda e junte documentos ali. \"Minhas pendências\" mostra as mensagens sem resposta das contestações sob sua responsabilidade (a gestão vê todas)."
+   ],
+   "profiles": [
+    "OPERADOR",
+    "SUPERVISOR",
+    "GESTOR"
+   ],
+   "inputs": [
+    "Mensagens que as pessoas dos credores enviam pelo portal do credor nas contestações."
+   ],
+   "outputs": [
+    "Contestação aberta para responder ao credor ou juntar o documento como evidência."
+   ],
+   "related": [
+    {
+     "screen": "collection.dispute",
+     "why": "Responder ao credor na contestação."
+    },
+    {
+     "screen": "collection.disputes",
+     "why": "Fila de contestações."
+    }
+   ],
+   "terms": [
+    "contestacao",
+    "portal-do-credor"
+   ],
+   "path": "/cobranca/mensagens-dos-credores",
+   "access": {
+    "kind": "MENU",
     "permissions": [
      "DISPUTE_MANAGE",
      "DISPUTE_WORK"
@@ -7069,7 +7112,8 @@
    "objective": "Ler o pedido da assessoria, baixar os documentos e responder com a posição do credor.",
    "purpose": [
     "A resposta leva a posição (confirma a dívida, o devedor tem razão, em parte, ou só informação), um resumo e até 5 documentos, que passam pela verificação de segurança antes de chegar à assessoria.",
-    "Na contestação de produto ou serviço, a ficha mostra o que o devedor pede e os dados da compra (nota fiscal, recebimento e valor afetado). Na resposta, diga o que você decide: aceitar a devolução (com prazo, se quiser), trocar ou consertar, dar abatimento (com o valor), cancelar sem devolução ou recusar. As opções seguem a posição escolhida; a assessoria confirma com o devedor e nada é cancelado automaticamente. Depois de aceitar a devolução, a ficha mostra até quando a assessoria aguarda o produto e se a devolução foi confirmada. Quando o produto chegar, use \"Informar recebimento\" no bloco \"Devolução\" (perfis Gestão de recuperação e Jurídico): diga que recebeu e em que dia (hoje já vem preenchido; a data não pode ser anterior ao início da espera) e, se quiser, uma observação curta. \"Não recebi\" fica disponível depois do prazo da devolução. A informação não muda nada sozinha: a assessoria confere e confirma. Se ela não confirmar, a ficha mostra o motivo e você pode informar de novo; se a assessoria mudar o prazo, a informação deixa de valer e a ficha pede que você informe de novo; uma nova informação substitui a anterior ainda não confirmada."
+    "Na contestação de produto ou serviço, a ficha mostra o que o devedor pede e os dados da compra (nota fiscal, recebimento e valor afetado). Na resposta, diga o que você decide: aceitar a devolução (com prazo, se quiser), trocar ou consertar, dar abatimento (com o valor), cancelar sem devolução ou recusar. As opções seguem a posição escolhida; a assessoria confirma com o devedor e nada é cancelado automaticamente. Depois de aceitar a devolução, a ficha mostra até quando a assessoria aguarda o produto e se a devolução foi confirmada. Quando o produto chegar, use \"Informar recebimento\" no bloco \"Devolução\" (perfis Gestão de recuperação e Jurídico): diga que recebeu e em que dia (hoje já vem preenchido; a data não pode ser anterior ao início da espera) e, se quiser, uma observação curta. \"Não recebi\" fica disponível depois do prazo da devolução. A informação não muda nada sozinha: a assessoria confere e confirma. Se ela não confirmar, a ficha mostra o motivo e você pode informar de novo; se a assessoria mudar o prazo, a informação deixa de valer e a ficha pede que você informe de novo; uma nova informação substitui a anterior ainda não confirmada.",
+    "Em \"Mensagens à assessoria\", escreva à assessoria a qualquer momento enquanto a contestação estiver aberta (perfis Gestão de recuperação e Jurídico), com até 5 documentos em PDF ou imagem, de até 10 MB cada; os documentos passam pela verificação de segurança antes de chegar à assessoria. A ficha mostra até quando a assessoria responde. Há um limite de mensagens por dia. Encerrada a contestação, a conversa fica só para leitura. Para responder a um pedido formal da assessoria, continue usando \"Responder\"."
    ],
    "profiles": [
     "CREDOR"

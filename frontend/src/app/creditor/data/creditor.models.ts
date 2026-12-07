@@ -269,7 +269,8 @@ export type CreditorActivityAction =
   | 'MFA_ENROLLED'
   | 'FILE_DOWNLOADED'
   | 'FILE_EXPORTED'
-  | 'DISPUTE_RETURN_REPORTED';
+  | 'DISPUTE_RETURN_REPORTED'
+  | 'DISPUTE_MESSAGE_SENT';
 export type CreditorActivityReference = 'STATEMENT' | 'DISPUTE' | 'PAYMENT' | 'STATEMENT_FILE' | 'DISPUTE_DOCUMENT';
 
 export interface CreditorActivityItem {
@@ -318,6 +319,45 @@ export interface CreditorDisputeTitle {
   installmentNumber: number | null;
   dueDate: string | null;
   openBalance: number | null;
+}
+
+/** Quem escreveu a mensagem: você, outra pessoa do seu time ou a assessoria (sempre sem nome). */
+export type CreditorMessageAuthor = 'YOU' | 'TEAM' | 'AGENCY';
+/** Situação do documento anexado a uma mensagem. */
+export type CreditorMessageDocumentStatus = 'IN_VERIFICATION' | 'AVAILABLE' | 'REJECTED' | 'UNAVAILABLE';
+
+export interface CreditorMessageDocument {
+  id: string;
+  fileName: string | null;
+  size: number;
+  status: CreditorMessageDocumentStatus;
+  /** Liberado sem verificação de malware (destacar). */
+  notScanned: boolean;
+  /** Só quando disponível. */
+  sha256: string | null;
+}
+
+export interface CreditorDisputeMessage {
+  id: string;
+  sequenceNumber: number;
+  /** TEXT ou o registro do pedido formal da assessoria. */
+  kind: 'TEXT' | 'FORMAL_REQUEST_SENT';
+  author: CreditorMessageAuthor;
+  sentAt: string;
+  /** Nulo no registro do pedido formal e depois da anonimização. */
+  text: string | null;
+  documents: CreditorMessageDocument[];
+}
+
+/** Mensagens da contestação com a assessoria (fase C2). */
+export interface CreditorDisputeMessages {
+  /** A contestação foi encerrada: só leitura. */
+  readOnly: boolean;
+  awaitingAgency: boolean;
+  /** "A assessoria responde até" (nulo se não aguarda). */
+  agencyDueOn: string | null;
+  agencyOverdue: boolean;
+  messages: CreditorDisputeMessage[];
 }
 
 export interface CreditorDisputeDocument {

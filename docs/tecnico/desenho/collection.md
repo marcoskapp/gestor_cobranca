@@ -432,6 +432,27 @@ ajustar o gatilho `dispute_return_report_guard`, que hoje impede mudar o conteú
 ação primária; "Registrar devolução" (pré-preenchido com o que o credor informou) e "Prorrogar prazo" avisam que a
 informação deixa de valer (decisão 1883).
 
+### 7.9 Mensagens do credor na contestação (fase C2 — `collection :: requests`, `V0617`, decisões 1885–1901)
+
+As mensagens que a pessoa do credor escreve pelo portal são do módulo `creditorrequest`
+([creditorrequest.md](creditorrequest.md), ADR 0016); o collection nunca o conhece e expõe só a interface nomeada
+`collection :: requests` (`collection.application.port.in.requests.DisputeRequestContexts`, implementada por
+`DisputeRequestContextsService`), declarada só pelo `creditorrequest` (`ArchitectureTest.onlyCreditorRequestUsesDisputeRequestContexts`).
+
+| Peça | O quê |
+| --- | --- |
+| Contexto | `forCreditorRead`/`forCreditorPost` reaproveitam a regra 1423 do portal (`CreditorDisputeAccess`, extraída de `CreditorDisputeService#load`; `SCOPE_DENIED` para outro credor; `forCreditorPost` trava a contestação com `FOR SHARE` e recusa encerrada com 409); `forAgencyRead`/`forAgencyWork` usam o `DisputeAccess` (trabalhar assume a contestação sem responsável, como toda ação); `openDisputesAssignedToCurrentUser` para a pendência e o filtro "Minhas" |
+| Juntada | `attachCreditorMessageDocument` (SEG-20261205-74): exige quem trabalha, contestação aberta e o teto de evidências; copia o stream para `EVIDENCE` recalculando o SHA-256 (tipo ou hash divergente → 409 `dispute.creditor_document_changed`), refaz o sniff e a checagem de PDF ativo, grava `DisputeEvidence.fromCreditorMessage` com a origem `creditor_message_document_id` (`V0617`, índice único parcial: a juntada repetida devolve a mesma evidência) e audita `dispute.creditor_document_attached`. `EvidenceView.creditorMessageDocumentId` mostra o selo "Documento do credor (mensagem)" |
+| Evento | `DisputeCreditorRequested` (novo, `shared.events.collection`): publicado a cada pedido formal enviado ao credor ("Solicitar ao credor"), sem texto; o `creditorrequest` registra o fato na conversa e a tira da pendência |
+| Anexo da assessoria | SEG-20261205-76 (decisão 1896): `DisputeEvidenceStore#store` identifica o tipo pelo conteúdo (PNG/JPEG declarado como PDF é gravado com o tipo real; outro formato → `dispute.evidence_type_mismatch`) e recusa PDF com conteúdo ativo (422) |
+
+Na juntada, o collection nunca recebe o nome original do arquivo: a chave do armazenamento e `dispute_evidence.file_name`
+usam nome neutro (`documento-do-credor.pdf/png/jpg`; `CreditorMessageDocument` não tem nome), a tela mostra a origem
+pelo selo "do credor, por mensagem no portal", e a versão da contestação sobe (`forceVersionIncrement`; decisão 1899,
+SEG-20261205-78). A anonimização do devedor remove a cópia da conversa no `creditorrequest`; a evidência fica.
+
+Nenhuma mensagem muda a contestação, o título, a cobrança ou o prazo do devedor (decisão 1886; `CreditorDisputeMessagesIT`).
+
 ### 7.1 Responsável, fila e distribuição
 
 Regras de negócio em [negocio/contestacoes.md](../../negocio/contestacoes.md). Colunas `assignee_id`/`assigned_at` em
@@ -673,6 +694,7 @@ ator (RLS + filtro por credor), em consultas indexadas (`JdbcMyDayStore`).
 | `CallbackStatusChanged` (**novo**) | retorno agendado/cumprido/atrasado/cumprido com atraso/cancelado | `assigneeId`, `teamId`, `dueAt`, `toleranceUntil`, `status`, `completedBy` |
 | `PromiseStatusChanged` (**novo**) | promessa registrada/cumprida/quebrada/cancelada/reaberta | `operatorId`, `amount`, `paidAmount`, `dueDate`, `breaksAfter`, `previousStatus`, `status` |
 | `DisputeStatusChanged` | contestação aberta, em análise, resolvida, retirada | `titleIds`, `status`, `blocksCollection` |
+| `DisputeCreditorRequested` (**novo**, 07/12/2026) | pedido formal enviado ao credor (fase C2) | `disputeId`, `creditorId`, `requestId`, `sequenceNumber` — sem texto |
 
 **Score de propensão** (24/10/2026): consome `CaseScoreChanged` do `scoring` (`collection.case-score`): grava `score` e
 `score_calculated_at` (`V0602`; cálculo mais antigo que o aplicado é ignorado) e reavalia só a fila (critério de faixa de

@@ -83,6 +83,16 @@ public class GlobalExceptionHandler {
                 .body(domainProblem(HttpStatus.SERVICE_UNAVAILABLE, e));
     }
 
+    /** Teto de uso esgotado na janela (ex.: limite diário): 429 com {@code Retry-After} até a janela seguinte. */
+    @ExceptionHandler(br.com.gestorcobranca.shared.domain.RetryLaterException.class)
+    org.springframework.http.ResponseEntity<ProblemDetail> limitExceeded(
+            br.com.gestorcobranca.shared.domain.RetryLaterException e) {
+        LOG.atInfo().addKeyValue("error.code", e.code()).log("Teto de uso esgotado: {}", e.getMessage());
+        return org.springframework.http.ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(org.springframework.http.HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfterSeconds()))
+                .body(domainProblem(HttpStatus.TOO_MANY_REQUESTS, e));
+    }
+
     @ExceptionHandler(br.com.gestorcobranca.shared.domain.PreconditionFailedException.class)
     ProblemDetail preconditionFailed(br.com.gestorcobranca.shared.domain.PreconditionFailedException e) {
         return domainProblem(HttpStatus.PRECONDITION_FAILED, e);

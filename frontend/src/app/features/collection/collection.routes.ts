@@ -14,6 +14,8 @@ export const COLLECTION_PERMISSIONS = {
   settings: [Permission.QUEUE_MANAGE],
   disputes: [Permission.DISPUTE_MANAGE, Permission.DISPUTE_WORK],
   disputeConfig: [Permission.DISPUTE_MANAGE],
+  /** "Mensagens dos credores" (fase C2, módulo creditorrequest): os mesmos perfis das contestações. */
+  creditorRequests: [Permission.DISPUTE_MANAGE, Permission.DISPUTE_WORK],
 } as const;
 
 const station = () => import('./station/collection-station').then((m) => m.CollectionStation);
@@ -111,6 +113,13 @@ export const COLLECTION_ROUTES: Routes = [
     canActivate: [permissionGuard],
     data: { permissions: COLLECTION_PERMISSIONS.disputeConfig },
     loadComponent: () => import('./disputes/dispute-config').then((m) => m.DisputeConfigPage),
+  },
+  {
+    path: 'mensagens-dos-credores',
+    title: 'Mensagens dos credores',
+    canActivate: [permissionGuard],
+    data: { permissions: COLLECTION_PERMISSIONS.creditorRequests },
+    loadComponent: () => import('../creditor-requests/creditor-requests-page').then((m) => m.CreditorRequestsPage),
   },
   {
     path: 'contestacoes/:id',

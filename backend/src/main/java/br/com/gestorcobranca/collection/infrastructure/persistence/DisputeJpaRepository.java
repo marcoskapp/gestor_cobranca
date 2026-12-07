@@ -210,6 +210,19 @@ interface DisputeJpaRepository extends JpaRepository<Dispute, UUID>, JpaSpecific
     List<UUID> openAssigneeIdsIn(Collection<UUID> creditorIds);
 
     @Override
+    default java.util.Set<UUID> findOpenIdsByAssignee(UUID assigneeId) {
+        return assigneeId == null ? java.util.Set.of() : java.util.Set.copyOf(openIdsByAssignee(assigneeId));
+    }
+
+    @Query("""
+            select d.id from Dispute d
+             where d.assigneeId = :assigneeId
+               and d.status in (br.com.gestorcobranca.collection.domain.model.DisputeStatus.OPEN,
+                                br.com.gestorcobranca.collection.domain.model.DisputeStatus.UNDER_REVIEW)
+            """)
+    List<UUID> openIdsByAssignee(UUID assigneeId);
+
+    @Override
     default java.util.Set<UUID> findOpenCreditorIdsByAssignee(UUID assigneeId, java.util.Set<UUID> creditorIds) {
         if (assigneeId == null || (creditorIds != null && creditorIds.isEmpty())) {
             return java.util.Set.of();

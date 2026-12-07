@@ -13,7 +13,7 @@ import { PendingWorkItem } from '../../core/pending-work/pending-work.models';
     <ul class="pwl" [attr.aria-label]="label()">
       @for (item of items(); track item.type) {
         <li>
-          <a class="pwl__card" [class]="'pwl__card--' + item.severity" [routerLink]="item.route" [queryParams]="params(item)">
+          <a class="pwl__card" [class]="'pwl__card--' + item.severity" [routerLink]="item.route" [queryParams]="params(item)" [fragment]="item.fragment ?? undefined">
             <app-pending-work-item [item]="item" [showHint]="true" />
             <app-icon class="pwl__go" name="arrow-right" />
           </a>

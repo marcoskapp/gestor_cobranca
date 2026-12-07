@@ -15,4 +15,7 @@ public interface DisputeEvidenceRepository {
     List<DisputeEvidence> findByDisputeIdOrderByCreatedAtAsc(UUID disputeId);
 
     long countByDisputeId(UUID disputeId);
+
+    /** Evidência já juntada a partir de um documento de mensagem do credor (fase C2; no máximo uma, índice único). */
+    Optional<DisputeEvidence> findByCreditorMessageDocumentId(UUID creditorMessageDocumentId);
 }

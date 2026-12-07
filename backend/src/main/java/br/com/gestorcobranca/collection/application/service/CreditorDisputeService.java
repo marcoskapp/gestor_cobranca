@@ -101,6 +101,7 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
     private final BusinessEventLogger businessEvents;
     private final CollectionMetrics metrics;
     private final BlindIndex blindIndex;
+    private final CreditorDisputeAccess creditorAccess;
 
     CreditorDisputeService(DisputeRepository disputes, DisputeCreditorRequestRepository requests,
                            DisputeCreditorResponseRepository responses, DisputeEvidenceRepository evidences,
@@ -109,7 +110,8 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
                            CurrentActor currentActor, AccessLogger accessLogger, Clock clock,
                            CreditorPortalReadTimeout readTimeout, DisputeReturnReportRepository returnReports,
                            IdempotencyService idempotency, AuditTrail auditTrail, BusinessEventLogger businessEvents,
-                           CollectionMetrics metrics, BlindIndex blindIndex) {
+                           CollectionMetrics metrics, BlindIndex blindIndex, CreditorDisputeAccess creditorAccess) {
+        this.creditorAccess = creditorAccess;
         this.disputes = disputes;
         this.requests = requests;
         this.responses = responses;
@@ -310,23 +312,12 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
     // ------------------------------------------------------------------ apoio
 
     private UUID creditor(Permission permission) {
-        Actor actor = currentActor.get();
-        if (!actor.isCreditor()) {
-            throw accessScope.denyActorType(RESOURCE);
-        }
-        accessScope.requirePermission(permission);
-        return actor.creditorScope().creditorIds().iterator().next();
+        return creditorAccess.creditor(permission);
     }
 
     /** Contestação do credor com ao menos um pedido a ele; outro credor → 404 com {@code SCOPE_DENIED} (RS-06). */
     private Dispute load(UUID disputeId, UUID creditorId) {
-        Dispute d = disputes.findById(disputeId)
-                .orElseThrow(() -> ResourceNotFoundException.of(RESOURCE, disputeId));
-        accessScope.requireVisible(RESOURCE, disputeId, d.getCreditorId());
-        if (!d.getCreditorId().equals(creditorId) || requests.countByDisputeId(d.getId()) == 0) {
-            throw ResourceNotFoundException.of(RESOURCE, disputeId);
-        }
-        return d;
+        return creditorAccess.load(disputeId, creditorId);
     }
 
     private CreditorDisputeDetail detail(Dispute d) {

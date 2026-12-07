@@ -1,0 +1,22 @@
+# Contrato de GET/POST /api/creditor/v1/disputes/{id}/messages (portal do credor): a conversa da contestação com a
+# assessoria (fase C2, decisões 1885–1896 e 1901, ADR 0016). A assessoria aparece só como AGENCY ("Assessoria"), sem nome nem
+# id de usuário; o documento só com nome, tamanho, situação e o SHA-256 quando disponível. Campo novo só com decisão
+# (RS-26).
+agencyDueOn
+agencyOverdue
+awaitingAgency
+messages
+messages[].author
+messages[].documents
+messages[].documents[].fileName
+messages[].documents[].id
+messages[].documents[].notScanned
+messages[].documents[].sha256
+messages[].documents[].size
+messages[].documents[].status
+messages[].id
+messages[].kind
+messages[].sentAt
+messages[].sequenceNumber
+messages[].text
+readOnly

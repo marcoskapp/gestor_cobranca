@@ -317,10 +317,12 @@ public interface DisputeUseCases {
      * @param createdByName        nome de exibição de quem anexou (nulo para atores de sistema/integração)
      * @param creditorResponseId   resposta do credor que trouxe o documento (nulo = anexado pela assessoria)
      * @param mailReplyId          e-mail do credor que trouxe o anexo (nulo = não veio por e-mail)
+     * @param creditorMessageDocumentId documento de mensagem do credor no portal juntado pelo analista (fase C2; nulo =
+     *                                  outra origem)
      */
     record EvidenceView(UUID id, UUID disputeId, String fileName, String contentType, long size, String sha256,
                         Instant createdAt, UUID createdBy, String createdByName, UUID creditorResponseId,
-                        UUID mailReplyId) {
+                        UUID mailReplyId, UUID creditorMessageDocumentId) {
     }
 
     record DisputeDetail(DisputeView dispute, List<AssignmentView> assignments, List<CreditorRequestView> creditorRequests,

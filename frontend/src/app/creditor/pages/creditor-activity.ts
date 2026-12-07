@@ -33,6 +33,7 @@ export const ACTIVITY_ACTION_LABELS: Record<CreditorActivityAction, string> = {
   FILE_DOWNLOADED: 'Baixou um arquivo',
   FILE_EXPORTED: 'Baixou o arquivo de baixas',
   DISPUTE_RETURN_REPORTED: 'Informou sobre a devolução de um produto',
+  DISPUTE_MESSAGE_SENT: 'Enviou mensagem à assessoria numa contestação',
 };
 
 export function activityText(item: CreditorActivityItem): string {

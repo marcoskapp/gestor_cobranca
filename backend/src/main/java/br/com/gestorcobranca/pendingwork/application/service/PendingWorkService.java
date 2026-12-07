@@ -161,7 +161,8 @@ class PendingWorkService implements PendingWorkUseCases {
     private static ItemView view(PendingWorkSource source, PendingWorkItem item) {
         var c = item.count();
         return new ItemView(item.type(), source.id(), source.label(), item.label(), item.hint(), c.total(), c.overdue(),
-                c.dueToday(), item.severity().name(), c.oldestAt(), c.nextDueDate(), item.route(), item.queryParams());
+                c.dueToday(), item.severity().name(), c.oldestAt(), c.nextDueDate(), item.route(), item.queryParams(),
+                item.fragment());
     }
 
     private static int severityRank(String severity) {

@@ -24,6 +24,15 @@ public interface DisputeRepository {
      */
     void forceVersionIncrement(Dispute dispute);
 
+    /**
+     * Lê de novo a contestação sob {@code FOR SHARE} até o fim da transação (mensagem do credor, fase C2): o encerramento
+     * concorrente espera, e quem trava vê a situação já confirmada.
+     */
+    void lockForShare(Dispute dispute);
+
+    /** Contestações abertas atribuídas ao usuário (pendência e filtro "Minhas" das mensagens do credor, fase C2). */
+    Set<UUID> findOpenIdsByAssignee(UUID assigneeId);
+
     List<Dispute> findByIdIn(java.util.Collection<UUID> ids);
 
     List<Dispute> findByCaseIdOrderByOpenedAtDesc(UUID caseId);

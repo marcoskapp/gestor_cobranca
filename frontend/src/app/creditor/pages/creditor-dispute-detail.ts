@@ -38,6 +38,7 @@ import {
 import { disputeSituationText } from './creditor-disputes';
 import { injectCreditorAddress } from '../data/creditor-address';
 import { CreditorReturnReportDialog, ReturnReportDialogData, ReturnReportResult } from './creditor-return-report-dialog';
+import { CreditorDisputeMessagesBlock } from './creditor-dispute-messages';
 
 /** Limites da resposta (os mesmos do servidor). */
 export const DISPUTE_RESPONSE_LIMITS = { files: 5, fileBytes: 10 * 1024 * 1024, note: 4000 } as const;
@@ -282,11 +283,12 @@ export class CreditorDisputeRespondDialog {
 
 /**
  * Ficha da contestação no portal do credor: o que foi contestado (protocolo, natureza, títulos e valor), os pedidos da
- * assessoria (texto como foi enviado e documentos, com conferência do código de integridade) e as respostas.
+ * assessoria (texto como foi enviado e documentos, com conferência do código de integridade), as respostas e as
+ * mensagens com a assessoria (fase C2).
  */
 @Component({
   selector: 'app-creditor-dispute-detail',
-  imports: [NgTemplateOutlet, RouterLink, Amount, AppDatePipe, EmptyState, Icon, Skeleton, StatusChip],
+  imports: [NgTemplateOutlet, RouterLink, Amount, AppDatePipe, CreditorDisputeMessagesBlock, EmptyState, Icon, Skeleton, StatusChip],
   template: `
     <nav aria-label="Trilha">
       <ol class="breadcrumb">
@@ -513,6 +515,9 @@ export class CreditorDisputeRespondDialog {
           <p class="app-muted mb-0">Nenhuma resposta ainda.</p>
         }
       </section>
+
+      <!-- mensagens com a assessoria (fase C2): carregadas à parte; uma falha não derruba a ficha -->
+      <app-creditor-dispute-messages [disputeId]="d.dispute.id" />
 
       <ng-template #fileRow let-f let-dispute="dispute">
         <div class="cdd-file">

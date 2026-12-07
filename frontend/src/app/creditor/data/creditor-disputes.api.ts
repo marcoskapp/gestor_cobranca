@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { silentErrorContext } from '../../core/http/http-context';
 import { CREDITOR_API } from './creditor.api';
 import { CreditorVerifiedDownload } from './creditor-download';
-import { CreditorCommercialOutcome, CreditorDisputeDetail, CreditorDisputeDocument, CreditorDisputeItem, CreditorDisputePosition, CreditorReturnReportOutcome } from './creditor.models';
+import { CreditorCommercialOutcome, CreditorDisputeDetail, CreditorDisputeDocument, CreditorDisputeItem, CreditorDisputeMessages, CreditorDisputePosition, CreditorMessageDocument, CreditorReturnReportOutcome } from './creditor.models';
 
 /** Desfecho comercial opcional (contestação de produto ou serviço). */
 export interface CreditorResponseOutcome {
@@ -51,5 +51,29 @@ export class CreditorDisputesApi {
   download(disputeId: string, doc: CreditorDisputeDocument): Observable<{ verified: boolean }> {
     return this.downloads.fetch(`${this.base}/${encodeURIComponent(disputeId)}/documents/${encodeURIComponent(doc.id)}/content`,
       doc.sha256, doc.fileName);
+  }
+
+  /** Mensagens da contestação com a assessoria (fase C2). */
+  messages(id: string): Observable<CreditorDisputeMessages> {
+    return this.http.get<CreditorDisputeMessages>(`${this.base}/${encodeURIComponent(id)}/messages`, { context: silentErrorContext() });
+  }
+
+  /**
+   * Mensagem à assessoria: texto e até 5 documentos (passam pela verificação de segurança). A chave de idempotência é a
+   * mesma em todas as tentativas do mesmo envio.
+   */
+  sendMessage(id: string, text: string, files: readonly File[], idempotencyKey: string): Observable<CreditorDisputeMessages> {
+    const body = new FormData();
+    body.append('message', new Blob([JSON.stringify({ text })], { type: 'application/json' }));
+    files.forEach((f) => body.append('files', f, f.name));
+    return this.http.post<CreditorDisputeMessages>(`${this.base}/${encodeURIComponent(id)}/messages`, body,
+      { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }), context: silentErrorContext() });
+  }
+
+  /** Documento já verificado de uma mensagem, com conferência estrita do código de integridade. */
+  downloadMessageDocument(disputeId: string, doc: CreditorMessageDocument): Observable<{ verified: boolean }> {
+    return this.downloads.fetch(
+      `${this.base}/${encodeURIComponent(disputeId)}/messages/documents/${encodeURIComponent(doc.id)}/content`,
+      doc.sha256 ?? '', doc.fileName ?? 'documento');
   }
 }

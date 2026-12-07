@@ -18,4 +18,10 @@ class DisputeVersionLockingImpl implements DisputeVersionLocking {
     public void forceVersionIncrement(Dispute dispute) {
         entityManager.lock(dispute, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
     }
+
+    /** {@code refresh} com {@code PESSIMISTIC_READ}: relê a linha com {@code FOR SHARE} (estado confirmado e travado). */
+    @Override
+    public void lockForShare(Dispute dispute) {
+        entityManager.refresh(dispute, LockModeType.PESSIMISTIC_READ);
+    }
 }

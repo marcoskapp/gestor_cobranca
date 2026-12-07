@@ -51,6 +51,11 @@ describe('ficha da contestação no portal do credor', () => {
   async function open(value: CreditorDisputeDetail = detail()): Promise<{ harness: RouterTestingHarness; root: HTMLElement }> {
     const harness = await RouterTestingHarness.create('/credor/aurora/contestacoes/d1');
     http.expectOne('/api/creditor/v1/disputes/d1').flush(value);
+    const messages = await vi.waitFor(() => {
+      harness.detectChanges();
+      return http.expectOne('/api/creditor/v1/disputes/d1/messages');
+    });
+    messages.flush({ readOnly: false, awaitingAgency: false, agencyDueOn: null, agencyOverdue: false, messages: [] });
     await harness.fixture.whenStable();
     harness.detectChanges();
     return { harness, root: harness.routeNativeElement! };
