@@ -79,13 +79,16 @@ class CompanyRegistryCheckJob implements JobHandler<CompanyRegistryCheckJob.Payl
     private final MeterRegistry meterRegistry;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final CompanyRegistryAlerts alerts;
 
     CompanyRegistryCheckJob(DebtorRepository debtors, CompanyVerificationRepository verifications,
                             CompanyQualificationSettingsRepository settings,
                             CompanyRegistryWatermarkRepository watermarks, CompanyRegistryLookup registry,
                             CompanyRegistryVerifier verifier, JobQueue jobQueue, AuditTrail auditTrail,
                             BusinessEventLogger businessEvents, MeterRegistry meterRegistry,
-                            PlatformTransactionManager transactionManager, Clock clock) {
+                            PlatformTransactionManager transactionManager, Clock clock,
+                            CompanyRegistryAlerts alerts) {
+        this.alerts = alerts;
         this.debtors = debtors;
         this.verifications = verifications;
         this.settings = settings;
@@ -142,6 +145,32 @@ class CompanyRegistryCheckJob implements JobHandler<CompanyRegistryCheckJob.Payl
                     .meta("keepFrom", month.get().minusMonths(1).toString()));
         }
         return purged;
+    }
+
+    /**
+     * Varredura diária dos alertas da Receita da assessoria corrente (na transação de quem chama; F2.2b): fecha os de
+     * mês descartado, de devedor sem título em cobrança e de insolvência já no marcador, e reavalia, pela automática
+     * que voltou a valer, os devedores cujo alerta caiu com o mês descartado (decisão 1837).
+     */
+    Set<UUID> sweepAlerts() {
+        LocalDate active = registry.currentSnapshot().map(sn -> sn.referenceMonth().atDay(1)).orElse(null);
+        Set<UUID> discarded = alerts.sweep(active);
+        return active == null ? Set.of() : discarded;
+    }
+
+    /**
+     * Reavalia, pela automática que voltou a valer, até {@value #BATCH} devedores cujos alertas caíram com o mês
+     * descartado (na transação de quem chama, com a trava compartilhada e a releitura do documento).
+     */
+    void reevaluateDiscarded(java.util.Collection<UUID> debtorIds) {
+        LocalDate active = registry.currentSnapshot().map(sn -> sn.referenceMonth().atDay(1)).orElse(null);
+        if (active == null || debtorIds.isEmpty()) {
+            return;
+        }
+        for (RegistryDocument row : debtors.lockRegistryDocuments(debtorIds)) {
+            verifications.findLatestAutomatic(row.debtorId(), active)
+                    .ifPresent(v -> verifier.reevaluate(v, Document.parse(row.document())));
+        }
     }
 
     @Override

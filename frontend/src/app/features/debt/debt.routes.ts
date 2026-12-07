@@ -23,6 +23,16 @@ export const DEBTOR_ROUTES: Routes = [
     redirectTo: () => inject(Router).createUrlTree(['/organizacao/configuracoes'], { fragment: 'contatos-recebidos' }),
   },
   {
+    // alertas da Receita (qualificação F2.2b): antes de ':id'
+    path: 'alertas-receita',
+    pathMatch: 'full',
+    title: 'Alertas da Receita',
+    canActivate: [permissionGuard],
+    // cada linha leva à ficha, que exige DEBTOR_VIEW
+    data: { permissions: [Permission.DEBTOR_VIEW, Permission.DEBTOR_QUALIFY_VIEW] },
+    loadComponent: () => import('./debtors/registry-alerts/registry-alert-list').then((m) => m.RegistryAlertList),
+  },
+  {
     path: ':id',
     title: 'Ficha do devedor',
     canActivate: [permissionGuard],

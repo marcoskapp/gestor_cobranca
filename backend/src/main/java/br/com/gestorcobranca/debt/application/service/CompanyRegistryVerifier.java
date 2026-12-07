@@ -1,17 +1,21 @@
 package br.com.gestorcobranca.debt.application.service;
 
 import br.com.gestorcobranca.companyregistry.application.port.in.CompanyRegistration;
+import br.com.gestorcobranca.companyregistry.application.port.in.CompanyRegistryLookup;
 import br.com.gestorcobranca.debt.domain.model.CompanySpecialStatus;
 import br.com.gestorcobranca.debt.domain.model.CompanyVerification;
 import br.com.gestorcobranca.debt.domain.model.RegistryFacts;
 import br.com.gestorcobranca.debt.domain.model.VerificationResult;
 import br.com.gestorcobranca.debt.domain.repository.CompanyVerificationRepository;
+import br.com.gestorcobranca.debt.domain.service.CnpjUnits;
+import br.com.gestorcobranca.shared.domain.Document;
 import br.com.gestorcobranca.shared.audit.AuditEntry;
 import br.com.gestorcobranca.shared.audit.AuditTrail;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -21,6 +25,9 @@ import java.util.UUID;
  * <p>
  * Pessoa natural confirmada pela Receita: as verificações manuais de endereço, telefone, presença e reputação são
  * apagadas, com auditoria (decisão do responsável de 05/12/2026; dado pessoal sem finalidade, §2).
+ * <p>
+ * Depois de gravar, avalia os alertas da Receita (F2.2b): situação diferente de ativa em filial consulta também a
+ * matriz na mesma base (decisões 1838 e 1847).
  */
 @Component
 class CompanyRegistryVerifier {
@@ -30,12 +37,16 @@ class CompanyRegistryVerifier {
     private final CompanyVerificationRepository verifications;
     private final AuditTrail auditTrail;
     private final MeterRegistry meterRegistry;
+    private final CompanyRegistryLookup registry;
+    private final CompanyRegistryAlerts alerts;
 
     CompanyRegistryVerifier(CompanyVerificationRepository verifications, AuditTrail auditTrail,
-                            MeterRegistry meterRegistry) {
+                            MeterRegistry meterRegistry, CompanyRegistryLookup registry, CompanyRegistryAlerts alerts) {
         this.verifications = verifications;
         this.auditTrail = auditTrail;
         this.meterRegistry = meterRegistry;
+        this.registry = registry;
+        this.alerts = alerts;
     }
 
     /** Resultado da gravação: a verificação e quantas manuais de pessoa natural foram apagadas. */
@@ -55,7 +66,24 @@ class CompanyRegistryVerifier {
         }
         meterRegistry.counter(METRIC_RECORDED, "kind", v.getKind().name(), "result", v.getResult().name(),
                 "origin", v.getOrigin().name()).increment();
+        alerts.evaluate(v, headquartersActive(registration.cnpj(), v));
         return new Recorded(v, erased);
+    }
+
+    /** Reavalia os alertas pela automática que voltou a valer (a base voltou ao mês anterior, decisão 1837). */
+    void reevaluate(CompanyVerification v, Document cnpj) {
+        alerts.evaluate(v, headquartersActive(cnpj, v));
+    }
+
+    /** Filial com situação diferente de ativa: a matriz está ativa no mesmo mês da base? (decisão 1838) */
+    private boolean headquartersActive(Document cnpj, CompanyVerification v) {
+        if (v.getResult() == VerificationResult.ACTIVE) {
+            return false;
+        }
+        return CnpjUnits.headquartersOf(cnpj).map(hq -> registry.find(List.of(hq)).get(hq))
+                .filter(r -> r.status() == CompanyRegistration.Status.ACTIVE
+                        && r.referenceMonth().atDay(1).equals(v.getSourceSnapshot()))
+                .isPresent();
     }
 
     static RegistryFacts facts(CompanyRegistration r) {

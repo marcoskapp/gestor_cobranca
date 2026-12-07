@@ -506,6 +506,19 @@ export const TOURS: readonly TourDefinition[] = [
     ],
   },
   {
+    id: 'debt.registry-alerts',
+    version: 1,
+    title: 'Alertas da Receita',
+    summary: 'Empresas em cobrança com situação irregular na Receita, para revisão.',
+    steps: [
+      {
+        anchor: 'registry-alerts-table',
+        title: 'Revisar na ficha',
+        body: 'Abra a ficha para registrar o processo, pedir a devolução dos títulos ao credor ou dispensar com o motivo. Nada é suspenso sozinho.',
+      },
+    ],
+  },
+  {
     id: 'compliance.company-qualification',
     version: 1,
     title: 'Verificação de empresas',

@@ -49,6 +49,8 @@ function view(overrides: Partial<CompanyQualificationView> = {}): CompanyQualifi
     canCheckRegistry: false,
     registryMonth: null,
     registryCheck: null,
+    alerts: [],
+    canDismissAlerts: false,
     summary: { status: 'VERIFIED', reasons: ['REGISTRATION_ACTIVE', 'ADDRESS_MATCHES'], stale: false, divergent: false, naturalPerson: false },
     checks: [
       { kind: 'REGISTRATION_STATUS', latest: registration },
@@ -306,5 +308,34 @@ describe('CompanyQualificationCard (situação da empresa na ficha)', () => {
     expect(t).toContain('Empresário individual ou MEI, segundo a Receita: só a situação cadastral é considerada.');
     expect(t).not.toContain('Telefone comercial');
     expect(t).toContain('Empresário individual');
+  });
+
+  it('alerta da Receita: o que fazer, registrar o processo e dispensar com motivo para quem pode', async () => {
+    const h = setup(CompanyQualificationCard, ['DEBTOR_QUALIFY_VIEW', 'DEBTOR_MANAGE'], 'u-1', providers);
+    const alerts = [
+      { id: 'a-1', debtorId: 'd-1', debtorName: null, kind: 'INSOLVENCY' as const, situation: 'JUDICIAL_RECOVERY', situationDate: '2025-02-03', branchOnly: false, referenceMonth: '2026-11', openedAt: '2026-12-01T10:00:00Z' },
+      { id: 'a-2', debtorId: 'd-1', debtorName: null, kind: 'REGISTRATION' as const, situation: 'UNFIT', situationDate: '2024-05-10', branchOnly: true, referenceMonth: '2026-11', openedAt: '2026-12-01T10:00:00Z' },
+    ];
+    const f = await render(CompanyQualificationCard, h.http, (url) => (url === URL ? view({ alerts, canDismissAlerts: true, canRegisterInsolvency: true }) : undefined), {
+      debtorId: 'd-1',
+      personType: 'COMPANY',
+    });
+    const t = text(f).replace(/\s+/g, ' ');
+    expect(t).toContain('Recuperação judicial na Receita desde 03/02/2025 (base de novembro de 2026)');
+    expect(t).toContain('CNPJ inapto na Receita');
+    expect(t).toContain('matriz está ativa: confira antes de qualquer ação');
+    expect(t).not.toMatch(/JUDICIAL_RECOVERY|UNFIT|INSOLVENCY/);
+    expect(button(f, 'Registrar o processo')).toBeDefined();
+    open.mockReturnValue({ afterClosed: () => EMPTY });
+    button(f, 'Dispensar com motivo')!.click();
+    expect(open).toHaveBeenCalled();
+  });
+
+  it('alerta sem permissão de dispensar: só o aviso', async () => {
+    const h = setup(CompanyQualificationCard, ['DEBTOR_QUALIFY_VIEW'], 'u-1', providers);
+    const alerts = [{ id: 'a-1', debtorId: 'd-1', debtorName: null, kind: 'REGISTRATION' as const, situation: 'CLOSED', situationDate: null, branchOnly: false, referenceMonth: '2026-11', openedAt: '2026-12-01T10:00:00Z' }];
+    const f = await render(CompanyQualificationCard, h.http, (url) => (url === URL ? view({ alerts }) : undefined), { debtorId: 'd-1', personType: 'COMPANY' });
+    expect(text(f)).toContain('peça ao credor a devolução dos títulos');
+    expect(button(f, 'Dispensar com motivo')).toBeUndefined();
   });
 });

@@ -203,7 +203,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'debt.debtor-detail',
-    version: 15,
+    version: 16,
     path: '/devedores/:id',
     tourId: 'debt.debtor-detail',
     changes: [
@@ -252,6 +252,12 @@ export const SCREENS: readonly ScreenGuide[] = [
         items: [
           'Situação da empresa: "Consultar a Receita" traz a situação do CNPJ da base da Receita do mês, com a situação especial (como recuperação judicial), a data de abertura e a atividade principal. A carteira em cobrança também é consultada todo mês, sem ninguém clicar.',
           'Se o registro manual mais recente disser uma situação e a Receita disser outra, o bloco avisa e as duas contam no resumo. Empresário individual ou MEI: só a situação cadastral aparece e pode ser registrada.',
+        ],
+      },
+      {
+        version: 16,
+        items: [
+          'Alerta da Receita no bloco "Situação da empresa": CNPJ baixado, inapto, suspenso ou nulo, ou recuperação judicial ou falência, com o que fazer. Filial com a matriz ativa aparece só para conferência. Quem pode dispensa com o motivo; nada é suspenso sozinho.',
         ],
       },
     ],
@@ -1139,6 +1145,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'compliance.contact-policy', version: 1, path: '/compliance/politica-de-contato', tourId: 'compliance.contact-policy' },
   { key: 'compliance.holidays', version: 1, path: '/compliance/feriados' },
   { key: 'compliance.legal-bases', version: 1, path: '/compliance/bases-legais', tourId: 'compliance.legal-bases' },
+  { key: 'debt.registry-alerts', version: 1, path: '/devedores/alertas-receita', tourId: 'debt.registry-alerts' },
   {
     key: 'compliance.company-qualification',
     version: 1,

@@ -14,6 +14,9 @@ import {
   COMPANY_QUALIFICATION_ERROR_LABELS,
   CompanyQualificationApi,
   LEGAL_NATURE_LABELS,
+  RegistryAlertView,
+  alertGuidance,
+  alertSituationLabel,
   SPECIAL_STATUS_LABELS,
   cnaeText,
   legalNatureText,
@@ -31,6 +34,7 @@ import {
 } from '../data/company-qualification';
 import { InsolvencyActions } from '../data/insolvency-actions';
 import { CompanyVerificationDialog, CompanyVerificationDialogData } from './company-verification-dialog';
+import { RegistryAlertDismissDialog, RegistryAlertDismissDialogData } from './registry-alert-dismiss-dialog';
 
 /** Tela de configuração da base legal (Compliance). */
 export const COMPANY_QUALIFICATION_SETTINGS_ROUTE = '/compliance/verificacao-de-empresas';
@@ -101,6 +105,24 @@ export const COMPANY_QUALIFICATION_SETTINGS_ROUTE = '/compliance/verificacao-de-
               <span class="app-status app-status--warning"><app-icon class="app-status__icon" name="hourglass-split" />Verificação vencida (mais de {{ validity }} dias)</span>
             }
           </p>
+
+          @for (a of v.alerts; track a.id) {
+            <div class="alert d-flex gap-2 align-items-start cq-alert" [class.alert-warning]="!a.branchOnly" [class.alert-light]="a.branchOnly" role="note">
+              <app-icon [name]="a.branchOnly ? 'info-circle' : 'exclamation-triangle'" />
+              <div class="flex-grow-1">
+                <strong>{{ alertLabel(a) }}</strong><span class="app-muted"> (base de {{ month(a.referenceMonth) }})</span>
+                <div>{{ guidance(a, { dismiss: v.canDismissAlerts, register: v.canRegisterInsolvency && insolvencyShortcut() }) }}</div>
+                <div class="cq-alert-actions">
+                  @if (a.kind === 'INSOLVENCY' && v.canRegisterInsolvency && insolvencyShortcut()) {
+                    <button class="btn btn-sm btn-outline-primary" type="button" (click)="registerInsolvency()">Registrar o processo</button>
+                  }
+                  @if (v.canDismissAlerts) {
+                    <button class="btn btn-sm btn-outline-secondary" type="button" (click)="dismiss(a)">Dispensar com motivo</button>
+                  }
+                </div>
+              </div>
+            </div>
+          }
 
           @if (v.summary.naturalPerson) {
             <p class="cq-note app-muted">
@@ -246,6 +268,9 @@ export const COMPANY_QUALIFICATION_SETTINGS_ROUTE = '/compliance/verificacao-de-
     }
     .cq-reasons { font-size: var(--app-text-sm); }
     .cq-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .cq-alert { font-size: var(--app-text-sm); }
+    .cq-alert-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .cq-alert-actions:empty { display: none; }
     .cq-note { margin: 0 0 12px; font-size: var(--app-text-sm); }
     .cq-checks {
       margin: 0 0 8px;
@@ -322,6 +347,8 @@ export class CompanyQualificationCard {
   protected readonly checking = signal(false);
   protected readonly specialLabels = SPECIAL_STATUS_LABELS;
   protected readonly month = monthLabel;
+  protected readonly alertLabel = alertSituationLabel;
+  protected readonly guidance = alertGuidance;
 
   protected readonly allowed = computed(() => this.personType() === 'COMPANY' && this.auth.hasPermission(Permission.DEBTOR_QUALIFY_VIEW));
   protected readonly canManage = computed(() => this.auth.hasPermission(Permission.DEBTOR_QUALIFY_MANAGE));
@@ -422,6 +449,18 @@ export class CompanyQualificationCard {
           const e = toApiError(err);
           this.notifications.error((e.code && COMPANY_QUALIFICATION_ERROR_LABELS[e.code]) || userMessage(e));
         },
+      });
+  }
+
+  protected dismiss(alert: RegistryAlertView): void {
+    this.dialog
+      .open<RegistryAlertDismissDialog, RegistryAlertDismissDialogData, RegistryAlertView>(RegistryAlertDismissDialog, { data: { alert } })
+      .afterClosed()
+      .subscribe((saved) => {
+        if (saved) {
+          this.notifications.success('Alerta dispensado.');
+          this.retry();
+        }
       });
   }
 

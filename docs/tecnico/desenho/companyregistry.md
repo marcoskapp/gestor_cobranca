@@ -406,7 +406,7 @@ layout da Receita, em `companyregistry/infrastructure/provider/fixture`.
    - fixture do sandbox;
    - Terraform: ciclo de vida, IAM, segredo e variável de ambiente.
 2. **F2.2, verificação automática no `debt`** (V0321+; F2.2a construída em 05/12/2026, [debt.md](debt.md) §17.1;
-   F2.2b com os alertas a seguir):
+   F2.2b com os alertas construída em 07/12/2026, §17.2):
    - `origin`/`source_snapshot` em `company_verification`;
    - consulta sob demanda na ficha ("Consultar a Receita") e na carga (devedor PJ novo, por job; o documento do
      devedor não muda depois do cadastro);

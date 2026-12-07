@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_V1 } from '../../../core/config/api';
 import { silentErrorContext } from '../../../core/http/http-context';
+import { PageRequest, PageResponse } from '../../../shared/models/page';
 
 /**
  * Situação da empresa devedora (qualificação do devedor PJ — docs/negocio/qualificacao-devedor-pj.md): a pessoa
@@ -120,10 +121,74 @@ export interface CompanyQualificationView {
   registryMonth: string | null;
   /** A verificação automática do mês em uso, se já houve. */
   registryCheck: VerificationView | null;
+  /** Alertas da Receita abertos (pendência prioritária). */
+  alerts: RegistryAlertView[];
+  /** Pode dispensar (`DEBTOR_MANAGE` com todos os credores do devedor). */
+  canDismissAlerts: boolean;
   /** Os 5 tipos, na ordem de exibição (pessoa natural: só a situação cadastral). */
   checks: QualificationCheck[];
   /** Mais recente primeiro, até 50. */
   history: VerificationView[];
+}
+
+export type RegistryAlertKind = 'REGISTRATION' | 'INSOLVENCY';
+
+/** Alerta da Receita (pendência prioritária para revisão humana; nada é suspenso automaticamente). */
+export interface RegistryAlertView {
+  id: string;
+  debtorId: string;
+  /** Razão social (só na lista). */
+  debtorName: string | null;
+  kind: RegistryAlertKind;
+  /** Situação cadastral (CLOSED, UNFIT, SUSPENDED, NULL_REGISTRATION) ou especial (JUDICIAL_RECOVERY, BANKRUPTCY). */
+  situation: string;
+  situationDate: string | null;
+  /** Filial com a matriz ativa: só conferência, sem sugerir devolução. */
+  branchOnly: boolean;
+  /** Mês da base (`AAAA-MM`). */
+  referenceMonth: string;
+  openedAt: string;
+}
+
+export const ALERT_NOTE_MAX = 280;
+
+/** Situação do CNPJ (masculino: "o CNPJ baixado"). */
+const CNPJ_SITUATION: Readonly<Record<string, string>> = { CLOSED: 'baixado', UNFIT: 'inapto', SUSPENDED: 'suspenso', NULL_REGISTRATION: 'nulo' };
+
+/** Texto do alerta para a pessoa, sem códigos, com a data da situação quando a Receita informa. */
+export function alertSituationLabel(a: Pick<RegistryAlertView, 'kind' | 'situation' | 'situationDate'>): string {
+  const base =
+    a.kind === 'INSOLVENCY'
+      ? a.situation === 'BANKRUPTCY'
+        ? 'Falência na Receita'
+        : 'Recuperação judicial na Receita'
+      : `CNPJ ${CNPJ_SITUATION[a.situation] ?? 'irregular'} na Receita`;
+  if (!a.situationDate) {
+    return base;
+  }
+  const [y, m, d] = a.situationDate.split('-');
+  return `${base} desde ${d}/${m}/${y}`;
+}
+
+/** O que a pessoa pode fazer: só as ações a que ela tem acesso aparecem no texto. */
+export interface AlertCapabilities {
+  dismiss: boolean;
+  register: boolean;
+}
+
+/** O que fazer com o alerta, conforme o que a pessoa pode fazer. */
+export function alertGuidance(a: Pick<RegistryAlertView, 'kind' | 'branchOnly'>, can: AlertCapabilities): string {
+  const orDismiss = can.dismiss ? ' ou dispense com o motivo' : '';
+  const whoDismisses = can.dismiss ? '' : ' A dispensa é feita por quem gerencia devedores com acesso a todos os credores.';
+  if (a.kind === 'INSOLVENCY') {
+    return can.register
+      ? `Confira o processo e registre a recuperação judicial ou falência (a cobrança da empresa fica suspensa)${orDismiss}.${whoDismisses}`
+      : `Confira o processo; o registro da recuperação judicial ou falência é feito por quem gerencia devedores.${whoDismisses}`;
+  }
+  if (a.branchOnly) {
+    return `Esta unidade é filial e a matriz está ativa: confira antes de qualquer ação.${can.dismiss ? ' Se não houver problema, dispense com o motivo.' : whoDismisses}`;
+  }
+  return `Revise: peça ao credor a devolução dos títulos (o alerta se encerra quando não houver título em cobrança)${orDismiss}.${whoDismisses}`;
 }
 
 export type RegistryCheckOutcome = 'FOUND' | 'ALREADY_VERIFIED' | 'NOT_FOUND';
@@ -316,6 +381,9 @@ export const COMPANY_QUALIFICATION_ERROR_LABELS: Record<string, string> = {
   'company_qualification.natural_person': 'Empresário individual ou MEI: registre só a situação cadastral.',
   'company_qualification.registry_unavailable': 'A base da Receita ainda não está disponível. Tente mais tarde.',
   'company_qualification.registry_check_limit': 'Limite de consultas à Receita atingido. Tente de novo mais tarde.',
+  'company_registry_alert.note_required': 'Informe o motivo da dispensa.',
+  'company_registry_alert.note_too_long': 'O motivo pode ter até 280 caracteres.',
+  'company_registry_alert.closed': 'Este alerta já foi encerrado. Atualize a página.',
 };
 
 /** Data `yyyy-MM-dd` de `days` dias antes de `today` (mesmo formato). */
@@ -354,6 +422,19 @@ export class CompanyQualificationApi {
   /** Consulta a situação na base da Receita (o documento é o do devedor, no servidor). */
   checkRegistry(debtorId: string): Observable<RegistryCheckView> {
     return this.http.post<RegistryCheckView>(`${API_V1}/debtors/${debtorId}/company-qualification/registry-check`, null, {
+      context: silentErrorContext(),
+    });
+  }
+
+  /** Alertas da Receita abertos no escopo (lista da pendência prioritária). */
+  alerts(page: PageRequest): Observable<PageResponse<RegistryAlertView>> {
+    return this.http.get<PageResponse<RegistryAlertView>>(`${API_V1}/company-registry-alerts`, {
+      params: { page: page.page, size: page.size },
+    });
+  }
+
+  dismissAlert(alertId: string, note: string): Observable<RegistryAlertView> {
+    return this.http.post<RegistryAlertView>(`${API_V1}/company-registry-alerts/${alertId}/dismiss`, { note }, {
       context: silentErrorContext(),
     });
   }

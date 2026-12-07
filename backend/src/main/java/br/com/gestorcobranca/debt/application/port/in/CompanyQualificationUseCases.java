@@ -90,6 +90,20 @@ public interface CompanyQualificationUseCases {
     record RegistryCheckView(String outcome, String referenceMonth, VerificationView verification) {
     }
 
+    /**
+     * Alerta da Receita aberto.
+     *
+     * @param debtorName     razão social (só na lista; nula na ficha)
+     * @param kind           REGISTRATION (situação cadastral) ou INSOLVENCY (recuperação judicial ou falência)
+     * @param situation      CLOSED, UNFIT, SUSPENDED, NULL_REGISTRATION, JUDICIAL_RECOVERY ou BANKRUPTCY
+     * @param branchOnly     filial com a matriz ativa: só conferência, sem sugerir devolução (decisão 1838)
+     * @param referenceMonth mês da base ({@code AAAA-MM})
+     */
+    record AlertView(UUID id, UUID debtorId, String debtorName, String kind, String situation, LocalDate situationDate,
+                     boolean branchOnly, String referenceMonth, Instant openedAt) {
+    }
+
+
     record CheckView(String kind, VerificationView latest) {
     }
 
@@ -113,12 +127,15 @@ public interface CompanyQualificationUseCases {
      *                              ainda não consultado)
      * @param registryMonth         mês ativo da base do CNPJ ({@code AAAA-MM}), nulo sem base
      * @param registryCheck         a verificação automática do mês ativo (nula se ainda não houve ou não foi achada)
+     * @param alerts                alertas da Receita abertos (pendência prioritária, F2.2b)
+     * @param canDismissAlerts      o ator pode dispensar (DEBTOR_MANAGE com escopo sobre todos os credores do devedor)
      * @param checks                os cinco tipos, na ordem da ficha (pessoa natural: só a situação cadastral)
      * @param history               até 50 verificações, a mais recente primeiro (pessoa natural: só a situação)
      */
     record QualificationView(UUID debtorId, boolean company, boolean enabled, boolean canRecord,
                              boolean canRegisterInsolvency, boolean insolvencyActive, SummaryView summary,
                              boolean canCheckRegistry, String registryMonth, VerificationView registryCheck,
+                             List<AlertView> alerts, boolean canDismissAlerts,
                              List<CheckView> checks, List<VerificationView> history) {
     }
 

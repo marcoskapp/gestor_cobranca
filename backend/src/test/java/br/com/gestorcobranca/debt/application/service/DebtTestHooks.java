@@ -22,4 +22,9 @@ public final class DebtTestHooks {
     public static int sweepContactNovelty(ApplicationContext context, UUID tenantId) {
         return context.getBean(DebtJobs.class).sweepContactNovelty(tenantId);
     }
+
+    /** Agendamento diário da base do CNPJ (varredura dos alertas, enfileiramento e retenção) numa assessoria. */
+    public static void companyRegistryDaily(ApplicationContext context, UUID tenantId) {
+        context.getBean(CompanyRegistryJobs.class).daily(tenantId);
+    }
 }

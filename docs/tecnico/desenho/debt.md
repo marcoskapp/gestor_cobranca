@@ -600,9 +600,53 @@ Regra de produto em [qualificacao-devedor-pj.md](../../negocio/qualificacao-deve
   escopo, job da carteira com marca d'água e idempotência, pessoa natural, volta ao mês anterior, sem base legal,
   retenção, limite contado no banco com a recusa que não conta, e a trava `for share` que bloqueia `for update` de outra
   conexão).
-- **Pendente (F2.2b)**: alertas da Receita como pendência prioritária (devolução sugerida só para matriz ou unidade
-  única, filial só para conferência — decisão 1838 do responsável), com escopo por credor (SEG-20261204-51/-52) e
-  encerramento dos alertas de um mês descartado.
+### 17.2 Alertas da Receita como pendência prioritária — F2.2b (`V0322`)
+
+Decisões 1772, 1837, 1838, 1840, 1847–1849 e 1884; avaliação preventiva SEG-20261204-51/-52.
+
+- **Modelo** (`debt.company_registry_alert`, RLS): um alerta aberto por devedor e tipo — `REGISTRATION` (situação
+  `CLOSED`, `UNFIT`, `SUSPENDED` ou `NULL_REGISTRATION`) ou `INSOLVENCY` (`JUDICIAL_RECOVERY` ou `BANKRUPTCY` na situação
+  especial; `LIQUIDATION`, `INTERVENTION` e `OTHER` ficam só na ficha, decisão 1834). Guarda a situação e a data dela, o
+  mês da base e `branch_only` (filial com a matriz ativa: só conferência, sem sugerir devolução; decisão 1838). Só ids,
+  enums e datas; o motivo da dispensa (até 280) não vai para auditoria nem evento.
+- **Abertura** (`CompanyRegistryAlerts.evaluate`, chamado pelo `CompanyRegistryVerifier` a cada automática gravada, na
+  consulta sob demanda e no job): situação diferente de ativa abre o alerta de situação; em filial (ordem ≠ 0001,
+  decisão 1847) a matriz é consultada na mesma base e, ativa, o alerta fica só de conferência. Recuperação judicial ou
+  falência abre o alerta de insolvência, salvo com o marcador de insolvência já em curso na empresa. A mesma situação
+  com a mesma data mantém o alerta aberto; situação diferente fecha o anterior (`SITUATION_CHANGED`) e abre outro. Uma
+  dispensa do mesmo fato (situação e data) não volta (decisão 1772), mas a dispensa de uma conferência de filial não
+  cobre o alerta completo quando a matriz deixa de estar ativa (decisão 1884).
+- **Fechamento**: dispensa com motivo (`POST /company-registry-alerts/{id}/dismiss`, `DEBTOR_MANAGE`, escopo sobre todos
+  os credores do devedor, trava e releitura do devedor, recusa de anonimizado; SEG-20261204-52); e na varredura diária
+  (`CompanyRegistryJobs.sweepAlerts`, no agendamento das 07:30, em transação própria — uma falha não desfaz o pedido do
+  job do dia — com falha em `debt.jobs.failures{job=debt.company_registry_alert_sweep}`): mês posterior ao ativo
+  (`MONTH_DISCARDED`), devedor sem título em cobrança (`NO_ACTIVE_TITLES`) e insolvência já no marcador
+  (`INSOLVENCY_REGISTERED`). Os devedores do mês descartado — os de alerta aberto e os que tiveram o alerta fechado por
+  "situação mudou" por esse mês — são reavaliados pela automática que voltou a valer, em lotes de 500 com transação
+  própria (decisão 1837). Até a varredura, a lista, a contagem e a ficha (mesmo critério, `findReviewableByDebtorId`)
+  já escondem o alerta de devedor sem título e o de insolvência no marcador (decisão 1848). Não há tela de devolução de títulos: o
+  alerta orienta pedir a devolução ao credor e fecha sozinho quando não resta título em cobrança (decisão 1848).
+- **Lista** (`GET /company-registry-alerts`, `DEBTOR_QUALIFY_VIEW`; tela `/devedores/alertas-receita`): escopo por
+  credor no próprio SQL, na lista e no total (título num credor do escopo ou coobrigação vigente; SEG-20261204-51), a
+  conferência de filial por último e o mais antigo primeiro; acesso registrado (`SENSITIVE_DATA_VIEWED`,
+  `resource=company_registry_alerts`). Cada linha leva à ficha.
+- **Pendência** `debt.company_registry_alerts` ([pendencias.md](pendencias.md)): para quem tem `DEBTOR_MANAGE` ou
+  `DEBT_TITLE_MANAGE` e `DEBTOR_QUALIFY_VIEW`; mesma consulta da lista (só contagem e o devedor do único item).
+- **Ficha**: o bloco "Situação da empresa" mostra cada alerta com o que fazer, "Registrar o processo" (insolvência, para
+  quem pode registrar o marcador) e "Dispensar com motivo" (`canDismissAlerts`).
+- **Anonimização**: os alertas são apagados com as verificações (`company_verification.anonymized` com a contagem).
+- **Desempenho**: a matriz de uma filial irregular é consultada uma a uma na base (índice pontual) e a avaliação lê os
+  alertas abertos do devedor a cada automática gravada; a consulta de insolvência por raiz usa `OR` sobre os processos
+  ativos (poucos por assessoria). Juntar as matrizes por lote e separar o `OR` em dois `exists` ficam para quando a
+  carteira PJ pedir (pareceres RC-06/RC-07 e AQ-02).
+- **Limite conhecido** (decisão 1849): se o mesmo mês da base voltar a ser ativado depois de descartado, as automáticas
+  daquele mês gravadas antes do descarte voltam a valer (a idempotência é por devedor e mês); a ação de voltar ao mês
+  anterior da F2.3 trata disso.
+- **Testes**: `CompanyRegistryAlertsTest` (abertura, mesma situação, dispensa lembrada, filial, insolvência com e sem
+  marcador, informativas, varredura), `CnpjUnitsTest` e `CompanyRegistryAlertIT` (job abrindo alertas, filial com matriz
+  ativa, escopo por credor na lista e na dispensa, dispensa com escopo parcial recusada e lembrada no mês seguinte, mês
+  descartado, devolução dos títulos, troca de situação entre meses, alerta restaurado depois do descarte, contagem da
+  pendência fora do escopo e anonimização).
 
 ## 18. Motivo padronizado do cancelamento e unidades da empresa (`V0324`, devolução B2B fase A; `V0326`, fase B3)
 

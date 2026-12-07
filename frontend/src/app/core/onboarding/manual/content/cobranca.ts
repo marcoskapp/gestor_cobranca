@@ -233,6 +233,24 @@ export const MANUAL: ModuleManual = {
       terms: ['devedor', 'escopo-de-credores', 'contato-novo'],
     },
     {
+      id: 'debt.registry-alerts',
+      title: 'Alertas da Receita',
+      objective: 'Empresas em cobrança em que a base da Receita indica situação irregular, para revisão de uma pessoa.',
+      purpose: [
+        'O alerta abre quando a consulta mensal à Receita (ou "Consultar a Receita" na ficha) mostra CNPJ baixado, inapto, suspenso ou nulo, ou recuperação judicial ou falência. Nada é suspenso sozinho: a revisão é sua, na ficha.',
+        'Recuperação judicial ou falência: confira o processo e registre-o na ficha (a cobrança da empresa fica suspensa). Baixada ou inapta: peça ao credor a devolução dos títulos; o alerta se encerra quando não houver título em cobrança. Filial com a matriz ativa aparece só para conferência.',
+        'Dispensar exige o motivo e acesso a todos os credores do devedor; o mesmo fato da Receita não volta a gerar alerta. Se a base da Receita voltar ao mês anterior, os alertas daquele mês se encerram sozinhos.',
+      ],
+      profiles: ['SUPERVISOR', 'GESTOR', 'ANALISTA_CARTEIRA'],
+      inputs: ['Consulta à base aberta do CNPJ da Receita (mensal e sob demanda).'],
+      outputs: ['Processo de insolvência registrado, devolução pedida ao credor ou alerta dispensado com motivo.'],
+      related: [
+        { screen: 'debt.debtor-detail', why: 'Bloco "Situação da empresa" com o alerta e as ações.' },
+        { screen: 'compliance.company-qualification', why: 'Base legal que libera a consulta à Receita.' },
+      ],
+      terms: ['situacao-da-empresa', 'recuperacao-judicial'],
+    },
+    {
       id: 'debt.debtor-detail',
       title: 'Ficha do devedor',
       objective: 'Tudo sobre o devedor: posição da dívida, dados, títulos, contatos, interações, razão, titularidade e restrições.',

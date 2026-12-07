@@ -1,6 +1,9 @@
 package br.com.gestorcobranca.debt.web;
 
 import br.com.gestorcobranca.debt.application.port.in.CompanyQualificationUseCases;
+import br.com.gestorcobranca.shared.paging.PageResponse;
+import br.com.gestorcobranca.debt.application.port.in.CompanyQualificationUseCases.AlertView;
+import br.com.gestorcobranca.debt.application.port.in.CompanyRegistryAlertUseCases;
 import br.com.gestorcobranca.debt.application.port.in.CompanyQualificationUseCases.QualificationView;
 import br.com.gestorcobranca.debt.application.port.in.CompanyQualificationUseCases.RecordVerificationCommand;
 import br.com.gestorcobranca.debt.application.port.in.CompanyQualificationUseCases.RegistryCheckView;
@@ -23,6 +26,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -39,9 +43,12 @@ import java.util.UUID;
 class CompanyQualificationController {
 
     private final CompanyQualificationUseCases qualification;
+    private final CompanyRegistryAlertUseCases alertUseCases;
 
-    CompanyQualificationController(CompanyQualificationUseCases qualification) {
+    CompanyQualificationController(CompanyQualificationUseCases qualification,
+                                   CompanyRegistryAlertUseCases alertUseCases) {
         this.qualification = qualification;
+        this.alertUseCases = alertUseCases;
     }
 
     @GetMapping("/debtors/{debtorId}/company-qualification")
@@ -66,6 +73,20 @@ class CompanyQualificationController {
         return qualification.checkRegistry(debtorId);
     }
 
+    /** Alertas da Receita abertos no escopo (pendência prioritária, F2.2b). */
+    @GetMapping("/company-registry-alerts")
+    @PreAuthorize("hasAuthority('DEBTOR_QUALIFY_VIEW')")
+    PageResponse<AlertView> alerts(@RequestParam(defaultValue = "0") @Min(0) int page,
+                     @RequestParam(defaultValue = "20") @Min(1) @jakarta.validation.constraints.Max(100) int size) {
+        return alertUseCases.open(page, size);
+    }
+
+    @PostMapping("/company-registry-alerts/{alertId}/dismiss")
+    @PreAuthorize("hasAuthority('DEBTOR_MANAGE')")
+    AlertView dismissAlert(@PathVariable UUID alertId, @Valid @RequestBody DismissRequest request) {
+        return alertUseCases.dismiss(alertId, request.note());
+    }
+
     @GetMapping("/company-qualification/settings")
     @PreAuthorize("hasAuthority('DEBTOR_QUALIFY_MANAGE')")
     SettingsView settings() {
@@ -88,6 +109,9 @@ class CompanyQualificationController {
                          @NotBlank @Size(max = 30) String result, @NotNull LocalDate verifiedOn,
                          @DecimalMin("0") @DecimalMax("10") BigDecimal reputationScore,
                          @Min(0) Integer complaintCount, @Size(max = 280) String note) {
+    }
+
+    record DismissRequest(@NotBlank @Size(max = 280) String note) {
     }
 
     record LegalBasisRequest(@NotBlank @Size(max = 30) String legalBasis, @Size(max = 500) String reference) {

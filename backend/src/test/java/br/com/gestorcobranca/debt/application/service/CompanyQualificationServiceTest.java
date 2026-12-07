@@ -16,6 +16,7 @@ import br.com.gestorcobranca.debt.domain.model.CompanyQualificationSettings;
 import br.com.gestorcobranca.debt.domain.model.Debtor;
 import br.com.gestorcobranca.debt.domain.model.PersonType;
 import br.com.gestorcobranca.debt.domain.repository.CompanyQualificationSettingsRepository;
+import br.com.gestorcobranca.debt.domain.repository.CompanyRegistryAlertRepository;
 import br.com.gestorcobranca.debt.domain.repository.CompanyVerificationRepository;
 import br.com.gestorcobranca.debt.domain.repository.DebtorRepository;
 import br.com.gestorcobranca.shared.audit.AuditTrail;
@@ -76,7 +77,8 @@ class CompanyQualificationServiceTest {
     private final CompanyQualificationService service = new CompanyQualificationService(verifications, settings,
             debtors, mock(InsolvencyUseCases.class), visibility, currentActor, auditTrail,
             accessLogger, mock(BusinessEventLogger.class), meters, Clock.fixed(NOW, ZoneOffset.UTC),
-            registry, new CompanyRegistryVerifier(verifications, auditTrail, meters), usage);
+            registry, new CompanyRegistryVerifier(verifications, auditTrail, meters, registry,
+                    mock(CompanyRegistryAlerts.class)), usage, mock(CompanyRegistryAlertRepository.class));
     private static final Document CNPJ = Document.parse("11222333000181");
     private static final YearMonth MONTH = YearMonth.of(2026, 11);
 

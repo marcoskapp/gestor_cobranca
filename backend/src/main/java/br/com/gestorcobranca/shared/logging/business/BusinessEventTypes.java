@@ -56,6 +56,10 @@ public final class BusinessEventTypes {
     public static final String COMPANY_QUALIFICATION_LEGAL_BASIS_CHANGED = "company.qualification_legal_basis_changed";
     /** Requalificação automática da carteira pela base do CNPJ concluída numa assessoria (só contagens). */
     public static final String COMPANY_REGISTRY_REQUALIFICATION_COMPLETED = "company.registry_requalification_completed";
+    /** Alerta da Receita aberto para revisão humana (tipo, situação, só conferência de filial; sem CNPJ). */
+    public static final String COMPANY_REGISTRY_ALERT_OPENED = "company.registry_alert_opened";
+    /** Alerta da Receita encerrado (tipo, motivo, dias aberto). */
+    public static final String COMPANY_REGISTRY_ALERT_CLOSED = "company.registry_alert_closed";
     /** Devedor já existente recebeu contato novo numa carga (quantidade por tipo, sem valor). */
     public static final String CONTACT_RECEIVED_NEW = "contact.received_new";
     /** Primeira tentativa por um contato (novo × antigo, efetivo ou não). */

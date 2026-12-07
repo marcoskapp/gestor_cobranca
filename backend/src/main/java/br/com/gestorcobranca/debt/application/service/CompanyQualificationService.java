@@ -14,6 +14,7 @@ import br.com.gestorcobranca.debt.domain.model.VerificationKind;
 import br.com.gestorcobranca.debt.domain.model.VerificationResult;
 import br.com.gestorcobranca.debt.domain.model.VerificationSource;
 import br.com.gestorcobranca.debt.domain.repository.CompanyQualificationSettingsRepository;
+import br.com.gestorcobranca.debt.domain.repository.CompanyRegistryAlertRepository;
 import br.com.gestorcobranca.debt.domain.repository.CompanyVerificationRepository;
 import br.com.gestorcobranca.debt.domain.repository.DebtorRepository;
 import br.com.gestorcobranca.debt.domain.service.CompanyQualificationCalculator;
@@ -84,6 +85,7 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
     private final CompanyRegistryLookup registry;
     private final CompanyRegistryVerifier verifier;
     private final RegistryCheckUsage registryUsage;
+    private final CompanyRegistryAlertRepository alerts;
 
     CompanyQualificationService(CompanyVerificationRepository verifications,
                                 CompanyQualificationSettingsRepository settingsRepository, DebtorRepository debtors,
@@ -91,7 +93,9 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
                                 DebtorVisibility visibility, CurrentActor currentActor, AuditTrail auditTrail,
                                 AccessLogger accessLogger, BusinessEventLogger businessEvents,
                                 MeterRegistry meterRegistry, Clock clock, CompanyRegistryLookup registry,
-                                CompanyRegistryVerifier verifier, RegistryCheckUsage registryUsage) {
+                                CompanyRegistryVerifier verifier, RegistryCheckUsage registryUsage,
+                                CompanyRegistryAlertRepository alerts) {
+        this.alerts = alerts;
         this.registry = registry;
         this.verifier = verifier;
         this.registryUsage = registryUsage;
@@ -120,7 +124,7 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
             return new QualificationView(debtorId, company, enabled, false, false, false,
                     new SummaryView(CompanyQualificationCalculator.Status.NOT_VERIFIED.name(), List.of(), false,
                             false, false),
-                    false, null, null, List.of(), List.of());
+                    false, null, null, List.of(), false, List.of(), List.of());
         }
         accessLogger.log(AccessEvent.of(AccessEventType.SENSITIVE_DATA_VIEWED, currentActor.get(),
                 Map.of("resource", "company_qualification", "resourceId", debtorId.toString())));
@@ -154,7 +158,13 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
                 // já consultada no mês em uso: o botão some (a consulta repetida não traria nada novo)
                 summaryView(summary), canRecord && active != null && ofMonth == null,
                 snapshot.map(sn -> sn.referenceMonth().toString()).orElse(null),
-                ofMonth == null ? null : view(ofMonth, today, freeText, bound), checks, history);
+                ofMonth == null ? null : view(ofMonth, today, freeText, bound),
+                // mesmo critério da lista: sem título em cobrança ou insolvência no marcador sai na hora (a varredura
+                // diária fecha o alerta)
+                alerts.findReviewableByDebtorId(debtorId).stream()
+                        .map(a -> CompanyRegistryAlertService.view(a, null)).toList(),
+                currentActor.get().has(Permission.DEBTOR_MANAGE) && visibility.hasFullScope(debtorId),
+                checks, history);
     }
 
     @Override
@@ -338,10 +348,12 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
 
     /** Anonimização do devedor: apaga as verificações (consumidor de {@code DebtorAnonymized}). */
     void forget(UUID debtorId) {
+        long alertsDeleted = alerts.deleteByDebtorId(debtorId);
         long deleted = verifications.deleteByDebtorId(debtorId);
-        if (deleted > 0) {
+        if (deleted > 0 || alertsDeleted > 0) {
             auditTrail.record(AuditEntry.of("company_verification.anonymized", "debtor", debtorId)
-                    .meta("verifications", deleted));
+                    .meta("verifications", deleted)
+                    .meta("alerts", alertsDeleted));
         }
     }
 
