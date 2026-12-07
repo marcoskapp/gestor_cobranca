@@ -13,7 +13,8 @@ import java.util.UUID;
 public interface CompanyRegistryAlertUseCases {
 
     /**
-     * Abertos no escopo do ator (exige {@code DEBTOR_QUALIFY_VIEW}; acesso registrado), a conferência de filial por
+     * Abertos no escopo do ator (exige {@code DEBTOR_QUALIFY_VIEW} e {@code DEBTOR_VIEW}: a lista traz a razão social;
+     * acesso registrado), a conferência de filial por
      * último e o mais antigo primeiro. Ficam de fora os de devedor sem título em cobrança e os de insolvência já no
      * marcador.
      */

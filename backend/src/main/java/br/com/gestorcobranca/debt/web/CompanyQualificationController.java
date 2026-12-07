@@ -73,9 +73,12 @@ class CompanyQualificationController {
         return qualification.checkRegistry(debtorId);
     }
 
-    /** Alertas da Receita abertos no escopo (pendência prioritária, F2.2b). */
+    /**
+     * Alertas da Receita abertos no escopo (pendência prioritária, F2.2b). A lista traz a razão social do devedor:
+     * exige também {@code DEBTOR_VIEW}, como a ficha a que cada linha leva.
+     */
     @GetMapping("/company-registry-alerts")
-    @PreAuthorize("hasAuthority('DEBTOR_QUALIFY_VIEW')")
+    @PreAuthorize("hasAuthority('DEBTOR_QUALIFY_VIEW') and hasAuthority('DEBTOR_VIEW')")
     PageResponse<AlertView> alerts(@RequestParam(defaultValue = "0") @Min(0) int page,
                      @RequestParam(defaultValue = "20") @Min(1) @jakarta.validation.constraints.Max(100) int size) {
         return alertUseCases.open(page, size);

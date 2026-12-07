@@ -626,7 +626,8 @@ Decisões 1772, 1837, 1838, 1840, 1847–1849 e 1884; avaliação preventiva SEG
   própria (decisão 1837). Até a varredura, a lista, a contagem e a ficha (mesmo critério, `findReviewableByDebtorId`)
   já escondem o alerta de devedor sem título e o de insolvência no marcador (decisão 1848). Não há tela de devolução de títulos: o
   alerta orienta pedir a devolução ao credor e fecha sozinho quando não resta título em cobrança (decisão 1848).
-- **Lista** (`GET /company-registry-alerts`, `DEBTOR_QUALIFY_VIEW`; tela `/devedores/alertas-receita`): escopo por
+- **Lista** (`GET /company-registry-alerts`, `DEBTOR_QUALIFY_VIEW` e `DEBTOR_VIEW`, porque traz a razão social; tela
+  `/devedores/alertas-receita` com as mesmas permissões): escopo por
   credor no próprio SQL, na lista e no total (título num credor do escopo ou coobrigação vigente; SEG-20261204-51), a
   conferência de filial por último e o mais antigo primeiro; acesso registrado (`SENSITIVE_DATA_VIEWED`,
   `resource=company_registry_alerts`). Cada linha leva à ficha.
