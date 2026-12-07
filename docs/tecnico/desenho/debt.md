@@ -528,13 +528,81 @@ nenhuma chamada externa.
   antes da conferência da anonimização e da contagem do teto) e `CompanyQualificationIT` (base legal, só PJ, escopo por
   credor, insolvência no resumo, auditoria, log de acesso, teto diário, leitura limitada, anonimização).
 - **F2**: a base de referência e a consulta (F2.1) estão no módulo `companyregistry`
-  ([companyregistry.md](companyregistry.md)); a verificação automática no `debt` (F2.2) segue a marca d'água por
-  assessoria da decisão 1830, sem evento.
+  ([companyregistry.md](companyregistry.md)); a verificação automática no `debt` (F2.2a) está no §17.1.
 - **Pendências para a F2** (parecer do `arquiteto`, 02/12/2026): migration nova com `origin` (`MANUAL`/`AUTOMATIC`) e
   `source_snapshot` (data da base da Receita) em `company_verification`, com a precedência entre manual e automático
   no `CompanyQualificationCalculator`; e uma ADR, antes de começar, sobre onde guardar a base aberta do CNPJ (tabela
   global de referência × arquivo no S3 com carga filtrada), com custo, job mensal com trava e minimização do quadro de
   sócios.
+
+### 17.1 Verificação automática pela base aberta do CNPJ — F2.2a (`V0321`)
+
+Regra de produto em [qualificacao-devedor-pj.md](../../negocio/qualificacao-devedor-pj.md) §4–§5; decisões 1772, 1773,
+1830 e 1837–1846; avaliação preventiva SEG-20261204-51 a -60.
+
+- **Modelo** (`V0321`): `company_verification` ganha `origin` (`MANUAL` padrão/`AUTOMATIC`) e, só na automática,
+  `source_snapshot` (primeiro dia do mês da base, igual a `verified_on`), `status_date`, `special_status` (lista
+  fechada), `special_status_date`, `legal_nature`, `natural_person`, `opened_on` e `main_cnae`. `check`s: a automática é
+  sempre situação cadastral da Receita, sem observação e nunca "não encontrado"; a manual não tem campo da Receita;
+  pessoa natural leva só situação, data e natureza. Índice único parcial `(tenant_id, debtor_id, source_snapshot) where
+  origin = 'AUTOMATIC'`. `CompanyVerification.automatic(...)` monta a linha a partir de `RegistryFacts` (o que a Receita
+  disse, no vocabulário do `debt`).
+- **Precedência** (decisão 1772): vale a mais recente pela data do fato (automática = dia 1º do mês da base); no
+  empate, a manual. Automática de mês posterior ao ativo (a base voltou ao mês anterior) não conta no resumo e aparece
+  no histórico como "base descartada" (decisão 1837). Se a manual que vale difere da automática do mês ativo, o resumo
+  marca `divergent`, as duas contam e a situação da Receita entra no alerta (decisão 1840; SEG-20261204-59).
+- **Pessoa natural** (MEI, empresário individual, natureza desconhecida; decisão 1834): com a automática mais recente
+  indicando pessoa natural, o resumo só considera a situação cadastral (no máximo `PARTIAL`), a ficha e o histórico só
+  mostram esse tipo, o registro manual de outro tipo é recusado (`company_qualification.natural_person`, 422, conferido
+  sob a trava) e as verificações manuais de endereço, telefone, presença e reputação são apagadas na gravação da
+  automática, com auditoria (decisão 1839).
+- **Consulta sob demanda**: `POST /debtors/{id}/company-qualification/registry-check` (`DEBTOR_QUALIFY`). O documento é o
+  do devedor carregado sob escopo, nunca do pedido; trava exclusiva e releitura antes de conferir a anonimização (como
+  na F1); base legal e base ativa obrigatórias; no mesmo mês devolve a existente sem consultar
+  (`ALREADY_VERIFIED`); "não encontrado" não grava nada e fica auditado. A resposta registra `SENSITIVE_DATA_VIEWED`
+  (`resource=company_qualification`, `action=registry_check`), como a ficha (SEG-20261205-03). Já consultado o mês em
+  uso, o botão some (`canCheckRegistry` falso). Limite de 30 por minuto e 300 por dia por pessoa
+  e 3.000 por dia por assessoria (`debt.company_registry_check_usage`, no banco, a recusa desfaz a contagem; linhas com
+  mais de 7 dias apagadas pelo agendamento diário; decisão 1841; SEG-20261204-54).
+- **Job da carteira** (`CompanyRegistryCheckJob`, `debt.company-registry-check`, um por assessoria com `dedup_key`
+  fixa): disparado no fim de cada carga (`completeImport`, junto com o `PortfolioLoaded`) e pelo agendamento diário
+  (`CompanyRegistryJobs`, `app.debt.company-registry.daily-cron`, padrão 07:30, depois da troca de mês da base e fora
+  da janela noturna), só com base legal registrada. Candidatos: PJ não anonimizada, com documento e título `OPEN` ou
+  `SUSPENDED` (carteira ativa, decisão 1844), sem automática do mês, pelo índice parcial `ix_debtor_registry_candidate`
+  `(tenant_id, id)` (só PJ ativas; AQ-01). Lotes de 500 em transações próprias (sem transação longa): trava
+  compartilhada dos devedores (`for share`, conferida no SQL gerado e em IT) com releitura do documento (só id e
+  documento, SEG-20261204-53/-57), releitura de quem já tem a automática, base legal e mês conferidos a cada lote (para
+  sem avançar a marca d'água; SEG-20261204-58); contagens somadas só depois do commit do lote. Depois da primeira
+  passada, até 3 passadas completas de conferência que pulam os já tentados sem gravação e param quando não há
+  candidato novo (pegam carga durante a execução e devedor antigo que ganhou título; RC-01/RC-02). A marca d'água
+  (`debt.company_registry_watermark`, decisão 1830) significa "passada completa no mês, sem troca de mês nem retirada da
+  base legal"; o que entrar depois da última passada fica para o agendamento seguinte (até cerca de 24 h; CNPJ não
+  encontrado é consultado de novo a cada dia do mês, na base local). O
+  agendamento diário enfileira sempre (e não só quando o mês muda), o que cobre cadastro manual, assessoria nova, base
+  legal registrada depois e a volta ao mês anterior (decisão 1842). O job não chama `ErasedSubjects`: titular eliminado já
+  é devedor anonimizado sem documento.
+- **Retenção** (decisão 1846): o agendamento diário apaga as automáticas que só repetem a anterior do mesmo devedor,
+  de meses anteriores ao mês anterior ao ativo (auditoria `company_verification.retention_purged`, só contagem).
+- **Rastro** (decisão 1843): auditoria por verificação na consulta sob demanda; no job, uma auditoria
+  (`company_verification.requalification_run`) e um evento de negócio por execução, só com contagens — a linha da
+  verificação já registra origem e mês. Métricas `debt.company_registry.check{outcome}` e
+  `debt.company_registry.requalification{outcome}`; `debt.company_verification.recorded` ganhou `origin`
+  ([logs-e-metricas.md](../logs-e-metricas.md)).
+- **Pedido de acesso do titular** (decisão 1767g, trazido para a F2.2 pela decisão 1839): `forDataSubject` devolve todas
+  as verificações, com a observação e os campos da Receita, e o `DataSubjectExportBuilder` as inclui em
+  `verificacoesDaEmpresa`.
+- **Arquitetura**: `debt` passa a depender de `companyregistry :: usecases`; dentro do `debt`, só
+  `CompanyQualificationService`, `CompanyRegistryVerifier` e `CompanyRegistryCheckJob` usam a porta
+  (`ArchitectureTest#onlyTheQualificationLooksUpTheCompanyRegistryInsideDebt`, SEG-20261204-55).
+- **Testes**: `CompanyQualificationCalculatorTest` (precedência, divergência, pessoa natural, mínimo da automática),
+  `CompanyQualificationServiceTest` (ordem trava → limite → consulta → gravação, idempotência sem consulta, não
+  encontrado auditado, limite, anonimização sob a trava, pessoa natural) e `CompanyRegistryCheckIT` (sob demanda com
+  escopo, job da carteira com marca d'água e idempotência, pessoa natural, volta ao mês anterior, sem base legal,
+  retenção, limite contado no banco com a recusa que não conta, e a trava `for share` que bloqueia `for update` de outra
+  conexão).
+- **Pendente (F2.2b)**: alertas da Receita como pendência prioritária (devolução sugerida só para matriz ou unidade
+  única, filial só para conferência — decisão 1838 do responsável), com escopo por credor (SEG-20261204-51/-52) e
+  encerramento dos alertas de um mês descartado.
 
 ## 18. Motivo padronizado do cancelamento e unidades da empresa (`V0324`, devolução B2B fase A; `V0326`, fase B3)
 

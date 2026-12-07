@@ -54,6 +54,8 @@ public final class BusinessEventTypes {
     public static final String COMPANY_VERIFICATION_RECORDED = "company.verification_recorded";
     /** Base legal da qualificação de empresas registrada ou retirada pela assessoria. */
     public static final String COMPANY_QUALIFICATION_LEGAL_BASIS_CHANGED = "company.qualification_legal_basis_changed";
+    /** Requalificação automática da carteira pela base do CNPJ concluída numa assessoria (só contagens). */
+    public static final String COMPANY_REGISTRY_REQUALIFICATION_COMPLETED = "company.registry_requalification_completed";
     /** Devedor já existente recebeu contato novo numa carga (quantidade por tipo, sem valor). */
     public static final String CONTACT_RECEIVED_NEW = "contact.received_new";
     /** Primeira tentativa por um contato (novo × antigo, efetivo ou não). */

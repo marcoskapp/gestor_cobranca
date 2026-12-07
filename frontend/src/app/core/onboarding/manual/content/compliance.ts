@@ -89,7 +89,7 @@ export const MANUAL: ModuleManual = {
       purpose: [
         'Com a base legal registrada (proteção do crédito ou legítimo interesse), quem tem permissão registra na ficha da empresa o que consultou em fontes públicas: situação do CNPJ, endereço, telefone comercial, presença comercial e reputação, com fonte e data. Nada disso entra no score.',
         'Para legítimo interesse, informe a referência da avaliação aprovada pelo encarregado de dados; o roteiro aparece no formulário: finalidade, necessidade, expectativa do titular e salvaguardas.',
-        'Desligar esconde o registro de verificações novas; as já registradas continuam visíveis na ficha.',
+        'A base legal também libera a consulta à base da Receita: na ficha ("Consultar a Receita") e a verificação mensal automática da carteira em cobrança. De empresário individual e MEI, só a situação cadastral; as verificações entram no arquivo do pedido de acesso do titular. Desligar esconde o registro de verificações novas e para as consultas à Receita; as já registradas continuam visíveis na ficha.',
       ],
       profiles: ['COMPLIANCE', 'ADMIN'],
       inputs: ['Parecer ou avaliação de legítimo interesse aprovada pelo encarregado de dados.'],

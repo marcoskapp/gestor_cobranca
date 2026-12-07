@@ -5,6 +5,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -86,4 +87,19 @@ public interface DebtorRepository {
 
     /** Pessoas jurídicas ativas sem a raiz do CNPJ (cadastros anteriores a ela), em ordem de id. */
     List<Debtor> findCompaniesWithoutDocumentRoot(int limit);
+
+    /**
+     * Candidatos à verificação automática pela base do CNPJ (qualificação F2.2): pessoa jurídica não anonimizada, com
+     * documento e ao menos um título em cobrança (OPEN ou SUSPENDED: "carteira ativa", decisão 1773a), sem verificação
+     * automática do mês da base; em ordem de id, depois de {@code afterId}.
+     *
+     * @param snapshot primeiro dia do mês da base
+     */
+    List<UUID> findRegistryCandidates(LocalDate snapshot, UUID afterId, int limit);
+
+    /**
+     * Trava compartilhada ({@code for share}) dos devedores e releitura do documento, na transação que grava a
+     * verificação (SEG-20261204-53): a anonimização ({@code for update}) espera, e quem já foi anonimizado não volta.
+     */
+    List<RegistryDocument> lockRegistryDocuments(Collection<UUID> debtorIds);
 }

@@ -203,7 +203,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'debt.debtor-detail',
-    version: 14,
+    version: 15,
     path: '/devedores/:id',
     tourId: 'debt.debtor-detail',
     changes: [
@@ -245,6 +245,13 @@ export const SCREENS: readonly ScreenGuide[] = [
         items: [
           'Empresas: bloco "Situação da empresa" com o resumo e o motivo (com alerta, verificada, verificação parcial ou não verificada) e as verificações públicas, cada uma com resultado, fonte e data. O histórico abre em "Histórico de verificações".',
           '"Registrar verificação" (ou "Registrar" na linha do tipo): consulte a fonte no seu navegador e registre a fonte, o resultado e a data (hoje já vem preenchido). Recuperação judicial ou falência: "Registrar o processo".',
+        ],
+      },
+      {
+        version: 15,
+        items: [
+          'Situação da empresa: "Consultar a Receita" traz a situação do CNPJ da base da Receita do mês, com a situação especial (como recuperação judicial), a data de abertura e a atividade principal. A carteira em cobrança também é consultada todo mês, sem ninguém clicar.',
+          'Se o registro manual mais recente disser uma situação e a Receita disser outra, o bloco avisa e as duas contam no resumo. Empresário individual ou MEI: só a situação cadastral aparece e pode ser registrada.',
         ],
       },
     ],

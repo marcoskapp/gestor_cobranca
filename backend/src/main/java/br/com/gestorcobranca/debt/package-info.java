@@ -19,7 +19,8 @@
  * do collection). Publica {@code DebtorContactNoveltyChanged} (contato novo recebido na carga) e consome o uso do contato
  * ({@code InteractionRecorded}, {@code CallCompleted}, {@code MessageStatusChanged}).
  */
-@ApplicationModule(displayName = "Debt", allowedDependencies = {"shared", "organization :: usecases"})
+@ApplicationModule(displayName = "Debt", allowedDependencies = {"shared", "organization :: usecases",
+        "companyregistry :: usecases"})
 package br.com.gestorcobranca.debt;
 
 import org.springframework.modulith.ApplicationModule;

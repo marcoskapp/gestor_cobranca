@@ -3,6 +3,7 @@ import { EMPTY, of } from 'rxjs';
 import { button, render, setup, text } from '../../../../testing/component-harness';
 import { DialogService } from '../../../shared/dialog/dialog.service';
 import { CompanyQualificationView, VerificationView } from '../data/company-qualification';
+import { NotificationService } from '../../../core/notification/notification.service';
 import { InsolvencyActions } from '../data/insolvency-actions';
 import { CompanyQualificationCard } from './company-qualification-card';
 import { CompanyVerificationDialog } from './company-verification-dialog';
@@ -20,6 +21,8 @@ const registration: VerificationView = {
   reputationScore: null,
   complaintCount: null,
   recordedAt: '2026-11-30T13:00:00Z',
+  origin: 'MANUAL',
+  registry: null,
 };
 
 const reputation: VerificationView = {
@@ -43,7 +46,10 @@ function view(overrides: Partial<CompanyQualificationView> = {}): CompanyQualifi
     canRecord: true,
     canRegisterInsolvency: false,
     insolvencyActive: false,
-    summary: { status: 'VERIFIED', reasons: ['REGISTRATION_ACTIVE', 'ADDRESS_MATCHES'], stale: false },
+    canCheckRegistry: false,
+    registryMonth: null,
+    registryCheck: null,
+    summary: { status: 'VERIFIED', reasons: ['REGISTRATION_ACTIVE', 'ADDRESS_MATCHES'], stale: false, divergent: false, naturalPerson: false },
     checks: [
       { kind: 'REGISTRATION_STATUS', latest: registration },
       { kind: 'ADDRESS', latest: null },
@@ -116,7 +122,7 @@ describe('CompanyQualificationCard (situação da empresa na ficha)', () => {
     const f = await render(
       CompanyQualificationCard,
       h.http,
-      (url) => (url === URL ? view({ insolvencyActive: true, canRegisterInsolvency: true, summary: { status: 'ALERT', reasons: ['INSOLVENCY_ACTIVE'], stale: true } }) : undefined),
+      (url) => (url === URL ? view({ insolvencyActive: true, canRegisterInsolvency: true, summary: { status: 'ALERT', reasons: ['INSOLVENCY_ACTIVE'], stale: true, divergent: false, naturalPerson: false } }) : undefined),
       { debtorId: 'd-1', personType: 'COMPANY' },
     );
     const t = text(f).replace(/\s+/g, ' ');
@@ -168,7 +174,7 @@ describe('CompanyQualificationCard (situação da empresa na ficha)', () => {
 
   it('sem base legal: atalho para a configuração com a permissão; sem ela, frase neutra', async () => {
     const h = setup(CompanyQualificationCard, ['DEBTOR_QUALIFY_VIEW', 'DEBTOR_QUALIFY_MANAGE'], 'u-1', providers);
-    const disabled = view({ enabled: false, canRecord: false, summary: { status: 'NOT_VERIFIED', reasons: [], stale: false } });
+    const disabled = view({ enabled: false, canRecord: false, summary: { status: 'NOT_VERIFIED', reasons: [], stale: false, divergent: false, naturalPerson: false } });
     const f = await render(CompanyQualificationCard, h.http, (url) => (url === URL ? disabled : undefined), { debtorId: 'd-1', personType: 'COMPANY' });
     const link = (f.nativeElement as HTMLElement).querySelector('app-config-link a');
     expect(link?.getAttribute('href')).toBe('/compliance/verificacao-de-empresas');
@@ -191,7 +197,7 @@ describe('CompanyQualificationCard (situação da empresa na ficha)', () => {
 
   it('devedor anonimizado (sem verificações nem linhas): só o resumo, sem registrar', async () => {
     const h = setup(CompanyQualificationCard, ['DEBTOR_QUALIFY_VIEW', 'DEBTOR_QUALIFY'], 'u-1', providers);
-    const anonymized = view({ canRecord: false, checks: [], history: [], summary: { status: 'NOT_VERIFIED', reasons: [], stale: false } });
+    const anonymized = view({ canRecord: false, checks: [], history: [], summary: { status: 'NOT_VERIFIED', reasons: [], stale: false, divergent: false, naturalPerson: false } });
     const f = await render(CompanyQualificationCard, h.http, (url) => (url === URL ? anonymized : undefined), { debtorId: 'd-1', personType: 'COMPANY' });
     const el = f.nativeElement as HTMLElement;
     expect(text(f)).toContain('Não verificada');
@@ -220,5 +226,85 @@ describe('CompanyQualificationCard (situação da empresa na ficha)', () => {
     await new Promise((r) => setTimeout(r, 0));
     f.detectChanges();
     expect(text(f)).toContain('Verificada');
+  });
+
+  const automatic: VerificationView = {
+    ...registration,
+    id: 'v-9',
+    result: 'CLOSED',
+    verifiedOn: '2026-11-01',
+    note: null,
+    origin: 'AUTOMATIC',
+    registry: {
+      referenceMonth: '2026-11',
+      statusDate: '2024-05-10',
+      specialStatus: 'JUDICIAL_RECOVERY',
+      specialStatusDate: '2025-02-03',
+      legalNature: 2062,
+      naturalPerson: false,
+      openedOn: '2010-03-01',
+      mainCnae: 4711302,
+      discarded: false,
+    },
+  };
+
+  it('consulta à Receita: botão com a permissão, aviso do resultado e recarga', async () => {
+    const notify = { success: vi.fn(), info: vi.fn(), error: vi.fn() };
+    const h = setup(CompanyQualificationCard, ['DEBTOR_QUALIFY_VIEW', 'DEBTOR_QUALIFY'], 'u-1', [
+      ...providers,
+      { provide: NotificationService, useValue: notify },
+    ]);
+    const f = await render(CompanyQualificationCard, h.http, (url) => (url === URL ? view({ canCheckRegistry: true, registryMonth: '2026-11' }) : undefined), {
+      debtorId: 'd-1',
+      personType: 'COMPANY',
+    });
+    button(f, 'Consultar a Receita')!.click();
+    f.detectChanges();
+    const post = h.http.expectOne(URL + '/registry-check');
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body).toBeNull();
+    post.flush({ outcome: 'NOT_FOUND', referenceMonth: '2026-11', verification: null });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(notify.info).toHaveBeenCalledWith(expect.stringContaining('não encontrado na base da Receita de novembro de 2026'));
+    h.http.expectOne(URL).flush(view({ canCheckRegistry: true }));
+  });
+
+  it('verificação automática: mês da base, situação especial, abertura, CNAE e divergência sem códigos', async () => {
+    const h = setup(CompanyQualificationCard, ['DEBTOR_QUALIFY_VIEW'], 'u-1', providers);
+    const v = view({
+      canRecord: false,
+      registryMonth: '2026-11',
+      registryCheck: automatic,
+      summary: { status: 'ALERT', reasons: ['REGISTRATION_CLOSED', 'REGISTRATION_DIVERGENT'], stale: false, divergent: true, naturalPerson: false },
+      checks: [{ kind: 'REGISTRATION_STATUS', latest: automatic }, { kind: 'ADDRESS', latest: null }, { kind: 'PHONE', latest: null }, { kind: 'COMMERCIAL_PRESENCE', latest: null }, { kind: 'REPUTATION', latest: null }],
+      history: [automatic, { ...automatic, id: 'v-10', registry: { ...automatic.registry!, referenceMonth: '2026-12', discarded: true } }],
+    });
+    const f = await render(CompanyQualificationCard, h.http, (url) => (url === URL ? v : undefined), { debtorId: 'd-1', personType: 'COMPANY' });
+    button(f, 'Histórico de verificações (2)')!.click();
+    f.detectChanges();
+    const t = text(f).replace(/\s+/g, ' ');
+    expect(t).toContain('Base da Receita de novembro de 2026');
+    expect(t).toContain('Recuperação judicial');
+    expect(t).toContain('aberta em 01/03/2010 · atividade principal (CNAE 4711-3/02) · Sociedade limitada');
+    expect(t).toContain('A Receita (base de novembro de 2026) indica Baixada');
+    expect(t).toContain('Desconsiderada (a Receita voltou ao mês anterior)');
+    expect(t).not.toMatch(/JUDICIAL_RECOVERY|AUTOMATIC|REGISTRATION_/);
+    expect(button(f, 'Consultar a Receita')).toBeUndefined();
+  });
+
+  it('MEI pela Receita: explica que só a situação cadastral conta', async () => {
+    const h = setup(CompanyQualificationCard, ['DEBTOR_QUALIFY_VIEW'], 'u-1', providers);
+    const mei: VerificationView = { ...automatic, result: 'ACTIVE', registry: { ...automatic.registry!, legalNature: 2135, naturalPerson: true, openedOn: null, mainCnae: null, specialStatus: null, specialStatusDate: null } };
+    const v = view({
+      registryCheck: mei,
+      summary: { status: 'PARTIAL', reasons: ['REGISTRATION_ACTIVE'], stale: false, divergent: false, naturalPerson: true },
+      checks: [{ kind: 'REGISTRATION_STATUS', latest: mei }],
+      history: [mei],
+    });
+    const f = await render(CompanyQualificationCard, h.http, (url) => (url === URL ? v : undefined), { debtorId: 'd-1', personType: 'COMPANY' });
+    const t = text(f).replace(/\s+/g, ' ');
+    expect(t).toContain('Empresário individual ou MEI, segundo a Receita: só a situação cadastral é considerada.');
+    expect(t).not.toContain('Telefone comercial');
+    expect(t).toContain('Empresário individual');
   });
 });

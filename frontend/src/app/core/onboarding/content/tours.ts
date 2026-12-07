@@ -341,7 +341,7 @@ export const TOURS: readonly TourDefinition[] = [
       {
         anchor: 'debtor-company-qualification',
         title: 'Situação da empresa',
-        body: 'Só empresas: resumo com motivo e verificações públicas, com fonte e data. Consulte a fonte no navegador e use "Registrar verificação". Vale 180 dias.',
+        body: 'Só empresas: resumo com motivo e verificações. "Consultar a Receita" traz a situação do CNPJ; as demais fontes você consulta e registra.',
       },
       {
         anchor: 'debtor-tabs',

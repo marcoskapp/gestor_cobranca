@@ -22,8 +22,12 @@ import java.util.Optional;
  *   <li><b>PARTIAL</b> — há verificação, mas nenhuma das condições acima;</li>
  *   <li><b>NOT_VERIFIED</b> — nenhuma verificação.</li>
  * </ul>
- * Vale a verificação mais recente de cada tipo (data da consulta; empate pelo registro mais recente). Divergência e "não
- * encontrado" não são alerta. {@code stale} indica que alguma verificação usada tem mais de 180 dias.
+ * Vale a verificação mais recente de cada tipo pela data do fato (na automática, o primeiro dia do mês da base); no
+ * empate, a manual, e depois o registro mais recente (decisão 1772). Divergência e "não encontrado" não são alerta.
+ * {@code stale} indica que alguma verificação usada tem mais de 180 dias.
+ * <p>
+ * <b>Pessoa natural</b> (MEI e empresário individual, reconhecidos pela natureza jurídica vinda da Receita): só a
+ * situação cadastral conta, e o resumo nunca passa de PARTIAL (§4).
  */
 public final class CompanyQualificationCalculator {
 
@@ -31,14 +35,49 @@ public final class CompanyQualificationCalculator {
 
     public enum Reason {
         REGISTRATION_CLOSED, REGISTRATION_UNFIT, REGISTRATION_SUSPENDED, REGISTRATION_NULL, INSOLVENCY_ACTIVE,
-        PERMANENTLY_CLOSED, REGISTRATION_ACTIVE, ADDRESS_MATCHES, PHONE_MATCHES
+        PERMANENTLY_CLOSED, REGISTRATION_ACTIVE, ADDRESS_MATCHES, PHONE_MATCHES,
+        /** A manual mais recente diz uma situação e a Receita do mês ativo diz outra. */
+        REGISTRATION_DIVERGENT
     }
 
-    public record Summary(Status status, List<Reason> reasons, boolean stale) {
+    /**
+     * @param divergent     a situação manual que vale difere da automática do mês ativo (a da Receita também conta no
+     *                      alerta; decisão do responsável de 05/12/2026, SEG-20261204-59)
+     * @param naturalPerson a Receita indica pessoa natural: só a situação cadastral conta
+     */
+    public record Summary(Status status, List<Reason> reasons, boolean stale, boolean divergent,
+                          boolean naturalPerson) {
+
+        public Summary(Status status, List<Reason> reasons, boolean stale) {
+            this(status, reasons, stale, false, false);
+        }
+    }
+
+    /**
+     * O que a base do CNPJ disse por último sobre o devedor.
+     *
+     * @param latestAutomatic a automática mais recente até o mês ativo (nula se nunca houve)
+     * @param activeSnapshot  primeiro dia do mês ativo da base (nulo sem base)
+     */
+    public record RegistryContext(CompanyVerification latestAutomatic, LocalDate activeSnapshot) {
+
+        public static final RegistryContext NONE = new RegistryContext(null, null);
+
+        boolean naturalPerson() {
+            return latestAutomatic != null && latestAutomatic.isNaturalPerson();
+        }
+
+        /** A automática do mês ativo, se houver. */
+        Optional<CompanyVerification> ofActiveMonth() {
+            return Optional.ofNullable(latestAutomatic)
+                    .filter(v -> activeSnapshot != null && activeSnapshot.equals(v.getSourceSnapshot()));
+        }
     }
 
     private static final Comparator<CompanyVerification> MOST_RECENT = Comparator
             .comparing(CompanyVerification::getVerifiedOn)
+            // no empate de data, a manual vale mais que a automática
+            .thenComparing(v -> !v.isAutomatic())
             .thenComparing(CompanyVerification::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder()));
 
     private CompanyQualificationCalculator() {
@@ -59,26 +98,51 @@ public final class CompanyQualificationCalculator {
 
     public static Summary summarize(List<CompanyVerification> verifications, boolean insolvencyActive,
                                     LocalDate today) {
+        return summarize(verifications, insolvencyActive, RegistryContext.NONE, today);
+    }
+
+    /**
+     * @param verifications a que vale de cada tipo (ou todas: vale a mais recente de cada tipo)
+     * @param registry      o que a base do CNPJ disse por último (pessoa natural e divergência)
+     */
+    public static Summary summarize(List<CompanyVerification> verifications, boolean insolvencyActive,
+                                    RegistryContext registry, LocalDate today) {
+        boolean naturalPerson = registry.naturalPerson();
         Map<VerificationKind, CompanyVerification> latest = latestByKind(verifications);
+        if (naturalPerson) {
+            latest.keySet().retainAll(List.of(VerificationKind.REGISTRATION_STATUS));
+        }
         boolean stale = latest.values().stream().anyMatch(v -> isStale(v, today));
-        Optional<VerificationResult> registration = result(latest, VerificationKind.REGISTRATION_STATUS);
+        CompanyVerification registration = latest.get(VerificationKind.REGISTRATION_STATUS);
+        // a manual que vale diz uma coisa e a Receita do mês ativo diz outra: as duas aparecem, e a da Receita conta
+        Optional<CompanyVerification> receita = registry.ofActiveMonth()
+                .filter(a -> registration != null && !registration.isAutomatic()
+                        && registration.getResult() != a.getResult());
+        boolean divergent = receita.isPresent();
 
         List<Reason> alerts = new ArrayList<>();
-        registration.map(CompanyQualificationCalculator::registrationAlert).ifPresent(alerts::add);
+        if (registration != null) {
+            Optional.ofNullable(registrationAlert(registration.getResult())).ifPresent(alerts::add);
+        }
+        receita.map(a -> registrationAlert(a.getResult())).filter(r -> !alerts.contains(r)).ifPresent(alerts::add);
         if (insolvencyActive) {
             alerts.add(Reason.INSOLVENCY_ACTIVE);
         }
         if (result(latest, VerificationKind.COMMERCIAL_PRESENCE).orElse(null) == VerificationResult.PERMANENTLY_CLOSED) {
             alerts.add(Reason.PERMANENTLY_CLOSED);
         }
-        if (!alerts.isEmpty()) {
-            return new Summary(Status.ALERT, List.copyOf(alerts), stale);
+        if (divergent) {
+            alerts.add(Reason.REGISTRATION_DIVERGENT);
+        }
+        boolean hasAlert = alerts.stream().anyMatch(r -> r != Reason.REGISTRATION_DIVERGENT);
+        if (hasAlert) {
+            return new Summary(Status.ALERT, List.copyOf(alerts), stale, divergent, naturalPerson);
         }
         if (latest.isEmpty()) {
-            return new Summary(Status.NOT_VERIFIED, List.of(), false);
+            return new Summary(Status.NOT_VERIFIED, List.of(), false, false, naturalPerson);
         }
         List<Reason> confirmed = new ArrayList<>();
-        if (registration.orElse(null) == VerificationResult.ACTIVE) {
+        if (registration != null && registration.getResult() == VerificationResult.ACTIVE) {
             confirmed.add(Reason.REGISTRATION_ACTIVE);
         }
         if (result(latest, VerificationKind.ADDRESS).orElse(null) == VerificationResult.MATCHES) {
@@ -87,9 +151,13 @@ public final class CompanyQualificationCalculator {
         if (result(latest, VerificationKind.PHONE).orElse(null) == VerificationResult.MATCHES) {
             confirmed.add(Reason.PHONE_MATCHES);
         }
-        boolean verified = confirmed.contains(Reason.REGISTRATION_ACTIVE)
+        if (divergent) {
+            confirmed.add(Reason.REGISTRATION_DIVERGENT);
+        }
+        boolean verified = !divergent && !naturalPerson && confirmed.contains(Reason.REGISTRATION_ACTIVE)
                 && (confirmed.contains(Reason.ADDRESS_MATCHES) || confirmed.contains(Reason.PHONE_MATCHES));
-        return new Summary(verified ? Status.VERIFIED : Status.PARTIAL, List.copyOf(confirmed), stale);
+        return new Summary(verified ? Status.VERIFIED : Status.PARTIAL, List.copyOf(confirmed), stale, divergent,
+                naturalPerson);
     }
 
     private static Optional<VerificationResult> result(Map<VerificationKind, CompanyVerification> latest,

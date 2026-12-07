@@ -7,6 +7,8 @@ import br.com.gestorcobranca.compliance.domain.repository.ContactAttemptReposito
 import br.com.gestorcobranca.compliance.domain.repository.ContactRestrictionRepository;
 import br.com.gestorcobranca.compliance.domain.repository.DataSubjectRequestRepository;
 import br.com.gestorcobranca.compliance.domain.repository.LegalBasisRecordRepository;
+import br.com.gestorcobranca.debt.application.port.in.CompanyQualificationUseCases;
+import br.com.gestorcobranca.debt.application.port.in.CompanyQualificationUseCases.VerificationView;
 import br.com.gestorcobranca.debt.application.port.in.DebtorContactUseCases;
 import br.com.gestorcobranca.debt.application.port.in.DebtorContactUseCases.ContactView;
 import br.com.gestorcobranca.debt.application.port.in.DebtorSheetQueries;
@@ -30,7 +32,8 @@ import java.util.stream.Collectors;
 /**
  * Monta o arquivo de dados do titular (LGPD art. 18, II e V; art. 19): identificação e contatos
  * sem máscara, dívidas por credor, credores com quem os dados são tratados e a base legal de
- * cada um, restrições de contato, tentativas de contato e solicitações anteriores.
+ * cada um, restrições de contato, tentativas de contato, solicitações anteriores e as verificações da empresa
+ * (qualificação do devedor PJ, inclusive as automáticas da base do CNPJ; decisão 1767g).
  * <p>
  * Documento e contatos são revelados pelas portas do módulo debt, que exigem
  * {@code DEBTOR_SENSITIVE_VIEW} e registram cada revelação no log de acesso.
@@ -49,11 +52,14 @@ class DataSubjectExportBuilder {
     private final ContactAttemptRepository attempts;
     private final DataSubjectRequestRepository requests;
     private final JsonCodec json;
+    private final CompanyQualificationUseCases qualification;
 
     DataSubjectExportBuilder(DebtorUseCases debtors, DebtorContactUseCases contacts, DebtorSheetQueries sheets,
                              CreditorUseCases creditors, LegalBasisRecordRepository legalBases,
                              ContactRestrictionRepository restrictions, ContactAttemptRepository attempts,
-                             DataSubjectRequestRepository requests, JsonCodec json) {
+                             DataSubjectRequestRepository requests, JsonCodec json,
+                             CompanyQualificationUseCases qualification) {
+        this.qualification = qualification;
         this.debtors = debtors;
         this.contacts = contacts;
         this.sheets = sheets;
@@ -116,6 +122,8 @@ class DataSubjectExportBuilder {
                 .map(ContactAttemptQueryService::view).toList());
         document.put("solicitacoesDoTitular", requests.findByDebtorIdOrderByReceivedAtDesc(debtorId).stream()
                 .map(DataSubjectExportBuilder::requestRow).toList());
+        document.put("verificacoesDaEmpresa", qualification.forDataSubject(debtorId).stream()
+                .map(DataSubjectExportBuilder::verificationRow).toList());
         return json.toJson(document).getBytes(StandardCharsets.UTF_8);
     }
 
@@ -153,6 +161,30 @@ class DataSubjectExportBuilder {
         row.put("fim", r.getEndsAt());
         row.put("situacao", r.getStatus().name());
         row.put("revogadaEm", r.getRevokedAt());
+        return row;
+    }
+
+    private static Map<String, Object> verificationRow(VerificationView v) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("tipo", v.kind());
+        row.put("fonte", v.source());
+        row.put("origem", v.origin());
+        row.put("resultado", v.result());
+        row.put("dataDoFato", v.verifiedOn());
+        row.put("registradaEm", v.recordedAt());
+        row.put("observacao", v.note());
+        row.put("nota", v.reputationScore());
+        row.put("reclamacoes", v.complaintCount());
+        if (v.registry() != null) {
+            row.put("mesDaBaseDaReceita", v.registry().referenceMonth());
+            row.put("dataDaSituacao", v.registry().statusDate());
+            row.put("situacaoEspecial", v.registry().specialStatus());
+            row.put("dataDaSituacaoEspecial", v.registry().specialStatusDate());
+            row.put("naturezaJuridica", v.registry().legalNature());
+            row.put("pessoaNatural", v.registry().naturalPerson());
+            row.put("abertura", v.registry().openedOn());
+            row.put("cnaePrincipal", v.registry().mainCnae());
+        }
         return row;
     }
 

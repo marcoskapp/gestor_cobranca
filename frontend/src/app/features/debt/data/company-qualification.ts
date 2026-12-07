@@ -5,9 +5,10 @@ import { API_V1 } from '../../../core/config/api';
 import { silentErrorContext } from '../../../core/http/http-context';
 
 /**
- * Situação da empresa devedora (qualificação do devedor PJ, fase F1 — docs/negocio/qualificacao-devedor-pj.md): a
- * pessoa consulta as fontes públicas no próprio navegador e registra fonte (lista fechada), data, resultado e uma
- * observação curta. O resumo é calculado pelo servidor por regra fixa (§4) e nunca entra no score.
+ * Situação da empresa devedora (qualificação do devedor PJ — docs/negocio/qualificacao-devedor-pj.md): a pessoa
+ * consulta as fontes públicas no próprio navegador e registra fonte (lista fechada), data, resultado e uma observação
+ * curta (F1); a situação cadastral também vem da base aberta do CNPJ da Receita, sob demanda ou pela verificação mensal
+ * automática (F2.2). O resumo é calculado pelo servidor por regra fixa (§4) e nunca entra no score.
  */
 export type VerificationKind = 'REGISTRATION_STATUS' | 'ADDRESS' | 'PHONE' | 'COMMERCIAL_PRESENCE' | 'REPUTATION';
 
@@ -43,7 +44,27 @@ export type QualificationReason =
   | 'PERMANENTLY_CLOSED'
   | 'ADDRESS_MATCHES'
   | 'PHONE_MATCHES'
-  | 'REGISTRATION_ACTIVE';
+  | 'REGISTRATION_ACTIVE'
+  | 'REGISTRATION_DIVERGENT';
+
+export type VerificationOrigin = 'MANUAL' | 'AUTOMATIC';
+
+export type CompanySpecialStatus = 'JUDICIAL_RECOVERY' | 'BANKRUPTCY' | 'LIQUIDATION' | 'INTERVENTION' | 'OTHER';
+
+/** O que a Receita disse numa verificação automática. Pessoa natural (MEI) traz só situação, data e natureza. */
+export interface RegistryDetails {
+  /** Mês da base (`AAAA-MM`). */
+  referenceMonth: string;
+  statusDate: string | null;
+  specialStatus: CompanySpecialStatus | null;
+  specialStatusDate: string | null;
+  legalNature: number | null;
+  naturalPerson: boolean;
+  openedOn: string | null;
+  mainCnae: number | null;
+  /** A base voltou ao mês anterior: esta verificação não conta no resumo. */
+  discarded: boolean;
+}
 
 export type CompanyQualificationLegalBasis = 'CREDIT_PROTECTION' | 'LEGITIMATE_INTEREST';
 
@@ -62,6 +83,9 @@ export interface VerificationView {
   reputationScore: number | null;
   complaintCount: number | null;
   recordedAt: string;
+  origin: VerificationOrigin;
+  /** Só na automática. */
+  registry: RegistryDetails | null;
 }
 
 export interface QualificationCheck {
@@ -81,11 +105,34 @@ export interface CompanyQualificationView {
   /** Mesmo critério do marcador de insolvência (`DEBTOR_MANAGE` com escopo total). */
   canRegisterInsolvency: boolean;
   insolvencyActive: boolean;
-  summary: { status: QualificationStatus; reasons: QualificationReason[]; stale: boolean };
-  /** Sempre os 5 tipos, na ordem de exibição. */
+  summary: {
+    status: QualificationStatus;
+    reasons: QualificationReason[];
+    stale: boolean;
+    /** A situação manual que vale difere da Receita do mês: as duas aparecem. */
+    divergent: boolean;
+    /** MEI ou empresário individual (pela Receita): só a situação cadastral conta. */
+    naturalPerson: boolean;
+  };
+  /** Pode consultar a base da Receita agora (permissão, base legal e base disponível). */
+  canCheckRegistry: boolean;
+  /** Mês da base da Receita em uso (`AAAA-MM`), nulo sem base. */
+  registryMonth: string | null;
+  /** A verificação automática do mês em uso, se já houve. */
+  registryCheck: VerificationView | null;
+  /** Os 5 tipos, na ordem de exibição (pessoa natural: só a situação cadastral). */
   checks: QualificationCheck[];
   /** Mais recente primeiro, até 50. */
   history: VerificationView[];
+}
+
+export type RegistryCheckOutcome = 'FOUND' | 'ALREADY_VERIFIED' | 'NOT_FOUND';
+
+export interface RegistryCheckView {
+  outcome: RegistryCheckOutcome;
+  /** Mês da base consultada (`AAAA-MM`). */
+  referenceMonth: string;
+  verification: VerificationView | null;
 }
 
 export interface RecordVerificationRequest {
@@ -193,7 +240,57 @@ export const QUALIFICATION_REASON_LABELS: Record<QualificationReason, string> = 
   ADDRESS_MATCHES: 'Endereço confere',
   PHONE_MATCHES: 'Telefone confere',
   REGISTRATION_ACTIVE: 'CNPJ ativo',
+  REGISTRATION_DIVERGENT: 'Registro manual diferente da Receita',
 };
+
+export const SPECIAL_STATUS_LABELS: Record<CompanySpecialStatus, string> = {
+  JUDICIAL_RECOVERY: 'Recuperação judicial',
+  BANKRUPTCY: 'Falência',
+  LIQUIDATION: 'Em liquidação',
+  INTERVENTION: 'Intervenção',
+  OTHER: 'Outra situação especial',
+};
+
+/** "novembro de 2026" a partir de `AAAA-MM`. */
+export function monthLabel(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+}
+
+/** Naturezas jurídicas mais comuns entre devedores PJ (tabela da Receita); as demais aparecem pelo código. */
+export const LEGAL_NATURE_LABELS: Readonly<Record<number, string>> = {
+  2011: 'Empresa pública',
+  2038: 'Sociedade de economia mista',
+  2046: 'Sociedade anônima aberta',
+  2054: 'Sociedade anônima fechada',
+  2062: 'Sociedade limitada',
+  2135: 'Empresário individual',
+  2143: 'Cooperativa',
+  2232: 'Sociedade simples pura',
+  2240: 'Sociedade simples limitada',
+  2305: 'Empresa individual de responsabilidade limitada',
+  2313: 'Empresa individual de responsabilidade limitada (simples)',
+  3069: 'Fundação privada',
+  3999: 'Associação privada',
+};
+
+/** Natureza jurídica no formato da Receita ("206-2"). */
+export function legalNatureText(code: number | null): string | null {
+  if (code === null) {
+    return null;
+  }
+  const s = String(code).padStart(4, '0');
+  return `${s.slice(0, 3)}-${s.slice(3)}`;
+}
+
+/** CNAE no formato "4711-3/02". */
+export function cnaeText(code: number | null): string | null {
+  if (code === null) {
+    return null;
+  }
+  const s = String(code).padStart(7, '0');
+  return `${s.slice(0, 4)}-${s.slice(4, 5)}/${s.slice(5)}`;
+}
 
 export const COMPANY_QUALIFICATION_LEGAL_BASIS_LABELS: Record<CompanyQualificationLegalBasis, string> = {
   CREDIT_PROTECTION: 'Proteção do crédito (LGPD, art. 7º, X)',
@@ -216,6 +313,9 @@ export const COMPANY_QUALIFICATION_ERROR_LABELS: Record<string, string> = {
   'company_qualification.legal_basis_reference_required': 'Informe a referência da avaliação de legítimo interesse.',
   'company_qualification.legal_basis_reference_too_long': 'A referência pode ter até 500 caracteres.',
   'company_qualification.daily_limit': 'Limite de 20 verificações desta empresa em 24 horas atingido. Tente de novo amanhã.',
+  'company_qualification.natural_person': 'Empresário individual ou MEI: registre só a situação cadastral.',
+  'company_qualification.registry_unavailable': 'A base da Receita ainda não está disponível. Tente mais tarde.',
+  'company_qualification.registry_check_limit': 'Limite de consultas à Receita atingido. Tente de novo mais tarde.',
 };
 
 /** Data `yyyy-MM-dd` de `days` dias antes de `today` (mesmo formato). */
@@ -247,6 +347,13 @@ export class CompanyQualificationApi {
 
   record(debtorId: string, request: RecordVerificationRequest): Observable<VerificationView> {
     return this.http.post<VerificationView>(`${API_V1}/debtors/${debtorId}/company-qualification/verifications`, request, {
+      context: silentErrorContext(),
+    });
+  }
+
+  /** Consulta a situação na base da Receita (o documento é o do devedor, no servidor). */
+  checkRegistry(debtorId: string): Observable<RegistryCheckView> {
+    return this.http.post<RegistryCheckView>(`${API_V1}/debtors/${debtorId}/company-qualification/registry-check`, null, {
       context: silentErrorContext(),
     });
   }

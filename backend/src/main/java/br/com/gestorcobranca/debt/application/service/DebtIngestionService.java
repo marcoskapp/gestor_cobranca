@@ -122,6 +122,7 @@ class DebtIngestionService implements DebtIngestionPort {
     private final DebtorContactRepository contacts;
     private final ExternalIdLookup externalIds;
     private final TitleHolderLock holderLock;
+    private final CompanyRegistryCheckJob registryChecks;
 
     DebtIngestionService(DebtorRepository debtors, DebtTitleRepository titles, OriginContractRepository contracts,
                          TitleLedgerEntryRepository ledger, TitleBalanceSnapshotRepository snapshots,
@@ -134,8 +135,10 @@ class DebtIngestionService implements DebtIngestionPort {
                          AccessScope accessScope, CurrentActor currentActor, AuditTrail auditTrail,
                          BusinessEventLogger businessEvents, ApplicationEventPublisher events,
                          AmountDivergenceRecorder divergenceRecorder, Clock clock, DebtorContactRepository contacts,
-                         ExternalIdLookup externalIds, TitleHolderLock holderLock) {
+                         ExternalIdLookup externalIds, TitleHolderLock holderLock,
+                         CompanyRegistryCheckJob registryChecks) {
         this.holderLock = holderLock;
+        this.registryChecks = registryChecks;
         this.contacts = contacts;
         this.externalIds = externalIds;
         this.debtors = debtors;
@@ -549,6 +552,8 @@ class DebtIngestionService implements DebtIngestionPort {
         events.publishEvent(new PortfolioLoaded(Ids.newId(), currentActor.tenantId(), Instant.now(clock),
                 summary.importBatchId(), summary.creditorId(), summary.portfolioId(), summary.titlesCreated(),
                 summary.titlesUpdated(), summary.debtorsAffected()));
+        // devedores PJ novos da carga: verificação automática pela base do CNPJ (F2.2), sem esperar o agendamento
+        registryChecks.request("portfolio_loaded");
     }
 
     @Override

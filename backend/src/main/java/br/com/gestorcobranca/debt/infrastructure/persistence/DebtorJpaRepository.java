@@ -7,6 +7,7 @@ import br.com.gestorcobranca.debt.domain.model.DebtorContact;
 import br.com.gestorcobranca.debt.domain.model.ObligationParty;
 import br.com.gestorcobranca.debt.domain.repository.DebtorRepository;
 import br.com.gestorcobranca.debt.domain.repository.InactiveDebtorCandidate;
+import br.com.gestorcobranca.debt.domain.repository.RegistryDocument;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -21,6 +22,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -47,6 +49,40 @@ interface DebtorJpaRepository extends JpaRepository<Debtor, UUID>, JpaSpecificat
     default List<InactiveDebtorCandidate> findInactive(Instant closedBefore, UUID afterId, int limit) {
         return findInactiveCandidates(closedBefore, afterId == null ? FIRST_ID : afterId, Limit.of(limit));
     }
+
+    @Override
+    default List<UUID> findRegistryCandidates(LocalDate snapshot, UUID afterId, int limit) {
+        return findRegistryCandidateIds(snapshot, afterId == null ? FIRST_ID : afterId, Limit.of(limit));
+    }
+
+    @Query("""
+            select d.id from Debtor d
+             where d.personType = br.com.gestorcobranca.debt.domain.model.PersonType.COMPANY
+               and d.status = br.com.gestorcobranca.debt.domain.model.DebtorStatus.ACTIVE
+               and d.document is not null
+               and d.id > :afterId
+               and exists (select 1 from DebtTitle t where t.debtorId = d.id
+                              and t.status in (br.com.gestorcobranca.debt.domain.model.TitleStatus.OPEN,
+                                               br.com.gestorcobranca.debt.domain.model.TitleStatus.SUSPENDED))
+               and not exists (select 1 from CompanyVerification v where v.debtorId = d.id
+                                  and v.origin = br.com.gestorcobranca.debt.domain.model.VerificationOrigin.AUTOMATIC
+                                  and v.sourceSnapshot = :snapshot)
+             order by d.id
+            """)
+    List<UUID> findRegistryCandidateIds(LocalDate snapshot, UUID afterId, Limit limit);
+
+    @Override
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("""
+            select new br.com.gestorcobranca.debt.domain.repository.RegistryDocument(d.id, d.document)
+              from Debtor d
+             where d.id in :debtorIds
+               and d.personType = br.com.gestorcobranca.debt.domain.model.PersonType.COMPANY
+               and d.status = br.com.gestorcobranca.debt.domain.model.DebtorStatus.ACTIVE
+               and d.document is not null
+             order by d.id
+            """)
+    List<RegistryDocument> lockRegistryDocuments(Collection<UUID> debtorIds);
 
     /**
      * Um único agrupamento por devedor: a última movimentação é a maior data de alteração dos

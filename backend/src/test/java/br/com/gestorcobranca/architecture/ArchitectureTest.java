@@ -581,6 +581,21 @@ class ArchitectureTest {
     }
 
     /**
+     * Dentro do debt, só a qualificação consulta a base do CNPJ (SEG-20261204-55): o serviço da ficha, o componente que
+     * grava a verificação automática e o job da carteira, sempre com o documento de um devedor carregado sob escopo.
+     */
+    @Test
+    void onlyTheQualificationLooksUpTheCompanyRegistryInsideDebt() {
+        noClasses().that().resideInAPackage(ROOT + ".debt..")
+                .and().doNotHaveSimpleName("CompanyQualificationService")
+                .and().doNotHaveSimpleName("CompanyRegistryVerifier")
+                .and().doNotHaveSimpleName("CompanyRegistryCheckJob")
+                .should().dependOnClassesThat().resideInAPackage(ROOT + ".companyregistry.application.port.in..")
+                .because("a consulta à base do CNPJ fica restrita à qualificação (SEG-20261204-55)")
+                .check(classes);
+    }
+
+    /**
      * A fonte da Receita confia só na cadeia pública da JVM: nenhum TrustManager, HostnameVerifier ou SSLContext próprio
      * no módulo (a validação do nome no TLS é o que neutraliza troca de DNS; SEG-20261204-44).
      */

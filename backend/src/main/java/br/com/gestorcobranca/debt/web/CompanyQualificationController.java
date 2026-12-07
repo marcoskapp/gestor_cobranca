@@ -3,6 +3,7 @@ package br.com.gestorcobranca.debt.web;
 import br.com.gestorcobranca.debt.application.port.in.CompanyQualificationUseCases;
 import br.com.gestorcobranca.debt.application.port.in.CompanyQualificationUseCases.QualificationView;
 import br.com.gestorcobranca.debt.application.port.in.CompanyQualificationUseCases.RecordVerificationCommand;
+import br.com.gestorcobranca.debt.application.port.in.CompanyQualificationUseCases.RegistryCheckView;
 import br.com.gestorcobranca.debt.application.port.in.CompanyQualificationUseCases.SettingsView;
 import br.com.gestorcobranca.debt.application.port.in.CompanyQualificationUseCases.VerificationView;
 import br.com.gestorcobranca.shared.web.ApiPaths;
@@ -30,8 +31,8 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Qualificação do devedor PJ, fase F1 (docs/negocio/qualificacao-devedor-pj.md): situação da empresa na ficha do
- * devedor, registro da verificação pública e base legal da finalidade.
+ * Qualificação do devedor PJ (docs/negocio/qualificacao-devedor-pj.md): situação da empresa na ficha do devedor,
+ * registro da verificação pública (F1), consulta à base aberta do CNPJ (F2.2) e base legal da finalidade.
  */
 @RestController
 @RequestMapping(ApiPaths.V1)
@@ -56,6 +57,13 @@ class CompanyQualificationController {
         return qualification.record(new RecordVerificationCommand(debtorId, request.kind(), request.source(),
                 request.result(), request.verifiedOn(), request.reputationScore(), request.complaintCount(),
                 request.note()));
+    }
+
+    /** Consulta a situação cadastral na base aberta do CNPJ (F2.2): o documento é o do devedor, nunca do pedido. */
+    @PostMapping("/debtors/{debtorId}/company-qualification/registry-check")
+    @PreAuthorize("hasAuthority('DEBTOR_QUALIFY')")
+    RegistryCheckView checkRegistry(@PathVariable UUID debtorId) {
+        return qualification.checkRegistry(debtorId);
     }
 
     @GetMapping("/company-qualification/settings")

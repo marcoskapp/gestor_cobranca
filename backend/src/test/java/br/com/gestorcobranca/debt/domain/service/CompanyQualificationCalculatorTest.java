@@ -1,6 +1,9 @@
 package br.com.gestorcobranca.debt.domain.service;
 
+import br.com.gestorcobranca.debt.domain.model.CompanySpecialStatus;
 import br.com.gestorcobranca.debt.domain.model.CompanyVerification;
+import br.com.gestorcobranca.debt.domain.model.RegistryFacts;
+import br.com.gestorcobranca.debt.domain.service.CompanyQualificationCalculator.RegistryContext;
 import br.com.gestorcobranca.debt.domain.model.VerificationKind;
 import br.com.gestorcobranca.debt.domain.model.VerificationResult;
 import br.com.gestorcobranca.debt.domain.model.VerificationSource;
@@ -12,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
 
@@ -120,5 +124,76 @@ class CompanyQualificationCalculatorTest {
         assertThatThrownBy(() -> new CompanyVerification(DEBTOR, PHONE, RECEITA_FEDERAL, MATCHES, TODAY, null, null,
                 "x".repeat(281), TODAY)).isInstanceOf(BusinessRuleException.class).extracting("code")
                 .isEqualTo("company_qualification.note_too_long");
+    }
+
+    // ------------------------------------------------------------------ F2.2: automática, precedência e pessoa natural
+
+    private static CompanyVerification auto(VerificationResult result, YearMonth month, boolean naturalPerson) {
+        return CompanyVerification.automatic(DEBTOR, new RegistryFacts(result, null, null, null,
+                naturalPerson ? 2135 : 2062, naturalPerson, null, null, month), TODAY);
+    }
+
+    @Test
+    void onTheSameDateTheManualWinsOverTheAutomatic() {
+        CompanyVerification automatic = auto(CLOSED, YearMonth.of(2026, 12), false);
+        CompanyVerification manual = v(REGISTRATION_STATUS, RECEITA_FEDERAL, ACTIVE, LocalDate.of(2026, 12, 1));
+        assertThat(CompanyQualificationCalculator.latestByKind(List.of(automatic, manual)).get(REGISTRATION_STATUS))
+                .isSameAs(manual);
+        assertThat(CompanyQualificationCalculator.latestByKind(List.of(manual, automatic)).get(REGISTRATION_STATUS))
+                .isSameAs(manual);
+    }
+
+    @Test
+    void theAutomaticOfALaterMonthWinsOverAnOlderManual() {
+        CompanyVerification manual = v(REGISTRATION_STATUS, RECEITA_FEDERAL, ACTIVE, LocalDate.of(2026, 11, 15));
+        CompanyVerification automatic = auto(CLOSED, YearMonth.of(2026, 12), false);
+        Summary s = CompanyQualificationCalculator.summarize(List.of(manual, automatic), false,
+                new RegistryContext(automatic, LocalDate.of(2026, 12, 1)), TODAY);
+        assertThat(s.status()).isEqualTo(Status.ALERT);
+        assertThat(s.reasons()).containsExactly(Reason.REGISTRATION_CLOSED);
+        assertThat(s.divergent()).isFalse();
+    }
+
+    @Test
+    void aNewerManualActiveAgainstTheReceitaOfTheMonthIsDivergentAndKeepsTheAlert() {
+        // decisão do responsável de 05/12/2026 (SEG-20261204-59): a baixa da Receita não fica escondida
+        CompanyVerification automatic = auto(UNFIT, YearMonth.of(2026, 12), false);
+        CompanyVerification manual = v(REGISTRATION_STATUS, RECEITA_FEDERAL, ACTIVE, LocalDate.of(2026, 12, 2));
+        Summary s = CompanyQualificationCalculator.summarize(List.of(manual, v(PHONE, COMPANY_WEBSITE, MATCHES)),
+                false, new RegistryContext(automatic, LocalDate.of(2026, 12, 1)), TODAY);
+        assertThat(s.status()).isEqualTo(Status.ALERT);
+        assertThat(s.divergent()).isTrue();
+        assertThat(s.reasons()).containsExactly(Reason.REGISTRATION_UNFIT, Reason.REGISTRATION_DIVERGENT);
+    }
+
+    @Test
+    void anAutomaticOfAnOlderMonthIsNotDivergence() {
+        CompanyVerification automatic = auto(UNFIT, YearMonth.of(2026, 11), false);
+        CompanyVerification manual = v(REGISTRATION_STATUS, RECEITA_FEDERAL, ACTIVE, LocalDate.of(2026, 12, 2));
+        Summary s = CompanyQualificationCalculator.summarize(List.of(manual), false,
+                new RegistryContext(automatic, LocalDate.of(2026, 12, 1)), TODAY);
+        assertThat(s.divergent()).isFalse();
+        assertThat(s.status()).isEqualTo(Status.PARTIAL);
+    }
+
+    @Test
+    void naturalPersonCountsOnlyTheRegistrationAndNeverIsVerified() {
+        CompanyVerification automatic = auto(ACTIVE, YearMonth.of(2026, 12), true);
+        Summary s = CompanyQualificationCalculator.summarize(List.of(automatic,
+                        v(PHONE, COMPANY_WEBSITE, MATCHES), v(COMMERCIAL_PRESENCE, GOOGLE_BUSINESS_PROFILE, PERMANENTLY_CLOSED)),
+                false, new RegistryContext(automatic, LocalDate.of(2026, 12, 1)), TODAY);
+        assertThat(s.status()).isEqualTo(Status.PARTIAL);
+        assertThat(s.naturalPerson()).isTrue();
+        assertThat(s.reasons()).containsExactly(Reason.REGISTRATION_ACTIVE);
+    }
+
+    @Test
+    void theAutomaticCarriesOnlyTheMinimumForNaturalPerson() {
+        assertThatThrownBy(() -> CompanyVerification.automatic(DEBTOR, new RegistryFacts(ACTIVE, null,
+                CompanySpecialStatus.JUDICIAL_RECOVERY, LocalDate.of(2026, 1, 1), 2135, true, null, null,
+                YearMonth.of(2026, 12)), TODAY)).isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> CompanyVerification.automatic(DEBTOR, new RegistryFacts(NOT_FOUND, null, null, null,
+                2062, false, null, null, YearMonth.of(2026, 12)), TODAY)).isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> auto(ACTIVE, YearMonth.of(2027, 1), false)).isInstanceOf(BusinessRuleException.class);
     }
 }

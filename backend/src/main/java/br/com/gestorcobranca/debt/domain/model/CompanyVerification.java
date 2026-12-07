@@ -14,9 +14,11 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Verificação pública da empresa devedora registrada pelo operador (qualificação do devedor PJ, fase F1;
- * docs/negocio/qualificacao-devedor-pj.md). Imutável: uma verificação nova substitui a anterior do mesmo tipo no
- * resumo, e o histórico fica. Apagada na anonimização do devedor.
+ * Verificação pública da empresa devedora (qualificação do devedor PJ; docs/negocio/qualificacao-devedor-pj.md):
+ * registrada pelo operador (F1, {@link VerificationOrigin#MANUAL}) ou consultada na base aberta do CNPJ (F2,
+ * {@link VerificationOrigin#AUTOMATIC}: situação cadastral da Receita, uma por devedor e mês da base, com os campos da
+ * Receita que a decisão 1769 permite). Imutável: uma verificação nova substitui a anterior do mesmo tipo no resumo, e o
+ * histórico fica. Apagada na anonimização do devedor.
  */
 @Entity
 @Table(name = "company_verification", schema = "debt")
@@ -51,6 +53,37 @@ public class CompanyVerification extends TenantScopedEntity {
     @Column(name = "note", length = MAX_NOTE, updatable = false)
     private String note;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "origin", nullable = false, length = 10, updatable = false)
+    private VerificationOrigin origin;
+
+    /** Mês da base da Receita (primeiro dia), só na automática. */
+    @Column(name = "source_snapshot", updatable = false)
+    private LocalDate sourceSnapshot;
+
+    @Column(name = "status_date", updatable = false)
+    private LocalDate statusDate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "special_status", length = 20, updatable = false)
+    private CompanySpecialStatus specialStatus;
+
+    @Column(name = "special_status_date", updatable = false)
+    private LocalDate specialStatusDate;
+
+    @Column(name = "legal_nature", updatable = false)
+    private Integer legalNature;
+
+    /** Natureza de pessoa natural (MEI, empresário individual ou desconhecida), só na automática. */
+    @Column(name = "natural_person", updatable = false)
+    private Boolean naturalPerson;
+
+    @Column(name = "opened_on", updatable = false)
+    private LocalDate openedOn;
+
+    @Column(name = "main_cnae", updatable = false)
+    private Integer mainCnae;
+
     protected CompanyVerification() {
     }
 
@@ -79,6 +112,41 @@ public class CompanyVerification extends TenantScopedEntity {
         this.reputationScore = reputationScore;
         this.complaintCount = complaintCount;
         this.note = trimmed;
+        this.origin = VerificationOrigin.MANUAL;
+    }
+
+    /**
+     * Situação cadastral consultada na base aberta do CNPJ (F2). A data do fato é o primeiro dia do mês da base
+     * (decisão 1772); pessoa natural leva só situação, data e natureza (decisão 1769).
+     *
+     * @param today hoje no fuso de negócio: base de mês futuro é recusada
+     */
+    public static CompanyVerification automatic(UUID debtorId, RegistryFacts facts, LocalDate today) {
+        Guard.require(debtorId != null, "company_qualification.debtor_required", "Devedor obrigatório");
+        Guard.require(facts != null && facts.referenceMonth() != null && facts.status() != null
+                        && CompanyVerificationRules.results(VerificationKind.REGISTRATION_STATUS).contains(facts.status()),
+                "company_qualification.registry_invalid", "Situação da base do CNPJ inválida");
+        Guard.require(!facts.factDate().isAfter(today), "company_qualification.registry_invalid",
+                "Mês da base do CNPJ no futuro");
+        Guard.require(!facts.naturalPerson() || (facts.openedOn() == null && facts.mainCnae() == null
+                        && facts.specialStatus() == null && facts.specialStatusDate() == null),
+                "company_qualification.registry_invalid", "Pessoa natural leva só situação e natureza");
+        CompanyVerification v = new CompanyVerification();
+        v.debtorId = debtorId;
+        v.kind = VerificationKind.REGISTRATION_STATUS;
+        v.source = VerificationSource.RECEITA_FEDERAL;
+        v.result = facts.status();
+        v.verifiedOn = facts.factDate();
+        v.origin = VerificationOrigin.AUTOMATIC;
+        v.sourceSnapshot = facts.factDate();
+        v.statusDate = facts.statusDate();
+        v.specialStatus = facts.specialStatus();
+        v.specialStatusDate = facts.specialStatus() == null ? null : facts.specialStatusDate();
+        v.legalNature = facts.legalNature();
+        v.naturalPerson = facts.naturalPerson();
+        v.openedOn = facts.openedOn();
+        v.mainCnae = facts.mainCnae();
+        return v;
     }
 
     public UUID getDebtorId() {
@@ -111,5 +179,46 @@ public class CompanyVerification extends TenantScopedEntity {
 
     public String getNote() {
         return note;
+    }
+
+    public VerificationOrigin getOrigin() {
+        return origin;
+    }
+
+    public boolean isAutomatic() {
+        return origin == VerificationOrigin.AUTOMATIC;
+    }
+
+    public LocalDate getSourceSnapshot() {
+        return sourceSnapshot;
+    }
+
+    public LocalDate getStatusDate() {
+        return statusDate;
+    }
+
+    public CompanySpecialStatus getSpecialStatus() {
+        return specialStatus;
+    }
+
+    public LocalDate getSpecialStatusDate() {
+        return specialStatusDate;
+    }
+
+    public Integer getLegalNature() {
+        return legalNature;
+    }
+
+    /** Só na automática; na manual, {@code false} (o sistema só reconhece pessoa natural pela Receita). */
+    public boolean isNaturalPerson() {
+        return Boolean.TRUE.equals(naturalPerson);
+    }
+
+    public LocalDate getOpenedOn() {
+        return openedOn;
+    }
+
+    public Integer getMainCnae() {
+        return mainCnae;
     }
 }
