@@ -9,6 +9,7 @@ import br.com.gestorcobranca.debt.domain.model.VerificationResult;
 import br.com.gestorcobranca.debt.domain.repository.CompanyRegistryAlertRepository;
 import br.com.gestorcobranca.shared.audit.AuditEntry;
 import br.com.gestorcobranca.shared.audit.AuditTrail;
+import br.com.gestorcobranca.shared.config.TimeConfig;
 import br.com.gestorcobranca.shared.logging.business.BusinessEvent;
 import br.com.gestorcobranca.shared.logging.business.BusinessEventLogger;
 import br.com.gestorcobranca.shared.logging.business.BusinessEventTypes;
@@ -35,6 +36,8 @@ import java.util.UUID;
 class CompanyRegistryAlerts {
 
     static final String METRIC = "debt.company_registry_alert";
+    static final int NOTE_RETENTION_MONTHS = 12;
+    static final int NOTE_RETENTION_BATCH = 500;
 
     private final CompanyRegistryAlertRepository alerts;
     private final InsolvencyUseCases insolvency;
@@ -130,6 +133,31 @@ class CompanyRegistryAlerts {
         alerts.findOpenWithoutActiveTitles().forEach(a -> close(a, CloseReason.NO_ACTIVE_TITLES));
         alerts.findOpenInsolvencyUnderMarker().forEach(a -> close(a, CloseReason.INSOLVENCY_REGISTERED));
         return discarded;
+    }
+
+    /**
+     * Um lote da retenção do motivo da dispensa (SEG-20261207-03, decisão 1902; na transação de quem chama): o texto sai
+     * {@value #NOTE_RETENTION_MONTHS} meses depois da dispensa; a situação e a data dispensadas ficam, para o mesmo fato
+     * não reabrir (decisão 1772).
+     *
+     * @return alertas do lote (menos que {@value #NOTE_RETENTION_BATCH}: acabou)
+     */
+    int purgeDismissNoteBatch() {
+        Instant now = Instant.now(clock);
+        Instant cutoff = now.atZone(TimeConfig.BUSINESS_ZONE).minusMonths(NOTE_RETENTION_MONTHS).toInstant();
+        List<UUID> ids = alerts.findIdsWithDismissNoteClosedBefore(cutoff, NOTE_RETENTION_BATCH);
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        int purged = alerts.purgeDismissNotes(ids, now);
+        if (purged != ids.size()) {
+            // busca e update com o mesmo filtro na mesma transação: diferença é defeito (e evita laço sem saída)
+            throw new IllegalStateException("Retenção do motivo da dispensa apagou " + purged + " de " + ids.size());
+        }
+        ids.forEach(id -> auditTrail.record(
+                AuditEntry.of("company_registry_alert.note_retention_purged", "company_registry_alert", id)
+                        .meta("retentionMonths", NOTE_RETENTION_MONTHS)));
+        return ids.size();
     }
 
     private void close(CompanyRegistryAlert a, CloseReason reason) {

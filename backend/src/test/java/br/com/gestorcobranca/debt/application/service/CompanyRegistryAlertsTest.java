@@ -43,7 +43,8 @@ class CompanyRegistryAlertsTest {
 
     private final CompanyRegistryAlertRepository repo = mock(CompanyRegistryAlertRepository.class);
     private final InsolvencyUseCases insolvency = mock(InsolvencyUseCases.class);
-    private final CompanyRegistryAlerts alerts = new CompanyRegistryAlerts(repo, insolvency, mock(AuditTrail.class),
+    private final AuditTrail auditTrail = mock(AuditTrail.class);
+    private final CompanyRegistryAlerts alerts = new CompanyRegistryAlerts(repo, insolvency, auditTrail,
             mock(BusinessEventLogger.class), new SimpleMeterRegistry(),
             Clock.fixed(Instant.parse("2026-12-07T12:00:00Z"), ZoneOffset.UTC));
     private final UUID debtorId = UUID.randomUUID();
@@ -163,5 +164,36 @@ class CompanyRegistryAlertsTest {
 
         alerts.evaluate(automatic(VerificationResult.UNFIT, null), false);
         assertThat(saved()).singleElement().satisfies(a -> assertThat(a.isBranchOnly()).isFalse());
+    }
+
+    @Test
+    void aRetentionBatchPurgesTheNotesOfDismissalsOlderThanTwelveMonths() {
+        List<UUID> ids = List.of(UUID.randomUUID(), UUID.randomUUID());
+        when(repo.findIdsWithDismissNoteClosedBefore(Instant.parse("2025-12-07T12:00:00Z"),
+                CompanyRegistryAlerts.NOTE_RETENTION_BATCH)).thenReturn(ids);
+        when(repo.purgeDismissNotes(any(), any())).thenReturn(2);
+
+        assertThat(alerts.purgeDismissNoteBatch()).isEqualTo(2);
+        verify(repo).purgeDismissNotes(eq(ids), eq(Instant.parse("2026-12-07T12:00:00Z")));
+        verify(auditTrail, org.mockito.Mockito.times(2)).record(any());
+    }
+
+    @Test
+    void aRetentionBatchThatPurgesLessThanFoundFails() {
+        List<UUID> ids = List.of(UUID.randomUUID(), UUID.randomUUID());
+        when(repo.findIdsWithDismissNoteClosedBefore(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(ids);
+        when(repo.purgeDismissNotes(any(), any())).thenReturn(1);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(alerts::purgeDismissNoteBatch)
+                .isInstanceOf(IllegalStateException.class);
+        verify(auditTrail, never()).record(any());
+    }
+
+    @Test
+    void anEmptyRetentionBatchTouchesNothing() {
+        when(repo.findIdsWithDismissNoteClosedBefore(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(List.of());
+
+        assertThat(alerts.purgeDismissNoteBatch()).isZero();
+        verify(repo, never()).purgeDismissNotes(any(), any());
     }
 }

@@ -18,29 +18,33 @@ import java.util.UUID;
  * assessoria com base legal registrada, o job que verifica os devedores da carteira ativa ainda sem a automática do mês
  * ativo — cobre a troca de mês, a volta ao mês anterior, a assessoria nova, o cadastro manual e o que a carga não
  * cobriu. Fora da janela noturna (00:10–06:10) e depois da troca de mês da base (até 00:05). Também varre os alertas
- * da Receita (F2.2b), aplica a retenção
- * das automáticas repetidas (decisão 1846) e apaga as contagens da consulta sob demanda com mais de 7 dias.
+ * da Receita (F2.2b), aplica a retenção das automáticas repetidas (decisão 1846) e a do motivo da dispensa dos alertas
+ * (decisão 1902) e apaga as contagens da consulta sob demanda com mais de 7 dias.
  */
 @Component
 class CompanyRegistryJobs {
 
     static final String JOB_DAILY = "debt.company_registry_daily";
     static final String JOB_ALERT_SWEEP = "debt.company_registry_alert_sweep";
+    static final String JOB_NOTE_RETENTION = "debt.company_registry_alert_note_retention";
     static final int USAGE_RETENTION_DAYS = 7;
     private static final Logger LOG = LoggerFactory.getLogger(CompanyRegistryJobs.class);
 
     private final TenantDirectory tenantDirectory;
     private final TenantExecution tenantExecution;
     private final CompanyRegistryCheckJob checkJob;
+    private final CompanyRegistryAlerts alerts;
     private final RegistryCheckUsage usage;
     private final DebtMetrics metrics;
     private final Clock clock;
 
     CompanyRegistryJobs(TenantDirectory tenantDirectory, TenantExecution tenantExecution,
-                        CompanyRegistryCheckJob checkJob, RegistryCheckUsage usage, DebtMetrics metrics, Clock clock) {
+                        CompanyRegistryCheckJob checkJob, CompanyRegistryAlerts alerts, RegistryCheckUsage usage,
+                        DebtMetrics metrics, Clock clock) {
         this.tenantDirectory = tenantDirectory;
         this.tenantExecution = tenantExecution;
         this.checkJob = checkJob;
+        this.alerts = alerts;
         this.usage = usage;
         this.metrics = metrics;
         this.clock = clock;
@@ -56,6 +60,7 @@ class CompanyRegistryJobs {
 
     void daily(UUID tenantId) {
         sweepAlerts(tenantId);
+        purgeDismissNotes(tenantId);
         try {
             tenantExecution.inTenant(tenantId, JOB_DAILY, () -> {
                 checkJob.request("daily");
@@ -85,6 +90,23 @@ class CompanyRegistryJobs {
             metrics.jobFailure(JOB_ALERT_SWEEP);
             LOG.atError().addKeyValue("tenantId", tenantId).addKeyValue("job", JOB_ALERT_SWEEP).setCause(e)
                     .log("Falha na varredura dos alertas da Receita");
+        }
+    }
+
+    /**
+     * Retenção do motivo da dispensa (decisão 1902) fora do pedido do dia, um lote por transação: uma falha não desfaz
+     * o pedido nem os lotes já apagados (parecer AQ-01).
+     */
+    void purgeDismissNotes(UUID tenantId) {
+        try {
+            int batch;
+            do {
+                batch = tenantExecution.callInTenant(tenantId, JOB_NOTE_RETENTION, alerts::purgeDismissNoteBatch);
+            } while (batch == CompanyRegistryAlerts.NOTE_RETENTION_BATCH);
+        } catch (RuntimeException e) {
+            metrics.jobFailure(JOB_NOTE_RETENTION);
+            LOG.atError().addKeyValue("tenantId", tenantId).addKeyValue("job", JOB_NOTE_RETENTION).setCause(e)
+                    .log("Falha na retenção do motivo da dispensa dos alertas da Receita");
         }
     }
 }

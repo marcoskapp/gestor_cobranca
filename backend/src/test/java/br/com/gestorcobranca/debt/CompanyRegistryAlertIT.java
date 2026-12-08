@@ -234,6 +234,20 @@ class CompanyRegistryAlertIT extends CommunicationTestSupport {
         assertThat(count("select count(*) from shared.audit_event where action = 'company_registry_alert.dismissed' "
                 + "and entity_id = ? and coalesce(after_state::text, '') not like '%comprovante%'", alertId)).isEqualTo(1);
 
+        // retenção do motivo (SEG-20261207-03, decisão 1902): antes de 12 meses fica; depois sai, e o fato
+        // dispensado continua segurando o alerta
+        daily();
+        assertThat(count("select count(*) from debt.company_registry_alert where id = ? and dismiss_note is not null",
+                alertId)).isEqualTo(1);
+        system(() -> jdbcTemplate.update("update debt.company_registry_alert set closed_at = now() - interval '13 months' "
+                + "where id = ?", alertId));
+        daily();
+        assertThat(count("select count(*) from debt.company_registry_alert where id = ? and dismiss_note is null "
+                + "and dismiss_note_purged_at is not null and closed_reason = 'DISMISSED' and situation = 'CLOSED'",
+                alertId)).isEqualTo(1);
+        assertThat(count("select count(*) from shared.audit_event where action = "
+                + "'company_registry_alert.note_retention_purged' and entity_id = ?", alertId)).isEqualTo(1);
+
         // o mês seguinte traz o mesmo fato (mesma situação e data): o alerta não volta
         activate(month, "B", new Row(cnpj, 8, null));
         runJob();

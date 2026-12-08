@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -108,6 +109,27 @@ interface CompanyRegistryAlertJpaRepository extends Repository<CompanyRegistryAl
                                                    and u.documentRootHash = d.documentRootHash)))
             """)
     List<CompanyRegistryAlert> findOpenInsolvencyUnderMarker();
+
+    @Query("""
+            select a.id from CompanyRegistryAlert a
+             where a.dismissNote is not null and a.closedAt < :cutoff
+             order by a.closedAt, a.id
+            """)
+    List<UUID> findIdsWithDismissNoteClosedBefore(Instant cutoff, Limit limit);
+
+    @Override
+    default List<UUID> findIdsWithDismissNoteClosedBefore(Instant cutoff, int limit) {
+        return findIdsWithDismissNoteClosedBefore(cutoff, Limit.of(limit));
+    }
+
+    @Override
+    @Modifying
+    @Query("""
+            update CompanyRegistryAlert a set a.dismissNote = null, a.dismissNotePurgedAt = :now, a.updatedAt = :now,
+                   a.version = a.version + 1
+             where a.id in :ids and a.dismissNote is not null
+            """)
+    int purgeDismissNotes(List<UUID> ids, Instant now);
 
     @Override
     @Modifying

@@ -602,13 +602,16 @@ Regra de produto em [qualificacao-devedor-pj.md](../../negocio/qualificacao-deve
   conexão).
 ### 17.2 Alertas da Receita como pendência prioritária — F2.2b (`V0322`)
 
-Decisões 1772, 1837, 1838, 1840, 1847–1849 e 1884; avaliação preventiva SEG-20261204-51/-52.
+Decisões 1772, 1837, 1838, 1840, 1847–1849, 1884 e 1902; avaliação preventiva SEG-20261204-51/-52.
 
 - **Modelo** (`debt.company_registry_alert`, RLS): um alerta aberto por devedor e tipo — `REGISTRATION` (situação
   `CLOSED`, `UNFIT`, `SUSPENDED` ou `NULL_REGISTRATION`) ou `INSOLVENCY` (`JUDICIAL_RECOVERY` ou `BANKRUPTCY` na situação
   especial; `LIQUIDATION`, `INTERVENTION` e `OTHER` ficam só na ficha, decisão 1834). Guarda a situação e a data dela, o
   mês da base e `branch_only` (filial com a matriz ativa: só conferência, sem sugerir devolução; decisão 1838). Só ids,
-  enums e datas; o motivo da dispensa (até 280) não vai para auditoria nem evento.
+  enums e datas; o motivo da dispensa (até 280) não vai para auditoria nem evento e é apagado 12 meses depois da
+  dispensa pelo agendamento diário, um lote de 500 por transação fora do pedido do dia (`dismiss_note_purged_at`,
+  auditoria `company_registry_alert.note_retention_purged` por alerta, falha em
+  `debt.jobs.failures{job=debt.company_registry_alert_note_retention}`; SEG-20261207-03, decisão 1902) — a situação e a data dispensadas ficam e continuam segurando o alerta.
 - **Abertura** (`CompanyRegistryAlerts.evaluate`, chamado pelo `CompanyRegistryVerifier` a cada automática gravada, na
   consulta sob demanda e no job): situação diferente de ativa abre o alerta de situação; em filial (ordem ≠ 0001,
   decisão 1847) a matriz é consultada na mesma base e, ativa, o alerta fica só de conferência. Recuperação judicial ou
@@ -647,7 +650,7 @@ Decisões 1772, 1837, 1838, 1840, 1847–1849 e 1884; avaliação preventiva SEG
   marcador, informativas, varredura), `CnpjUnitsTest` e `CompanyRegistryAlertIT` (job abrindo alertas, filial com matriz
   ativa, escopo por credor na lista e na dispensa, dispensa com escopo parcial recusada e lembrada no mês seguinte, mês
   descartado, devolução dos títulos, troca de situação entre meses, alerta restaurado depois do descarte, contagem da
-  pendência fora do escopo e anonimização).
+  pendência fora do escopo, retenção do motivo sem reabrir o fato e anonimização).
 
 ## 18. Motivo padronizado do cancelamento e unidades da empresa (`V0324`, devolução B2B fase A; `V0326`, fase B3)
 

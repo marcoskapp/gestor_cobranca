@@ -2,6 +2,7 @@ package br.com.gestorcobranca.debt.domain.repository;
 
 import br.com.gestorcobranca.debt.domain.model.CompanyRegistryAlert;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -40,6 +41,15 @@ public interface CompanyRegistryAlertRepository {
 
     /** Abertos de recuperação judicial ou falência de devedores com o marcador de insolvência em curso. */
     List<CompanyRegistryAlert> findOpenInsolvencyUnderMarker();
+
+    /** Dispensas encerradas antes do corte que ainda guardam o motivo (retenção, decisão 1902), até o limite. */
+    List<UUID> findIdsWithDismissNoteClosedBefore(Instant cutoff, int limit);
+
+    /**
+     * Retenção do motivo da dispensa (SEG-20261207-03, decisão 1902): apaga o texto dos alertas e marca quando saiu; a
+     * situação dispensada fica. @return motivos apagados
+     */
+    int purgeDismissNotes(List<UUID> ids, Instant now);
 
     /** Anonimização: apaga os alertas do devedor. */
     long deleteByDebtorId(UUID debtorId);

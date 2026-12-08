@@ -68,6 +68,10 @@ public class CompanyRegistryAlert extends TenantScopedEntity {
     @Column(name = "dismiss_note", length = MAX_NOTE)
     private String dismissNote;
 
+    /** Quando o motivo foi apagado pela retenção (decisão 1902); a situação dispensada fica. */
+    @Column(name = "dismiss_note_purged_at")
+    private Instant dismissNotePurgedAt;
+
     protected CompanyRegistryAlert() {
     }
 
@@ -161,5 +165,9 @@ public class CompanyRegistryAlert extends TenantScopedEntity {
 
     public String getDismissNote() {
         return dismissNote;
+    }
+
+    public Instant getDismissNotePurgedAt() {
+        return dismissNotePurgedAt;
     }
 }
