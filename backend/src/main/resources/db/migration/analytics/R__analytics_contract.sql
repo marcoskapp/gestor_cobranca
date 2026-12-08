@@ -282,6 +282,25 @@ from collection.interaction i
 join debt.debtor d on d.id = i.debtor_id
 where i.direction = 'OUTBOUND' and d.person_type = 'COMPANY';
 
+-- Títulos de devedor pessoa jurídica devolvidos ao credor (dias até a devolução, F2.3b-4; indicadores.md §11). Uma
+-- linha por título; escopo pelo credor e carteira do próprio título. returned_at = instante da devolução (decisão
+-- 2021; até o contract da issue #42, títulos gravados por instância antiga ficam com updated_at). alert_opened_at =
+-- abertura do alerta de CNPJ baixado ou inapto aberto no instante da devolução (há no máximo um aberto por devedor; na
+-- troca entre inapta e baixada a contagem começa no alerta novo; decisão 1997) (fora a filial
+-- só para conferência e o mês descartado; alerta dispensado antes da devolução não conta); nulo = título fora do
+-- indicador. received_at = entrada do título na assessoria (a contagem começa no mais recente dos dois; decisão 1997).
+-- Nada do devedor nem da dispensa.
+create view analytics.src_company_returned_title with (security_invoker = true) as
+select t.tenant_id, t.id as title_id, t.creditor_id, t.portfolio_id, t.created_at as received_at, r.returned_at,
+       (select min(a.created_at) from debt.company_registry_alert a
+         where a.debtor_id = t.debtor_id and a.kind = 'REGISTRATION' and a.situation in ('CLOSED', 'UNFIT')
+           and not a.branch_only and a.closed_reason is distinct from 'MONTH_DISCARDED'
+           and a.created_at <= r.returned_at and (a.closed_at is null or a.closed_at >= r.returned_at)) as alert_opened_at
+from debt.debt_title t
+join debt.debtor d on d.id = t.debtor_id
+cross join lateral (select coalesce(t.returned_at, t.updated_at) as returned_at) r
+where t.status = 'RETURNED' and d.person_type = 'COMPANY';
+
 grant select on all tables in schema analytics to app_runtime;
 
 -- =============================================================================

@@ -84,10 +84,11 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'analytics.company-alerts',
-    version: 3,
+    version: 4,
     path: '/paineis/alertas-receita',
     tourId: 'analytics.company-alerts',
     changes: [
+      { version: 4, items: ['"Tempo médio até a devolução": quantos dias os títulos de empresa com CNPJ baixado ou inapto levaram para voltar ao credor depois do alerta.'] },
       { version: 3, items: ['"Contato efetivo com alerta": em quantas tentativas com empresa a pessoa certa foi encontrada, com alerta da Receita aberto e, no detalhe, sem alerta.'] },
       { version: 2, items: ['"Tempo médio até sair da cobrança": quanto tempo as empresas com CNPJ baixado ou inapto levaram para sair da cobrança depois do alerta.'] },
     ],

@@ -294,6 +294,7 @@ describe('painéis de analytics', () => {
       effectiveRateWithoutAlert: ratio(0.5, 3, 6),
     },
     exit: { companies: 2, averageDays: 18, medianDays: 15 },
+    returned: { titles: 1, averageDays: 12, medianDays: 12 },
   });
 
   it('alertas da Receita: números com a base, situações sem códigos e lista só sem credor e até hoje', async () => {
@@ -307,6 +308,8 @@ describe('painéis de analytics', () => {
     expect(kpis).toContain('sobre 4 tratados');
     expect(kpis).toContain('sobre 2 empresas baixadas ou inaptas');
     expect(kpis).toContain('com alerta 1 de 4 · sem alerta 50,0% (3 de 6)');
+    expect(kpis).toContain('Tempo médio até a devolução');
+    expect(kpis).toContain('sobre 1 título devolvido com alerta aberto');
     const all = text(el(fixture));
     expect(all).toContain('CNPJ inapto');
     expect(all).toContain('Recuperação judicial');
@@ -327,6 +330,16 @@ describe('painéis de analytics', () => {
     const kpis = text(el(fixture).querySelector('[data-tour="analytics-kpis"]'));
     expect(kpis).toMatch(/com alerta: [^·]+ · sem alerta 50,0% \(3 de 6\)/);
     expect(kpis).not.toMatch(/período tentativas/);
+  });
+
+  it('alertas da Receita: sem título devolvido com alerta, o cartão diz isso no lugar da base', async () => {
+    permissions.set(['DASHBOARD_VIEW', 'DEBTOR_QUALIFY_VIEW']);
+    const report = alerts();
+    report.returned = { titles: 0, averageDays: null, medianDays: null };
+    const fixture = await render(CompanyAlertsPanel, { '/api/v1/analytics/company-alerts': report });
+    const kpis = text(el(fixture).querySelector('[data-tour="analytics-kpis"]'));
+    expect(kpis).toContain('nenhum título devolvido com alerta aberto no período');
+    expect(kpis).not.toMatch(/sobre 0/);
   });
 
   it('alertas da Receita: até hoje e sem credor leva à lista; sem a ficha do devedor, não', async () => {

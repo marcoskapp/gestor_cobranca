@@ -56,6 +56,9 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
      * D1 (título em A): alerta de situação aberto há 10 dias, outro tratado (sem título em cobrança) e outro do mês
      * descartado. D2 (títulos em A e B): insolvência aberta há 2 dias e conferência de filial aberta. D3 (título baixado
      * em B, coobrigado vigente em A): dispensado. D4 (só título liquidado): aberto que não pede revisão.
+     * Devoluções (decisão 1997): três de D1 em A cobertas por alerta de baixada/inapta (uma gravada antes da V0333, só
+     * com updated_at); fora da conta as de D3 (alerta dispensado antes), D2 (só filial), D4 (alerta aberto depois) e
+     * da pessoa natural.
      */
     private void seed() {
         provisionTenant("cqi");
@@ -77,6 +80,13 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
             f.title(creditorB, pb, d3, today().minusDays(90), "SETTLED", "0.00");
             f.title(creditorB, pb, d4, today().minusDays(90), "SETTLED", "0.00");
             coDebtor(creditorB, pb, d4, creditorA, d3);
+            returnedTitle(creditorA, pa, d1, days(40), days(12), days(12)); // inapta (30→10): 18 dias
+            returnedTitle(creditorA, pa, d1, days(9), days(8), days(8));    // baixada (10→): entrou depois, 1 dia
+            returnedTitle(creditorA, pa, d1, days(50), null, days(11));     // antes da V0333: updated_at, 19 dias
+            returnedTitle(creditorB, pb, d3, days(40), days(3), days(3));   // alerta dispensado em days(5): fora
+            returnedTitle(creditorB, pb, d2, days(40), days(1), days(1));   // só filial (e insolvência): fora
+            returnedTitle(creditorB, pb, d4, days(40), days(6), days(6));   // alerta aberto em days(4): fora
+            returnedTitle(creditorA, pa, person, days(40), days(2), days(2)); // pessoa natural: fora
 
             alert(d1, "REGISTRATION", "CLOSED", false, days(10), null, null);
             alert(d1, "REGISTRATION", "UNFIT", false, days(30), days(10), "NO_ACTIVE_TITLES");
@@ -139,6 +149,10 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
         assertThat(all.exit().companies()).isEqualTo(1);
         assertThat(all.exit().averageDays()).isEqualByComparingTo("20.00");
         assertThat(all.exit().medianDays()).isEqualByComparingTo("20.00");
+        // devolução: 18, 1 e 19 dias (início no mais recente entre alerta e entrada do título)
+        assertThat(all.returned().titles()).isEqualTo(3);
+        assertThat(all.returned().averageDays()).isEqualByComparingTo("12.67");
+        assertThat(all.returned().medianDays()).isEqualByComparingTo("18.00");
 
         // "em aberto agora" (com a conferência de filial) bate com o total da lista de alertas em cada escopo (os
         // alertas de D2 contam uma vez só)
@@ -161,6 +175,10 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
         assertThat(onlyB.attempts().effectiveWithAlert() + onlyB.attempts().effectiveWithoutAlert()).isZero();
         assertThat(onlyB.attempts().effectiveRateWithAlert().unavailableReason()).isEqualTo("no_denominator");
         assertThat(onlyB.exit().companies()).isZero();
+        // as devoluções de B (D2, D3, D4) não contam; as de A ficam no escopo de A
+        assertThat(onlyB.returned().titles()).isZero();
+        assertThat(onlyB.returned().averageDays()).isNull();
+        assertThat(onlyA.returned().titles()).isEqualTo(3);
         // pedido fora do escopo: nada
         var outside = asScoped(manager, DefaultRoles.GESTOR, Set.of(creditorB),
                 () -> queries.companyAlerts(last60(Set.of(creditorA))));
@@ -170,7 +188,40 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
         var otherPortfolio = asScoped(manager, DefaultRoles.GESTOR, Set.of(creditorA), () -> queries.companyAlerts(
                 new ReportFilter(today().minusDays(60), today(), null, Set.of(portfolioB), null, null, null)));
         assertThat(otherPortfolio.totals().openNow() + otherPortfolio.totals().treated()
-                + otherPortfolio.totals().openedInPeriod() + otherPortfolio.attempts().attempts()).isZero();
+                + otherPortfolio.totals().openedInPeriod() + otherPortfolio.attempts().attempts()
+                + otherPortfolio.returned().titles()).isZero();
+    }
+
+    /**
+     * Bordas dos dias até a devolução (decisão 1997): devolução no instante do fechamento conta; alerta de mês descartado
+     * não cobre; com a troca de inapta para baixada a contagem começa no alerta aberto na devolução; devolução antes do
+     * período fica fora.
+     */
+    @Test
+    void returnedTitlesCountFromTheAlertOpenAtTheReturn() {
+        provisionTenant("cqr");
+        run(() -> {
+            Facts f = new Facts();
+            UUID creditor = f.creditor("Credor R", "cqr");
+            UUID portfolio = f.portfolio(creditor, "PR");
+            UUID e1 = company();
+            UUID e2 = company();
+            UUID e3 = company();
+            UUID e4 = company();
+            alert(e1, "REGISTRATION", "UNFIT", false, days(20), days(10), "NO_ACTIVE_TITLES");
+            returnedTitle(creditor, portfolio, e1, days(40), days(10), days(10));  // mesmo instante: 10 dias
+            alert(e2, "REGISTRATION", "CLOSED", false, days(20), days(5), "MONTH_DISCARDED");
+            returnedTitle(creditor, portfolio, e2, days(40), days(8), days(8));    // mês descartado: fora
+            alert(e3, "REGISTRATION", "UNFIT", false, days(30), days(12), "SITUATION_CHANGED");
+            alert(e3, "REGISTRATION", "CLOSED", false, days(12), null, null);
+            returnedTitle(creditor, portfolio, e3, days(40), days(2), days(2));    // do alerta de baixada: 10 dias
+            alert(e4, "REGISTRATION", "CLOSED", false, days(70), null, null);
+            returnedTitle(creditor, portfolio, e4, days(80), days(62), days(62));  // antes do período: fora
+        });
+        var r = as(manager, DefaultRoles.GESTOR, () -> queries.companyAlerts(last60(null))).returned();
+        assertThat(r.titles()).isEqualTo(2);
+        assertThat(r.averageDays()).isEqualByComparingTo("10.00");
+        assertThat(r.medianDays()).isEqualByComparingTo("10.00");
     }
 
     @Test
@@ -196,7 +247,9 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
         assertThat(csv).contains("tentativas_pj;ALL;Total;contatos_efetivos_com_alerta;1;")
                 .contains("tentativas_pj;ALL;Total;taxa_contato_efetivo_com_alerta;0.5000;")
                 .contains("tentativas_pj;ALL;Total;contatos_efetivos_sem_alerta;0;")
-                .contains("tentativas_pj;ALL;Total;taxa_contato_efetivo_sem_alerta;0.0000;");
+                .contains("tentativas_pj;ALL;Total;taxa_contato_efetivo_sem_alerta;0.0000;")
+                .contains("devolucao_ao_credor;ALL;Total;titulos_devolvidos_com_alerta;3;")
+                .contains("devolucao_ao_credor;ALL;Total;mediana_dias_ate_devolucao;18.00;");
         assertThat(count("""
                 select count(*) from shared.access_log
                  where event_type = 'SENSITIVE_DATA_VIEWED' and details ->> 'resource' = 'analytics_company_qualification'
@@ -215,6 +268,11 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
                  where table_schema = 'analytics' and table_name = 'src_company_attempt' order by ordinal_position""",
                 String.class)).containsExactly("tenant_id", "interaction_id", "creditor_id", "portfolio_id", "started_at",
                 "alert_open", "effective_contact");
+        assertThat(jdbc.queryForList("""
+                select column_name from information_schema.columns
+                 where table_schema = 'analytics' and table_name = 'src_company_returned_title' order by ordinal_position""",
+                String.class)).containsExactly("tenant_id", "title_id", "creditor_id", "portfolio_id", "received_at",
+                "returned_at", "alert_opened_at");
         // nenhuma view do analytics depende da base do CNPJ nem das verificações (SEG-20261207-26; ADR 0014 §3)
         List<String> forbidden = jdbc.queryForList("""
                 select distinct v.relname || ' -> ' || sn.nspname || '.' || s.relname
@@ -249,6 +307,18 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
                 values (?, ?, 0, ?, ?, 'COMPANY', 'Empresa teste', 'cifrado', ?, 'ACTIVE')""",
                 id, tenant, ts(now), ts(now), id.toString().replace("-", ""));
         return id;
+    }
+
+    /** Título devolvido; {@code returnedAt} nulo = gravado antes da V0333 (a leitura usa o {@code updated_at}). */
+    private void returnedTitle(UUID creditor, UUID portfolio, UUID debtor, Instant receivedAt, Instant returnedAt,
+                               Instant updatedAt) {
+        jdbc.update("""
+                insert into debt.debt_title (id, tenant_id, version, created_at, updated_at, creditor_id, portfolio_id,
+                    debtor_id, external_id, due_date, principal_amount, creditor_principal, status, dispute_blocked,
+                    open_balance, paid_total, returned_at)
+                values (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 100.00, 100.00, 'RETURNED', false, 100.00, 0, ?)""",
+                Ids.newId(), tenant, ts(receivedAt), ts(updatedAt), creditor, portfolio, debtor, "T-" + UUID.randomUUID(),
+                today().minusDays(90), ts(returnedAt));
     }
 
     /** Contrato de origem de {@code primary} no credor dele, com {@code coDebtor} coobrigado vigente em {@code coCreditor}. */

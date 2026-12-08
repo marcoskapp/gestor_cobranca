@@ -188,9 +188,10 @@ ativa** (só conferência, decisão 1838) aparece à parte e fica fora dos demai
 | Tentativas com alerta aberto | interações de saída (de qualquer ator) com devedor pessoa jurídica (CNPJ, inclui MEI; decisão 1987) no período feitas enquanto havia alerta aberto que não é só de filial nem de mês descartado | interações de saída com devedor pessoa jurídica no período |
 | Contato efetivo com alerta | tentativas de saída (de qualquer ator) com devedor pessoa jurídica no período, **com alerta aberto** (mesmo critério da linha anterior), que registraram contato efetivo (pessoa certa); no detalhe, a mesma taxa nas tentativas **sem alerta aberto**. Contato recebido não entra. Mostra onde o esforço cai, não o efeito da verificação (decisão 1996) | tentativas de saída com PJ do mesmo grupo (com ou sem alerta) |
 | Tempo médio até sair da cobrança | média e mediana dos dias corridos da abertura ao fechamento dos alertas de **CNPJ baixado ou inapto** (fora a filial) fechados no período porque o devedor ficou sem título em cobrança (pago, devolvido ou baixado; decisão 1992) | empresas baixadas ou inaptas que saíram no período |
+| Tempo médio até a devolução | média e mediana dos dias corridos da abertura do alerta de **CNPJ baixado ou inapto** aberto na devolução (na troca entre inapta e baixada, do alerta novo) (fora a filial e o mês descartado; se o título chegou depois do alerta, da chegada do título) até a devolução ao credor, nos títulos de devedor pessoa jurídica devolvidos no período **com esse alerta aberto**; título devolvido depois de o alerta ser dispensado ou fechado não entra. Conta títulos devolvidos com alerta aberto, não diz que o alerta causou a devolução (decisão 1997) | títulos de PJ devolvidos no período com alerta de baixada ou inapta aberto |
 
 "Em aberto agora" leva à lista de alertas quando o painel não tem credor nem carteira e o período chega a hoje.
 Exportação: relatório `company-alerts`. Ainda fora (depois do estado guardado da qualificação, decisão 1983): cumprimento
-de acordos e distribuição por resumo da situação; a devolução ao credor sozinha
-(o título não guarda a data da devolução).
+de acordos e distribuição por resumo da situação. Os dias até a devolução para o credor ficam para o agregado do
+portal do credor (decisões 1773 e 1998).
 

@@ -344,6 +344,17 @@ export interface CompanyAlertReport {
   closedByReason: CountRow[];
   attempts: CompanyAttempts;
   exit: CompanyCollectionExit;
+  returned: CompanyTitleReturn;
+}
+
+/**
+ * Títulos de empresa devolvidos ao credor no período com alerta de CNPJ baixado ou inapto aberto, e os dias da abertura
+ * do alerta (ou da entrada do título, se veio depois) até a devolução.
+ */
+export interface CompanyTitleReturn {
+  titles: number;
+  averageDays: number | null;
+  medianDays: number | null;
 }
 
 /** Empresas baixadas ou inaptas que saíram da cobrança no período (alerta fechado por falta de título em cobrança). */

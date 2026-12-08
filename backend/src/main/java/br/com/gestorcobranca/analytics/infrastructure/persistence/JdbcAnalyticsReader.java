@@ -466,7 +466,7 @@ class JdbcAnalyticsReader implements AnalyticsReader {
     private static final String CLOSED_IN = "a.closed_at >= :fromTs and a.closed_at < :toTs";
     /**
      * Saída da cobrança (indicadores.md §11): empresa baixada ou inapta cujo alerta fechou porque o devedor ficou sem
-     * título em cobrança (pago, devolvido ou baixado). A devolução ao credor sozinha não tem data no título.
+     * título em cobrança (pago, devolvido ou baixado). A devolução sozinha é {@link #companyReturnedTitles}.
      */
     private static final String EXITED = "a.kind = 'REGISTRATION' and a.situation in ('CLOSED', 'UNFIT')"
             + " and a.closed_reason = 'NO_ACTIVE_TITLES'";
@@ -562,6 +562,24 @@ class JdbcAnalyticsReader implements AnalyticsReader {
                   from analytics.src_company_attempt i where %s
                 """.formatted(where), p, (rs, i) -> new CompanyAttemptsRaw(rs.getLong(1), rs.getLong(2), rs.getLong(3),
                 rs.getLong(4)));
+    }
+
+    /**
+     * Dias até a devolução (indicadores.md §11, decisão 1997): da abertura do alerta (ou da entrada do título, se veio
+     * depois) até a devolução; só títulos com alerta de CNPJ baixado ou inapto aberto no instante da devolução. Escopo
+     * pelo credor e carteira do título; período pela devolução. Só agregados (nenhum título sai daqui).
+     */
+    @Override
+    public CompanyReturnRaw companyReturnedTitles(Slice slice) {
+        MapSqlParameterSource p = SqlWhere.params(slice);
+        String where = new SqlWhere(p).raw("r.alert_opened_at is not null").instantIn("r.returned_at")
+                .creditors("r.creditor_id", slice).in("r.portfolio_id", slice.portfolios()).toString();
+        String days = "greatest(extract(epoch from r.returned_at - greatest(r.alert_opened_at, r.received_at)), 0) / 86400";
+        return jdbc.queryForObject("""
+                select count(*), avg(%1$s), percentile_cont(0.5) within group (order by %1$s)
+                  from analytics.src_company_returned_title r where %2$s
+                """.formatted(days, where), p, (rs, i) -> new CompanyReturnRaw(rs.getLong(1), days(rs.getBigDecimal(2)),
+                days(rs.getBigDecimal(3))));
     }
 
     @Override

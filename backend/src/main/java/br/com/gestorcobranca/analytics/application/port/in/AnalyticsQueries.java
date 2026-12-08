@@ -296,8 +296,16 @@ public interface AnalyticsQueries {
     record CompanyCollectionExit(long companies, BigDecimal averageDays, BigDecimal medianDays) {
     }
 
+    /**
+     * Devolução ao credor (indicadores.md §11, decisão 1997): títulos de PJ devolvidos no período com alerta de CNPJ
+     * baixado ou inapto aberto, e os dias corridos da abertura do alerta (ou da entrada do título) até a devolução.
+     */
+    record CompanyTitleReturn(long titles, BigDecimal averageDays, BigDecimal medianDays) {
+    }
+
     record CompanyAlertReport(ReportMeta meta, LocalDate referenceDate, CompanyAlertTotals totals,
                               List<CompanyAlertSituationRow> openBySituation, List<CountRow> openByAge,
-                              List<CountRow> closedByReason, CompanyAttempts attempts, CompanyCollectionExit exit) {
+                              List<CountRow> closedByReason, CompanyAttempts attempts, CompanyCollectionExit exit,
+                              CompanyTitleReturn returned) {
     }
 }

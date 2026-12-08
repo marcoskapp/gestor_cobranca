@@ -72,6 +72,14 @@ export const INDICATORS: readonly IndicatorHelp[] = [
     screens: ['analytics.company-alerts'],
   },
   {
+    id: 'analytics.company-alerts.title-return',
+    title: 'Tempo médio até a devolução',
+    what: 'Quantos dias, em média, um título de empresa com CNPJ baixado ou inapto ficou na assessoria até ser devolvido ao credor, contando a partir do alerta.',
+    how: 'Títulos de devedor pessoa jurídica devolvidos ao credor no período enquanto havia alerta de CNPJ baixado ou inapto aberto: dias da abertura do alerta (ou da chegada do título, se veio depois) até a devolução. Título devolvido depois de o alerta ser dispensado ou fechado não entra; filial só para conferência e mês da base descartado também não. O detalhe mostra a mediana.',
+    use: 'Conta títulos devolvidos com alerta aberto, não diz que o alerta causou a devolução. Prazo longo mostra título de empresa irregular parado na carteira: combine com o credor a devolução assim que o alerta aparecer. Diferente de "Tempo médio até sair da cobrança", que conta por empresa e inclui pagamento e baixa.',
+    screens: ['analytics.company-alerts'],
+  },
+  {
     id: 'analytics.company-alerts.by-situation',
     title: 'Em aberto por situação',
     what: 'Alertas em aberto agora pela situação na Receita: CNPJ baixado, inapto, suspenso ou nulo, recuperação judicial ou falência.',

@@ -81,6 +81,9 @@ public interface AnalyticsReader {
     /** Tentativas com devedor PJ no período e as feitas com alerta aberto. */
     CompanyAttemptsRaw companyAttempts(Slice slice);
 
+    /** Títulos de PJ devolvidos ao credor no período com alerta de CNPJ baixado ou inapto aberto (decisão 1997). */
+    CompanyReturnRaw companyReturnedTitles(Slice slice);
+
     // apoio
     List<TeamRaw> teams();
 
@@ -172,5 +175,9 @@ public interface AnalyticsReader {
     }
 
     record CompanyAttemptsRaw(long attempts, long withOpenAlert, long effectiveWithAlert, long effectiveWithoutAlert) {
+    }
+
+    /** @param averageDays dias corridos até a devolução (média); {@code medianDays}, a mediana; nulos sem títulos */
+    record CompanyReturnRaw(long titles, BigDecimal averageDays, BigDecimal medianDays) {
     }
 }

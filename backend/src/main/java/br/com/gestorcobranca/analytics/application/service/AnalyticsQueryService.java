@@ -616,6 +616,7 @@ class AnalyticsQueryService implements AnalyticsQueries {
             List<AnalyticsReader.CompanyAlertOpenRaw> open = reader.companyAlertsOpen(s, now);
             Map<String, Long> closed = reader.companyAlertsClosed(s);
             AnalyticsReader.CompanyAttemptsRaw attempts = reader.companyAttempts(s);
+            AnalyticsReader.CompanyReturnRaw returnedRaw = reader.companyReturnedTitles(s);
 
             long openNow = open.stream().filter(o -> !o.branchOnly()).mapToLong(AnalyticsReader.CompanyAlertOpenRaw::alerts)
                     .sum();
@@ -658,7 +659,8 @@ class AnalyticsQueryService implements AnalyticsQueries {
                     "effectiveCreditors", s.creditors() == null ? "ALL" : String.valueOf(s.creditors().size())));
             ReportMeta meta = meta(filter, "NONE", now, notApplicable, false, List.of());
             return new CompanyAlertReport(meta, LocalDate.now(clock.withZone(TimeConfig.BUSINESS_ZONE)), totals,
-                    situations, ages, reasons, companyAttempts, exit);
+                    situations, ages, reasons, companyAttempts, exit, new CompanyTitleReturn(returnedRaw.titles(),
+                    returnedRaw.averageDays(), returnedRaw.medianDays()));
         });
     }
 

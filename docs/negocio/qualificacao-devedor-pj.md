@@ -129,8 +129,9 @@ revele a situação de cada uma.
 
 Construídos na F2.3b-1 (08/12/2026; [indicadores.md](indicadores.md) §11): painel "Alertas da Receita" (em aberto,
 abertos, tratados, dispensa, tempo até tratar) e tentativas de contato com alerta aberto. Os demais seguem a ordem da
-decisão 1983: corte PF/PJ e dias até a saída da cobrança (F2.3b-2; "devolução" exige a data da devolução do título,
-ainda não registrada); contato efetivo com e sem alerta (F2.3b-3, decisão 1996); cumprimento por resumo depois do estado guardado; ações judiciais sem patrimônio dependem de um
+decisão 1983: corte PF/PJ e dias até a saída da cobrança (F2.3b-2); dias até a devolução ao credor, por título, para a assessoria
+(F2.3b-4, decisão 1997, com a data da devolução da decisão 2021; o lado do credor vem com o agregado do portal,
+decisão 1998); contato efetivo com e sem alerta (F2.3b-3, decisão 1996); cumprimento por resumo depois do estado guardado; ações judiciais sem patrimônio dependem de um
 campo que não existe.
 
 | Indicador | Para quem |

@@ -1,6 +1,6 @@
 {
  "generatedBy": "frontend/scripts/export-knowledge-base.mjs",
- "contentVersion": "146ab252e8e91295",
+ "contentVersion": "f3abc1e055758b6e",
  "schemaVersion": 2,
  "profiles": {
   "TODOS": "Todos os usuários",
@@ -6869,7 +6869,7 @@
    "purpose": [
     "Mostra só números da assessoria, por credor e carteira: nunca por pessoa nem por devedor. Para revisar cada empresa, use a lista de alertas (o número \"Em aberto agora\" leva a ela quando o painel não tem filtro de credor nem de carteira e o período chega a hoje; a lista mostra também as filiais só para conferência).",
     "Tratado é o alerta dispensado com motivo, encerrado pelo registro da recuperação judicial ou da falência, ou porque o devedor ficou sem título em cobrança. Situação que mudou na Receita e mês da base descartado aparecem à parte.",
-    "Filial com a matriz ativa é só conferência: aparece separada e fica fora dos demais números. Precisa da permissão de consultar a verificação de empresas, além dos painéis. \"Tempo médio até sair da cobrança\" mede, para CNPJ baixado ou inapto, os dias entre o alerta e o momento em que o devedor ficou sem título em cobrança (pago, devolvido ou baixado). \"Contato efetivo com alerta\" compara as tentativas que acharam a pessoa certa com e sem alerta aberto: mostra onde o esforço cai, não o efeito da verificação."
+    "Filial com a matriz ativa é só conferência: aparece separada e fica fora dos demais números. Precisa da permissão de consultar a verificação de empresas, além dos painéis. \"Tempo médio até sair da cobrança\" mede, para CNPJ baixado ou inapto, os dias entre o alerta e o momento em que o devedor ficou sem título em cobrança (pago, devolvido ou baixado). \"Contato efetivo com alerta\" compara as tentativas que acharam a pessoa certa com e sem alerta aberto: mostra onde o esforço cai, não o efeito da verificação. \"Tempo médio até a devolução\" conta, por título, os dias entre o alerta de CNPJ baixado ou inapto e a devolução ao credor."
    ],
    "profiles": [
     "GESTOR",
@@ -10077,6 +10077,17 @@
    "what": "Quantos dias, em média, uma empresa com CNPJ baixado ou inapto levou para sair da cobrança depois do alerta.",
    "how": "Alertas de CNPJ baixado ou inapto fechados no período porque o devedor ficou sem título em cobrança (pago, devolvido ou baixado): dias da abertura do alerta até o fechamento. Filial só para conferência não conta; o detalhe mostra a mediana.",
    "use": "Prazo longo mostra empresa irregular parada na carteira: combine com o credor a devolução ou a baixa dos títulos assim que o alerta aparecer.",
+   "screens": [
+    "analytics.company-alerts"
+   ]
+  },
+  {
+   "id": "analytics.company-alerts.title-return",
+   "module": "paineis",
+   "title": "Tempo médio até a devolução",
+   "what": "Quantos dias, em média, um título de empresa com CNPJ baixado ou inapto ficou na assessoria até ser devolvido ao credor, contando a partir do alerta.",
+   "how": "Títulos de devedor pessoa jurídica devolvidos ao credor no período enquanto havia alerta de CNPJ baixado ou inapto aberto: dias da abertura do alerta (ou da chegada do título, se veio depois) até a devolução. Título devolvido depois de o alerta ser dispensado ou fechado não entra; filial só para conferência e mês da base descartado também não. O detalhe mostra a mediana.",
+   "use": "Conta títulos devolvidos com alerta aberto, não diz que o alerta causou a devolução. Prazo longo mostra título de empresa irregular parado na carteira: combine com o credor a devolução assim que o alerta aparecer. Diferente de \"Tempo médio até sair da cobrança\", que conta por empresa e inclui pagamento e baixa.",
    "screens": [
     "analytics.company-alerts"
    ]

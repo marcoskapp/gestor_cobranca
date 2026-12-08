@@ -793,7 +793,9 @@ exclusivo).
   não bloqueia leituras nem gravações. A leitura sempre usa `coalesce(returned_at, updated_at)` /
   `coalesce(cancelled_at, updated_at)`.
   - **Acompanhamento**: issue [#42](https://github.com/marcoskapp/gestor_cobranca/issues/42), junto com a coerência de
-    lote e motivo do §14 (uma só migration de contract na tabela).
+    lote e motivo do §14 (uma só migration de contract na tabela). Leitores do `coalesce(…, updated_at)` a simplificar
+    depois do contract: `JdbcCreditorDebtorReader` (dois pontos) e a view `analytics.src_company_returned_title`
+    (dias até a devolução, decisão 1997), que então pode ganhar um índice parcial de títulos devolvidos pela data.
   - **Gatilho**: só depois que todas as instâncias rodarem a versão com a `V0333` (troca concluída, nenhuma instância
     antiga no balanceador). Antes disso, uma instância antiga que devolve ou cancela não grava a data e teria a
     transação recusada pelo `check` de igualdade.

@@ -790,6 +790,8 @@ class ArchitectureTest {
                 .orShould().dependOnClassesThat().haveSimpleNameContaining("CompanyRegistry")
                 .orShould().dependOnClassesThat().haveSimpleNameStartingWith("CompanyAlert")
                 .orShould().dependOnClassesThat().haveSimpleNameContaining("CompanyAttempts")
+                .orShould().dependOnClassesThat().haveSimpleNameContaining("CompanyTitleReturn")
+                .orShould().dependOnClassesThat().haveSimpleNameContaining("CompanyReturnRaw")
                 .because("situação da empresa não entra no score (decisão 1761)")
                 .check(classes);
     }

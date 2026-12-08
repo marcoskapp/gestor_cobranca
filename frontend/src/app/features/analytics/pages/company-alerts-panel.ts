@@ -14,7 +14,7 @@ import { AnalyticsFilters } from '../components/analytics-filters';
 import { PanelFrame } from '../components/panel-frame';
 import { AnalyticsApi } from '../data/analytics.api';
 import { count, days, num, percent, ratioDetail, unavailable } from '../data/analytics.format';
-import { CompanyAlertReport, CompanyAlertSituationRow, CompanyAttempts, CountRow, Ratio } from '../data/analytics.models';
+import { CompanyAlertReport, CompanyAlertSituationRow, CompanyAttempts, CompanyCollectionExit, CompanyTitleReturn, CountRow, Ratio } from '../data/analytics.models';
 import { registryAlertsAccess, registryAlertsTarget, todayIso } from '../data/drill-down';
 import { urlFilter } from '../data/url-filter';
 
@@ -76,7 +76,8 @@ export const ALERT_REASON_LABELS: Readonly<Record<string, string>> = {
           <app-kpi-card label="Tempo médio até tratar" info="analytics.company-alerts.time-to-treat" data-tour="kpi-company-alerts-time" [detail]="t.treated ? 'sobre ' + count(t.treated) + ' tratados · mediana ' + days(t.medianDaysToTreat) + ' · 90% até ' + days(t.p90DaysToTreat) : 'nenhum alerta tratado no período'">{{ days(t.averageDaysToTreat) }}</app-kpi-card>
           <app-kpi-card label="Tentativas com alerta aberto" info="analytics.company-alerts.attempts" data-tour="kpi-company-alerts-attempts" [detail]="attemptsDetail(r.attempts)">{{ percent(r.attempts.share) }}</app-kpi-card>
           <app-kpi-card label="Contato efetivo com alerta" info="analytics.company-alerts.effective-contact" data-tour="kpi-company-alerts-effective" [detail]="effectiveDetail(r.attempts)">{{ percent(r.attempts.effectiveRateWithAlert) }}</app-kpi-card>
-          <app-kpi-card label="Tempo médio até sair da cobrança" info="analytics.company-alerts.collection-exit" [detail]="r.exit.companies ? 'sobre ' + count(r.exit.companies) + (r.exit.companies === 1 ? ' empresa baixada ou inapta' : ' empresas baixadas ou inaptas') + ' · mediana ' + days(r.exit.medianDays) : 'nenhuma empresa baixada ou inapta saiu da cobrança no período'">{{ days(r.exit.averageDays) }}</app-kpi-card>
+          <app-kpi-card label="Tempo médio até sair da cobrança" info="analytics.company-alerts.collection-exit" [detail]="exitDetail(r.exit)">{{ days(r.exit.averageDays) }}</app-kpi-card>
+          <app-kpi-card label="Tempo médio até a devolução" info="analytics.company-alerts.title-return" data-tour="kpi-company-alerts-return" [detail]="returnDetail(r.returned)">{{ days(r.returned.averageDays) }}</app-kpi-card>
         </section>
         <div class="pn__grid app-columns">
           <section class="app-card" data-tour="analytics-company-alerts-age">
@@ -161,6 +162,21 @@ export class CompanyAlertsPanel {
       return withPercent ? `${label} ${percent(r)} (${ratioDetail(r)})` : `${label} ${ratioDetail(r)}`;
     };
     return `${side('com alerta', a.effectiveRateWithAlert, false)} · ${side('sem alerta', a.effectiveRateWithoutAlert, true)}`;
+  }
+
+  protected exitDetail(e: CompanyCollectionExit): string {
+    if (!e.companies) {
+      return 'nenhuma empresa baixada ou inapta saiu da cobrança no período';
+    }
+    return `sobre ${count(e.companies)} ${e.companies === 1 ? 'empresa baixada ou inapta' : 'empresas baixadas ou inaptas'} · mediana ${days(e.medianDays)}`;
+  }
+
+  /** Base da devolução: títulos devolvidos com alerta aberto (o alerta não é a causa da devolução). */
+  protected returnDetail(r: CompanyTitleReturn): string {
+    if (!r.titles) {
+      return 'nenhum título devolvido com alerta aberto no período';
+    }
+    return `sobre ${count(r.titles)} ${r.titles === 1 ? 'título devolvido' : 'títulos devolvidos'} com alerta aberto · mediana ${days(r.medianDays)}`;
   }
 
   /** Filiais só para conferência, fora do número principal (a lista de alertas mostra as duas). */

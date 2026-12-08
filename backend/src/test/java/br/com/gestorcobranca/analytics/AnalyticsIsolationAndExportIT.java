@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.time.Instant;
+import br.com.gestorcobranca.shared.domain.Ids;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -45,7 +47,8 @@ class AnalyticsIsolationAndExportIT extends AnalyticsTestSupport {
             "src_statement_import", "src_statement_line", "src_message", "src_call", "src_import_batch",
             "src_processing_job", "src_business_event", "src_performance_fact", "src_worked_case", "src_logged_time",
             "src_case_snapshot", "src_commission_statement", "src_policy_agreement", "src_portal_simulation",
-            "src_portal_service_request", "src_break_suspension", "src_company_registry_alert", "src_company_attempt");
+            "src_portal_service_request", "src_break_suspension", "src_company_registry_alert", "src_company_attempt",
+            "src_company_returned_title");
     static final List<String> SNAPSHOTS = List.of("recovery_daily", "agreement_cohort", "portfolio_position",
             "case_position", "refresh_state");
 
@@ -74,9 +77,33 @@ class AnalyticsIsolationAndExportIT extends AnalyticsTestSupport {
             f.caseSnapshot(c, creditor[0], portfolio, operatorX, AnalyticsTestSupport.at(2026, 5, 1, 10), amount);
             f.performance(operatorX, LocalDate.of(2026, 6, 6), creditor[0], portfolio, "PHONE", 3, 1, 1, 60);
             f.deadJob(tenant, "job." + prefix);
+            returnedCompanyTitle(creditor[0], portfolio);
         });
         as(manager, DefaultRoles.GESTOR, () -> refresh.refreshNow());
         return creditor[0];
+    }
+
+    /** Empresa com CNPJ baixado (alerta aberto) e um título devolvido: linha em src_company_returned_title. */
+    private void returnedCompanyTitle(UUID creditor, UUID portfolio) {
+        Instant now = Instant.now();
+        UUID company = Ids.newId();
+        jdbc.update("""
+                insert into debt.debtor (id, tenant_id, version, created_at, updated_at, person_type, name,
+                    document_encrypted, document_hash, status)
+                values (?, ?, 0, ?, ?, 'COMPANY', 'Empresa teste', 'cifrado', ?, 'ACTIVE')""",
+                company, tenant, ts(now), ts(now), company.toString().replace("-", ""));
+        jdbc.update("""
+                insert into debt.company_registry_alert (id, tenant_id, version, created_at, updated_at, debtor_id, kind,
+                    situation, branch_only, source_snapshot, source_load_id, status)
+                values (?, ?, 0, ?, ?, ?, 'REGISTRATION', 'CLOSED', false, date '2026-01-01', ?, 'OPEN')""",
+                Ids.newId(), tenant, ts(now.minusSeconds(86_400 * 10)), ts(now), company, Ids.newId());
+        jdbc.update("""
+                insert into debt.debt_title (id, tenant_id, version, created_at, updated_at, creditor_id, portfolio_id,
+                    debtor_id, external_id, due_date, principal_amount, creditor_principal, status, dispute_blocked,
+                    open_balance, paid_total, returned_at)
+                values (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 100.00, 100.00, 'RETURNED', false, 100.00, 0, ?)""",
+                Ids.newId(), tenant, ts(now.minusSeconds(86_400 * 30)), ts(now), creditor, portfolio, company,
+                "T-" + UUID.randomUUID(), today().minusDays(60), ts(now));
     }
 
     private static ReportFilter june() {
@@ -101,6 +128,9 @@ class AnalyticsIsolationAndExportIT extends AnalyticsTestSupport {
             assertThat(count("select count(*) from analytics." + view + " v where to_jsonb(v) ->> 'tenant_id' = ?",
                     tenantA.toString())).as(view).isZero();
         }
+        // a assessoria B vê a própria devolução com alerta (a checagem acima não passa por vazia)
+        assertThat(count("select count(*) from analytics.src_company_returned_title where alert_opened_at is not null"))
+                .isEqualTo(1);
         for (String table : SNAPSHOTS) {
             assertThat(count("select count(*) from analytics." + table + " where tenant_id = ?", tenantA))
                     .as(table).isZero();

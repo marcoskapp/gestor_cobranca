@@ -313,6 +313,10 @@ final class ReportTable {
         t.value("saida_da_cobranca", "ALL", "Total", "empresas_baixadas_ou_inaptas", e.companies())
                 .value("saida_da_cobranca", "ALL", "Total", "media_dias_ate_saida", e.averageDays())
                 .value("saida_da_cobranca", "ALL", "Total", "mediana_dias_ate_saida", e.medianDays());
+        var d = r.returned();
+        t.value("devolucao_ao_credor", "ALL", "Total", "titulos_devolvidos_com_alerta", d.titles())
+                .value("devolucao_ao_credor", "ALL", "Total", "media_dias_ate_devolucao", d.averageDays())
+                .value("devolucao_ao_credor", "ALL", "Total", "mediana_dias_ate_devolucao", d.medianDays());
         return t;
     }
 
