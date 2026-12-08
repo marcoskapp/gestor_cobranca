@@ -63,7 +63,8 @@ require_cmd openssl
 # `compose` não recriar a aplicação com links num endereço que não responde
 ext=""; csr=""; COMPLETED=false
 on_exit() {
-  rm -f ${ext:+"${ext}"} ${csr:+"${csr}"}
+  # a chave da AC nunca fica em disco, nem se a geração falhar no meio
+  rm -f ${ext:+"${ext}"} ${csr:+"${csr}"} "${TLS_DIR}/ca.key" "${TLS_DIR}/ca.srl"
   if [[ "${COMPLETED}" != true && -f "${LOCAL_HOST_FILE}" ]]; then
     compose --profile https rm -sf https >/dev/null 2>&1 || true
     forget_local_host
@@ -79,9 +80,18 @@ chmod 700 "${TLS_DIR}"
 CA_KEY="${TLS_DIR}/ca.key"; CA_PEM="${TLS_DIR}/ca.pem"; CA_HOST="${TLS_DIR}/ca.host"
 SRV_KEY="${TLS_DIR}/server.key"; SRV_PEM="${TLS_DIR}/server.pem"; OPENSSL_LOG="${TLS_DIR}/openssl.log"
 
-# sem AC ou servidor, outro domínio, algum deles a vencer em 7 dias ou servidor que não confere com a AC: refaz os dois
-# (a AC nova precisa ser confiada de novo)
+# AC com a restrição completa (domínio permitido, todo IP excluído)?
+ca_restricted() {
+  local text
+  text="$(openssl x509 -noout -text -in "${CA_PEM}" 2>/dev/null || true)"
+  [[ "${text}" == *Permitted*"DNS:${HOST}"*Excluded*"IP:0.0.0.0/0.0.0.0"* \
+     && "${text}" == *Excluded*"IP:0:0:0:0:0:0:0:0/0:0:0:0:0:0:0:0"* ]]
+}
+
+# sem AC ou servidor, outro domínio, AC sem a restrição completa (formato anterior), algum deles a vencer em 7 dias ou
+# servidor que não confere com a AC: refaz os dois (a AC nova precisa ser confiada de novo)
 if [[ ! -s "${CA_PEM}" || ! -s "${SRV_PEM}" || ! -s "${SRV_KEY}" || "$(cat "${CA_HOST}" 2>/dev/null)" != "${HOST}" ]] \
+    || ! ca_restricted \
     || ! openssl x509 -checkend 604800 -noout -in "${CA_PEM}" >/dev/null 2>&1 \
     || ! openssl x509 -checkend 604800 -noout -in "${SRV_PEM}" >/dev/null 2>&1 \
     || ! openssl verify -CAfile "${CA_PEM}" "${SRV_PEM}" >/dev/null 2>&1; then
@@ -101,13 +111,12 @@ if [[ ! -s "${CA_PEM}" || ! -s "${SRV_PEM}" || ! -s "${SRV_KEY}" || "$(cat "${CA
   openssl x509 -req -in "${csr}" -CA "${CA_PEM}" -CAkey "${CA_KEY}" -CAcreateserial -CAserial "${TLS_DIR}/ca.srl" \
     -days 89 -sha256 -extfile "${ext}" -out "${SRV_PEM}" 2>"${OPENSSL_LOG}" \
     || die "openssl não assinou o certificado do servidor (detalhes em ${OPENSSL_LOG})"
-  # a AC não assina mais nada: sem a chave em disco, ninguém emite outro certificado confiado por ela
-  rm -f "${CA_KEY}" "${TLS_DIR}/ca.srl"
   printf '%s\n' "${HOST}" >"${CA_HOST}"
 fi
-ca_text="$(openssl x509 -noout -text -in "${CA_PEM}")"
-[[ "${ca_text}" == *Permitted*"DNS:${HOST}"*Excluded*"IP:0.0.0.0/0.0.0.0"* ]] \
-  || die "a AC local não saiu com a restrição de nome (openssl sem suporte a nameConstraints?)"
+ca_restricted || die "a AC local não saiu com a restrição de nome (openssl sem suporte a nameConstraints?)"
+# a AC não assina mais nada: sem a chave em disco, ninguém emite outro certificado confiado por ela (vale também para
+# a AC reaproveitada; o on_exit repete a limpeza se algo falhar antes daqui)
+rm -f "${CA_KEY}" "${TLS_DIR}/ca.srl"
 chmod 600 "${SRV_KEY}"
 chmod 644 "${SRV_PEM}" "${CA_PEM}"
 umask 022
