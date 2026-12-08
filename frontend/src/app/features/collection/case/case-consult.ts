@@ -14,6 +14,13 @@ import { nameMap } from '../../../shared/data/name-map';
 import { valueOr } from '../../../shared/data/resource-value';
 import { injectUrlStateWriter } from '../../../shared/data/url-state';
 import { DialogService } from '../../../shared/dialog/dialog.service';
+import { AppDatePipe } from '../../../shared/pipes/date-time.pipe';
+import { creditorSuspensionDetails } from '../../creditor-requests/creditor-instructions.models';
+import {
+  CreditorReleaseDialog,
+  CreditorReleaseDialogData,
+  CreditorReleaseReason,
+} from '../../../shared/components/creditor-release-dialog/creditor-release-dialog';
 import { ProposalView } from '../../negotiation/data/agreement.models';
 import { CreditorNames, PortfolioNames } from '../../organization/data/organization.lookups';
 import { AssignDialog, AssignDialogData } from '../cases/assign-dialog';
@@ -77,6 +84,8 @@ export class CaseConsult {
   /** `?aba=` (títulos, contatos, histórico, agenda, contestações, negociação, conversas). */
   readonly aba = input<string>();
 
+  /** Formatador de datas do diálogo de retomada (criado no contexto de injeção). */
+  private readonly dates = new AppDatePipe();
   private readonly auth = inject(AuthService);
   private readonly casesApi = inject(CasesApi);
   private readonly tabulationsApi = inject(TabulationsApi);
@@ -121,6 +130,10 @@ export class CaseConsult {
     }
     if (this.auth.hasPermission(Permission.CASE_MANAGE)) {
       actions.push({ id: 'refresh', label: 'Atualizar posição dos títulos', icon: 'arrow-repeat', run: () => this.refresh(c) });
+      if (c.creditorHold) {
+        actions.push({ id: 'creditor-release', label: 'Retomar cobrança suspensa pelo credor', icon: 'play-circle',
+          run: () => this.releaseCreditorHold(c) });
+      }
       for (const a of caseActions(c.status)) {
         actions.push({ id: a, label: CASE_ACTIONS[a].label, icon: CASE_ACTIONS[a].icon, danger: a === 'close', run: () => this.runLifecycle(c, a) });
       }
@@ -179,6 +192,19 @@ export class CaseConsult {
       this.notifications.success('Posição dos títulos atualizada.');
       this.sheet.reload();
     });
+  }
+
+  /** Suspensão pedida pelo credor no portal (Portal 3): retomada com o motivo, que o credor vê no pedido. */
+  private releaseCreditorHold(c: CaseView): void {
+    this.dialog
+      .open<CreditorReleaseDialog, CreditorReleaseDialogData, CreditorReleaseReason>(CreditorReleaseDialog,
+        { data: { target: 'caso', details: [{ label: 'Credor', value: this.creditors.name(c.creditorId) },
+          ...creditorSuspensionDetails(c.creditorHold?.since, c.creditorHold?.reason, this.dates)] } })
+      .afterClosed()
+      .subscribe((reason) => reason && this.casesApi.releaseCreditorHold(c.id, reason).subscribe(() => {
+        this.notifications.success('Cobrança retomada. O credor vê a retomada no pedido.');
+        this.sheet.reload();
+      }));
   }
 
   private runLifecycle(c: CaseView, action: CaseAction): void {

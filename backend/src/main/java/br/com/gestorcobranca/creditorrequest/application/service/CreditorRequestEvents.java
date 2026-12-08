@@ -15,6 +15,12 @@ final class CreditorRequestEvents {
     }
 
     static BusinessEvent base(String type, CreditorRequest r) {
+        if (r.isInstruction()) {
+            // instrução (Portal 3): referência ao próprio pedido; tema encaminhado e local, nunca o título ou o devedor
+            return BusinessEvent.of(type).creditor(r.getCreditorId()).reference("creditor_request", r.getId())
+                    .attr("context", r.getContextType().name().toLowerCase(Locale.ROOT))
+                    .attr("theme", r.getRoutedTheme().name().toLowerCase(Locale.ROOT));
+        }
         return BusinessEvent.of(type).creditor(r.getCreditorId())
                 .reference(r.getContextType().name().toLowerCase(Locale.ROOT), r.getContextId())
                 .attr("context", r.getContextType().name().toLowerCase(Locale.ROOT));

@@ -120,9 +120,10 @@ flowchart BT
 | --- | --- | --- |
 | `PortfolioStatusChanged` | organization | collection (elegibilidade), campaign (pausa) |
 | `PortfolioLoaded` | ingestion/debt | collection (abertura de casos), scoring |
-| `TitleStatusChanged` | debt | collection, campaign, negotiation |
+| `TitleStatusChanged` | debt | collection, campaign, negotiation, creditorrequest (retomada da suspensão pedida pelo credor: mensagem no pedido de origem — ADR-0018) |
 | `ContactRestrictionChanged` | compliance | communication, campaign, telephony |
 | `CaseStatusChanged`, `InteractionRecorded` | collection | campaign, scoring, analytics |
+| `CaseCreditorHoldChanged` | collection | campaign (pausa `CREDITOR_SUSPENDED`), creditorrequest (retomada avisada no pedido de origem) — ADR-0018 item 6, decisão 1957 |
 | `DisputeStatusChanged` | collection | campaign, negotiation, creditorrequest (encerra a conversa com o credor — ADR-0016) |
 | `DisputeCreditorRequested` | collection | creditorrequest (registra o pedido formal na conversa e a tira da pendência — ADR-0016) |
 | `DebtorAnonymized` | debt | todos os módulos com dado do devedor, inclusive creditorrequest (apaga texto e documentos da conversa e recusa novas mensagens — decisões 1892 e 1899) |

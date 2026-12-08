@@ -62,7 +62,7 @@ const MENU_COUNTS: Record<string, number> = {
   AUDITOR: 53,
   JURIDICO: 19,
   ADVOGADO_PARCEIRO: 4,
-  ANALISTA_CARTEIRA: 17,
+  ANALISTA_CARTEIRA: 18, // Portal 3: "Pedidos dos credores" (pedidos de retomada de título, DEBT_TITLE_MANAGE)
   ESTRATEGIA: 36,
   QUALIDADE: 26,
   COMPLIANCE: 29,
@@ -93,7 +93,7 @@ describe('menu por tarefa (D6)', () => {
       'Propostas',
       'Acordos',
       'Contestações',
-      'Mensagens dos credores',
+      'Pedidos dos credores',
       'Pedidos do portal',
       'Pagamentos',
       'Baixas informadas pelo credor',

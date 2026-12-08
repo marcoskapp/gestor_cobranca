@@ -59,6 +59,11 @@ export const SHELL_ROUTES: Routes = [
           import('../../../features/collection/collection.routes').then((m) => m.COLLECTION_ROUTES),
       },
       {
+        path: 'pedidos-dos-credores',
+        loadChildren: () =>
+          import('../../../features/creditor-requests/creditor-requests.routes').then((m) => m.CREDITOR_REQUESTS_ROUTES),
+      },
+      {
         path: 'importacao',
         loadChildren: () =>
           import('../../../features/ingestion/ingestion.routes').then((m) => m.INGESTION_ROUTES),

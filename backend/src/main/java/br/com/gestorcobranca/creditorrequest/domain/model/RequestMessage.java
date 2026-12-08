@@ -57,6 +57,10 @@ public class RequestMessage extends TenantScopedEntity {
     @Column(name = "formal_request_id", updatable = false)
     private UUID formalRequestId;
 
+    /** Código do registro do sistema (lista fechada, nunca texto livre; V2802). */
+    @Column(name = "system_code", length = 60, updatable = false)
+    private String systemCode;
+
     protected RequestMessage() {
     }
 
@@ -81,6 +85,22 @@ public class RequestMessage extends TenantScopedEntity {
         m.kind = MessageKind.FORMAL_REQUEST_SENT;
         m.authorType = AuthorType.SYSTEM;
         m.formalRequestId = formalRequestId;
+        return m;
+    }
+
+    /**
+     * Registro do sistema numa instrução (Portal 3): ação aplicada, reclassificação ou mudança de situação, com o código
+     * de lista fechada (o credor e a assessoria veem o texto traduzido pela tela).
+     */
+    public static RequestMessage system(CreditorRequest request, int sequenceNumber, MessageKind kind, String code) {
+        Guard.require(kind == MessageKind.ACTION_APPLIED || kind == MessageKind.RECLASSIFIED
+                        || kind == MessageKind.SITUATION_CHANGED, "creditor_request.kind_invalid", "Registro inválido");
+        Guard.require(code != null && code.matches("[A-Z_]{1,30}(:[A-Z_]{1,29})?"), "creditor_request.code_invalid",
+                "Código do registro inválido");
+        RequestMessage m = base(request, sequenceNumber);
+        m.kind = kind;
+        m.authorType = AuthorType.SYSTEM;
+        m.systemCode = code;
         return m;
     }
 
@@ -111,4 +131,5 @@ public class RequestMessage extends TenantScopedEntity {
     public String getBody() { return body; }
     public Instant getAnonymizedAt() { return anonymizedAt; }
     public UUID getFormalRequestId() { return formalRequestId; }
+    public String getSystemCode() { return systemCode; }
 }

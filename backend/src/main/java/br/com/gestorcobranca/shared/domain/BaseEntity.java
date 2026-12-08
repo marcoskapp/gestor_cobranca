@@ -46,6 +46,14 @@ public abstract class BaseEntity {
         this.id = Ids.newId();
     }
 
+    /**
+     * Com o id já reservado pelo chamador (ex.: o pedido do credor cujo id vai na auditoria do efeito gravado antes dele,
+     * na mesma transação). Sempre um id novo de {@link Ids#newId()}, nunca vindo de fora.
+     */
+    protected BaseEntity(UUID id) {
+        this.id = java.util.Objects.requireNonNull(id, "id");
+    }
+
     public UUID getId() {
         return id;
     }

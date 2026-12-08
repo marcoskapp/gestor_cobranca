@@ -33,8 +33,10 @@ public interface CreditorCaseQueries {
      * @param hold          NONE, DISPUTED, LEGAL, CONFORMITY, CREDITOR_REQUEST (reservado ao Portal 3), AGENCY ou
      *                      NO_ACTIVE_COLLECTION (sem caso ativo, carteira inativa ou sem título em aberto; decisão 1922)
      * @param lastContactOn dia do último contato efetivo com o devedor (só a data; nunca canal, horário ou tentativa)
+     * @param creditorHoldRequestId pedido de origem da suspensão pelo credor no portal (só em {@code CREDITOR_REQUEST};
+     *                      o id do pedido, nunca o do caso)
      */
-    record CaseStanding(String hold, LocalDate lastContactOn) {
+    record CaseStanding(String hold, LocalDate lastContactOn, UUID creditorHoldRequestId) {
     }
 
     /** @param situation IN_PROGRESS ou CLOSED; @param disputeId só com pedido ao credor */

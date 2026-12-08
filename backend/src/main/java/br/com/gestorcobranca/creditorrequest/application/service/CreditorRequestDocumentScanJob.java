@@ -151,7 +151,7 @@ class CreditorRequestDocumentScanJob implements JobHandler<CreditorRequestDocume
             try (InputStream in = fileStorage.open(quarantineKey)) {
                 // nome neutro também na chave liberada: o nome original fica só cifrado no banco
                 stored = fileStorage.store(FileCategory.CREDITOR_REQUEST_DOCUMENT,
-                        CreditorRequestService.neutralName(document.getContentType()), document.getContentType(), in,
+                        RequestDocumentIntake.neutralName(document.getContentType()), document.getContentType(), in,
                         document.getSize());
             } catch (IOException e) {
                 throw new UncheckedIOException("Falha ao ler o documento da quarentena", e);

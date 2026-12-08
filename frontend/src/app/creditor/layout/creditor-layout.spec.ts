@@ -81,6 +81,15 @@ describe('moldura do portal do credor', () => {
     expect(root.querySelector('a[href="/credor/aurora/atividade"]')).toBeNull();
   });
 
+  it('"Meus pedidos" mostra os pedidos com pergunta da assessoria aguardando o credor', async () => {
+    login(['CREDITOR_PORTAL_OVERVIEW', 'CREDITOR_REQUEST_SEND']);
+    const pending = awaiting(0);
+    const root = await open({ ...pending, counts: { ...pending.counts, requests: 3 } });
+    const link = [...root.querySelectorAll<HTMLAnchorElement>('nav a')].find((a) => a.textContent?.includes('Meus pedidos'))!;
+    expect(link.querySelector('.badge')!.textContent!.trim()).toBe('3');
+    expect(link.getAttribute('aria-label')).toBe('Meus pedidos, 3 aguardando você');
+  });
+
   it('menu da pessoa leva a "Minha atividade"', async () => {
     login(['CREDITOR_PORTAL_OVERVIEW']);
     const root = await open(awaiting(0));

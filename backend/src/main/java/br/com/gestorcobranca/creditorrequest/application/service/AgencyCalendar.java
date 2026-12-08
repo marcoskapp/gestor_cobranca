@@ -8,7 +8,7 @@ import java.time.LocalDate;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** "A assessoria responde até" com os feriados do calendário da assessoria (compliance). */
+/** "A assessoria responde até" (e o lembrete ao credor) com os feriados do calendário da assessoria (compliance). */
 @Component
 class AgencyCalendar {
 
@@ -19,8 +19,12 @@ class AgencyCalendar {
     }
 
     LocalDate agencyDueOn(LocalDate day) {
+        return dueOn(day, AgencyDeadline.BUSINESS_DAYS);
+    }
+
+    LocalDate dueOn(LocalDate day, int businessDays) {
         Set<LocalDate> dates = holidays.list(day, AgencyDeadline.horizon(day)).stream()
                 .map(HolidayUseCases.HolidayView::date).collect(Collectors.toSet());
-        return AgencyDeadline.dueOn(day, dates);
+        return AgencyDeadline.dueOn(day, dates, businessDays);
     }
 }

@@ -2,6 +2,7 @@ package br.com.gestorcobranca.debt.domain.model;
 
 import br.com.gestorcobranca.shared.domain.ConflictException;
 import br.com.gestorcobranca.shared.crypto.ExternalIdDigest;
+import br.com.gestorcobranca.shared.domain.CreditorSuspension;
 import br.com.gestorcobranca.shared.domain.Guard;
 import br.com.gestorcobranca.shared.domain.Money;
 import br.com.gestorcobranca.shared.domain.TenantScopedEntity;
@@ -145,6 +146,35 @@ public class DebtTitle extends TenantScopedEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "suspension_origin", length = 20)
     private SuspensionOrigin suspensionOrigin;
+
+    /**
+     * Suspensão em vigor pedida pela pessoa do credor no portal (Portal 3, V0330; decisão 1958): o pedido de origem no
+     * {@code creditorrequest}, quando e o motivo codificado. Os três juntos, só com {@code SUSPENDED} e origem
+     * {@code CREDITOR_PORTAL}; limpos em toda saída de {@code SUSPENDED}.
+     */
+    @Column(name = "creditor_suspension_request_id")
+    private UUID creditorSuspensionRequestId;
+
+    @Column(name = "creditor_suspended_at")
+    private Instant creditorSuspendedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "creditor_suspension_reason", length = 30)
+    private CreditorSuspension.Reason creditorSuspensionReason;
+
+    /**
+     * Última retomada pela assessoria de uma suspensão pedida pelo credor no portal (Portal 3, V0330): quando, o motivo
+     * codificado e o pedido de origem retomado, para a mensagem ao credor nesse pedido. Limpos na suspensão seguinte.
+     */
+    @Column(name = "creditor_released_at")
+    private Instant creditorReleasedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "creditor_release_reason", length = 30)
+    private CreditorSuspension.ReleaseReason creditorReleaseReason;
+
+    @Column(name = "creditor_released_request_id")
+    private UUID creditorReleasedRequestId;
 
     /**
      * Motivo do cancelamento informado pelo credor na carga (coluna {@code motivo_cancelamento}, devolução B2B fase B3):
@@ -398,13 +428,52 @@ public class DebtTitle extends TenantScopedEntity {
         Guard.require(origin != null, "title.suspension_origin_required", "Origem da suspensão obrigatória");
         TitleStatus previous = manualTransition(TitleStatus.SUSPENDED, requiredReason(reason));
         this.suspensionOrigin = origin;
+        // a última retomada de suspensão pedida pelo credor fica: a reação assíncrona do creditorrequest pode ainda não
+        // ter avisado o credor no pedido retomado (decisão 1958)
+        return previous;
+    }
+
+    /**
+     * Suspensão pedida pela pessoa do credor no portal (Portal 3, ADR 0018): origem {@code CREDITOR_PORTAL}, motivo do
+     * status montado do código (nunca o texto do credor) e o pedido de origem guardado com o instante e o motivo.
+     *
+     * @return status anterior
+     */
+    public TitleStatus suspendAtCreditorRequest(CreditorSuspension.Reason reason, UUID requestId, Instant at) {
+        Guard.require(reason != null && requestId != null && at != null, "title.creditor_suspension_invalid",
+                "Suspensão pelo credor sem motivo, pedido ou instante");
+        TitleStatus previous = suspend(reason.statusReason(), SuspensionOrigin.CREDITOR_PORTAL);
+        this.creditorSuspensionRequestId = requestId;
+        this.creditorSuspendedAt = at;
+        this.creditorSuspensionReason = reason;
         return previous;
     }
 
     /** Retoma a cobrança de um título suspenso. @return status anterior */
     public TitleStatus reactivate() {
+        return reactivate(null, null);
+    }
+
+    /**
+     * Retoma a cobrança de um título suspenso. Suspensão pedida pelo credor no portal: o motivo codificado da retomada é
+     * obrigatório e fica guardado com o instante (Portal 3, decisão 1935); nas demais, é ignorado.
+     *
+     * @return status anterior
+     */
+    public TitleStatus reactivate(CreditorSuspension.ReleaseReason releaseReason, Instant at) {
         Guard.requireState(status == TitleStatus.SUSPENDED, "title.not_suspended", "Somente títulos suspensos podem ser reativados");
-        return manualTransition(TitleStatus.OPEN, null);
+        boolean byCreditorPortal = suspensionOrigin == SuspensionOrigin.CREDITOR_PORTAL;
+        Guard.require(!byCreditorPortal || (releaseReason != null && at != null),
+                "title.creditor_release_reason_required",
+                "O credor pediu esta suspensão pelo portal: informe o motivo da retomada (o credor é avisado)");
+        UUID originRequest = creditorSuspensionRequestId;
+        TitleStatus previous = manualTransition(TitleStatus.OPEN, null);
+        if (byCreditorPortal && originRequest != null) {
+            this.creditorReleasedAt = at;
+            this.creditorReleaseReason = releaseReason;
+            this.creditorReleasedRequestId = originRequest;
+        }
+        return previous;
     }
 
     /** @return status anterior */
@@ -459,6 +528,9 @@ public class DebtTitle extends TenantScopedEntity {
         this.suspendedAt = null;
         this.reportedCancellationReasonCode = null;
         this.suspensionOrigin = null;
+        this.creditorSuspensionRequestId = null;
+        this.creditorSuspendedAt = null;
+        this.creditorSuspensionReason = null;
     }
 
     private static String requiredReason(String reason) {
@@ -628,6 +700,32 @@ public class DebtTitle extends TenantScopedEntity {
 
     public TitleSuspensionReason getSuspensionReasonCode() {
         return suspensionReasonCode;
+    }
+
+    public Instant getCreditorReleasedAt() {
+        return creditorReleasedAt;
+    }
+
+    public CreditorSuspension.ReleaseReason getCreditorReleaseReason() {
+        return creditorReleaseReason;
+    }
+
+    /** Pedido de origem da última retomada pela assessoria de suspensão pedida no portal (nulo sem retomada). */
+    public UUID getCreditorReleasedRequestId() {
+        return creditorReleasedRequestId;
+    }
+
+    /** Pedido de origem da suspensão pedida no portal em vigor (nulo fora dela). */
+    public UUID getCreditorSuspensionRequestId() {
+        return creditorSuspensionRequestId;
+    }
+
+    public Instant getCreditorSuspendedAt() {
+        return creditorSuspendedAt;
+    }
+
+    public CreditorSuspension.Reason getCreditorSuspensionReason() {
+        return creditorSuspensionReason;
     }
 
     /** Quem pediu a suspensão; nulo fora de {@code SUSPENDED} (ou suspensão gravada antes da V0329 sem origem). */

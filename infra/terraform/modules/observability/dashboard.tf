@@ -117,6 +117,7 @@ locals {
       aws_cloudwatch_metric_alarm.creditor_home_sources_unavailable,
       aws_cloudwatch_metric_alarm.creditor_title_sources_unavailable,
       aws_cloudwatch_metric_alarm.creditor_daily_limit,
+      aws_cloudwatch_metric_alarm.creditor_immediate_suspensions,
     ]
     compliance = [aws_cloudwatch_metric_alarm.erased_subject_returns_refused]
   }

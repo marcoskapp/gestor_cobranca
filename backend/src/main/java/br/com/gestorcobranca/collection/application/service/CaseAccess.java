@@ -42,6 +42,11 @@ class CaseAccess {
         lock.lock(currentActor.tenantId(), debtorId);
     }
 
+    /** O mesmo lock com espera curta (429 {@code case.busy}), para os comandos da pessoa do credor no portal. */
+    void lockDebtorShortWait(UUID debtorId) {
+        lock.lockShortWait(currentActor.tenantId(), debtorId);
+    }
+
     /**
      * Para comandos: obtém o lock do devedor do caso <b>antes</b> de carregá-lo (serializa com os
      * consumidores de eventos do mesmo devedor), verifica a visibilidade e o escopo de comando.

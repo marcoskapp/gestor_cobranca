@@ -264,6 +264,21 @@ public final class BusinessEventTypes {
     public static final String CREDITOR_REQUEST_DOCUMENT_INFECTED = "creditor_request.document_infected";
     /** Envio recusado por um teto diário ({@code limit} = qual teto). */
     public static final String CREDITOR_REQUEST_DAILY_LIMIT = "creditor_request.daily_limit";
+    // Instruções do credor (Portal 3, ADR 0018) — tema, local, efeito e códigos; nunca o texto do credor
+    /** Instrução aberta pelo credor ({@code theme}, {@code location}, {@code effect}). */
+    public static final String CREDITOR_REQUEST_OPENED = "creditor_request.opened";
+    /** Suspensão imediata gravada no dono ({@code target} = title ou case; {@code reason} codificado). */
+    public static final String CREDITOR_REQUEST_IMMEDIATE_ACTION_APPLIED = "creditor_request.immediate_action_applied";
+    /** "Ciente" da assessoria (suspensão imediata ou registro). */
+    public static final String CREDITOR_REQUEST_ACKNOWLEDGED = "creditor_request.acknowledged";
+    /** Instrução concluída pela assessoria ({@code overdue}). */
+    public static final String CREDITOR_REQUEST_COMPLETED = "creditor_request.completed";
+    /** Instrução recusada pela assessoria ({@code overdue}). */
+    public static final String CREDITOR_REQUEST_DECLINED = "creditor_request.declined";
+    /** Reclassificação na triagem ({@code from}, {@code to}). */
+    public static final String CREDITOR_REQUEST_TRIAGED = "creditor_request.triaged";
+    /** A assessoria retomou a cobrança suspensa por um pedido do credor ({@code target}, {@code reason}). */
+    public static final String CREDITOR_REQUEST_RESUMED = "creditor_request.resumed";
 
     // Telefonia (telephony) — atributos em docs/tecnico/logs-e-metricas.md §3.7
     public static final String CALL_DIALED = "call.dialed";

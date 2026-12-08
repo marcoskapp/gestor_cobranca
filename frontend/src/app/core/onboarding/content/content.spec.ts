@@ -12,6 +12,7 @@ import { ASSISTANT_ROUTES } from '../../../features/assistant/assistant.routes';
 import { SETTLEMENT_ROUTES } from '../../../features/settlement/settlement.routes';
 import { INCENTIVE_ROUTES } from '../../../features/incentive/incentive.routes';
 import { TELEPHONY_ROUTES } from '../../../features/telephony/telephony.routes';
+import { CREDITOR_REQUESTS_ROUTES } from '../../../features/creditor-requests/creditor-requests.routes';
 import { RELEASE_NOTES } from './release-notes';
 import { NAVIGATION, routePermissionsOf } from '../../layout/navigation';
 import { CHECKLISTS } from './checklists';
@@ -78,6 +79,7 @@ describe('conteúdo do onboarding', () => {
       ...guarded('/remuneracao', INCENTIVE_ROUTES),
       ...guarded('/telefonia', TELEPHONY_ROUTES),
       ...guarded('/assistente', ASSISTANT_ROUTES),
+      ...guarded('/pedidos-dos-credores', CREDITOR_REQUESTS_ROUTES),
     ]);
     const items = NAVIGATION.flatMap((s) => s.items).filter((i) => routePermissions.has(i.route));
     expect(items.length).toBe(73);
@@ -101,6 +103,21 @@ describe('conteúdo do onboarding', () => {
     expect(findScreen('/credor/aurora/titulos/t-1')?.tourId).toBe('creditor.title');
     expect(findTour('creditor.titles')!.steps.map((s) => s.anchor)).toEqual(['creditor-titles-search', 'creditor-titles-list']);
     expect(findTour('creditor.title')!.steps.map((s) => s.anchor)).toEqual(['creditor-title-summary', 'creditor-title-movements']);
+    // Portal 3: "Meus pedidos", a nova instrução (rota fixa antes de :id) e a ficha do pedido
+    expect(findScreen('/credor/aurora/pedidos?aba=DONE')?.tourId).toBe('creditor.requests');
+    expect(findScreen('/credor/aurora/pedidos/novo?titulo=t-1')?.key).toBe('creditor.request-new');
+    expect(findScreen('/credor/aurora/pedidos/r-1')?.key).toBe('creditor.request');
+    expect(SCREENS.find((s) => s.key === 'creditor.title')!.version).toBe(3);
+  });
+
+  it('Portal 3: central "Pedidos dos credores" e a ficha do pedido registradas com tour e novidade', () => {
+    const central = findScreen('/pedidos-dos-credores?tema=DISPUTE_MESSAGE');
+    expect(central?.key).toBe('collection.creditor-requests');
+    expect(central?.tourId).toBe('collection.creditor-requests');
+    expect(central?.version).toBe(2);
+    expect(central?.changes?.some((c) => c.version === 2)).toBe(true);
+    expect(findScreen('/pedidos-dos-credores/r-1')?.tourId).toBe('collection.creditor-request');
+    expect(NAVIGATION.flatMap((s) => s.items).some((i) => i.route === '/pedidos-dos-credores')).toBe(true);
   });
 
   it('estação de cobrança, gestão e negociação registradas com tour', () => {
@@ -295,9 +312,12 @@ describe('conteúdo do onboarding', () => {
     // v19: selo "Pago ao credor"; v20: canal no aviso de pagamento em aprovação (H07, UX-09)
     // v21: aviso "Cobrança em conferência" e selo "Estorno em conferência" (H07 parte 3)
     // v22: contestação de produto ou serviço com os dados da compra (devolução B2B, fase A)
-    expect(findScreen('/cobranca/fila')?.changes?.at(-1)?.version).toBe(22);
+    // v23: "Ver o pedido" só para quem abre o pedido e o contexto na retomada da suspensão do credor (Portal 3)
+    expect(findScreen('/cobranca/fila')?.version).toBe(23);
+    expect(findScreen('/cobranca/fila')?.changes?.at(-1)?.version).toBe(23);
     // ficha do caso v19 e fila de aprovação v8: estorno em conferência (H07 parte 3, UX-07); ficha do caso v20: produto ou serviço
-    expect(findScreen('/cobranca/casos/k-1')?.version).toBe(20);
+    // ficha do caso v21: suspensão do credor (Portal 3)
+    expect(findScreen('/cobranca/casos/k-1')?.version).toBe(21);
     expect(findTour('collection.station')?.version).toBe(4);
     expect(findScreen('/pagamentos/aprovacoes')?.version).toBe(8);
     // aprovações no padrão único (revisão 11/2026, 3.1): decisão da fila antes do detalhe (":id" casaria o caminho)

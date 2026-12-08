@@ -10,7 +10,9 @@
  * dos outros módulos — {@code ArchitectureTest}), para que um campo novo num módulo dono não chegue ao credor sem
  * decisão. Primeira tabela própria no Portal 2: a cota diária por pessoa ({@code creditorportal.usage_quota}, V2600;
  * faixa V2600–V2699). A consulta de títulos (Portal 2, ADR 0017) compõe também {@code debt :: creditor} e
- * {@code negotiation :: creditor}.
+ * {@code negotiation :: creditor}. As instruções do Portal 3 (ADR 0018) usam {@code creditorrequest :: creditor} e
+ * orquestram a suspensão imediata com os comandos {@code debt :: creditor} e {@code collection :: creditor}, na mesma
+ * transação da nova verificação do MFA.
  */
 @ApplicationModule(displayName = "Creditor portal",
         allowedDependencies = {"shared", "identity :: creditor", "settlement :: creditor", "collection :: creditor",

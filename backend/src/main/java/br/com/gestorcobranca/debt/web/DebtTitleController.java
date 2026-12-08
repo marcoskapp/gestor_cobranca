@@ -101,8 +101,12 @@ class DebtTitleController {
 
     @PostMapping("/titles/{id}/reactivate")
     @PreAuthorize("hasAuthority('DEBT_TITLE_MANAGE')")
-    TitleView reactivate(@PathVariable UUID id) {
-        return titles.reactivate(id, null);
+    TitleView reactivate(@PathVariable UUID id, @RequestBody(required = false) @Valid ReactivateRequest request) {
+        return titles.reactivate(id, request == null ? null : request.releaseReason(), null);
+    }
+
+    /** @param releaseReason motivo codificado da retomada (obrigatório quando o credor suspendeu pelo portal) */
+    record ReactivateRequest(@jakarta.validation.constraints.Size(max = 30) String releaseReason) {
     }
 
     @PostMapping("/titles/{id}/cancel")

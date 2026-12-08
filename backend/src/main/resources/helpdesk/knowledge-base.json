@@ -1,6 +1,6 @@
 {
  "generatedBy": "frontend/scripts/export-knowledge-base.mjs",
- "contentVersion": "088c5e41cc5ef3d5",
+ "contentVersion": "d9e4e8a51848649d",
  "schemaVersion": 2,
  "profiles": {
   "TODOS": "Todos os usuários",
@@ -1995,43 +1995,102 @@
   {
    "id": "collection.creditor-requests",
    "module": "cobranca",
-   "title": "Mensagens dos credores",
-   "objective": "Veja as mensagens que os credores enviaram pelo portal nas contestações e responda dentro do prazo.",
+   "title": "Pedidos dos credores",
+   "objective": "Trate as instruções e mensagens que os credores enviam pelo portal, dentro do prazo da assessoria.",
    "purpose": [
-    "Cada linha é a conversa de uma contestação: quando o credor escreveu por último, até quando a assessoria responde e a situação (sem resposta, respondida ou encerrada). O texto das mensagens nunca aparece aqui: ele fica na contestação, onde a abertura é registrada.",
-    "O link de cada linha abre a contestação direto no bloco \"Mensagens do credor\". Responda e junte documentos ali. \"Minhas pendências\" mostra as mensagens sem resposta das contestações sob sua responsabilidade (a gestão vê todas)."
+    "Instruções: suspender ou retomar cobrança, informação, situação do devedor e outros assuntos, no título, no devedor numa carteira, na carteira ou no credor inteiro. Cada pessoa vê só os assuntos que trata: suspensão e informação no título vão ao responsável do caso e à gestão de casos; retomar, a quem gerencia títulos, casos ou carteiras; situação do devedor, só ao Compliance; outro assunto, à triagem. A lista nunca mostra o texto do credor.",
+    "\"Suspensões sem Ciente\" mostra o que o credor suspendeu na hora pelo portal: a cobrança já parou; confira e marque \"Ciente\". Prazo da assessoria: 2 dias úteis (situação do devedor, 1 dia útil).",
+    "A aba \"Mensagens nas contestações\" mantém a fila das conversas das contestações; o link abre a contestação no bloco \"Mensagens do credor\". \"Minhas pendências\" leva a cada recorte já filtrado."
    ],
    "profiles": [
     "OPERADOR",
     "SUPERVISOR",
-    "GESTOR"
+    "GESTOR",
+    "COMPLIANCE"
    ],
    "inputs": [
-    "Mensagens que as pessoas dos credores enviam pelo portal do credor nas contestações."
+    "Instruções e mensagens que as pessoas dos credores enviam pelo portal do credor."
    ],
    "outputs": [
-    "Contestação aberta para responder ao credor ou juntar o documento como evidência."
+    "Pedido aberto para ler, responder e decidir; contestação aberta para responder ao credor."
    ],
    "related": [
     {
-     "screen": "collection.dispute",
-     "why": "Responder ao credor na contestação."
+     "screen": "collection.creditor-request",
+     "why": "Ler e tratar um pedido."
     },
     {
-     "screen": "collection.disputes",
-     "why": "Fila de contestações."
+     "screen": "collection.dispute",
+     "why": "Responder ao credor na contestação."
     }
    ],
    "terms": [
-    "contestacao",
+    "pedido-do-credor",
     "portal-do-credor"
    ],
-   "path": "/cobranca/mensagens-dos-credores",
+   "path": "/pedidos-dos-credores",
    "access": {
     "kind": "MENU",
     "permissions": [
      "DISPUTE_MANAGE",
-     "DISPUTE_WORK"
+     "DISPUTE_WORK",
+     "CASE_WORK",
+     "CASE_MANAGE",
+     "DEBT_TITLE_MANAGE",
+     "PORTFOLIO_MANAGE",
+     "VULNERABILITY_SENSITIVE_VIEW",
+     "CREDITOR_REQUEST_MANAGE"
+    ]
+   }
+  },
+  {
+   "id": "collection.creditor-request",
+   "module": "cobranca",
+   "title": "Pedido do credor",
+   "objective": "Leia o que o credor pediu, converse com ele e conclua, recuse ou marque como lido.",
+   "purpose": [
+    "Mostra o assunto, onde vale, o motivo codificado da suspensão, o prazo e a conversa com os registros automáticos. Abrir o pedido fica registrado. Só aparecem as ações do seu perfil: assumir, \"Ciente\" (informação e suspensão na hora), responder (com a opção de perguntar e aguardar o credor), concluir (com a referência da mudança), recusar com motivo e reclassificar entre retomar, informação e outro assunto.",
+    "Para retomar a cobrança que o credor suspendeu, abra o título e use \"Reativar\", ou abra o caso e use \"Retomar cobrança suspensa pelo credor\", e escolha o motivo: o credor recebe a mensagem neste pedido. A confirmação mostra desde quando está suspenso e o motivo do credor.",
+    "Concluir e recusar pedem confirmação, porque o pedido não reabre. Na reclassificação, se o novo assunto for de outra área, o pedido sai da sua vista e a tela volta à central com o aviso. A ficha do título e a ficha do caso mostram \"Ver o pedido\" só para quem abre o pedido."
+   ],
+   "profiles": [
+    "OPERADOR",
+    "SUPERVISOR",
+    "GESTOR",
+    "COMPLIANCE"
+   ],
+   "inputs": [
+    "Pedido enviado pela pessoa do credor no portal, com texto e documentos verificados."
+   ],
+   "outputs": [
+    "Resposta ao credor no portal e a situação do pedido (concluído, recusado ou registrado)."
+   ],
+   "related": [
+    {
+     "screen": "collection.creditor-requests",
+     "why": "Voltar à central."
+    },
+    {
+     "screen": "debt.title-detail",
+     "why": "Retomar a cobrança do título."
+    }
+   ],
+   "terms": [
+    "pedido-do-credor",
+    "portal-do-credor"
+   ],
+   "path": "/pedidos-dos-credores/:id",
+   "access": {
+    "kind": "CONTEXT",
+    "permissions": [
+     "DISPUTE_MANAGE",
+     "DISPUTE_WORK",
+     "CASE_WORK",
+     "CASE_MANAGE",
+     "DEBT_TITLE_MANAGE",
+     "PORTFOLIO_MANAGE",
+     "VULNERABILITY_SENSITIVE_VIEW",
+     "CREDITOR_REQUEST_MANAGE"
     ]
    }
   },
@@ -2281,7 +2340,7 @@
    "objective": "Saldo por componente, razão, titularidade e as ações do ciclo de vida de um título.",
    "purpose": [
     "O saldo é calculado a partir do razão do título. Se divergir do saldo informado pelo credor, a diferença aparece em destaque. O valor pago diretamente ao credor aparece no aviso \"Pago ao credor\" e no razão; o estorno desse pagamento tira o aviso.",
-    "Suspender, transferir, devolver ou cancelar pede motivo e fica na trilha de auditoria. O cartão \"Relacionados\" leva ao devedor, ao caso da carteira, aos acordos que incluem o título, à contestação, ao caso jurídico e ao lote de importação. Título suspenso porque o credor informou o cancelamento na carga mostra o \"Motivo do credor\", quando informado; ao cancelar, esse motivo já vem sugerido e pode ser trocado.",
+    "Suspender, transferir, devolver ou cancelar pede motivo e fica na trilha de auditoria. O cartão \"Relacionados\" leva ao devedor, ao caso da carteira, aos acordos que incluem o título, à contestação, ao caso jurídico e ao lote de importação. Título suspenso porque o credor informou o cancelamento na carga mostra o \"Motivo do credor\", quando informado; ao cancelar, esse motivo já vem sugerido e pode ser trocado. Título suspenso pelo credor no portal mostra a \"Origem da suspensão\" com a data, o motivo do credor e \"Ver o pedido\" (para quem trata pedidos dos credores).",
     "Corrigir valor muda o saldo dos componentes com motivo e evidência: até o limite da assessoria (somando as reduções do mesmo título {{debt.cumulativeWindow}}) aplica na hora; acima, ou em aumento do saldo, outra pessoa aprova. Título em acordo em vigor não é corrigido: renegocie antes."
    ],
    "profiles": [
@@ -7197,7 +7256,7 @@
    "purpose": [
     "O topo mostra a situação na cobrança e, quando há, \"Pagamento informado em análise\"; em \"Sem cobrança em andamento\", o resumo explica que a assessoria não está cobrando o título agora (em dúvida, fale com ela). O resumo traz o último contato da assessoria (só a data), o documento mascarado do devedor, o vencimento, o valor original e o saldo em aberto.",
     "\"Mostrar nome\" (perfis Gestão de recuperação, Financeiro e Jurídico) mostra o nome do devedor só na tela, e \"Ocultar nome\" volta a escondê-lo; cada consulta fica registrada, conta no limite diário de consultas por pessoa e aparece em \"Minha atividade\", na aba do time. Se o titular teve os dados eliminados, o aviso diz que não há nome para mostrar e a consulta não conta no limite. Os acordos mostram o valor, as parcelas pagas e em atraso e a próxima parcela. Os pagamentos e estornos ficam separados entre recebidos pela assessoria, pagos a você, estornos e descontos; cada um leva à linha do demonstrativo em que entrou ou avisa que entra no próximo. Também aparecem os pagamentos que o seu time informou (em análise ou recusados) e as contestações do devedor, com o link para a ficha quando a assessoria pediu a sua posição.",
-    "\"Informar pagamento\" (perfis Gestão de recuperação e Financeiro, quando o título aceita) abre o informe já com este título. Se uma parte da ficha não puder ser carregada, só ela mostra o aviso; o resto continua valendo."
+    "\"Informar pagamento\" (perfis Gestão de recuperação e Financeiro, quando o título aceita) abre o informe já com este título. \"Suspender cobrança\" (perfil Gestão de recuperação) para na hora a cobrança do título ou de todo o devedor nesta carteira, com o motivo e o código do autenticador; se há acordo em vigor, as parcelas continuam devidas. Se a assessoria já suspendeu o título, só a suspensão do devedor fica disponível. Com o motivo \"Situação do devedor\", não há observação: os detalhes vão numa instrução \"Situação do devedor\", que só a equipe de conformidade lê. Depois, a ficha mostra o link do pedido da suspensão e \"Pedir a retomada\". \"Enviar instrução\" escreve à assessoria já com o título preenchido. Se uma parte da ficha não puder ser carregada, só ela mostra o aviso; o resto continua valendo."
    ],
    "profiles": [
     "CREDOR"
@@ -7271,6 +7330,120 @@
     "portal-do-credor"
    ],
    "path": "/credor/:slug/pagamentos",
+   "access": {
+    "kind": "CONTEXT",
+    "permissions": []
+   }
+  },
+  {
+   "id": "creditor.requests",
+   "module": "portal-credor",
+   "title": "Meus pedidos (portal do credor)",
+   "objective": "Acompanhar as instruções enviadas à assessoria e responder às perguntas dela.",
+   "purpose": [
+    "Abas \"Aguardando você\" (a assessoria perguntou), \"Em andamento\" e \"Concluídos\", e \"Só os que eu enviei\". Sem aba escolhida, a lista abre em \"Aguardando você\" quando há pedido esperando o credor; o item \"Meus pedidos\" do menu mostra quantos. Cada pedido tem protocolo, situação (recebido, em análise, concluído, recusado ou encerrado) e até quando a assessoria responde. Ao voltar de um pedido, a lista volta na mesma aba e página.",
+    "As suspensões feitas na ficha do título aparecem aqui já concluídas; quando a assessoria retoma a cobrança, o pedido mostra o motivo. \"Situação do devedor\" aparece só para quem enviou."
+   ],
+   "profiles": [
+    "CREDOR"
+   ],
+   "inputs": [
+    "Instruções e suspensões enviadas pelo time do credor e as respostas da assessoria."
+   ],
+   "outputs": [
+    "Ficha do pedido com a conversa; nova instrução."
+   ],
+   "related": [
+    {
+     "screen": "creditor.request",
+     "why": "A conversa de um pedido."
+    },
+    {
+     "screen": "creditor.request-new",
+     "why": "Enviar uma instrução."
+    }
+   ],
+   "terms": [
+    "pedido-do-credor",
+    "portal-do-credor"
+   ],
+   "path": "/credor/:slug/pedidos",
+   "access": {
+    "kind": "CONTEXT",
+    "permissions": []
+   }
+  },
+  {
+   "id": "creditor.request-new",
+   "module": "portal-credor",
+   "title": "Nova instrução (portal do credor)",
+   "objective": "Escrever à assessoria sobre um título, um devedor, uma carteira ou todas, com até 5 documentos.",
+   "purpose": [
+    "Escolha o assunto (o efeito aparece ao lado): retomar cobrança, informação, situação do devedor (vai só à equipe de conformidade da assessoria), outro assunto ou suspender a carteira ou o credor inteiro (pedido que a assessoria analisa). A suspensão na hora do título ou do devedor fica na ficha do título.",
+    "\"Vale para\" mostra só os locais permitidos para o assunto. Quem chega pela ficha do título já encontra o título e o devedor como opções. Se já houver pedido em aberto com o mesmo assunto e local, a tela avisa com o link. Nos pedidos de carteira ou credor, não escreva dados de devedores."
+   ],
+   "profiles": [
+    "CREDOR"
+   ],
+   "inputs": [
+    "Título, carteira, texto e documentos escolhidos pela pessoa do credor."
+   ],
+   "outputs": [
+    "Pedido com protocolo na assessoria, em \"Meus pedidos\"."
+   ],
+   "related": [
+    {
+     "screen": "creditor.requests",
+     "why": "Acompanhar os pedidos."
+    },
+    {
+     "screen": "creditor.title",
+     "why": "Suspender na hora ou enviar instrução sobre um título."
+    }
+   ],
+   "terms": [
+    "pedido-do-credor",
+    "portal-do-credor"
+   ],
+   "path": "/credor/:slug/pedidos/novo",
+   "access": {
+    "kind": "CONTEXT",
+    "permissions": []
+   }
+  },
+  {
+   "id": "creditor.request",
+   "module": "portal-credor",
+   "title": "Pedido (portal do credor)",
+   "objective": "Ver a situação de um pedido, a conversa com a assessoria e responder quando ela perguntar.",
+   "purpose": [
+    "Mostra o assunto, onde vale, o motivo da suspensão, o prazo da assessoria e a conversa, com os registros automáticos (começou a análise, concluiu, recusou, retomou a cobrança). Documentos passam por verificação de segurança antes de ficarem disponíveis.",
+    "Perfis que enviam instruções respondem aqui enquanto o pedido está aberto. Pedido finalizado fica só para leitura. Logo depois do envio, a ficha confirma que a instrução chegou."
+   ],
+   "profiles": [
+    "CREDOR"
+   ],
+   "inputs": [
+    "Pedido do credor e as mensagens da assessoria."
+   ],
+   "outputs": [
+    "Resposta à assessoria."
+   ],
+   "related": [
+    {
+     "screen": "creditor.requests",
+     "why": "Voltar à lista."
+    },
+    {
+     "screen": "creditor.title",
+     "why": "O título do pedido."
+    }
+   ],
+   "terms": [
+    "pedido-do-credor",
+    "portal-do-credor"
+   ],
+   "path": "/credor/:slug/pedidos/:requestId",
    "access": {
     "kind": "CONTEXT",
     "permissions": []
@@ -8240,6 +8413,11 @@
    "id": "retorno",
    "term": "Retorno",
    "definition": "Contato combinado com o devedor para data e hora marcadas. Aparece na agenda e volta como próxima ação do caso."
+  },
+  {
+   "id": "pedido-do-credor",
+   "term": "Pedido do credor",
+   "definition": "Instrução que a pessoa do credor envia à assessoria pelo portal: suspender ou retomar cobrança, informar algo, avisar sobre a situação do devedor ou outro assunto. Tem protocolo, prazo de resposta e conversa. A suspensão do título ou do devedor numa carteira vale na hora; o resto a assessoria analisa."
   },
   {
    "id": "contestacao",

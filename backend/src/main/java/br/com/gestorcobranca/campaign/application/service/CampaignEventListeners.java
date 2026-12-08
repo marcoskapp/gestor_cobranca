@@ -4,6 +4,7 @@ import br.com.gestorcobranca.shared.config.AsyncConfig;
 import br.com.gestorcobranca.shared.events.TenantEventListener;
 import br.com.gestorcobranca.shared.events.collection.CaseAssignmentChanged;
 import br.com.gestorcobranca.shared.events.collection.CaseBalanceChanged;
+import br.com.gestorcobranca.shared.events.collection.CaseCreditorHoldChanged;
 import br.com.gestorcobranca.shared.events.collection.CaseStatusChanged;
 import br.com.gestorcobranca.shared.events.collection.DisputeStatusChanged;
 import br.com.gestorcobranca.shared.events.collection.InteractionRecorded;
@@ -42,6 +43,20 @@ class CampaignEventListeners extends TenantEventListener {
         handleOnce(event, "campaign.case-status", () -> {
             reactions.caseChanged(event.caseId(), "case_status");
             metrics.eventConsumed("case_status");
+        });
+    }
+
+    /**
+     * Marca de suspensão pedida pelo credor no portal posta ou retirada (Portal 3, decisão 1957): a régua pausa
+     * ({@code CASE_SUSPENDED}, pelo motivo {@code CREDITOR_SUSPENDED} do caso) ou retoma — também quando o caso já estava
+     * inelegível e o {@code CaseStatusChanged} não sai.
+     */
+    @Async(AsyncConfig.EVENT_EXECUTOR)
+    @TransactionalEventListener
+    void on(CaseCreditorHoldChanged event) {
+        handleOnce(event, "campaign.case-creditor-hold", () -> {
+            reactions.caseChanged(event.caseId(), "case_creditor_hold");
+            metrics.eventConsumed("case_creditor_hold");
         });
     }
 

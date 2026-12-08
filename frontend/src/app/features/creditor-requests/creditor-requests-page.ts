@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, input } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -36,8 +36,12 @@ const SITUATIONS = Object.keys(CREDITOR_REQUEST_SITUATION_LABELS) as CreditorReq
   selector: 'app-creditor-requests-page',
   imports: [ReactiveFormsModule, RouterLink, AppDatePipe, CellDef, DataTable, EntityPicker, FilterBar, Icon, PageHeader, ...FORM_FIELD],
   template: `
-    <app-page-header title="Mensagens dos credores"
-                     subtitle="O que os credores escreveram pelo portal nas contestações. Responda na própria contestação." />
+    @if (embedded()) {
+      <p class="app-muted">O que os credores escreveram pelo portal nas contestações. Responda na própria contestação.</p>
+    } @else {
+      <app-page-header title="Mensagens dos credores"
+                       subtitle="O que os credores escreveram pelo portal nas contestações. Responda na própria contestação." />
+    }
     <app-filter-bar [activeCount]="activeFilters()">
       <form class="app-filters" data-tour="filters" [formGroup]="filters" role="search" aria-label="Filtrar mensagens dos credores">
         <div class="app-filters__wide">
@@ -113,6 +117,8 @@ const SITUATIONS = Object.keys(CREDITOR_REQUEST_SITUATION_LABELS) as CreditorReq
   `,
 })
 export class CreditorRequestsPage {
+  /** Dentro da central "Pedidos dos credores" (a central tem o próprio título). */
+  readonly embedded = input(false);
   private readonly api = inject(CreditorRequestsApi);
   protected readonly creditorSource = inject(CreditorLookup);
   protected readonly labels = CREDITOR_REQUEST_SITUATION_LABELS;

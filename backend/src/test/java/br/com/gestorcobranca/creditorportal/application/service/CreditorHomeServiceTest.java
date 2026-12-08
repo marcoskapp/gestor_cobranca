@@ -27,7 +27,9 @@ class CreditorHomeServiceTest {
     private final CreditorSettlementUseCases settlement = mock(CreditorSettlementUseCases.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final CreditorHomeService service = new CreditorHomeService(indicators, settlement,
-            mock(CreditorDisputeUseCases.class), mock(CreditorPaymentUseCases.class), mock(CurrentActor.class),
+            mock(CreditorDisputeUseCases.class), mock(CreditorPaymentUseCases.class),
+            mock(br.com.gestorcobranca.creditorrequest.application.port.in.creditor.CreditorInstructionUseCases.class),
+            mock(CurrentActor.class),
             new CreditorPortalMetrics(meters), Clock.fixed(Instant.parse("2026-11-26T12:00:00Z"), ZoneOffset.UTC));
 
     @Test

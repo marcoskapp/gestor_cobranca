@@ -61,6 +61,7 @@ export const ELIGIBILITY_LABELS: Record<EligibilityReason, string> = {
   DEBTOR_INSOLVENCY: 'Empresa em recuperação judicial ou falência (cobrança suspensa)',
   CONTACT_RESTRICTED: 'Todos os canais com restrição de contato',
   PAYMENT_REVERSAL_HOLD: 'Cobrança em conferência: pagamento ao credor estornado (aguarda liberação do financeiro)',
+  CREDITOR_SUSPENDED: 'Cobrança suspensa a pedido do credor (portal)',
 };
 
 export function eligibilityText(reason: string): string {

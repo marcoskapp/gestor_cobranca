@@ -724,3 +724,31 @@ exclusivo).
   `CREDITOR_IMPORT`; os demais → `AGENCY`.
 * **`DebtTitleUseCases#getAll(ids)`** (até 500, só os títulos do escopo, ordenados por id): leitura em lote usada
   pelo collection e pelo payment para resolver os títulos da página do portal.
+
+## 21. Portal do credor: suspensão do título pelo credor e retomada com motivo (Portal 3, `V0330`, 07/12/2026; ADR 0018)
+
+* **Comando do credor** (`debt :: creditor` `CreditorTitleCommands`, `CreditorTitleCommandService`, transação
+  obrigatória do portal): `requireCanSuspend(titleId)` sem efeito (`CREDITOR_TITLE_SUSPEND`, título do próprio credor
+  senão 404, aberto senão 409 `title.not_open`, já suspenso → 409 `title.already_suspended`) e `suspend(titleId,
+  reasonCode, requestId, proof)`: consome o comprovante `TITLE_SUSPEND` (`subjectRef = "title:" + id`), trava a linha
+  (`findByIdForUpdate`), confere de novo e suspende com origem `CREDITOR_PORTAL` e `status_reason` montado do código
+  (`CreditorSuspension.Reason.statusReason()`, nunca o texto do credor); auditoria `debt_title.suspended` com
+  `suspensionOrigin`, motivo, `creditorRequestId`, sessão e instante do MFA; `TitleStatusChanged` como hoje. A linha
+  espera no máximo 3 s (`ShortLockWait`) → 429 `title.busy` (decisão 1959). O título guarda o pedido de origem
+  (`creditor_suspension_request_id`, `creditor_suspended_at`, `creditor_suspension_reason` — os três juntos, só em
+  `SUSPENDED` com origem `CREDITOR_PORTAL`, limpos em toda saída; decisão 1958), que o `creditorrequest` confere antes
+  de registrar o pedido e a ficha da assessoria usa para "Ver o pedido". Com "situação do devedor" o `status_reason`
+  fica neutro (SEG-20261207-66). Só `DebtTitleService` chama `DebtTitle.suspendAtCreditorRequest` (ArchUnit).
+* **O `suspend` genérico recusa o ator do credor e do devedor** (403, `accessScope.denyActorType`); só o comando acima
+  suspende a pedido do credor (`ArchitectureTest.onlyTheCreditorCommandSuspendsAtTheCreditorRequest`).
+* **Retomada com motivo** (decisão 1935; `V0330`: `creditor_released_at` + `creditor_release_reason`, trio com
+  `creditor_released_request_id` e `check`; ficam até a retomada seguinte, porque o aviso ao credor é assíncrono): reativar título com origem `CREDITOR_PORTAL` exige o motivo
+  (`CREDITOR_ASKED`, `SITUATION_RESOLVED`, `SUSPENDED_BY_MISTAKE`; a integração grava `CREDITOR_SYSTEM`, que a
+  assessoria não pode enviar — 422 `creditor_suspension.release_reason_invalid`, SEG-20261207-67) — sem ele, recusa
+  `title.creditor_release_reason_required`. A retomada grava também o pedido retomado (`creditor_released_request_id`,
+  trio com o instante e o motivo), por onde o `creditorrequest` acha o pedido de origem. `POST …/titles/{id}/reactivate` aceita o corpo opcional
+  `{releaseReason}`; `TitleView.suspensionOrigin` diz à tela quando pedir.
+* **Leitura para os pedidos** (`debt :: requests` `TitleRequestContexts`, só do `creditorrequest`:
+  `ArchitectureTest.onlyCreditorRequestUsesTitleRequestContexts`): `forCreditor` (outro credor → 404), `forAgencyRead`,
+  `forSystem` e `referencesOf` (até 50, titular anonimizado → "Título indisponível"); nenhuma cópia do número no
+  pedido.

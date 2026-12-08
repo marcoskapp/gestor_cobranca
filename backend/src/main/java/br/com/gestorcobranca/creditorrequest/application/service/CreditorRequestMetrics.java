@@ -40,4 +40,30 @@ class CreditorRequestMetrics {
     void dailyLimit(String limit) {
         registry.counter("creditor_requests.daily_limit.rejected", "limit", limit).increment();
     }
+
+    /** Instrução aberta (Portal 3). @param theme tema escolhido; @param effect information, immediate, operational, rule */
+    void opened(String theme, String effect) {
+        registry.counter("creditor_requests.opened", "theme", theme, "effect", effect).increment();
+    }
+
+    /**
+     * Instrução encerrada pela assessoria.
+     *
+     * @param outcome completed, declined ou acknowledged
+     * @param overdue encerrada depois do prazo da assessoria
+     */
+    void closed(String theme, String outcome, boolean overdue) {
+        registry.counter("creditor_requests.closed", "theme", theme, "outcome", outcome, "overdue",
+                String.valueOf(overdue)).increment();
+    }
+
+    /** Da abertura ao encerramento (ou ao "Ciente" da suspensão imediata). */
+    void responseTime(String theme, Duration duration) {
+        registry.timer("creditor_requests.response_time", "theme", theme).record(duration);
+    }
+
+    /** @param target title ou case */
+    void immediateAction(String target) {
+        registry.counter("creditor_requests.immediate_actions", "target", target).increment();
+    }
 }

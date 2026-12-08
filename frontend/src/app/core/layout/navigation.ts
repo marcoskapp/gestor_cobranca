@@ -145,7 +145,7 @@ export const NAVIGATION: readonly NavSection[] = [
     items: [
       { label: 'Filas e distribuição', icon: 'view-list', route: '/cobranca/filas', permissions: [P.QUEUE_MANAGE, P.CASE_ASSIGN] },
       { label: 'Contestações', icon: 'patch-exclamation', route: '/cobranca/contestacoes', permissions: [P.DISPUTE_MANAGE, P.DISPUTE_WORK] },
-      { label: 'Mensagens dos credores', icon: 'chat-square-dots', route: '/cobranca/mensagens-dos-credores', permissions: [P.DISPUTE_MANAGE, P.DISPUTE_WORK] },
+      { label: 'Pedidos dos credores', icon: 'chat-square-dots', route: '/pedidos-dos-credores', permissions: [P.DISPUTE_MANAGE, P.DISPUTE_WORK, P.CASE_WORK, P.CASE_MANAGE, P.DEBT_TITLE_MANAGE, P.PORTFOLIO_MANAGE, P.VULNERABILITY_SENSITIVE_VIEW, P.CREDITOR_REQUEST_MANAGE] },
       { label: 'Tabulações', icon: 'tag', route: '/cobranca/tabulacoes', permissions: [P.TABULATION_MANAGE] },
       { label: 'Parâmetros da operação', icon: 'sliders', route: '/cobranca/parametros', permissions: [P.QUEUE_MANAGE] },
     ],

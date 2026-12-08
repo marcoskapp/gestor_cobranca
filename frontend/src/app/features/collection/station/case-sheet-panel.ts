@@ -42,6 +42,7 @@ import { EvaluationLauncher, attendanceDate, ownEvaluationHint, ownEvaluationTex
 import { VulnerabilityBadge } from '../../compliance/vulnerability/vulnerability-badge';
 import { InsolvencyNotice } from '../../debt/components/insolvency-notice';
 import { AgreementHistory } from '../../negotiation/agreements/agreement-history';
+import { CreditorRequestLink } from '../../creditor-requests/creditor-request-link';
 
 /** Abas da ficha na ordem dos atalhos `Alt + 1…8`. */
 export const SHEET_TABS = ['Títulos', 'Contatos', 'Histórico', 'Agenda e promessas', 'Contestações', 'Negociação', 'Conversas', 'Acordos'] as const;
@@ -87,6 +88,7 @@ export function tabFromSlug(slug: string | null | undefined): number | null {
   selector: 'app-case-sheet-panel',
   imports: [
     RouterLink,
+    CreditorRequestLink,
     NgbNavModule,
     NgbDropdownModule,
     NgbTooltip,

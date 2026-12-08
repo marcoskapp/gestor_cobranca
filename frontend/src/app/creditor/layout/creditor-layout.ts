@@ -96,6 +96,13 @@ import { fragmentToken } from '../pages/creditor-errors';
             <a [routerLink]="address.path('pagamentos')" routerLinkActive="cr__nav--active" ariaCurrentWhenActive="page">
               <app-icon name="cash-coin" /> Pagamentos informados
             </a>
+            <a [routerLink]="address.path('pedidos')" routerLinkActive="cr__nav--active" ariaCurrentWhenActive="page"
+               [attr.aria-label]="requestsLabel()">
+              <app-icon name="send" /> Meus pedidos
+              @if (awaitingRequests(); as n) {
+                <span class="badge rounded-pill text-bg-warning cr__count" aria-hidden="true">{{ n }}</span>
+              }
+            </a>
           }
         </nav>
       }
@@ -181,6 +188,17 @@ export class CreditorLayout {
     }
     const who = this.can(CreditorPermission.DISPUTE_RESPOND) ? 'aguardando você' : 'aguardando o seu time';
     return `Contestações, ${n} ${who}`;
+  });
+  /** Contador do item "Meus pedidos": pedidos com pergunta da assessoria aguardando resposta (aba "Aguardando você"). */
+  protected readonly awaitingRequests = computed(() =>
+    this.awaiting.hasValue() ? (this.awaiting.value()!.counts.requests ?? 0) : 0);
+  protected readonly requestsLabel = computed(() => {
+    const n = this.awaitingRequests();
+    if (!n) {
+      return null;
+    }
+    const who = this.can(CreditorPermission.REQUEST_SEND) ? 'aguardando você' : 'aguardando o seu time';
+    return `Meus pedidos, ${n} ${who}`;
   });
   protected can(permission: string): boolean {
     return this.me()?.permissions.includes(permission) ?? false;

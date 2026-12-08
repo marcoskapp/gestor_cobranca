@@ -1016,6 +1016,25 @@ export const TOURS: readonly TourDefinition[] = [
     ],
   },
   {
+    id: 'collection.creditor-requests',
+    version: 1,
+    title: 'Pedidos dos credores',
+    summary: 'Instruções e mensagens que os credores enviam pelo portal, com o prazo da assessoria.',
+    steps: [
+      { anchor: 'filters', title: 'Filtros', body: 'Assunto, local, situação e credor. "Suspensões sem Ciente" mostra o que o credor suspendeu na hora e falta confirmar.' },
+      { anchor: 'data-table', title: 'Pedidos', body: 'Você vê só os assuntos que trata. Abra o pedido para ler, responder e decidir.', placement: 'above' },
+    ],
+  },
+  {
+    id: 'collection.creditor-request',
+    version: 1,
+    title: 'Pedido do credor',
+    summary: 'O que o credor pediu, o prazo e as ações liberadas para você.',
+    steps: [
+      { anchor: 'creditor-instruction-actions', title: 'Ações', body: 'Assuma o pedido, marque "Ciente", responda, conclua ou recuse. Só aparecem as ações do seu perfil.' },
+    ],
+  },
+  {
     id: 'collection.dispute',
     version: 6,
     title: 'Contestação',
@@ -1972,6 +1991,16 @@ export const TOURS: readonly TourDefinition[] = [
     steps: [
       { anchor: 'creditor-titles-search', title: 'Buscar', body: 'Digite o número do título ou do contrato como vem na sua carga. Carteira e situação refinam a busca.' },
       { anchor: 'creditor-titles-list', title: 'Resultado', body: 'Cada título com a situação, o vencimento e o saldo em aberto. O número abre a ficha do título.' },
+    ],
+  },
+  {
+    id: 'creditor.requests',
+    version: 1,
+    title: 'Meus pedidos (portal do credor)',
+    summary: 'Instruções enviadas à assessoria, suspensões feitas na hora e a conversa de cada pedido.',
+    steps: [
+      { anchor: 'creditor-requests-tabs', title: 'Situação', body: '"Aguardando você" mostra as perguntas da assessoria; "Em andamento" e "Concluídos", o resto. Cada linha abre a conversa.' },
+      { anchor: 'creditor-request-new', title: 'Nova instrução', body: 'Escolha o assunto e onde vale. Para um título ou devedor, comece pela ficha do título.' },
     ],
   },
   {

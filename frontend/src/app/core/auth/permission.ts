@@ -61,6 +61,7 @@ export const Permission = {
   INTERACTION_REGISTER: 'INTERACTION_REGISTER',
   TASK_MANAGE: 'TASK_MANAGE',
   DISPUTE_MANAGE: 'DISPUTE_MANAGE',
+  CREDITOR_REQUEST_MANAGE: 'CREDITOR_REQUEST_MANAGE',
   DISPUTE_WORK: 'DISPUTE_WORK',
 
   NEGOTIATION_SIMULATE: 'NEGOTIATION_SIMULATE',
@@ -152,6 +153,8 @@ export const Permission = {
   CREDITOR_ACTIVITY_VIEW: 'CREDITOR_ACTIVITY_VIEW',
   CREDITOR_RECONCILIATION_EXPORT: 'CREDITOR_RECONCILIATION_EXPORT',
   CREDITOR_DEBTOR_NAME_VIEW: 'CREDITOR_DEBTOR_NAME_VIEW',
+  CREDITOR_REQUEST_SEND: 'CREDITOR_REQUEST_SEND',
+  CREDITOR_TITLE_SUSPEND: 'CREDITOR_TITLE_SUSPEND',
 } as const;
 
 export type Permission = (typeof Permission)[keyof typeof Permission];
@@ -168,7 +171,7 @@ export const PERMISSION_GROUPS: readonly { label: string; prefixes: readonly str
   { label: 'Devedores e dívidas', prefixes: ['DEBTOR_', 'DEBT_'] },
   {
     label: 'Operação de cobrança',
-    prefixes: ['CASE_', 'QUEUE_', 'TABULATION_', 'INTERACTION_', 'TASK_', 'DISPUTE_'],
+    prefixes: ['CASE_', 'QUEUE_', 'TABULATION_', 'INTERACTION_', 'TASK_', 'DISPUTE_', 'CREDITOR_REQUEST_MANAGE'],
   },
   { label: 'Negociação e acordos', prefixes: ['NEGOTIATION_', 'AUTHORITY_', 'AGREEMENT_'] },
   { label: 'Pagamentos', prefixes: ['PAYMENT_', 'RECONCILIATION_'] },

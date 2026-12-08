@@ -71,6 +71,13 @@ public interface DebtTitleUseCases {
     TitleView reactivate(UUID titleId, Long expectedVersion);
 
     /**
+     * Reativa o título suspenso com o motivo codificado da retomada ({@code CreditorSuspension.ReleaseReason}),
+     * obrigatório para a assessoria quando a suspensão foi pedida pela pessoa do credor no portal (Portal 3, decisão
+     * 1935); a integração do credor grava {@code CREDITOR_SYSTEM}. Nas demais suspensões, o motivo é ignorado.
+     */
+    TitleView reactivate(UUID titleId, String releaseReason, Long expectedVersion);
+
+    /**
      * Suspensão pela carga do credor porque ele informou o título como pago ou cancelado (H07 2b): motivo em texto e
      * codificado, com o lote em processamento. Só o processamento da carga chama: ator {@code SYSTEM} com
      * {@code IMPORT_EXECUTE}; os demais atores são recusados (403). Vai para o {@code DebtIngestionPort} quando o
@@ -139,13 +146,31 @@ public interface DebtTitleUseCases {
      * @param cancellationReasonCode         motivo padronizado do cancelamento (decisão 1856); só em CANCELLED
      * @param reportedCancellationReasonCode motivo do cancelamento informado pelo credor na carga (fase B3); só no
      *                                       título suspenso porque o credor informou cancelamento
+     * @param suspensionOrigin               quem pediu a suspensão em vigor ({@code SuspensionOrigin}); nulo fora dela
+     * @param creditorSuspensionRequestId    pedido de origem da suspensão pedida pela pessoa do credor no portal em
+     *                                       vigor (Portal 3, decisão 1958); com {@code creditorSuspendedAt} e o motivo
+     *                                       codificado ({@code CreditorSuspension.Reason}); nulos fora dela
      */
     record TitleView(UUID id, UUID creditorId, UUID portfolioId, UUID debtorId, UUID originContractId,
                      String externalId, Integer installmentNumber, LocalDate dueDate, BigDecimal principalAmount,
                      BigDecimal openBalance, BigDecimal paidTotal, String status, String statusReason,
                      boolean disputeBlocked, UUID disputeId, Instant lastPaymentAt, long daysOverdue,
                      UUID importBatchId, long version, Instant updatedAt, BigDecimal creditorPaidTotal,
-                     String cancellationReasonCode, String reportedCancellationReasonCode) {
+                     String cancellationReasonCode, String reportedCancellationReasonCode, String suspensionOrigin,
+                     UUID creditorSuspensionRequestId, Instant creditorSuspendedAt, String creditorSuspensionReason) {
+
+        /** Sem a origem da suspensão (contrato anterior ao Portal 3). */
+        public TitleView(UUID id, UUID creditorId, UUID portfolioId, UUID debtorId, UUID originContractId,
+                         String externalId, Integer installmentNumber, LocalDate dueDate, BigDecimal principalAmount,
+                         BigDecimal openBalance, BigDecimal paidTotal, String status, String statusReason,
+                         boolean disputeBlocked, UUID disputeId, Instant lastPaymentAt, long daysOverdue,
+                         UUID importBatchId, long version, Instant updatedAt, BigDecimal creditorPaidTotal,
+                         String cancellationReasonCode, String reportedCancellationReasonCode) {
+            this(id, creditorId, portfolioId, debtorId, originContractId, externalId, installmentNumber, dueDate,
+                    principalAmount, openBalance, paidTotal, status, statusReason, disputeBlocked, disputeId,
+                    lastPaymentAt, daysOverdue, importBatchId, version, updatedAt, creditorPaidTotal,
+                    cancellationReasonCode, reportedCancellationReasonCode, null, null, null, null);
+        }
 
         public TitleView(UUID id, UUID creditorId, UUID portfolioId, UUID debtorId, UUID originContractId,
                          String externalId, Integer installmentNumber, LocalDate dueDate, BigDecimal principalAmount,

@@ -5,6 +5,7 @@ import br.com.gestorcobranca.analytics.application.port.in.creditor.CreditorIndi
 import br.com.gestorcobranca.collection.application.port.in.creditor.CreditorDisputeUseCases;
 import br.com.gestorcobranca.collection.application.port.in.creditor.CreditorDisputeUseCases.CreditorDisputesAwaiting;
 import br.com.gestorcobranca.creditorportal.application.port.in.CreditorHomeUseCases;
+import br.com.gestorcobranca.creditorrequest.application.port.in.creditor.CreditorInstructionUseCases;
 import br.com.gestorcobranca.payment.application.port.in.creditor.CreditorPaymentUseCases;
 import br.com.gestorcobranca.payment.application.port.in.creditor.CreditorPaymentUseCases.ReportedPayment;
 import br.com.gestorcobranca.settlement.application.port.in.creditor.CreditorSettlementUseCases;
@@ -47,17 +48,20 @@ class CreditorHomeService implements CreditorHomeUseCases {
     private final CreditorSettlementUseCases settlement;
     private final CreditorDisputeUseCases disputes;
     private final CreditorPaymentUseCases payments;
+    private final CreditorInstructionUseCases instructions;
     private final CurrentActor currentActor;
     private final CreditorPortalMetrics metrics;
     private final Clock clock;
 
     CreditorHomeService(CreditorIndicatorsQueries indicators, CreditorSettlementUseCases settlement,
-                        CreditorDisputeUseCases disputes, CreditorPaymentUseCases payments, CurrentActor currentActor,
+                        CreditorDisputeUseCases disputes, CreditorPaymentUseCases payments,
+                        CreditorInstructionUseCases instructions, CurrentActor currentActor,
                         CreditorPortalMetrics metrics, Clock clock) {
         this.indicators = indicators;
         this.settlement = settlement;
         this.disputes = disputes;
         this.payments = payments;
+        this.instructions = instructions;
         this.currentActor = currentActor;
         this.metrics = metrics;
         this.clock = clock;
@@ -97,6 +101,7 @@ class CreditorHomeService implements CreditorHomeUseCases {
         CreditorDisputesAwaiting d = source("DISPUTES", unavailable, () -> disputes.awaiting(AWAITING_ITEMS));
         List<CreditorStatementSummary> s = source("STATEMENTS", unavailable, settlement::awaitingResponse);
         List<ReportedPayment> p = source("PAYMENTS", unavailable, payments::recentlyRejected);
+        Long requests = source("REQUESTS", unavailable, instructions::awaitingYouCount);
         br.com.gestorcobranca.shared.security.Actor actor = currentActor.get();
         LocalDate today = LocalDate.now(clock.withZone(TimeConfig.BUSINESS_ZONE));
         LocalDate soon = today.plusDays(CreditorDisputeUseCases.DUE_SOON_DAYS);
@@ -139,7 +144,8 @@ class CreditorHomeService implements CreditorHomeUseCases {
                         Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(AwaitingItem::kind).thenComparing(AwaitingItem::id));
         return new Awaiting(total, dueSoon, overdue,
-                new Counts(d == null ? 0 : d.total(), s == null ? 0 : s.size(), p == null ? 0 : p.size()),
+                new Counts(d == null ? 0 : d.total(), s == null ? 0 : s.size(), p == null ? 0 : p.size(),
+                        requests == null ? 0 : Math.toIntExact(requests)),
                 List.copyOf(items.subList(0, Math.min(AWAITING_ITEMS, items.size()))), List.copyOf(unavailable));
     }
 

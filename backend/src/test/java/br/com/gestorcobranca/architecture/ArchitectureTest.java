@@ -169,6 +169,46 @@ class ArchitectureTest {
     }
 
     /**
+     * O contexto do título para os pedidos do credor ({@code debt :: requests}, Portal 3, ADR 0018) só serve ao
+     * {@code creditorrequest}: entrega o título com a regra de acesso do debt e a referência lida na hora.
+     */
+    @Test
+    void onlyCreditorRequestUsesTitleRequestContexts() {
+        noClasses().that().resideOutsideOfPackages(ROOT + ".debt..", ROOT + ".creditorrequest..")
+                .should().dependOnClassesThat().resideInAPackage(ROOT + ".debt.application.port.in.requests..")
+                .because("o contexto do título para os pedidos só serve ao creditorrequest (ADR 0018)")
+                .check(classes);
+    }
+
+    /**
+     * A suspensão do título a pedido do credor no portal (origem {@code CREDITOR_PORTAL}) só é gravada pelo comando do
+     * credor no debt, que consome o comprovante do MFA (Portal 3, SEG-20261205-68); o {@code suspend} genérico recusa o
+     * ator {@code CREDITOR} (403).
+     */
+    @Test
+    void onlyTheCreditorCommandSuspendsAtTheCreditorRequest() {
+        String service = ROOT + ".debt.application.service.DebtTitleService";
+        noClasses().that().doNotHaveFullyQualifiedName(ROOT + ".debt.application.service.CreditorTitleCommandService")
+                .and().doNotHaveFullyQualifiedName(service)
+                .should().callMethodWhere(com.tngtech.archunit.base.DescribedPredicate.describe(
+                        "DebtTitleService.suspendAtCreditorPortalRequest",
+                        (com.tngtech.archunit.core.domain.JavaMethodCall call) -> call.getTargetOwner().getFullName()
+                                .equals(service) && call.getName().equals("suspendAtCreditorPortalRequest")))
+                .because("a suspensão pelo credor exige o MFA consumido no dono (ADR 0018)")
+                .check(classes);
+        // a transição do domínio com origem CREDITOR_PORTAL só pelo caso de uso acima (AQ-05)
+        noClasses().that().doNotHaveFullyQualifiedName(service)
+                .and().doNotHaveFullyQualifiedName(ROOT + ".debt.domain.model.DebtTitle")
+                .should().callMethodWhere(com.tngtech.archunit.base.DescribedPredicate.describe(
+                        "DebtTitle.suspendAtCreditorRequest",
+                        (com.tngtech.archunit.core.domain.JavaMethodCall call) -> call.getTargetOwner().getFullName()
+                                .equals(ROOT + ".debt.domain.model.DebtTitle")
+                                && call.getName().equals("suspendAtCreditorRequest")))
+                .because("a suspensão pelo credor exige o MFA consumido no dono (ADR 0018)")
+                .check(classes);
+    }
+
+    /**
      * O {@code creditorrequest} nunca serve a API do portal do credor: os endpoints do credor ficam só no
      * {@code creditorportal.web} (lista de campos permitidos e limites do portal, ADR 0011/0016).
      */

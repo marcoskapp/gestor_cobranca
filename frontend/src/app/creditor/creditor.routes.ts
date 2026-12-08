@@ -117,6 +117,24 @@ export function creditorPages(): Routes {
       loadComponent: () => import('./pages/creditor-title-detail').then((m) => m.CreditorTitleDetailPage),
     },
     {
+      path: 'pedidos',
+      title: 'Meus pedidos',
+      canActivate: [creditorAccessGuard(CreditorPermission.OVERVIEW)],
+      loadComponent: () => import('./pages/creditor-requests').then((m) => m.CreditorRequests),
+    },
+    {
+      path: 'pedidos/novo',
+      title: 'Nova instrução',
+      canActivate: [creditorAccessGuard(CreditorPermission.REQUEST_SEND)],
+      loadComponent: () => import('./pages/creditor-request-new').then((m) => m.CreditorRequestNew),
+    },
+    {
+      path: 'pedidos/:requestId',
+      title: 'Pedido',
+      canActivate: [creditorAccessGuard(CreditorPermission.OVERVIEW)],
+      loadComponent: () => import('./pages/creditor-request-detail').then((m) => m.CreditorRequestDetailPage),
+    },
+    {
       path: 'pagamentos',
       title: 'Pagamentos informados',
       canActivate: [creditorAccessGuard(CreditorPermission.OVERVIEW)],

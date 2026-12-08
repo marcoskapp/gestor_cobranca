@@ -143,7 +143,7 @@ export const MANUAL: ModuleManual = {
       purpose: [
         'O topo mostra a situação na cobrança e, quando há, "Pagamento informado em análise"; em "Sem cobrança em andamento", o resumo explica que a assessoria não está cobrando o título agora (em dúvida, fale com ela). O resumo traz o último contato da assessoria (só a data), o documento mascarado do devedor, o vencimento, o valor original e o saldo em aberto.',
         '"Mostrar nome" (perfis Gestão de recuperação, Financeiro e Jurídico) mostra o nome do devedor só na tela, e "Ocultar nome" volta a escondê-lo; cada consulta fica registrada, conta no limite diário de consultas por pessoa e aparece em "Minha atividade", na aba do time. Se o titular teve os dados eliminados, o aviso diz que não há nome para mostrar e a consulta não conta no limite. Os acordos mostram o valor, as parcelas pagas e em atraso e a próxima parcela. Os pagamentos e estornos ficam separados entre recebidos pela assessoria, pagos a você, estornos e descontos; cada um leva à linha do demonstrativo em que entrou ou avisa que entra no próximo. Também aparecem os pagamentos que o seu time informou (em análise ou recusados) e as contestações do devedor, com o link para a ficha quando a assessoria pediu a sua posição.',
-        '"Informar pagamento" (perfis Gestão de recuperação e Financeiro, quando o título aceita) abre o informe já com este título. Se uma parte da ficha não puder ser carregada, só ela mostra o aviso; o resto continua valendo.',
+        '"Informar pagamento" (perfis Gestão de recuperação e Financeiro, quando o título aceita) abre o informe já com este título. "Suspender cobrança" (perfil Gestão de recuperação) para na hora a cobrança do título ou de todo o devedor nesta carteira, com o motivo e o código do autenticador; se há acordo em vigor, as parcelas continuam devidas. Se a assessoria já suspendeu o título, só a suspensão do devedor fica disponível. Com o motivo "Situação do devedor", não há observação: os detalhes vão numa instrução "Situação do devedor", que só a equipe de conformidade lê. Depois, a ficha mostra o link do pedido da suspensão e "Pedir a retomada". "Enviar instrução" escreve à assessoria já com o título preenchido. Se uma parte da ficha não puder ser carregada, só ela mostra o aviso; o resto continua valendo.',
       ],
       profiles: ['CREDOR'],
       inputs: ['Título do credor com a situação na cobrança, os acordos, os pagamentos, os pagamentos informados e as contestações.'],
@@ -173,6 +173,57 @@ export const MANUAL: ModuleManual = {
         { screen: 'payment.review', why: 'Onde a assessoria confere o informe.' },
       ],
       terms: ['pagamento-confirmado', 'portal-do-credor'],
+    },
+    {
+      id: 'creditor.requests',
+      title: 'Meus pedidos (portal do credor)',
+      objective: 'Acompanhar as instruções enviadas à assessoria e responder às perguntas dela.',
+      purpose: [
+        'Abas "Aguardando você" (a assessoria perguntou), "Em andamento" e "Concluídos", e "Só os que eu enviei". Sem aba escolhida, a lista abre em "Aguardando você" quando há pedido esperando o credor; o item "Meus pedidos" do menu mostra quantos. Cada pedido tem protocolo, situação (recebido, em análise, concluído, recusado ou encerrado) e até quando a assessoria responde. Ao voltar de um pedido, a lista volta na mesma aba e página.',
+        'As suspensões feitas na ficha do título aparecem aqui já concluídas; quando a assessoria retoma a cobrança, o pedido mostra o motivo. "Situação do devedor" aparece só para quem enviou.',
+      ],
+      profiles: ['CREDOR'],
+      inputs: ['Instruções e suspensões enviadas pelo time do credor e as respostas da assessoria.'],
+      outputs: ['Ficha do pedido com a conversa; nova instrução.'],
+      related: [
+        { screen: 'creditor.request', why: 'A conversa de um pedido.' },
+        { screen: 'creditor.request-new', why: 'Enviar uma instrução.' },
+      ],
+      terms: ['pedido-do-credor', 'portal-do-credor'],
+    },
+    {
+      id: 'creditor.request-new',
+      title: 'Nova instrução (portal do credor)',
+      objective: 'Escrever à assessoria sobre um título, um devedor, uma carteira ou todas, com até 5 documentos.',
+      purpose: [
+        'Escolha o assunto (o efeito aparece ao lado): retomar cobrança, informação, situação do devedor (vai só à equipe de conformidade da assessoria), outro assunto ou suspender a carteira ou o credor inteiro (pedido que a assessoria analisa). A suspensão na hora do título ou do devedor fica na ficha do título.',
+        '"Vale para" mostra só os locais permitidos para o assunto. Quem chega pela ficha do título já encontra o título e o devedor como opções. Se já houver pedido em aberto com o mesmo assunto e local, a tela avisa com o link. Nos pedidos de carteira ou credor, não escreva dados de devedores.',
+      ],
+      profiles: ['CREDOR'],
+      inputs: ['Título, carteira, texto e documentos escolhidos pela pessoa do credor.'],
+      outputs: ['Pedido com protocolo na assessoria, em "Meus pedidos".'],
+      related: [
+        { screen: 'creditor.requests', why: 'Acompanhar os pedidos.' },
+        { screen: 'creditor.title', why: 'Suspender na hora ou enviar instrução sobre um título.' },
+      ],
+      terms: ['pedido-do-credor', 'portal-do-credor'],
+    },
+    {
+      id: 'creditor.request',
+      title: 'Pedido (portal do credor)',
+      objective: 'Ver a situação de um pedido, a conversa com a assessoria e responder quando ela perguntar.',
+      purpose: [
+        'Mostra o assunto, onde vale, o motivo da suspensão, o prazo da assessoria e a conversa, com os registros automáticos (começou a análise, concluiu, recusou, retomou a cobrança). Documentos passam por verificação de segurança antes de ficarem disponíveis.',
+        'Perfis que enviam instruções respondem aqui enquanto o pedido está aberto. Pedido finalizado fica só para leitura. Logo depois do envio, a ficha confirma que a instrução chegou.',
+      ],
+      profiles: ['CREDOR'],
+      inputs: ['Pedido do credor e as mensagens da assessoria.'],
+      outputs: ['Resposta à assessoria.'],
+      related: [
+        { screen: 'creditor.requests', why: 'Voltar à lista.' },
+        { screen: 'creditor.title', why: 'O título do pedido.' },
+      ],
+      terms: ['pedido-do-credor', 'portal-do-credor'],
     },
     {
       id: 'creditor.activity',

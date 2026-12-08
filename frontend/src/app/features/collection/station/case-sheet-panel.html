@@ -52,6 +52,14 @@
 }
 <!-- empresa em recuperação judicial ou falência: desde quando, processo e atalho ao jurídico (cobrança B2B §7) -->
 <app-insolvency-notice [debtorId]="cs.debtorId" [personType]="d.personType" />
+@if (cs.creditorHold; as hold) {
+  <div class="alert alert-warning d-flex gap-2 align-items-start sp-alert" role="note">
+    <app-icon name="pause-circle" />
+    <span>Suspenso a pedido do credor em {{ hold.since | appDate: 'date' }}.
+      <app-creditor-request-link [requestId]="hold.requestId" />
+    </span>
+  </div>
+}
 @if (cs.statusReason && (cs.status === 'SUSPENDED' || cs.status === 'LEGAL')) {
   <div class="alert alert-secondary d-flex gap-2 align-items-start sp-alert" role="note">
     <app-icon name="pause-circle" />

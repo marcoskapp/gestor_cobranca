@@ -44,6 +44,14 @@ public interface CollectionCaseRepository {
     List<CollectionCase> findActiveByAssignee(UUID userId, int limit);
 
     /**
+     * Ids dos casos ativos atribuídos ao operador nos credores informados (pedidos do credor que vão ao responsável do
+     * caso, Portal 3).
+     *
+     * @param creditorIds credores do escopo (nulo = todos; vazio = nenhum)
+     */
+    java.util.Set<UUID> findActiveIdsByAssignee(UUID userId, java.util.Set<UUID> creditorIds);
+
+    /**
      * Operadores (ativos ou não) com casos ativos atribuídos nos credores informados — origem possível de uma
      * redistribuição.
      *
@@ -53,6 +61,9 @@ public interface CollectionCaseRepository {
 
     /** Caso ativo do devedor na carteira (no máximo um, garantido por índice único). */
     Optional<CollectionCase> findActiveByDebtorAndPortfolio(UUID debtorId, UUID portfolioId);
+
+    /** O mesmo caso ativo, por projeção (sem entidade gerenciada): leitura de contexto antes da trava do devedor. */
+    Optional<CaseRequestRow> findActiveRowByDebtorAndPortfolio(UUID debtorId, UUID portfolioId);
 
     /** Casos ativos do devedor no credor, em todas as carteiras do credor. */
     List<CollectionCase> findActiveByDebtorAndCreditor(UUID debtorId, UUID creditorId);

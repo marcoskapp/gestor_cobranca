@@ -25,8 +25,8 @@ public final class CreditorSiteRules {
 
     /** Primeiro segmento de toda rota do portal do credor e da sua API pública ({@code sites}, {@code logo}, ...). */
     public static final Set<String> ROUTE_SEGMENTS = Set.of("entrar", "ativar", "esqueci-a-senha", "redefinir-senha",
-            "inicio", "prestacao-de-contas", "contestacoes", "pagamentos", "atividade", "titulos", "ajuda", "sites",
-            "logo", "auth", "site");
+            "inicio", "prestacao-de-contas", "contestacoes", "pagamentos", "atividade", "titulos", "pedidos", "ajuda",
+            "sites", "logo", "auth", "site");
 
     public static final Set<String> RESERVED;
 

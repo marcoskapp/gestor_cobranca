@@ -68,6 +68,8 @@ export const CreditorPermission = {
   ACTIVITY_VIEW: 'CREDITOR_ACTIVITY_VIEW',
   RECONCILIATION_EXPORT: 'CREDITOR_RECONCILIATION_EXPORT',
   DEBTOR_NAME_VIEW: 'CREDITOR_DEBTOR_NAME_VIEW',
+  REQUEST_SEND: 'CREDITOR_REQUEST_SEND',
+  TITLE_SUSPEND: 'CREDITOR_TITLE_SUSPEND',
 } as const;
 
 /** Situação do demonstrativo visível ao credor (só os já enviados). */
@@ -250,7 +252,8 @@ export interface CreditorAwaiting {
   total: number;
   dueSoon: number;
   overdue: number;
-  counts: { disputes: number; statements: number; rejectedPayments: number };
+  /** `requests`: pedidos (instruções) com pergunta da assessoria aguardando a resposta da pessoa ("Meus pedidos"). */
+  counts: { disputes: number; statements: number; rejectedPayments: number; requests?: number };
   /** Até 50: vencidos primeiro, depois pelo prazo, depois os sem prazo. */
   items: CreditorAwaitingItem[];
   unavailable: CreditorAwaitingSource[];
@@ -272,8 +275,19 @@ export type CreditorActivityAction =
   | 'FILE_EXPORTED'
   | 'DISPUTE_RETURN_REPORTED'
   | 'DISPUTE_MESSAGE_SENT'
-  | 'DEBTOR_NAME_VIEWED';
-export type CreditorActivityReference = 'STATEMENT' | 'DISPUTE' | 'PAYMENT' | 'STATEMENT_FILE' | 'DISPUTE_DOCUMENT' | 'TITLE';
+  | 'DEBTOR_NAME_VIEWED'
+  | 'REQUEST_SENT'
+  | 'REQUEST_MESSAGE_SENT'
+  | 'TITLE_SUSPENDED'
+  | 'CASE_SUSPENDED';
+export type CreditorActivityReference =
+  | 'STATEMENT'
+  | 'DISPUTE'
+  | 'PAYMENT'
+  | 'STATEMENT_FILE'
+  | 'DISPUTE_DOCUMENT'
+  | 'TITLE'
+  | 'REQUEST';
 
 export interface CreditorActivityItem {
   occurredAt: string;
@@ -776,6 +790,10 @@ export interface CreditorTitleDetail {
   paymentReport: CreditorTitleMatch | null;
   canShowDebtorName: boolean;
   unavailable: CreditorTitleSource[];
+  /** O título está suspenso (por qualquer origem): suspender "só o título" não cabe, só a cobrança do devedor. */
+  titleSuspended?: boolean;
+  /** Pedido de origem da suspensão que você (ou o seu time) fez pelo portal e ainda vale (situação SUSPENDED_BY_YOU). */
+  suspensionRequestId?: string | null;
 }
 
 /** `POST /titles/{id}/debtor-name`: nulo = dados do titular eliminados. */

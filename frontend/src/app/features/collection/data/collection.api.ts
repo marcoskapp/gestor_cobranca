@@ -102,6 +102,11 @@ export class CasesApi {
     return this.http.post<CaseView>(`${BASE}/cases/${id}/${action}`, { reason });
   }
 
+  /** Retomada da cobrança suspensa pela pessoa do credor no portal (Portal 3), com o motivo da lista fechada. */
+  releaseCreditorHold(id: string, releaseReason: string): Observable<CaseView> {
+    return this.http.post<CaseView>(`${BASE}/cases/${id}/creditor-hold/release`, { releaseReason });
+  }
+
   refresh(id: string): Observable<CaseView> {
     return this.http.post<CaseView>(`${BASE}/cases/${id}/refresh`, null);
   }

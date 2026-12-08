@@ -11,6 +11,7 @@ import br.com.gestorcobranca.creditorrequest.domain.model.RequestEnums.ContextTy
 import br.com.gestorcobranca.creditorrequest.domain.model.RequestMessage;
 import br.com.gestorcobranca.creditorrequest.domain.repository.CreditorRequestRepository;
 import br.com.gestorcobranca.creditorrequest.domain.repository.RequestDocumentRepository;
+import br.com.gestorcobranca.creditorrequest.application.service.RequestDocumentIntake.Checked;
 import br.com.gestorcobranca.creditorrequest.domain.repository.RequestMessageRepository;
 import br.com.gestorcobranca.creditorrequest.domain.service.MessageLimits;
 import br.com.gestorcobranca.shared.audit.AuditEntry;
@@ -80,8 +81,7 @@ class CreditorRequestService implements CreditorRequestUseCases {
     private final CreditorRequestQueries queries;
     private final AgencyCalendar calendar;
     private final FileStorage fileStorage;
-    private final CreditorRequestFileCleanup fileCleanup;
-    private final JobQueue jobQueue;
+    private final RequestDocumentIntake intake;
     private final IdempotencyService idempotency;
     private final BlindIndex blindIndex;
     private final CurrentActor currentActor;
@@ -94,7 +94,7 @@ class CreditorRequestService implements CreditorRequestUseCases {
     CreditorRequestService(DisputeContextPolicy disputes, CreditorRequestRepository requests,
                            RequestMessageRepository messages, RequestDocumentRepository documents,
                            CreditorRequestQueries queries, AgencyCalendar calendar, FileStorage fileStorage,
-                           CreditorRequestFileCleanup fileCleanup, JobQueue jobQueue, IdempotencyService idempotency,
+                           RequestDocumentIntake intake, IdempotencyService idempotency,
                            BlindIndex blindIndex, CurrentActor currentActor, AccessLogger accessLogger,
                            AuditTrail auditTrail, BusinessEventLogger businessEvents, CreditorRequestMetrics metrics,
                            Clock clock) {
@@ -105,8 +105,7 @@ class CreditorRequestService implements CreditorRequestUseCases {
         this.queries = queries;
         this.calendar = calendar;
         this.fileStorage = fileStorage;
-        this.fileCleanup = fileCleanup;
-        this.jobQueue = jobQueue;
+        this.intake = intake;
         this.idempotency = idempotency;
         this.blindIndex = blindIndex;
         this.currentActor = currentActor;
@@ -133,7 +132,7 @@ class CreditorRequestService implements CreditorRequestUseCases {
         Guard.require(idempotencyKey != null && IDEMPOTENCY_KEY.matcher(idempotencyKey).matches(),
                 "creditor_request.key_invalid", "Envio sem identificador válido. Atualize a página e tente de novo.");
         String body = MessageText.normalize(text);
-        List<Checked> files = check(uploads == null ? List.of() : uploads);
+        List<Checked> files = intake.check(uploads);
         String hash = requestHash(ctx, body, files);
         UUID person = currentActor.actorId();
         String scopedKey = "cu:" + person + ":" + idempotencyKey;
@@ -142,16 +141,7 @@ class CreditorRequestService implements CreditorRequestUseCases {
             return conversation(ctx);
         }
         // arquivos gravados na quarentena ANTES das travas (decisão 1898): sob a trava do credor só contagem e inserts
-        List<StoredFile> stored = new ArrayList<>();
-        for (Checked file : files) {
-            // nome neutro na chave do armazenamento: o nome original (pode ter nome ou CPF) fica só cifrado no banco
-            StoredFile s = fileStorage.store(FileCategory.QUARANTINE, neutralName(file.contentType()),
-                    file.contentType(), new ByteArrayInputStream(file.bytes()), file.bytes().length);
-            fileCleanup.deleteOnRollback(s.key());
-            stored.add(s);
-            Guard.requireState(s.sha256().equals(file.sha256()), "creditor_request.document_changed",
-                    "O documento mudou durante o envio. Tente de novo");
-        }
+        List<StoredFile> stored = intake.store(files);
         // tetos do credor contados e gravados por uma transação de cada vez (SEG-20261205-73), com espera curta
         // (SEG-20261205-77: 429 creditor_request.busy); a anonimização do devedor espera os envios em curso (1899)
         queries.lockCreditor(ctx.creditorId());
@@ -162,18 +152,18 @@ class CreditorRequestService implements CreditorRequestUseCases {
         }
         // a mesma chave enviada ao mesmo tempo: a segunda vê, já sob a trava, o que a primeira gravou (RC-06)
         if (idempotency.find(IDEMPOTENCY_SCOPE, scopedKey, hash).isPresent()) {
-            stored.forEach(s -> fileCleanup.deleteAfterCommit(s.key()));
+            intake.discard(stored);
             return conversation(ctx);
         }
         Instant now = Instant.now(clock);
         CreditorRequest request = requests.findOpenForUpdate(ContextType.DISPUTE, ctx.id()).orElse(null);
-        long bytes = files.stream().mapToLong(f -> f.bytes().length).sum();
+        long bytes = RequestDocumentIntake.bytes(files);
         MessageLimits.Usage usage = queries.usage(ctx.creditorId(), ctx.id(), request == null ? null : request.getId(),
                 MessageLimits.startOfDay(now, TimeConfig.BUSINESS_ZONE));
         MessageLimits.exceeded(usage, files.size(), bytes).ifPresent(limit -> {
             // nada foi gravado no banco até aqui: o evento e a métrica da recusa ficam na mesma transação, que é
             // confirmada (noRollbackFor), sem abrir uma segunda conexão (SEG-20261205-77); os arquivos saem
-            stored.forEach(s -> fileCleanup.deleteAfterCommit(s.key()));
+            intake.discard(stored);
             metrics.dailyLimit(limit);
             businessEvents.log(BusinessEvent.of(BusinessEventTypes.CREDITOR_REQUEST_DAILY_LIMIT).creditor(ctx.creditorId())
                     .reference("dispute", ctx.id()).attr("context", "dispute").attr("limit", limit));
@@ -190,19 +180,7 @@ class CreditorRequestService implements CreditorRequestUseCases {
             int sequence = conversation.creditorMessage(now, calendar.agencyDueOn(today));
             RequestMessage message = messages.save(RequestMessage.text(conversation, sequence, AuthorType.CREDITOR,
                     person, body));
-            List<UUID> documentIds = new ArrayList<>();
-            for (int i = 0; i < files.size(); i++) {
-                Checked file = files.get(i);
-                StoredFile s = stored.get(i);
-                RequestDocument doc = documents.save(new RequestDocument(conversation, message, s.key(),
-                        file.fileName(), file.contentType(), s.size(), s.sha256()));
-                jobQueue.enqueue(CreditorRequestDocumentScanJob.TYPE,
-                        new CreditorRequestDocumentScanJob.Payload(doc.getId()), null,
-                        "creditor_request_document_scan:" + doc.getId());
-                documentIds.add(doc.getId());
-                businessEvents.log(CreditorRequestEvents.base(BusinessEventTypes.CREDITOR_REQUEST_DOCUMENT_QUARANTINED,
-                        conversation).attr("contentType", doc.getContentType()).attr("size", doc.getSize()));
-            }
+            List<UUID> documentIds = intake.register(conversation, message, files, stored);
             requests.save(conversation);
             // só ids, quantidades, tamanhos e SHA-256: nunca o texto nem o nome do arquivo
             auditTrail.record(AuditEntry.of("creditor_request.message_sent", RESOURCE, ctx.id())
@@ -282,7 +260,7 @@ class CreditorRequestService implements CreditorRequestUseCases {
         return "AGENCY";
     }
 
-    private static ConversationDocument document(RequestDocument d) {
+    static ConversationDocument document(RequestDocument d) {
         String status = switch (d.getStatus()) {
             case PENDING_SCAN -> "IN_VERIFICATION";
             case AVAILABLE -> "AVAILABLE";
@@ -292,42 +270,6 @@ class CreditorRequestService implements CreditorRequestUseCases {
         boolean available = d.isAvailable();
         return new ConversationDocument(d.getId(), d.getFileName(), d.getSize(), status,
                 available && d.getVerdict() == RequestDocument.Verdict.NOT_SCANNED, available ? d.getSha256() : null);
-    }
-
-    /** Documento conferido antes de qualquer gravação: tamanho lido (não o declarado), tipo pelo conteúdo, PDF sem ativo. */
-    private static List<Checked> check(List<DocumentUpload> uploads) {
-        Guard.require(uploads.size() <= MessageLimits.DOCUMENTS_PER_MESSAGE, "creditor_request.too_many_documents",
-                "No máximo %d documentos por mensagem".formatted(MessageLimits.DOCUMENTS_PER_MESSAGE));
-        List<Checked> checked = new ArrayList<>();
-        for (DocumentUpload upload : uploads) {
-            Guard.require(upload != null && upload.content() != null, "creditor_request.document_empty",
-                    "Um dos documentos está vazio");
-            byte[] bytes;
-            try {
-                bytes = upload.content().readNBytes(Math.toIntExact(MessageLimits.DOCUMENT_MAX_BYTES) + 1);
-            } catch (IOException e) {
-                throw new UncheckedIOException("Falha ao ler o documento enviado", e);
-            }
-            Guard.require(bytes.length > 0, "creditor_request.document_empty", "Um dos documentos está vazio");
-            Guard.require(bytes.length <= MessageLimits.DOCUMENT_MAX_BYTES, "creditor_request.document_too_large",
-                    "Cada documento pode ter até 10 MB");
-            String type = FileSignatures.detect(bytes, Math.min(bytes.length, FileSignatures.HEADER_BYTES))
-                    .orElseThrow(() -> new BusinessRuleException("creditor_request.document_type_invalid",
-                            "Os documentos devem ser PDF, PNG ou JPEG (conferido pelo conteúdo do arquivo)"));
-            if ("application/pdf".equals(type)) {
-                switch (PdfActiveContent.inspect(bytes)) {
-                    case ACTIVE_CONTENT -> throw new BusinessRuleException("creditor_request.document_pdf_active_content",
-                            "Um PDF contém JavaScript ou conteúdo ativo e foi recusado por segurança. Gere o arquivo de novo sem scripts (por exemplo, \"imprimir como PDF\")");
-                    case UNREADABLE -> throw new BusinessRuleException("creditor_request.document_pdf_unreadable",
-                            "Não foi possível abrir um dos PDFs para conferir (protegido por senha ou corrompido). Envie o arquivo sem senha");
-                    case SAFE -> {
-                        // segue
-                    }
-                }
-            }
-            checked.add(new Checked(upload.fileName(), type, bytes, sha256(bytes)));
-        }
-        return checked;
     }
 
     /**
@@ -341,22 +283,8 @@ class CreditorRequestService implements CreditorRequestUseCases {
         return sha256(canonical.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
-    static String neutralName(String contentType) {
-        return switch (contentType) {
-            case "application/pdf" -> "documento.pdf";
-            case "image/png" -> "documento.png";
-            default -> "documento.jpg";
-        };
-    }
-
     static String sha256(byte[] bytes) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return RequestDocumentIntake.sha256(bytes);
     }
 
-    private record Checked(String fileName, String contentType, byte[] bytes, String sha256) {
-    }
 }

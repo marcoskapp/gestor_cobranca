@@ -157,4 +157,59 @@ class CollectionCaseTest {
         assertThat(c.eligibility().contactableChannels()).containsExactly(InteractionChannel.PHONE);
         assertThat(c.unknownEligibilityValues()).containsExactly("FOO", "FAX");
     }
+
+    @Test
+    void creditorHoldIsItsOwnMarkThatSurvivesHoldsAndTheirReleases() {
+        CollectionCase c = newCase();
+        UUID person = UUID.randomUUID();
+        UUID request = UUID.randomUUID();
+        c.placeCreditorHold(person, br.com.gestorcobranca.shared.domain.CreditorSuspension.Reason.DIRECT_NEGOTIATION,
+                request, T0);
+        assertThat(c.hasCreditorHold()).isTrue();
+        assertThat(c.getStatus()).isEqualTo(CaseStatus.OPEN);
+        assertThatThrownBy(() -> c.placeCreditorHold(person,
+                br.com.gestorcobranca.shared.domain.CreditorSuspension.Reason.OTHER, UUID.randomUUID(), T0))
+                .isInstanceOf(ConflictException.class);
+        // a retenção da assessoria, a contestação e o jurídico entram e saem sem tocar a marca do credor
+        for (CaseStatus hold : new CaseStatus[] {CaseStatus.SUSPENDED, CaseStatus.DISPUTED, CaseStatus.LEGAL}) {
+            c.enterHold(hold, "retenção");
+            assertThat(c.hasCreditorHold()).as(hold.name()).isTrue();
+            c.releaseHold(hold, false, "saída");
+            assertThat(c.hasCreditorHold()).as(hold.name()).isTrue();
+        }
+        assertThat(c.getCreditorHoldRequestId()).isEqualTo(request);
+        // retomada só com o motivo codificado; grava quando e por quê
+        c.releaseCreditorHold(br.com.gestorcobranca.shared.domain.CreditorSuspension.ReleaseReason.SITUATION_RESOLVED,
+                T0.plusSeconds(60));
+        assertThat(c.hasCreditorHold()).isFalse();
+        assertThat(c.getCreditorHoldReleasedAt()).isEqualTo(T0.plusSeconds(60));
+        // o pedido retomado fica gravado para a mensagem ao credor sair exatamente nele (decisão 1958)
+        assertThat(c.getCreditorHoldReleasedRequestId()).isEqualTo(request);
+        assertThat(c.getCreditorHoldRequestId()).isNull();
+        // nova marca antes de o credor ser avisado: a última retomada continua no caso para a reação assíncrona
+        UUID next = UUID.randomUUID();
+        c.placeCreditorHold(person, br.com.gestorcobranca.shared.domain.CreditorSuspension.Reason.OTHER, next,
+                T0.plusSeconds(90));
+        assertThat(c.getCreditorHoldReleasedRequestId()).isEqualTo(request);
+        assertThat(c.getCreditorHoldRequestId()).isEqualTo(next);
+        c.releaseCreditorHold(br.com.gestorcobranca.shared.domain.CreditorSuspension.ReleaseReason.CREDITOR_ASKED,
+                T0.plusSeconds(120));
+        assertThatThrownBy(() -> c.releaseCreditorHold(
+                br.com.gestorcobranca.shared.domain.CreditorSuspension.ReleaseReason.CREDITOR_ASKED, T0))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void closedCaseKeepsTheCreditorMarkButRefusesNewOnes() {
+        CollectionCase c = newCase();
+        c.placeCreditorHold(UUID.randomUUID(), br.com.gestorcobranca.shared.domain.CreditorSuspension.Reason.OTHER,
+                UUID.randomUUID(), T0);
+        c.close(CloseReason.values()[0], "encerrado", T0);
+        assertThat(c.hasCreditorHold()).isTrue();
+        CollectionCase closed = newCase();
+        closed.close(CloseReason.values()[0], "encerrado", T0);
+        assertThatThrownBy(() -> closed.placeCreditorHold(UUID.randomUUID(),
+                br.com.gestorcobranca.shared.domain.CreditorSuspension.Reason.OTHER, UUID.randomUUID(), T0))
+                .isInstanceOf(RuntimeException.class);
+    }
 }

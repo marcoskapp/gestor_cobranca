@@ -2,8 +2,9 @@
 
 Arquitetura na [ADR 0016](../../arquitetura/adr/0016-modulo-creditorrequest-para-mensagens-do-credor.md); decisões
 1885–1901 em [decisoes-autonomas.md](../../negocio/decisoes-autonomas.md); visão do produto em
-[portal-credor-evolucao.md](../../negocio/portal-credor-evolucao.md) (H-C2/H-C3). Fase atual: **C2, mensagens do credor
-na contestação**.
+[portal-credor-evolucao.md](../../negocio/portal-credor-evolucao.md) (H-C2/H-C3). Fases: **C2, mensagens do credor
+na contestação** (§1 a §9) e **Portal 3, instruções do credor** (§10;
+[ADR 0018](../../arquitetura/adr/0018-instrucoes-do-credor-e-acao-imediata-no-portal.md), decisões 1934–1949).
 
 ## 1. Escopo
 
@@ -13,8 +14,8 @@ texto e, quando o documento serve, junta-o como evidência. As mensagens não mu
 nem o prazo do devedor (1886). O pedido formal ("Solicitar ao credor", collection §7.3) continua sendo o canal com
 prazo e documentos da assessoria.
 
-Fora da C2: outros contextos (pedidos sobre carteira, títulos ou prestação de contas), temas, protocolo, permissão
-própria (`CREDITOR_REQUEST_MANAGE`), anexos na resposta da assessoria, retenção por prazo.
+Fora da C2 (o Portal 3 trouxe outros contextos, temas, protocolo e `CREDITOR_REQUEST_MANAGE`, §10): pedidos sobre
+prestação de contas, anexos na resposta da assessoria, retenção por prazo.
 
 ## 2. Modelo (V2800)
 
@@ -118,6 +119,8 @@ checagem de PDF ativo, e é idempotente pela origem. O collection nunca recebe o
 | --- | --- | --- |
 | `creditorrequest.dispute-closed` | `DisputeStatusChanged` para `RESOLVED`/`WITHDRAWN` | Conversa `CLOSED`/`CONTEXT_CLOSED` (só leitura) |
 | `creditorrequest.formal-request` | `DisputeCreditorRequested` (novo, `shared.events.collection`, sem texto) | Mensagem `SYSTEM`/`FORMAL_REQUEST_SENT`; sai da pendência |
+| `creditorrequest.title-resumed` | `TitleStatusChanged` saindo de `SUSPENDED` (Portal 3) | `RESUMED:<motivo>` no pedido retomado guardado no título (§10.5) |
+| `creditorrequest.case-hold-released` | `CaseCreditorHoldChanged` com `held = false` (Portal 3, decisão 1957) | `RESUMED:<motivo>` no pedido retomado guardado no caso (§10.5) |
 | `creditorrequest.debtor-anonymized` | `DebtorAnonymized` | Marcador `anonymized_debtor` sob trava exclusiva do devedor (envios concorrentes esperam e são recusados); conversas do devedor travadas; texto → nulo; documentos (inclusive a cópia dos juntados) → `REMOVED` com o arquivo apagado; a evidência juntada fica no collection; nomes esquecidos (1892, 1899) |
 
 ## 6. Pendência e fila
@@ -126,8 +129,9 @@ Fonte `creditorrequest`, item `creditorrequest.dispute_messages` ("Mensagens do 
 aguardando a assessoria, com o filtro de credores na SQL. A gestão (`DISPUTE_MANAGE`) conta todo o escopo; quem só tem
 `DISPUTE_WORK` conta só as contestações sob sua responsabilidade. Um item abre `/cobranca/contestacoes/{id}` na âncora
 `#mensagens-do-credor` (campo `fragment` do `PendingWorkItem`); vários abrem
-`/cobranca/mensagens-dos-credores?situacao=AWAITING` (com `minhas=1` para quem não gerencia). A fila "Mensagens dos
-credores" mostra todo o escopo, com os filtros na URL (`situacao`, `credor`, `minhas`, `vencidas`), links para a
+`/pedidos-dos-credores?tema=DISPUTE_MESSAGE&situacao=AWAITING` (com `minhas=1` para quem não gerencia; o endereço antigo
+`/cobranca/mensagens-dos-credores` redireciona para ele, decisão 1941). A fila "Mensagens nas contestações", na central
+"Pedidos dos credores", mostra todo o escopo, com os filtros na URL (`situacao`, `credor`, `minhas`, `vencidas`), links para a
 contestação na mesma âncora, e nunca o texto (1895, 1900).
 
 ## 7. Dados pessoais, auditoria, logs e métricas
@@ -155,14 +159,166 @@ contestação na mesma âncora, e nunca o texto (1895, 1900).
   devedor, "Responder" e "Juntar como evidência"; recusa de resposta ou juntada com alerta no bloco (409 recarrega a
   conversa; o texto digitado fica); download com estado e recarga no erro; documento juntado e removido pela
   anonimização mostra "Juntado como evidência" com o atalho para a evidência; fila "Mensagens dos credores"
-  (`features/creditor-requests/creditor-requests-page.ts`, `/cobranca/mensagens-dos-credores`, menu Cobrança).
+  (`features/creditor-requests/creditor-requests-page.ts`, embutida na central `/pedidos-dos-credores` com
+  `?tema=DISPUTE_MESSAGE`, §10.6).
 - Texto só por interpolação, com `white-space: pre-wrap` (sem HTML, links automáticos ou markdown); os specs conferem.
 
 ## 9. Pendências e dívidas registradas
 
 - **Retenção por prazo** das conversas: pendente do jurídico; nenhuma categoria criada (SEG-20261205-75 fica parcial).
+- **Leitura antecipada do título na suspensão na hora**: as portas do debt leem o título (entidade gerenciada) antes
+  de o comando travar a linha; uma alteração assíncrona do título nesse intervalo faz o comando decidir sobre o estado
+  antigo e falhar no flush com 409 "recarregue" (rollback completo, sem inconsistência). No caso já foi corrigido por
+  projeção (decisão 1959); no título fica para uma mudança própria (projeção nas leituras de contexto do debt e IT de
+  corrida).
+- **AQ-03 (revisão de arquitetura do Portal 3), retenção das instruções do credor**: o Portal 3 aumenta o volume do
+  que fica sem prazo — texto e documentos das instruções, inclusive "Situação do devedor" (dado que pode ser sensível,
+  LGPD art. 11) e as de carteira ou de todo o credor, sem devedor (SEG-20261207-65). Precisa de uma **categoria nova
+  na política de retenção do `compliance`** (ex.: "pedidos do credor", premissa: o mesmo prazo das mensagens da
+  contestação, a confirmar com o jurídico), aplicada pelo job de retenção a todos os pedidos encerrados do módulo
+  (texto → nulo, documentos apagados, nomes esquecidos, como na anonimização). Não criada nesta rodada: o prazo é
+  decisão do jurídico.
 - **AQ-05, colisão de nomes**: "pedido ao credor" é o pedido formal do collection; a conversa deste módulo também se
   chama `request`. Nas telas: "Solicitar ao credor" × "Mensagens do credor"/"Mensagens dos credores" (1900).
 - **AQ-06, terceira cópia da quarentena** (respostas do credor no collection, evidências de reclamação, documentos das
   mensagens): candidata a um componente compartilhado em `shared` quando houver a quarta.
-- Tetos e prazo da assessoria são premissas a calibrar (1887, 1888).
+- Tetos e prazo da assessoria são premissas a calibrar (1887, 1888; no Portal 3, 1937 e 1938).
+- **Protocolo da contestação** (`collection` `DisputeTexts.protocol`: os 8 primeiros caracteres hexadecimais do UUIDv7 da
+  contestação): é a parte alta do instante de criação, então as contestações criadas no mesmo intervalo de ~65 s têm o
+  mesmo protocolo, e ele é previsível pela data. Hoje só é exibido (não serve de busca nem de prova de posse). Fica
+  para trocar pelo gerador aleatório das instruções (`RequestProtocol`, decisão 1939) — decisão 1948,
+  SEG-20261207-64; não corrigido no Portal 3.
+- **Mensagem já enfileirada e contato manual** não reavaliam a marca do credor no caso (SEG-20261207-63, decisão 1947).
+- **Instruções de carteira ou de todo o credor** não têm devedor: a anonimização do devedor não alcança um dado
+  pessoal digitado nelas apesar do aviso (SEG-20261207-65, decisão 1949); depende da retenção por prazo.
+
+## 10. Instruções do credor (Portal 3, ADR 0018)
+
+### 10.1 Temas, locais e efeito
+
+| Tema (`theme`, imutável) | Locais | Efeito (`effect`) | Quem trata na assessoria (`RequestRouting`, decisão 1940) |
+| --- | --- | --- | --- |
+| Suspender cobrança (`SUSPEND`) | título ou devedor na carteira: **na hora**, pela ficha do título (MFA); carteira ou todo o credor: pedido | `IMMEDIATE` / `OPERATIONAL` | título/caso: `CASE_MANAGE` e o responsável do caso (`CASE_WORK`), para o Ciente; carteira/credor: `PORTFOLIO_MANAGE` |
+| Retomar cobrança (`RESUME`) | título, devedor, carteira ou credor | `OPERATIONAL` | título: `DEBT_TITLE_MANAGE`; caso: `CASE_MANAGE`; carteira/credor: `PORTFOLIO_MANAGE` |
+| Informação (`INFORMATION`) | qualquer | `INFORMATION` | título/caso: `CASE_MANAGE` e o responsável; carteira/credor: `PORTFOLIO_MANAGE` |
+| Situação do devedor (`DEBTOR_SITUATION`) | título ou devedor | `INFORMATION` | só `VULNERABILITY_SENSITIVE_VIEW` (Compliance), prazo de 1 dia útil (decisão 1938) |
+| Outro (`OTHER`) | qualquer | `RULE` | triagem: `CREDITOR_REQUEST_MANAGE` |
+
+Quem trata vê e age; o responsável do caso age nos pedidos dos seus casos; a triagem lê os temas que não são de
+conformidade e reclassifica só entre `RESUME`, `INFORMATION` e `OTHER` (`routed_theme`), nunca para ou de
+`DISPUTE_MESSAGE`, `SUSPEND` ou `DEBTOR_SITUATION` (auditoria `creditor_request.triaged` + mensagem do sistema
+`RECLASSIFIED:<TEMA>`). "Situação do devedor" nunca aparece a outro perfil da assessoria nem, no portal, a outra pessoa
+do credor além de quem enviou (LGPD art. 11).
+
+### 10.2 Modelo (V2801, V2802)
+
+Mesma `creditorrequest.request`: contextos `TITLE`, `CASE`, `PORTFOLIO`, `CREDITOR`; `context_reference` só na
+contestação; colunas das instruções nulas na C2 — `protocol` (`PC-XXXX-XXXX`, Crockford base32 aleatório, único por
+assessoria, nova tentativa na colisão; decisão 1939), `routed_theme`, `effect`, `stage` (`RECEIVED`/`IN_ANALYSIS`, só
+aberto), `assignee_user_id`, `acknowledged_at/by` (uma vez), `reason_code` (motivo codificado da suspensão),
+`effect_reference`, `title_id`, `case_id`; `closed_reason` + `COMPLETED`, `DECLINED`, `ACKNOWLEDGED`,
+`IMMEDIATE_APPLIED`, `ANONYMIZED`. A suspensão imediata nasce `CLOSED`/`IMMEDIATE_APPLIED`, pendente de Ciente.
+Situação para o credor derivada (`InstructionSituation`): Recebido, Em análise, Concluído, Recusado (motivo como
+mensagem de texto cifrada) e Encerrado. Índices de fila, de Ciente e dos tetos (`effect = 'IMMEDIATE'`, por credor e
+por pessoa). `request_guard()` nova: imutáveis da C2 + `protocol`, `effect`, `reason_code`, `title_id`, `case_id`;
+nunca reabre; `routed_theme`, `stage` e responsável só com o pedido aberto. V2802: mensagens do sistema
+`ACTION_APPLIED`, `RECLASSIFIED` e `SITUATION_CHANGED` com `system_code` (`TITLE_SUSPENDED:<motivo>`,
+`CASE_SUSPENDED:<motivo>`, `IN_ANALYSIS`, `ACKNOWLEDGED`, `COMPLETED`, `DECLINED`, `RECLASSIFIED:<TEMA>`,
+`RESUMED:<motivo>`), sem corpo; as telas traduzem o código (nunca o mostram). `CreditorInstructionGuardIT` confere os
+gatilhos.
+
+### 10.3 Portas
+
+- `creditorrequest :: creditor` `CreditorInstructionUseCases`: `open` (texto + até 5 documentos pela quarentena da C2,
+  agora em `RequestDocumentIntake`), `list` por aba (Aguardando você, Em andamento, Concluídos; "só os que eu
+  enviei"), `detail`, `reply`, `download`, `similarOpen` (aviso de duplicado: mesmo tema e local em aberto),
+  `awaitingYouCount` (contador "aguardando você" do menu do portal, decisão 1962), `prepareImmediate` e
+  `recordImmediate` (ambos exigem a transação do chamador, `MANDATORY`).
+- `CreditorInstructionDeskUseCases` (assessoria): `search`, `detail` (`SENSITIVE_DATA_VIEWED` no log de acesso),
+  `take`, `acknowledge`, `complete` (referência do efeito ou resposta), `decline` (motivo; recusado em registro —
+  Informação e Situação do devedor, 409 `creditor_request.acknowledge_instead`, decisão 1961), `reclassify` (devolve
+  a ficha, ou vazio → 204 quando quem reclassificou deixa de ver o pedido; a reclassificação fica gravada, decisão
+  1954), `openable` (`GET /{id}/openable`: só diz se o link para a ficha leva a algum lugar, sem log de acesso —
+  usado pelo aviso do caso e pela ficha do título, decisão 1953), `reply` (com
+  "pergunta ao credor": o credor responde em até 5 dias úteis, só lembrete; recusado em "Situação do devedor"),
+  `openDocument`. A ficha devolve as ações permitidas (`TAKE`, `ACKNOWLEDGE`, `COMPLETE`, `DECLINE`, `REPLY`,
+  `RECLASSIFY`, `RESUME_TITLE`, `RESUME_CASE`); a tela só mostra essas. "Informação" e "Situação do devedor" fecham
+  com Ciente, nunca com Concluir (decisão 1942). As ações travam o pedido (`findByIdForUpdate`) antes da primeira
+  leitura: a regra de quem age vale para o tema atual. O responsável do caso vê e age pelos casos **ativos** atribuídos
+  a ele (`activeAssignedToCurrentUser`, no escopo de credores do usuário), sem teto de pedidos (decisão 1960).
+- Leitura nos donos: `debt :: requests` (`TitleRequestContexts`: `forCreditor`, `forAgencyRead`, `forSystem`,
+  `referencesOf` ≤ 50), `collection :: requests` (`CaseRequestContexts`: `forCreditorByTitle`, `forAgencyRead`,
+  `forSystem`, `activeAssignedToCurrentUser`), `organization :: usecases` (carteira; outro credor → 404). Os
+  contextos trazem os ids gravados no dono: pedido da suspensão em vigor e o do último retomado (decisão 1958).
+
+### 10.4 Suspensão na hora
+
+`POST /api/creditor/v1/titles/{titleId}/suspension` e `/case-suspension` (`Idempotency-Key`; `{reasonCode, note?,
+code}`), orquestrada pelo `creditorportal` numa transação (`CreditorInstructionsPortalService`): `prepareImmediate`
+(repetição → mesmo pedido sem MFA; travas por credor e por devedor com `ShortLockWait`; tetos de 10 por pessoa e 30
+por credor por dia, decisão 1937, devolvidos como valor → a transação confirma o evento `creditor_request.daily_limit`
+com `limit=title_suspensions|case_suspensions` e depois responde 429) → `requireCanSuspend`/`requireCanHold` (estado
+e permissão no dono, sem gastar o MFA) → `stepUp.verify` (`TITLE_SUSPEND`/`CASE_SUSPEND`) → comando no dono (consome
+o comprovante; título com origem `CREDITOR_PORTAL` e `status_reason` montado do código; caso com a marca do credor,
+V0618, decisão 1934) → `recordImmediate`. Falha em qualquer passo desfaz tudo. Duas suspensões simultâneas do mesmo
+título: uma vale, a outra recebe 409. Motivos (`CreditorSuspension.Reason`): negociação direta, pagamento em análise,
+dívida em revisão, situação do devedor, decisão comercial, outro.
+
+Correções das revisões (decisões 1955, 1958 e 1959):
+
+- **Motivo sensível**: com "situação do devedor", observação → 422 `creditor_request.sensitive_note` no
+  `prepareImmediate`, antes do MFA (não gasta o código); o `status_reason` do título e do caso fica neutro ("Suspenso
+  a pedido do credor (portal)"); o relato vai pela instrução "Situação do devedor", que só o Compliance lê
+  (SEG-20261207-66).
+- **Efeito conferido no dono**: o comando grava o id do pedido (`debt_title.creditor_suspension_request_id`, com
+  `creditor_suspended_at` e `creditor_suspension_reason`; `collection_case.creditor_hold_request_id`) e o
+  `recordImmediate` confere pelas portas de leitura que o efeito deste pedido existe — sem ele, `IllegalStateException`
+  e a transação é desfeita. O `Ticket` do passo 1 é opaco (interface com só o id; a implementação é privada do
+  serviço): outro objeto → `IllegalArgumentException`.
+- **Espera curta nos donos**: a linha do título (`findByIdForUpdate`) e a trava dos casos do devedor no collection
+  esperam no máximo 3 s (`ShortLockWait`) → 429 `title.busy` / `case.busy` com `Retry-After: 3`, em vez de prender a
+  conexão da sessão do credor atrás de um lote longo.
+
+### 10.5 Retomada e reações
+
+A assessoria retoma no dono, com motivo da lista fechada (`CREDITOR_ASKED`, `SITUATION_RESOLVED`,
+`SUSPENDED_BY_MISTAKE`; `CREDITOR_SYSTEM` só pela integração — a assessoria que o envia recebe 422
+`creditor_suspension.release_reason_invalid`, SEG-20261207-67, decisão 1956): título por `reactivate` (a V0330 guarda o
+instante, o motivo e o pedido retomado), caso por `POST /api/v1/collection/cases/{id}/creditor-hold/release`
+(`CASE_MANAGE`; a V0618 guarda o pedido retomado). O `creditorrequest` reage a `TitleStatusChanged` (saindo de
+`SUSPENDED`) e a `CaseCreditorHoldChanged` (`held = false`; decisão 1957), lê a liberação no dono, acha o pedido pelo
+id gravado (`creditor_released_request_id` / `creditor_hold_released_request_id`, não por data), trava a linha e só
+então confere se já há `RESUMED`, gravando `RESUMED:<motivo>` no pedido de origem (idempotente; auditoria
+`creditor_request.resumed`), que o credor lê como "A
+assessoria retomou a cobrança: …" (decisão 1935). A ficha mostra "Retomar" (`RESUME_TITLE`/`RESUME_CASE`) só enquanto
+o pedido é a suspensão em vigor: título suspenso pelo portal com este pedido de origem ou caso ativo com a marca deste
+pedido (uma suspensão seguinte pela assessoria não reabre o atalho no pedido antigo). A anonimização do devedor encerra as instruções abertas dele
+(`ANONYMIZED`) e apaga textos e documentos como na C2.
+
+### 10.6 Pendências, central e telas
+
+Itens da fonte `creditorrequest` (quem vê pelo `RequestRouting`, filtro de credores na SQL):
+`suspensions_to_acknowledge`, `resume_requests`, `information`, `debtor_situation`, `portfolio_suspension_requests` e
+`triage`, além de `dispute_messages`. Um item abre `/pedidos-dos-credores/{id}`; vários, a central com o filtro.
+
+- Assessoria: central "Pedidos dos credores" (`features/creditor-requests/creditor-requests-central.ts`,
+  `/pedidos-dos-credores?tema=&local=&situacao=&credor=&minhas=&vencidas=`, item de menu próprio com as permissões da
+  central), com as instruções (`creditor-instructions-list.ts`) e, em `?tema=DISPUTE_MESSAGE`, as mensagens nas
+  contestações; ficha `/pedidos-dos-credores/:id` (`creditor-instruction-page.ts`) com a conversa, as ações devolvidas
+  pelo servidor e o atalho (`app-config-link`) para retomar no título ou no caso, só com a permissão de destino. Na
+  ficha do caso, aviso "Suspenso a pedido do credor" com o link para o pedido; retomada pelo diálogo de motivo
+  (`shared/components/creditor-release-dialog`), também na ficha do título com origem no portal.
+- Portal: "Meus pedidos" (`/credor/:slug/pedidos`, abas na URL), ficha do pedido, "Nova instrução"
+  (`/credor/:slug/pedidos/novo`, `CREDITOR_REQUEST_SEND`; título e tema pela URL quando vem da ficha do título; aviso
+  de duplicado e de não informar dados de devedores na carteira ou no credor) e, na ficha do título, "Suspender
+  cobrança" (`CREDITOR_TITLE_SUSPEND`, só na situação que permite; aviso de acordo em vigor) e "Enviar instrução".
+- Permissões: credor `CREDITOR_REQUEST_SEND` (Gestão, Financeiro, Jurídico) e `CREDITOR_TITLE_SUSPEND` (só Gestão);
+  assessoria `CREDITOR_REQUEST_MANAGE` (Supervisor, Gestor, Administrador) — decisão 1936.
+
+### 10.7 Auditoria, eventos e métricas
+
+Auditoria: `creditor_request.opened` (`effect`), `.taken`, `.acknowledged`, `.completed`, `.declined`, `.triaged`,
+`.message_answered`, `.instruction_message_sent`, `.resumed`, `.closed`; `debt_title.suspended` (origem,
+`creditorRequestId`, instante do MFA); `collection_case.creditor_hold_placed`/`_released`. Eventos de negócio e
+métricas em [logs-e-metricas.md](../logs-e-metricas.md) (`creditor_request.*`, `creditor_requests.*`); nunca o texto
+do credor, o nome do devedor ou o credor como dimensão.

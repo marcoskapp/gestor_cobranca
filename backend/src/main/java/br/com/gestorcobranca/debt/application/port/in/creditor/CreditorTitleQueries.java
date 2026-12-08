@@ -73,11 +73,13 @@ public interface CreditorTitleQueries {
      *                           pagamento ou cancelamento na carga), CREDITOR (pedido do credor por outro caminho) ou
      *                           AGENCY (pela assessoria) — nunca o texto do motivo
      * @param disputeBlocked     contestação aberta que suspende a cobrança do título
+     * @param suspensionRequestId pedido de origem da suspensão pedida pela pessoa do credor no portal em vigor (Portal
+     *                           3); nulo fora dela
      */
     record CreditorTitle(UUID id, String displayReference, boolean masked, String contractReference,
                          Integer installmentNumber, LocalDate dueDate, BigDecimal principal, BigDecimal openBalance,
                          PortfolioOption portfolio, String documentMasked, String status, String cancellationReason,
-                         String suspension, boolean disputeBlocked) {
+                         String suspension, boolean disputeBlocked, UUID suspensionRequestId) {
     }
 
     /** @param name nulo quando {@code anonymized} */

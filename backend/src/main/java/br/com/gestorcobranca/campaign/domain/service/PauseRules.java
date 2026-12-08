@@ -24,7 +24,8 @@ public final class PauseRules {
         if ("LEGAL".equals(s.status())) {
             return Optional.of(PauseReason.CASE_LEGAL);
         }
-        if ("SUSPENDED".equals(s.status())) {
+        // suspensão da assessoria ou pedida pelo credor no portal (marca do caso, Portal 3): a mesma pausa
+        if ("SUSPENDED".equals(s.status()) || s.eligibilityReasons().contains("CREDITOR_SUSPENDED")) {
             return Optional.of(PauseReason.CASE_SUSPENDED);
         }
         if ("DISPUTED".equals(s.status()) || s.eligibilityReasons().contains("DISPUTE_OPEN")) {

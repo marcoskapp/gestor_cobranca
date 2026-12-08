@@ -75,6 +75,7 @@ public enum Permission {
     INTERACTION_REGISTER("Registrar interações e tabulações"),
     TASK_MANAGE("Gerenciar tarefas e retornos"),
     DISPUTE_MANAGE("Gerenciar contestações"),
+    CREDITOR_REQUEST_MANAGE("Pedidos dos credores: triagem, reclassificação e acompanhamento das instruções (sem os temas de conformidade)"),
     DISPUTE_WORK("Trabalhar as contestações atribuídas a si"),
 
     // Negociação e acordos
@@ -180,7 +181,9 @@ public enum Permission {
     CREDITOR_PAYMENT_REPORT("Portal do credor: informar pagamento feito direto ao credor"),
     CREDITOR_ACTIVITY_VIEW("Portal do credor: consultar a atividade dos usuários do próprio credor"),
     CREDITOR_RECONCILIATION_EXPORT("Portal do credor: baixar o arquivo de baixas para conciliação no sistema do credor"),
-    CREDITOR_DEBTOR_NAME_VIEW("Portal do credor: ver o nome do devedor na ficha do título (com limite diário e registro)");
+    CREDITOR_DEBTOR_NAME_VIEW("Portal do credor: ver o nome do devedor na ficha do título (com limite diário e registro)"),
+    CREDITOR_REQUEST_SEND("Portal do credor: enviar instruções e pedidos à assessoria e responder às perguntas dela"),
+    CREDITOR_TITLE_SUSPEND("Portal do credor: suspender na hora a cobrança de um título ou caso (com nova verificação do MFA e limite diário)");
 
     /**
      * Permissões exclusivas do operador da plataforma SaaS: só o perfil de sistema {@code PLATFORM_ADMIN} do tenant da
@@ -199,7 +202,7 @@ public enum Permission {
     public static final java.util.Set<Permission> CREDITOR_ONLY = java.util.Collections.unmodifiableSet(
             java.util.EnumSet.of(CREDITOR_PORTAL_OVERVIEW, CREDITOR_STATEMENT_RESPOND, CREDITOR_DISPUTE_RESPOND,
                     CREDITOR_PAYMENT_REPORT, CREDITOR_ACTIVITY_VIEW, CREDITOR_RECONCILIATION_EXPORT,
-                    CREDITOR_DEBTOR_NAME_VIEW));
+                    CREDITOR_DEBTOR_NAME_VIEW, CREDITOR_REQUEST_SEND, CREDITOR_TITLE_SUSPEND));
 
     private final String description;
 

@@ -35,6 +35,10 @@ export const ACTIVITY_ACTION_LABELS: Record<CreditorActivityAction, string> = {
   DISPUTE_RETURN_REPORTED: 'Informou sobre a devolução de um produto',
   DISPUTE_MESSAGE_SENT: 'Enviou mensagem à assessoria numa contestação',
   DEBTOR_NAME_VIEWED: 'Consultou o nome do devedor',
+  REQUEST_SENT: 'Enviou uma instrução à assessoria',
+  REQUEST_MESSAGE_SENT: 'Enviou mensagem à assessoria num pedido',
+  TITLE_SUSPENDED: 'Suspendeu a cobrança de um título',
+  CASE_SUSPENDED: 'Suspendeu a cobrança de um devedor numa carteira',
 };
 
 export function activityText(item: CreditorActivityItem): string {
@@ -69,6 +73,8 @@ export function activityLink(
       return { route: [...base, 'pagamentos'], query: { [PAYMENT_PARAM]: item.referenceId }, label: 'Abrir o pagamento' };
     case 'TITLE':
       return { route: [...base, 'titulos', item.referenceId], query: null, label: 'Abrir o título' };
+    case 'REQUEST':
+      return { route: [...base, 'pedidos', item.referenceId], query: null, label: 'Abrir o pedido' };
     default:
       return null;
   }

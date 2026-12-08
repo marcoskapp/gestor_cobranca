@@ -12,4 +12,12 @@ import java.util.UUID;
 public interface DebtorCaseLock {
 
     void lock(UUID tenantId, UUID debtorId);
+
+    /**
+     * O mesmo lock com espera curta ({@code ShortLockWait}, decisão 1959): para comandos de quem está fora da operação
+     * (a pessoa do credor no portal), que não seguram a conexão atrás de um lote longo do devedor.
+     *
+     * @throws br.com.gestorcobranca.shared.domain.RetryLaterException espera esgotada (429 {@code case.busy})
+     */
+    void lockShortWait(UUID tenantId, UUID debtorId);
 }

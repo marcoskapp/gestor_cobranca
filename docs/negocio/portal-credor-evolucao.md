@@ -42,7 +42,8 @@ implementadas, viram decisões autônomas numeradas em [decisoes-autonomas.md](d
 > mensagem do credor com texto obrigatório e até 5 documentos (1885); resposta da assessoria só com texto (1893);
 > documento vira evidência só quando o analista junta (1890); "a assessoria responde até" em 2 dias úteis, só lembrete
 > (1888); tetos diários no banco (1887); a conversa fecha com a contestação (1886); fila "Mensagens dos credores"
-> (`/cobranca/mensagens-dos-credores`, 1900; o nome "Pedidos dos credores" fica para a central de pedidos) e
+> (`/cobranca/mensagens-dos-credores`, 1900; o nome "Pedidos dos credores" fica para a central de pedidos — desde o
+> Portal 3, a fila é o filtro "Mensagens nas contestações" da central `/pedidos-dos-credores`, decisão 1941) e
 > pendência "Mensagens do credor sem resposta" (1895), com link direto para o bloco na contestação. Devedor anonimizado
 > não recebe mensagem nova e a cópia juntada sai da conversa (1899). Erros que o credor pode ver:
 > `creditor_request.daily_limit` e `creditor_request.busy` (429), `creditor_request.too_many_documents` e os de texto e
@@ -336,6 +337,15 @@ implementadas, viram decisões autônomas numeradas em [decisoes-autonomas.md](d
 
 ## 4. Portal 3: instruções à assessoria
 
+> **Portal 3, corte mínimo, implementado (07/12/2026)** ([ADR 0018](../arquitetura/adr/0018-instrucoes-do-credor-e-acao-imediata-no-portal.md),
+> decisões 1934–1949, [creditorrequest.md §10](../tecnico/desenho/creditorrequest.md), [portal-credor.md §3l](../tecnico/desenho/portal-credor.md)):
+> temas Suspender cobrança (na hora no título ou no devedor, com o código do autenticador e tetos diários; carteira ou
+> todo o credor como pedido), Retomar cobrança, Informação (fecha com "Ciente"), Situação do devedor (só Compliance,
+> 1 dia útil) e Outro (triagem); "Meus pedidos" no portal com conversa; central "Pedidos dos credores" na assessoria
+> com pendências por tema; marca própria do credor no caso (1934) e retomada pela assessoria com motivo avisada ao
+> credor (1935). SEG-20261205-68 corrigido, aguardando validação. Fora do corte: cadastro e carga, jurídico,
+> baixa/devolução e negociar condição (fase seguinte).
+
 ### O que já existe
 - A central "Pedidos" e a fila "Pedidos dos credores" estão aprovadas e sem implementação ([portal-credor.md §5](portal-credor.md)): "Mensagens por pedido, sem chat livre: cada conversa tem contexto, prazo e responsável… Na assessoria, nova fila 'Pedidos dos credores' em Pendências".
 - Os fluxos que executam cada tema já existem:
@@ -565,7 +575,7 @@ São recomendações, com números provisórios. Viram decisões autônomas nume
 | SEG-20261205-64 | Média (desenho) | Portal 1 | a pessoa do credor em colunas próprias da conferência; acima do limite, continuam duas pessoas da assessoria |
 | SEG-20261205-66 | Média (suspeita) | decisão do responsável | carga de um credor não sobrescreve nome e nascimento de devedor que tem título em outro credor sem confirmação |
 | SEG-20261205-67 | Baixa | Portal 2 | busca de título por POST, com o termo no corpo — **corrigido no Portal 2 e validado (07/12/2026)** |
-| SEG-20261205-68 | Média (desenho) | Portal 3 | suspensão pelo credor com nova verificação do MFA, teto diário no banco e motivo codificado |
+| SEG-20261205-68 | Média (desenho) | Portal 3 | suspensão pelo credor com nova verificação do MFA, teto diário no banco e motivo codificado — implementado no Portal 3 (ADR 0018), aguardando validação |
 | SEG-20261205-69 | Média (desenho) | Portal 2 | teto diário de fichas com nome; recomendado permissão própria para ver o nome — **corrigido no Portal 2 (07/12/2026): permissão própria e cota diária no banco, validado (07/12/2026)** |
 
 Requisitos para todas as entregas:

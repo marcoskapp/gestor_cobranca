@@ -124,6 +124,7 @@ códigos e enums.
 | contestação bloqueante | `DisputeStatusChanged`/caso `DISPUTED` | `DISPUTE_OPENED` | contestação encerrada |
 | restrição de contato em todos os canais da régua | `ContactRestrictionChanged` ou elegibilidade `CONTACT_RESTRICTED` | `CONTACT_RESTRICTED` | revogação e algum canal da régua livre no porteiro |
 | caso suspenso | `CaseStatusChanged` (`SUSPENDED`) | `CASE_SUSPENDED` | retomada do caso |
+| caso suspenso a pedido do credor (marca própria, Portal 3) | `CaseCreditorHoldChanged` (posta ou retirada; elegibilidade `CREDITOR_SUSPENDED`) — também quando o caso já estava inelegível por outro motivo e o `CaseStatusChanged` não sai (decisão 1957) | `CASE_SUSPENDED` | retomada da marca pela assessoria |
 | caso no jurídico | `CaseStatusChanged`/`LegalMatterStageChanged` (`LEGAL`) | `CASE_LEGAL` | retorno do jurídico |
 | caso encerrado | `CaseStatusChanged` (`CLOSED`) | — encerra (`CASE_CLOSED`) | — |
 
@@ -274,7 +275,8 @@ inscrição × tipo × referência; estorno (`PaymentReversed`) gera valor negat
 * Consumidos (`campaign.<reação>`): `CaseStatusChanged`, `CaseBalanceChanged`, `CaseAssignmentChanged`,
   `PromiseStatusChanged`, `InteractionRecorded`, `DisputeStatusChanged`, `LegalMatterStageChanged`,
   `AgreementStatusChanged`, `InstallmentStatusChanged` (`campaign.installment-status`), `PaymentConfirmed`, `PaymentReversed`, `ContactRestrictionChanged`, `MessageStatusChanged`,
-  `DebtorContactNoveltyChanged` (`campaign.contact-novelty`).
+  `DebtorContactNoveltyChanged` (`campaign.contact-novelty`), `CaseCreditorHoldChanged` (`campaign.case-creditor-hold`,
+  marca do credor no caso; decisão 1957).
 * Negócio: `campaign.activated`, `campaign.paused` (`scope` campanha ou inscrição, `reason`), `campaign.finished`,
   `campaign.step_executed`, `campaign.step_skipped`, `campaign.replied`, `campaign.cadence_exhausted`,
   `experiment.variant_assigned` — atributos em `logs-e-metricas.md` §3.6. Nunca nome, documento, contato ou conteúdo.

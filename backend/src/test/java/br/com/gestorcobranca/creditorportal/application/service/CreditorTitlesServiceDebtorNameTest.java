@@ -73,7 +73,7 @@ class CreditorTitlesServiceDebtorNameTest {
         when(currentActor.get()).thenReturn(actor);
         when(transactions.getTransaction(any())).thenAnswer(i -> new SimpleTransactionStatus());
         when(titles.title(titleId)).thenReturn(Optional.of(new CreditorTitle(titleId, "T-1/1", false, null, 1,
-                TODAY, BigDecimal.TEN, BigDecimal.TEN, null, "***.982.247-**", "OPEN", null, null, false)));
+                TODAY, BigDecimal.TEN, BigDecimal.TEN, null, "***.982.247-**", "OPEN", null, null, false, null)));
         when(quotas.consume(eq(actor.tenantId()), eq(actor.id()), eq("DEBTOR_NAME"), eq(TODAY), anyInt()))
                 .thenReturn(Optional.of(1));
     }

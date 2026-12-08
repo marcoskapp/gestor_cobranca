@@ -60,13 +60,17 @@ public interface CreditorHomeUseCases {
      * @param dueSoon     com prazo de hoje até 2 dias, ainda não vencido
      * @param overdue     com o prazo vencido
      * @param items       vencidos primeiro, depois pelo prazo, depois os sem prazo; até 50
-     * @param unavailable fontes fora do ar: DISPUTES, STATEMENTS e/ou PAYMENTS
+     * @param unavailable fontes fora do ar: DISPUTES, STATEMENTS, PAYMENTS e/ou REQUESTS
      */
     record Awaiting(int total, int dueSoon, int overdue, Counts counts, List<AwaitingItem> items,
                     List<String> unavailable) {
     }
 
-    record Counts(int disputes, int statements, int rejectedPayments) {
+    /**
+     * @param requests instruções do credor aguardando a resposta da pessoa (Portal 3, decisão 1962): só o contador do
+     *                 item "Meus pedidos" do menu; não entram em {@code total} nem em {@code items}
+     */
+    record Counts(int disputes, int statements, int rejectedPayments, int requests) {
     }
 
     /**

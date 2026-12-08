@@ -16,4 +16,7 @@ public interface RequestMessageRepository {
     List<RequestMessage> findByRequestIdInOrderByCreatedAtAscSequenceNumberAsc(Collection<UUID> requestIds);
 
     List<RequestMessage> findByRequestIdOrderBySequenceNumberAsc(UUID requestId);
+
+    /** Já há registro do sistema com o código (reações idempotentes). */
+    boolean existsByRequestIdAndSystemCodeStartingWith(UUID requestId, String codePrefix);
 }

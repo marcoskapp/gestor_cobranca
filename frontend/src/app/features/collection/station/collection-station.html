@@ -220,6 +220,12 @@
                 <span>Atualizar posição dos títulos</span>
               </button>
               @if (canManage()) {
+                @if (selectedCase()?.creditorHold) {
+                  <button ngbDropdownItem type="button" (click)="releaseCreditorHold()">
+                    <app-icon name="play-circle" />
+                    <span>Retomar cobrança suspensa pelo credor</span>
+                  </button>
+                }
                 @for (a of lifecycle(); track a) {
                   <button ngbDropdownItem type="button" (click)="runLifecycle(a)">
                     <app-icon [name]="caseActions[a].icon" />

@@ -32,6 +32,13 @@ import { TitlePrescription } from '../title-ledger/title-prescription';
 import { TitleTransfer, TitleTransferData } from '../title-transfer/title-transfer';
 import { Icon } from '../../../../shared/components/icon/icon';
 import { DialogService } from '../../../../shared/dialog/dialog.service';
+import { creditorReasonOutsideRequest, creditorSuspensionDetails } from '../../../creditor-requests/creditor-instructions.models';
+import { CreditorRequestLink } from '../../../creditor-requests/creditor-request-link';
+import {
+  CreditorReleaseDialog,
+  CreditorReleaseDialogData,
+  CreditorReleaseReason,
+} from '../../../../shared/components/creditor-release-dialog/creditor-release-dialog';
 import { NgbNavModule } from '@ng-bootstrap/ng-bootstrap';
 import { TitleAmountDialog, TitleAmountDialogData } from '../title-amount/title-amount-dialog';
 import { TitleCancelDialog, TitleCancelDialogData, TitleCancelResult } from './title-cancel-dialog';
@@ -49,7 +56,7 @@ type ManualAction = 'suspend' | 'reactivate' | 'cancel' | 'return';
 /** Detalhe do título: dados, saldo por componente, razão, titularidade e ações de ciclo de vida. */
 @Component({
   selector: 'app-title-detail',
-  imports: [TabsMore, RouterLink, PageHeader, StatusChip, Skeleton, EmptyState, Amount, AppDatePipe, TitleBalance, TitleLedger, TitleOwnership, TitlePrescription, TitleAmountHistory, OverdueBadge, Icon, NgbNavModule, KpiCard, MoreActions, RelatedRecords],
+  imports: [TabsMore, RouterLink, PageHeader, StatusChip, Skeleton, EmptyState, Amount, AppDatePipe, TitleBalance, TitleLedger, TitleOwnership, TitlePrescription, TitleAmountHistory, OverdueBadge, Icon, NgbNavModule, KpiCard, MoreActions, RelatedRecords, CreditorRequestLink],
   templateUrl: './title-detail.html',
   styleUrl: '../../debt.scss',
 })
@@ -138,6 +145,9 @@ export class TitleDetail {
   protected readonly portfolios = nameMap(inject(PortfolioNames), () => [this.current()?.portfolioId]);
 
   protected readonly titleLabel = titleLabel;
+  protected creditorReasonLabel(code: string | null | undefined): string {
+    return creditorReasonOutsideRequest(code);
+  }
 
   /** Casos, acordos e casos jurídicos do devedor que envolvem este título (só o que o perfil abre). */
   private readonly links = debtorLinks(() => this.current()?.debtorId, ['cases', 'agreements', 'matters']);
@@ -206,6 +216,10 @@ export class TitleDetail {
       this.cancel(t, suggestedReason);
       return;
     }
+    if (action === 'reactivate' && t.suspensionOrigin === 'CREDITOR_PORTAL') {
+      this.releaseCreditorSuspension(t);
+      return;
+    }
     const details = this.impact(t);
     // o cancelamento tem diálogo próprio (motivo padronizado + detalhe): ver cancel()
     const configs: Record<Exclude<ManualAction, 'cancel'>, () => Observable<string>> = {
@@ -248,6 +262,23 @@ export class TitleDetail {
         this.title.set(updated);
       });
     });
+  }
+
+  /** Título suspenso pela pessoa do credor no portal (Portal 3): a retomada pede o motivo, que o credor vê no pedido. */
+  private releaseCreditorSuspension(t: TitleView): void {
+    this.dialog
+      .open<CreditorReleaseDialog, CreditorReleaseDialogData, CreditorReleaseReason>(CreditorReleaseDialog,
+        { data: { target: 'título', details: [...this.impact(t),
+          ...creditorSuspensionDetails(t.creditorSuspendedAt, t.creditorSuspensionReason, this.dates)] } })
+      .afterClosed()
+      .subscribe((reason) => {
+        if (reason) {
+          this.api.reactivate(t.id, reason).subscribe((updated) => {
+            this.notifications.success(SUCCESS.reactivate);
+            this.title.set(updated);
+          });
+        }
+      });
   }
 
   /**

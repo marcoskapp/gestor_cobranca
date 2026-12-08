@@ -20,6 +20,11 @@ public abstract class TenantScopedEntity extends BaseEntity {
         super();
     }
 
+    /** @see BaseEntity#BaseEntity(UUID) */
+    protected TenantScopedEntity(UUID id) {
+        super(id);
+    }
+
     public UUID getTenantId() {
         return tenantId;
     }

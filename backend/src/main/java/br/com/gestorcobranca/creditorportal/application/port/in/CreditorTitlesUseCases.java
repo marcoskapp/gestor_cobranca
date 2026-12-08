@@ -67,13 +67,18 @@ public interface CreditorTitlesUseCases {
      * @param paymentReport     título aceitando o "Informar pagamento" (com {@code CREDITOR_PAYMENT_REPORT}); senão nulo
      * @param canShowDebtorName a pessoa tem {@code CREDITOR_DEBTOR_NAME_VIEW} e o titular não foi anonimizado
      * @param unavailable       fontes fora do ar (CASES, AGREEMENTS, PAYMENTS, MOVEMENTS, DISPUTES)
+     * @param titleSuspended    o título está suspenso (qualquer origem): a suspensão na hora só vale para o devedor
+     *                          na carteira (Portal 3)
+     * @param suspensionRequestId pedido de origem da suspensão pedida no portal em vigor (do título ou da marca do
+     *                          caso), só em {@code SUSPENDED_BY_YOU}; nulo nas demais
      */
     record TitleDetail(UUID titleId, String reference, boolean masked, String contractReference,
                        Integer installmentNumber, String documentMasked, LocalDate dueDate, BigDecimal principal,
                        BigDecimal openBalance, Portfolio portfolio, Situation situation, LocalDate lastContactOn,
                        boolean paymentInReview, List<Agreement> agreements, List<Movement> movements,
                        List<ReportedPayment> reportedPayments, List<Dispute> disputes, PaymentReport paymentReport,
-                       boolean canShowDebtorName, List<String> unavailable) {
+                       boolean canShowDebtorName, List<String> unavailable, boolean titleSuspended,
+                       UUID suspensionRequestId) {
     }
 
     record Agreement(String status, BigDecimal total, BigDecimal discountAmount, int installmentCount, int paidCount,

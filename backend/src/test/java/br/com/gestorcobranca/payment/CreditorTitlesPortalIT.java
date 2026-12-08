@@ -421,7 +421,7 @@ class CreditorTitlesPortalIT extends PaymentTestSupport {
                 List.of(new CreditorTitlesUseCases.ReportedPayment(Ids.newId(), "IN_REVIEW", one, day, Instant.now(),
                         null, null)),
                 List.of(new CreditorTitlesUseCases.Dispute(day, "IN_PROGRESS", null)), d.paymentReport(),
-                d.canShowDebtorName(), d.unavailable());
+                d.canShowDebtorName(), d.unavailable(), d.titleSuspended(), d.suspensionRequestId());
     }
 
     private UUID creditorUser(UUID creditorId, String role) {

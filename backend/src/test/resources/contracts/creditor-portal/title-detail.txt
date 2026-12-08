@@ -1,6 +1,7 @@
 # Contrato de GET /api/creditor/v1/titles/{id} (Portal 2, ficha do título; ADR 0017). Lista branca: sem nome do devedor
 # (só por "Mostrar nome"), contato, canal, motivo interno, responsável, política, alçada, comissão ou ids além do título,
-# da carteira, do movimento e do demonstrativo enviados e da contestação com pedido ao credor. Campo novo só com decisão.
+# da carteira, do movimento e do demonstrativo enviados, da contestação com pedido ao credor e do pedido do próprio credor
+# que suspendeu a cobrança pelo portal (Portal 3, decisão 1963). Campo novo só com decisão.
 agreements
 agreements[].createdOn
 agreements[].discountAmount
@@ -60,5 +61,7 @@ situation.code
 situation.installmentCount
 situation.paidInstallments
 situation.reportedKind
+suspensionRequestId
 titleId
+titleSuspended
 unavailable

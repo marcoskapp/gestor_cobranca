@@ -26,6 +26,8 @@ export type StatusDomain =
   | 'creditorPayment'
   | 'creditorTitle'
   | 'creditorTitleDispute'
+  | 'creditorRequest'
+  | 'creditorInstruction'
   | 'tenant'
   | 'contract'
   | 'portfolio'
@@ -168,6 +170,22 @@ const STATUS: Record<StatusDomain, Record<string, StatusDescriptor>> = {
     AWAITING_YOU: { label: 'Aguardando você', tone: 'warning' },
     ANSWERED: { label: 'Em análise', tone: 'info' },
     CLOSED: { label: 'Encerrada', tone: 'neutral' },
+  },
+  // pedido ou instrução do credor à assessoria (Portal 3), no portal do credor
+  creditorRequest: {
+    RECEIVED: { label: 'Recebido', tone: 'info' },
+    IN_ANALYSIS: { label: 'Em análise', tone: 'info' },
+    DONE: { label: 'Concluído', tone: 'success' },
+    DECLINED: { label: 'Recusado', tone: 'danger' },
+    CLOSED: { label: 'Encerrado', tone: 'neutral' },
+  },
+  // instrução do credor na central "Pedidos dos credores" da assessoria (Portal 3)
+  creditorInstruction: {
+    RECEIVED: { label: 'Recebido', tone: 'warning' },
+    IN_ANALYSIS: { label: 'Em análise', tone: 'info' },
+    DONE: { label: 'Concluído', tone: 'success' },
+    DECLINED: { label: 'Recusado', tone: 'neutral' },
+    CLOSED: { label: 'Encerrado', tone: 'neutral' },
   },
   // conferência do código de integridade de um arquivo baixado no portal do credor
   creditorFileCheck: {

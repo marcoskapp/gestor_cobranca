@@ -77,7 +77,9 @@ class CreditorCaseQueryService implements CreditorCaseQueries {
             CollectionCase c = active.get(key(t.debtorId(), t.portfolioId()));
             LocalDate lastContact = c == null || c.getLastEffectiveContactAt() == null ? null
                     : LocalDate.ofInstant(c.getLastEffectiveContactAt(), TimeConfig.BUSINESS_ZONE);
-            result.put(t.id(), new CaseStanding(CreditorCaseHold.of(c).name(), lastContact));
+            CreditorCaseHold.Hold hold = CreditorCaseHold.of(c);
+            result.put(t.id(), new CaseStanding(hold.name(), lastContact,
+                    hold == CreditorCaseHold.Hold.CREDITOR_REQUEST ? c.getCreditorHoldRequestId() : null));
         }
         return Map.copyOf(result);
     }

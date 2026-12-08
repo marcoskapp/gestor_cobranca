@@ -218,6 +218,17 @@ export interface TitleView {
   cancellationReasonCode?: CancellationReason | null;
   /** Motivo do cancelamento informado pelo credor na carga (só no título suspenso porque o credor informou cancelamento). */
   reportedCancellationReasonCode?: CancellationReason | null;
+  /**
+   * Origem da suspensão do título suspenso (`CREDITOR_PORTAL` = a pessoa do credor suspendeu pelo portal: a retomada
+   * pede o motivo, que o credor vê no pedido).
+   */
+  suspensionOrigin?: string | null;
+  /** Pedido de origem da suspensão pedida pelo credor no portal em vigor (só com `suspensionOrigin` = `CREDITOR_PORTAL`). */
+  creditorSuspensionRequestId?: string | null;
+  /** Quando o credor suspendeu pelo portal. */
+  creditorSuspendedAt?: string | null;
+  /** Motivo codificado escolhido pelo credor (a tela mostra o rótulo). */
+  creditorSuspensionReason?: string | null;
 }
 
 export type CancellationReason = 'PRODUCT_RETURN' | 'PAID_TO_CREDITOR' | 'REGISTRATION_ERROR' | 'CREDITOR_AGREEMENT' | 'DISPUTE_UPHELD' | 'OTHER';

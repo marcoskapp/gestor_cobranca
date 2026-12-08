@@ -31,7 +31,15 @@ public final class CreditorActivityCatalog {
          * Consultou o nome do devedor na ficha do título (Portal 2, decisão 1910): só na aba do time, com a referência
          * ao título — nunca o nome.
          */
-        DEBTOR_NAME_VIEWED
+        DEBTOR_NAME_VIEWED,
+        /** Enviou uma instrução à assessoria (Portal 3): a referência é o pedido. */
+        REQUEST_SENT,
+        /** Escreveu num pedido já aberto (Portal 3). */
+        REQUEST_MESSAGE_SENT,
+        /** Suspendeu na hora a cobrança de um título (Portal 3): a referência é o título. */
+        TITLE_SUSPENDED,
+        /** Suspendeu na hora a cobrança do devedor na carteira (Portal 3): sem referência (o caso nunca sai ao credor). */
+        CASE_SUSPENDED
     }
 
     /** Ações de auditoria da própria pessoa do credor que aparecem. */
@@ -41,7 +49,11 @@ public final class CreditorActivityCatalog {
             "dispute.creditor_responded", Activity.DISPUTE_RESPONDED,
             "dispute.return_reported", Activity.DISPUTE_RETURN_REPORTED,
             "payment.creditor_portal_reported", Activity.PAYMENT_REPORTED,
-            "creditor_request.message_sent", Activity.DISPUTE_MESSAGE_SENT);
+            "creditor_request.message_sent", Activity.DISPUTE_MESSAGE_SENT,
+            "creditor_request.opened", Activity.REQUEST_SENT,
+            "creditor_request.instruction_message_sent", Activity.REQUEST_MESSAGE_SENT,
+            "debt_title.suspended", Activity.TITLE_SUSPENDED,
+            "collection_case.creditor_hold_placed", Activity.CASE_SUSPENDED);
 
     /**
      * Ações de auditoria com decisão de <b>não</b> aparecer: feitas pela assessoria ou pelo sistema sobre o credor ou
@@ -83,7 +95,12 @@ public final class CreditorActivityCatalog {
             "creditor_request.message_answered", "creditor_request.document_attached",
             "dispute.creditor_document_attached", "creditor_request.formal_request_recorded", "creditor_request.closed",
             "creditor_request.document_released", "creditor_request.document_infected",
-            "creditor_request.document_failed", "creditor_request.anonymized");
+            "creditor_request.document_failed", "creditor_request.anonymized",
+            // instruções do credor (Portal 3): assumir, ciente, conclusão, recusa, reclassificação e a resposta são da
+            // assessoria; a retomada (no dono e a mensagem do sistema no pedido) também
+            "creditor_request.taken", "creditor_request.acknowledged", "creditor_request.completed",
+            "creditor_request.declined", "creditor_request.triaged", "creditor_request.resumed",
+            "collection_case.creditor_hold_released");
 
     /**
      * Tipos do log de acesso da própria pessoa que aparecem ({@code FILE_DOWNLOADED} e {@code DATA_EXPORTED} só com a
@@ -145,6 +162,8 @@ public final class CreditorActivityCatalog {
             "payment", "PAYMENT",
             "statement_export", "STATEMENT_FILE",
             "dispute_evidence", "DISPUTE_DOCUMENT",
+            "creditor_request", "REQUEST",
+            "debt_title", "TITLE",
             // nome do devedor consultado na ficha do título: a referência é o título (resourceId), nunca o devedor
             TEAM_SENSITIVE_RESOURCE, "TITLE");
 

@@ -11,6 +11,8 @@ import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { DialogService } from '../../shared/dialog/dialog.service';
 import { AppDatePipe } from '../../shared/pipes/date-time.pipe';
 import { CreditorPaymentReportDialog, CreditorPaymentReportDialogData } from '../components/creditor-payment-report-dialog';
+import { CreditorSuspendDialog, CreditorSuspendDialogData } from '../components/creditor-suspend-dialog';
+import { CreditorRequestDetail } from '../data/creditor-requests.models';
 import { injectCreditorAddress } from '../data/creditor-address';
 import { PAYMENT_PARAM } from '../data/creditor-awaiting';
 import { CreditorSession } from '../data/creditor-session';
@@ -24,9 +26,15 @@ import {
   CreditorTitleDetail,
   CreditorTitleMatch,
   CreditorTitleMovement,
+  CreditorTitleSituationCode,
   CreditorTitleSource,
 } from '../data/creditor.models';
 import { titleSituationText } from '../data/title-situation';
+
+/** Situações em que a ficha oferece "Suspender cobrança" (já suspenso a seu pedido, encerrado ou indisponível, não). */
+const SUSPENDABLE: readonly CreditorTitleSituationCode[] = [
+  'IN_COLLECTION', 'IN_AGREEMENT', 'NOT_IN_COLLECTION', 'DISPUTED', 'CONFORMITY', 'LEGAL', 'SUSPENDED_BY_AGENCY',
+];
 
 const UNAVAILABLE_TEXT = 'Não foi possível carregar agora. Tente de novo.';
 const NAME_QUOTA = 'creditor_portal.debtor_name_quota';
@@ -40,6 +48,14 @@ const MOVEMENT_GROUPS: readonly { key: string; title: string; match: (m: Credito
   { key: 'reversal', title: 'Estornos', match: (m) => m.kind === 'REVERSAL' || m.kind === 'DISCOUNT_REVERSAL' },
   { key: 'discount', title: 'Descontos', match: (m) => m.kind === 'DISCOUNT' },
 ];
+
+/** Aviso no topo da ficha; depois da suspensão, com o link para o pedido criado e o atalho da situação do devedor. */
+interface TitleNotice {
+  ok: boolean;
+  text: string;
+  request?: { id: string; protocol: string };
+  debtorSituation?: boolean;
+}
 
 /** Nome do devedor mostrado a pedido: só neste sinal (nunca em URL, storage ou log) e só para o título consultado. */
 interface ShownName {
@@ -93,6 +109,17 @@ interface ShownName {
         </div>
         <div class="app-page-header__actions d-flex flex-wrap gap-2">
           <button class="btn btn-outline-secondary" type="button" (click)="tour.start()"><app-icon name="signpost" /> Conhecer a tela</button>
+          @if (canSuspend(d)) {
+            <button class="btn btn-outline-danger" type="button" (click)="suspend(d)" data-tour="creditor-title-suspend">
+              <app-icon name="pause-circle" /> Suspender cobrança
+            </button>
+          }
+          @if (canSend()) {
+            <a class="btn btn-outline-secondary" [routerLink]="address.path('pedidos', 'novo')" [queryParams]="{ titulo: d.titleId }"
+               data-tour="creditor-title-instruction">
+              <app-icon name="send" /> Enviar instrução
+            </a>
+          }
           @if (d.paymentReport) {
             <button class="btn btn-primary" type="button" (click)="reportPayment(d.paymentReport)">
               <app-icon name="cash-coin" /> Informar pagamento
@@ -116,7 +143,18 @@ interface ShownName {
       <div aria-live="polite">
         @if (notice(); as n) {
           <div class="alert d-flex align-items-start gap-2" [class.alert-success]="n.ok" [class.alert-warning]="!n.ok">
-            <app-icon [name]="n.ok ? 'check-circle' : 'exclamation-triangle'" /><span>{{ n.text }}</span>
+            <app-icon [name]="n.ok ? 'check-circle' : 'exclamation-triangle'" />
+            <span>{{ n.text }}
+              @if (n.request; as r) {
+                <a class="d-inline-block" [routerLink]="address.path('pedidos', r.id)">Abrir o pedido {{ r.protocol }}</a>
+              }
+              @if (n.debtorSituation && canSend()) {
+                <span class="d-block mt-1">A situação do devedor é dado sensível: conte o que houve pela instrução própria, que vai
+                  só à equipe de conformidade da assessoria.
+                  <a [routerLink]="address.path('pedidos', 'novo')" [queryParams]="{ titulo: d.titleId, tema: 'DEBTOR_SITUATION' }">Nova instrução: Situação do devedor</a>
+                </span>
+              }
+            </span>
           </div>
         }
       </div>
@@ -132,6 +170,16 @@ interface ShownName {
             {{ situationText(d) }}
             @if (d.situation.code === 'NOT_IN_COLLECTION') {
               <span class="app-subline">A assessoria não está cobrando este título agora. Em dúvida, fale com ela.</span>
+            }
+            @if (d.situation.code === 'SUSPENDED_BY_YOU' && (d.suspensionRequestId || canSend())) {
+              <span class="d-flex flex-wrap gap-2 mt-1">
+                @if (d.suspensionRequestId) {
+                  <a [routerLink]="address.path('pedidos', d.suspensionRequestId)">Ver o pedido da suspensão</a>
+                }
+                @if (canSend()) {
+                  <a [routerLink]="address.path('pedidos', 'novo')" [queryParams]="{ titulo: d.titleId, tema: 'RESUME' }">Pedir a retomada</a>
+                }
+              </span>
             }
           </dd>
           @if (d.lastContactOn) {
@@ -328,7 +376,7 @@ export class CreditorTitleDetailPage {
   protected readonly notFound = computed(() => toApiError(this.detail.error()).status === 404);
   protected readonly unavailableText = UNAVAILABLE_TEXT;
   protected readonly rejectionLabels = CREDITOR_REJECTION_REASON_LABELS;
-  protected readonly notice = linkedSignal<string, { ok: boolean; text: string } | null>({ source: () => this.id(), computation: () => null });
+  protected readonly notice = linkedSignal<string, TitleNotice | null>({ source: () => this.id(), computation: () => null });
   /** Nome consultado: some ao trocar de título (e nunca sai deste sinal). */
   private readonly shownName = linkedSignal<string, ShownName | null>({ source: () => this.id(), computation: () => null });
   protected readonly nameShown = computed(() => {
@@ -384,6 +432,33 @@ export class CreditorTitleDetailPage {
     this.shownName.set(null);
     this.notice.set(null);
     afterNextRender(() => this.pageTitle()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  /** Pode suspender na hora (o servidor confere de novo a permissão, o título e o caso). */
+  protected canSuspend(d: CreditorTitleDetail): boolean {
+    return this.can(CreditorPermission.TITLE_SUSPEND) && !d.masked && SUSPENDABLE.includes(d.situation.code);
+  }
+
+  protected readonly canSend = () => this.can(CreditorPermission.REQUEST_SEND);
+
+  private can(permission: string): boolean {
+    return this.session.has(permission);
+  }
+
+  protected suspend(d: CreditorTitleDetail): void {
+    const agreementInForce = d.agreements.some((a) => a.status === 'FORMALIZED' || a.status === 'IN_PAYMENT');
+    this.dialog
+      .open<CreditorSuspendDialog, CreditorSuspendDialogData, CreditorRequestDetail>(CreditorSuspendDialog,
+        { data: { titleId: d.titleId, reference: d.reference, agreementInForce, titleSuspended: !!d.titleSuspended } })
+      .afterClosed()
+      .subscribe((saved) => {
+        if (saved) {
+          this.notice.set({ ok: true, text: 'Cobrança suspensa. A assessoria foi avisada e confirma a leitura no pedido.',
+            request: { id: saved.item.id, protocol: saved.item.protocol },
+            debtorSituation: saved.reasonCode === 'DEBTOR_SITUATION' });
+          this.detail.reload();
+        }
+      });
   }
 
   protected reportPayment(title: CreditorTitleMatch): void {

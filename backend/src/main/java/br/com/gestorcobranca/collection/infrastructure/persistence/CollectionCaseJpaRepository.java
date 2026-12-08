@@ -4,6 +4,7 @@ import br.com.gestorcobranca.shared.paging.ChangeQuery;
 import br.com.gestorcobranca.shared.paging.ChangeSpecifications;
 
 import br.com.gestorcobranca.collection.domain.model.CollectionCase;
+import br.com.gestorcobranca.collection.domain.repository.CaseRequestRow;
 import br.com.gestorcobranca.collection.domain.repository.CaseSearchCriteria;
 import br.com.gestorcobranca.collection.domain.repository.CollectionCaseRepository;
 import org.springframework.data.domain.Limit;
@@ -100,6 +101,29 @@ interface CollectionCaseJpaRepository extends JpaRepository<CollectionCase, UUID
     List<CollectionCase> activeByAssignee(UUID userId, Limit limit);
 
     @Override
+    default java.util.Set<UUID> findActiveIdsByAssignee(UUID userId, java.util.Set<UUID> creditorIds) {
+        if (userId == null || (creditorIds != null && creditorIds.isEmpty())) {
+            return java.util.Set.of();
+        }
+        return java.util.Set.copyOf(creditorIds == null ? activeIdsByAssignee(userId)
+                : activeIdsByAssigneeIn(userId, creditorIds));
+    }
+
+    @Query("""
+            select c.id from CollectionCase c
+             where c.assigneeUserId = :userId
+               and c.status <> br.com.gestorcobranca.collection.domain.model.CaseStatus.CLOSED
+            """)
+    List<UUID> activeIdsByAssignee(UUID userId);
+
+    @Query("""
+            select c.id from CollectionCase c
+             where c.assigneeUserId = :userId and c.creditorId in :creditorIds
+               and c.status <> br.com.gestorcobranca.collection.domain.model.CaseStatus.CLOSED
+            """)
+    List<UUID> activeIdsByAssigneeIn(UUID userId, Collection<UUID> creditorIds);
+
+    @Override
     default java.util.Set<UUID> findActiveAssigneeIds(java.util.Set<UUID> creditorIds) {
         if (creditorIds != null && creditorIds.isEmpty()) {
             return java.util.Set.of();
@@ -128,6 +152,17 @@ interface CollectionCaseJpaRepository extends JpaRepository<CollectionCase, UUID
                and c.status <> br.com.gestorcobranca.collection.domain.model.CaseStatus.CLOSED
             """)
     Optional<CollectionCase> findActiveByDebtorAndPortfolio(UUID debtorId, UUID portfolioId);
+
+    @Override
+    @Query("""
+            select new br.com.gestorcobranca.collection.domain.repository.CaseRequestRow(
+                   c.id, c.creditorId, c.debtorId, c.portfolioId, c.status, c.creditorHoldSince, c.creditorHoldRequestId,
+                   c.creditorHoldReleasedAt, c.creditorHoldReleaseReason, c.creditorHoldReleasedRequestId)
+              from CollectionCase c
+             where c.debtorId = :debtorId and c.portfolioId = :portfolioId
+               and c.status <> br.com.gestorcobranca.collection.domain.model.CaseStatus.CLOSED
+            """)
+    Optional<CaseRequestRow> findActiveRowByDebtorAndPortfolio(UUID debtorId, UUID portfolioId);
 
     @Override
     @Query("""

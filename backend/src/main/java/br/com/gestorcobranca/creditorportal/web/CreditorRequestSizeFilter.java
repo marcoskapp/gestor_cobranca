@@ -32,12 +32,15 @@ class CreditorRequestSizeFilter extends OncePerRequestFilter {
     static final long MAX_SINGLE_DOCUMENT_BYTES = CreditorDisputeController.MAX_DOCUMENT_BYTES + SLACK_BYTES;
     private static final java.util.regex.Pattern DISPUTE_UPLOADS = java.util.regex.Pattern.compile(
             java.util.regex.Pattern.quote(ApiPaths.CREDITOR) + "/disputes/[^/]+/(responses|messages)/?");
+    /** Instruções do Portal 3: nova instrução e mensagem no pedido (até 5 documentos, como a contestação). */
+    private static final java.util.regex.Pattern REQUEST_UPLOADS = java.util.regex.Pattern.compile(
+            java.util.regex.Pattern.quote(ApiPaths.CREDITOR) + "/requests(/[^/]+/messages)?/?");
     private static final java.util.regex.Pattern PAYMENT_UPLOADS = java.util.regex.Pattern.compile(
             java.util.regex.Pattern.quote(ApiPaths.CREDITOR) + "/payments/?");
 
     /** Teto da rota pelo caminho decodificado. */
     static long limitFor(String path) {
-        if (DISPUTE_UPLOADS.matcher(path).matches()) {
+        if (DISPUTE_UPLOADS.matcher(path).matches() || REQUEST_UPLOADS.matcher(path).matches()) {
             return MAX_MULTIPART_BYTES;
         }
         if (PAYMENT_UPLOADS.matcher(path).matches()) {

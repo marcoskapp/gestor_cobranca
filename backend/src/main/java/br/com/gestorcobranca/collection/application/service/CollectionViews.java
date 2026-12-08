@@ -2,6 +2,7 @@ package br.com.gestorcobranca.collection.application.service;
 
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases;
 
+import br.com.gestorcobranca.collection.application.port.in.CaseUseCases;
 import br.com.gestorcobranca.collection.application.port.in.CaseUseCases.CaseView;
 import br.com.gestorcobranca.collection.application.port.in.CaseWorkUseCases.AssignmentView;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.DisputeView;
@@ -57,7 +58,10 @@ final class CollectionViews {
                 c.getEligibilityEvaluatedAt(), c.getQueueId(), c.getOwnerType().name(), c.getAssigneeUserId(),
                 c.getAssigneeTeamId(), c.getAssignedAt(), c.getNextActionAt(), c.getLastInteractionAt(),
                 c.getLastEffectiveContactAt(), c.getInteractionCount(), c.getEffectiveContactCount(), c.getScore(),
-                version(c.getVersion()), c.getNewContactUntil(), c.getDebtorPersonType());
+                version(c.getVersion()), c.getNewContactUntil(), c.getDebtorPersonType(),
+                c.hasCreditorHold() ? new CaseUseCases.CreditorHoldView(c.getCreditorHoldSince(),
+                        br.com.gestorcobranca.shared.domain.CreditorSuspension.reasonOutsideRequest(
+                                c.getCreditorHoldReason()), c.getCreditorHoldRequestId()) : null);
     }
 
     /**

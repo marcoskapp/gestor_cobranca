@@ -37,4 +37,5 @@ public interface CreditorRequestRepository {
     Optional<UUID> findContextIdById(UUID id);
 
     List<CreditorRequest> findByIdIn(Collection<UUID> ids);
+
 }

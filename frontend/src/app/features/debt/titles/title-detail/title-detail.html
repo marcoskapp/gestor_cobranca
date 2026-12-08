@@ -91,10 +91,20 @@
         @if (t.cancellationReasonCode) {
           <span class="app-muted"> — {{ cancellationReasons[t.cancellationReasonCode] }}</span>
         }
-        @if (t.statusReason) {
+        @if (t.statusReason && t.suspensionOrigin !== 'CREDITOR_PORTAL') {
           <span class="app-muted"> — {{ t.statusReason }}</span>
         }
       </dd>
+      @if (t.status === 'SUSPENDED' && t.suspensionOrigin === 'CREDITOR_PORTAL') {
+        <dt>Origem da suspensão</dt>
+        <dd>
+          A pedido do credor, pelo portal{{ t.creditorSuspendedAt ? ' em ' + (t.creditorSuspendedAt | appDate) : '' }}
+          @if (t.creditorSuspensionRequestId) {
+            <span class="app-subline">Motivo do credor: {{ creditorReasonLabel(t.creditorSuspensionReason) }}</span>
+            <span class="d-block mt-1"><app-creditor-request-link [requestId]="t.creditorSuspensionRequestId" /></span>
+          }
+        </dd>
+      }
       @if (t.status === 'SUSPENDED' && t.reportedCancellationReasonCode) {
         <dt>Motivo do credor</dt>
         <dd>{{ cancellationReasons[t.reportedCancellationReasonCode] }}</dd>

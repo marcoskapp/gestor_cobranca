@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.debt.application.service;
 
+import br.com.gestorcobranca.shared.domain.CreditorSuspension;
 import br.com.gestorcobranca.debt.application.port.in.CollateralUseCases.AppraisalView;
 import br.com.gestorcobranca.debt.application.port.in.CollateralUseCases.AssetView;
 import br.com.gestorcobranca.debt.application.port.in.CollateralUseCases.CollateralView;
@@ -74,7 +75,10 @@ final class DebtViews {
                 t.isDisputeBlocked(), t.getDisputeId(), t.getLastPaymentAt(), t.daysOverdue(today), t.getImportBatchId(),
                 t.getVersion() == null ? 0L : t.getVersion(), t.getUpdatedAt(), t.getCreditorPaidTotal().amount(),
                 t.getCancellationReasonCode() == null ? null : t.getCancellationReasonCode().name(),
-                t.reportedCancellationReason().map(Enum::name).orElse(null));
+                t.reportedCancellationReason().map(Enum::name).orElse(null),
+                t.getSuspensionOrigin() == null ? null : t.getSuspensionOrigin().name(),
+                t.getCreditorSuspensionRequestId(), t.getCreditorSuspendedAt(),
+                CreditorSuspension.reasonOutsideRequest(t.getCreditorSuspensionReason()));
     }
 
     static ContractView contract(OriginContract c) {

@@ -15,16 +15,18 @@ import java.util.Set;
  *   <li>{@code CONFORMITY}: caso sem contato por restrição de contato (inclusive falecimento), insolvência da empresa,
  *       estorno em conferência ou dados do devedor eliminados — "Cobrança suspensa por conformidade", sem motivo
  *       (LGPD art. 11, decisão 7);</li>
+ *   <li>{@code CREDITOR_REQUEST}: o credor suspendeu a cobrança do caso pelo portal (marca própria do caso, Portal 3) —
+ *       "Suspenso a seu pedido";</li>
  *   <li>{@code DISPUTED}: contestação aberta que bloqueia a cobrança;</li>
- *   <li>{@code AGENCY}: caso suspenso (a origem da suspensão do caso fica para o Portal 3; até lá, nunca se afirma que o
- *       credor pediu);</li>
+ *   <li>{@code AGENCY}: caso suspenso pela assessoria (a retenção {@code SUSPENDED}; nunca se afirma que o credor
+ *       pediu);</li>
  *   <li>{@code NO_ACTIVE_COLLECTION}: sem caso ativo (título recém-carregado, antes da abertura do caso, ou caso
  *       encerrado) ou caso sem cobrança por carteira inativa/fora da vigência ou sem título em aberto — nunca se afirma
  *       uma cobrança que não está acontecendo (decisão 1922);</li>
  *   <li>{@code NONE}: em cobrança.</li>
  * </ol>
  * O marcador de vulnerabilidade <b>não</b> muda a retenção: ele só muda a fila (o devedor vulnerável em cobrança aparece
- * "Em cobrança"). {@code CREDITOR_REQUEST} fica reservado à suspensão do caso pedida pelo credor (Portal 3).
+ * "Em cobrança").
  */
 public final class CreditorCaseHold {
 
@@ -53,6 +55,9 @@ public final class CreditorCaseHold {
         }
         if (!c.isEligible() && reasons.stream().anyMatch(CONFORMITY::contains)) {
             return Hold.CONFORMITY;
+        }
+        if (c.hasCreditorHold()) {
+            return Hold.CREDITOR_REQUEST;
         }
         if (c.getStatus() == CaseStatus.DISPUTED || reasons.contains(EligibilityReason.DISPUTE_OPEN)) {
             return Hold.DISPUTED;

@@ -10,8 +10,12 @@ locals {
   # fontes da consulta de títulos (creditor_portal.title_sources.unavailable{source}) e as leituras que as usam
   creditor_title_sources    = ["agreements", "cases", "payments", "movements", "disputes"]
   creditor_title_source_ops = ["title_search", "title_detail"]
-  # tetos diários das mensagens do credor (creditor_requests.daily_limit.rejected, tag limit; decisão 1887)
-  creditor_daily_limits = ["dispute_messages", "dispute_documents", "conversation_documents", "creditor_messages", "creditor_bytes"]
+  # tetos diários das mensagens do credor (creditor_requests.daily_limit.rejected, tag limit; decisão 1887) e, no
+  # Portal 3, os da suspensão na hora pelo portal (por pessoa e por credor; decisão 1937). Até 10 métricas por alarme.
+  creditor_daily_limits = ["dispute_messages", "dispute_documents", "conversation_documents", "creditor_messages", "creditor_bytes",
+  "title_suspensions", "case_suspensions"]
+  # suspensões na hora pelo portal (creditor_requests.immediate_actions, tag target; Portal 3)
+  creditor_immediate_targets = ["title", "case"]
 
   creditor_auth_alarms = {
     login-failure = {
@@ -145,7 +149,7 @@ resource "aws_cloudwatch_metric_alarm" "creditor_upload_rate_limited" {
 # os tetos. Uma pessoa que esbarra no teto uma vez não dispara; envio automatizado ou em laço, sim.
 resource "aws_cloudwatch_metric_alarm" "creditor_daily_limit" {
   alarm_name          = "${local.alarm_prefix}-creditor-daily-limit"
-  alarm_description   = "5 ou mais mensagens do portal do credor recusadas por teto diario em 1 hora (creditor_requests.daily_limit.rejected, somados os tetos): envio automatizado ou em laco. Ver o log de negocio creditor_request.daily_limit (atributo limit)."
+  alarm_description   = "5 ou mais envios do portal do credor recusados por teto diario em 1 hora (creditor_requests.daily_limit.rejected, somados os tetos das mensagens e das suspensoes na hora): envio automatizado ou em laco. Ver o log de negocio creditor_request.daily_limit (atributo limit)."
   comparison_operator = "GreaterThanOrEqualToThreshold"
   threshold           = 5
   evaluation_periods  = 1
@@ -169,6 +173,44 @@ resource "aws_cloudwatch_metric_alarm" "creditor_daily_limit" {
         namespace   = var.metrics_namespace
         metric_name = "creditor_requests.daily_limit.rejected.count"
         dimensions  = merge(local.app_dimensions, { limit = metric_query.value })
+        period      = 3600
+        stat        = "Sum"
+      }
+    }
+  }
+}
+
+# Suspensões na hora pelo portal do credor (Portal 3, ADR 0018; SEG-20261205-68): título e caso somados, acima do
+# volume esperado em 1 hora. Cada suspensão já exige o código do autenticador e tem teto diário por pessoa e por credor;
+# o alarme pega o volume espalhado entre pessoas e credores (sessão tomada ou uso indevido). Limiar fixo até haver
+# histórico para uma banda de anomalia (decisão 1945). Quem foi está no log de negócio
+# creditor_request.immediate_action_applied e na auditoria (debt_title.suspended, collection_case.creditor_hold_placed).
+resource "aws_cloudwatch_metric_alarm" "creditor_immediate_suspensions" {
+  alarm_name          = "${local.alarm_prefix}-creditor-immediate-suspensions"
+  alarm_description   = "Suspensoes na hora pelo portal do credor acima do esperado em 1 hora (creditor_requests.immediate_actions, titulo e caso somados). Ver o log de negocio creditor_request.immediate_action_applied e a central Pedidos dos credores."
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = var.creditor_immediate_suspensions_threshold
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+
+  metric_query {
+    id          = "immediate"
+    expression  = join(" + ", [for t in local.creditor_immediate_targets : "FILL(imm_${t}, 0)"])
+    label       = "Suspensoes na hora pelo portal do credor (titulo + caso)"
+    return_data = true
+  }
+
+  dynamic "metric_query" {
+    for_each = toset(local.creditor_immediate_targets)
+    content {
+      id = "imm_${metric_query.value}"
+      metric {
+        namespace   = var.metrics_namespace
+        metric_name = "creditor_requests.immediate_actions.count"
+        dimensions  = merge(local.app_dimensions, { target = metric_query.value })
         period      = 3600
         stat        = "Sum"
       }

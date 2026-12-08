@@ -20,7 +20,17 @@ export type EligibilityReason =
   | 'DEBTOR_ANONYMIZED'
   | 'DEBTOR_INSOLVENCY'
   | 'CONTACT_RESTRICTED'
-  | 'PAYMENT_REVERSAL_HOLD';
+  | 'PAYMENT_REVERSAL_HOLD'
+  | 'CREDITOR_SUSPENDED';
+
+/** Suspensão do caso pedida pela pessoa do credor no portal (Portal 3): marca própria do caso. */
+export interface CreditorHoldView {
+  since: string;
+  /** Motivo codificado escolhido pelo credor. */
+  reason: string;
+  /** Pedido de origem na central "Pedidos dos credores". */
+  requestId: string;
+}
 
 /** `CaseUseCases.CaseView` */
 export interface CaseView {
@@ -57,6 +67,8 @@ export interface CaseView {
   effectiveContactCount: number;
   score: number | null;
   version: number;
+  /** Suspensão pedida pela pessoa do credor no portal; nula sem a marca. */
+  creditorHold?: CreditorHoldView | null;
 }
 
 export interface CaseFilter {

@@ -290,8 +290,9 @@ export class TitlesApi {
     return this.http.post<TitleView>(`${this.base}/${id}/suspend`, { reason });
   }
 
-  reactivate(id: string): Observable<TitleView> {
-    return this.http.post<TitleView>(`${this.base}/${id}/reactivate`, null);
+  /** Com `releaseReason` (lista fechada) quando o credor suspendeu pelo portal: o credor vê a retomada no pedido. */
+  reactivate(id: string, releaseReason: string | null = null): Observable<TitleView> {
+    return this.http.post<TitleView>(`${this.base}/${id}/reactivate`, releaseReason ? { releaseReason } : null);
   }
 
   cancel(id: string, reason: string, reasonCode: CancellationReason | null = null): Observable<TitleView> {

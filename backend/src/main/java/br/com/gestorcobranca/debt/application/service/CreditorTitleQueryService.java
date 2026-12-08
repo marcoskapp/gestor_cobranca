@@ -205,7 +205,7 @@ class CreditorTitleQueryService implements CreditorTitleQueries {
                 t.getStatus().name(),
                 t.getStatus() == TitleStatus.CANCELLED && t.getCancellationReasonCode() != null
                         ? t.getCancellationReasonCode().name() : null,
-                suspension(t), t.isDisputeBlocked());
+                suspension(t), t.isDisputeBlocked(), t.getCreditorSuspensionRequestId());
     }
 
     /**

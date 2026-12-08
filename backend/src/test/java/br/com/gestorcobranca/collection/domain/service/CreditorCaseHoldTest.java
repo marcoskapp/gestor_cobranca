@@ -76,4 +76,20 @@ class CreditorCaseHoldTest {
         suspended.enterHold(CaseStatus.SUSPENDED, "suspensão");
         assertThat(CreditorCaseHold.of(suspended)).isEqualTo(Hold.AGENCY);
     }
+
+    @Test
+    void suspensaoPeloCredorVemDepoisDoJuridicoEDaConformidadeEAntesDaContestacao() {
+        CollectionCase held = newCase(EligibilityReason.CREDITOR_SUSPENDED, EligibilityReason.DISPUTE_OPEN);
+        held.placeCreditorHold(UUID.randomUUID(), br.com.gestorcobranca.shared.domain.CreditorSuspension.Reason.OTHER,
+                UUID.randomUUID(), T0);
+        assertThat(CreditorCaseHold.of(held)).isEqualTo(Hold.CREDITOR_REQUEST);
+        held.enterHold(CaseStatus.SUSPENDED, "suspensão da assessoria");
+        assertThat(CreditorCaseHold.of(held)).isEqualTo(Hold.CREDITOR_REQUEST);
+        held.enterHold(CaseStatus.LEGAL, "jurídico");
+        assertThat(CreditorCaseHold.of(held)).isEqualTo(Hold.LEGAL);
+        CollectionCase conformity = newCase(EligibilityReason.CONTACT_RESTRICTED, EligibilityReason.CREDITOR_SUSPENDED);
+        conformity.placeCreditorHold(UUID.randomUUID(),
+                br.com.gestorcobranca.shared.domain.CreditorSuspension.Reason.OTHER, UUID.randomUUID(), T0);
+        assertThat(CreditorCaseHold.of(conformity)).isEqualTo(Hold.CONFORMITY);
+    }
 }

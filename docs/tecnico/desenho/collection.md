@@ -695,6 +695,7 @@ ator (RLS + filtro por credor), em consultas indexadas (`JdbcMyDayStore`).
 | `PromiseStatusChanged` (**novo**) | promessa registrada/cumprida/quebrada/cancelada/reaberta | `operatorId`, `amount`, `paidAmount`, `dueDate`, `breaksAfter`, `previousStatus`, `status` |
 | `DisputeStatusChanged` | contestação aberta, em análise, resolvida, retirada | `titleIds`, `status`, `blocksCollection` |
 | `DisputeCreditorRequested` (**novo**, 07/12/2026) | pedido formal enviado ao credor (fase C2) | `disputeId`, `creditorId`, `requestId`, `sequenceNumber` — sem texto |
+| `CaseCreditorHoldChanged` (**novo**, 07/12/2026; decisão 1957) | marca do credor posta (portal) ou retirada (assessoria), mesmo sem mudança de status ou elegibilidade | `debtorId`, `creditorId`, `portfolioId`, `held`, `requestId` (pedido posto ou retomado) — sem dado pessoal |
 
 **Score de propensão** (24/10/2026): consome `CaseScoreChanged` do `scoring` (`collection.case-score`): grava `score` e
 `score_calculated_at` (`V0602`; cálculo mais antigo que o aplicado é ignorado) e reavalia só a fila (critério de faixa de
@@ -823,8 +824,43 @@ pagamento ao credor não cumpre nem quebra promessa por si (a cobrança fica par
 (`CreditorCaseHold`: `LEGAL`, `CONFORMITY` — restrição de contato, insolvência, estorno em conferência ou titular
 anonimizado, sem o motivo —, `DISPUTED`, `AGENCY`, `NO_ACTIVE_COLLECTION` — sem caso, caso encerrado ou fora da
 cobrança por carteira inoperante ou sem título em aberto, sem o motivo (decisão 1922) —, `NONE`; `CREDITOR_REQUEST`
-reservado ao Portal 3) e o dia do último
+— marca do credor no caso, Portal 3, abaixo) e o dia do último
 contato efetivo; o marcador de vulnerabilidade não muda a retenção (decisão 1917). `disputesOf(título)` devolve as
 contestações do título no credor (abertura, em análise ou encerrada) e o `disputeId` só quando houve pedido ao credor
 (regra 1423). Repositório: `DisputeRepository#findByTitleId`. A ficha da contestação no portal passa a levar o
 `titleId` de cada título (link para a ficha do título; decisão 1912).
+
+## Portal do credor: suspensão do caso pelo credor (Portal 3, `V0618`, 07/12/2026; ADR 0018)
+
+* **Marca própria do credor no caso** (decisão 1934), não a retenção `SUSPENDED` nem a restrição `CREDITOR_REQUEST`:
+  `collection_case.creditor_hold_since`, `creditor_hold_by` (pessoa do credor), `creditor_hold_reason` (lista fechada:
+  `DIRECT_NEGOTIATION`, `PAYMENT_UNDER_REVIEW`, `DEBT_UNDER_REVIEW`, `DEBTOR_SITUATION`, `COMMERCIAL_DECISION`,
+  `OTHER`) e `creditor_hold_request_id` — todos nulos ou todos preenchidos; a última retomada fica em
+  `creditor_hold_released_at` + `creditor_hold_release_reason` + `creditor_hold_released_request_id` (trio; o pedido
+  retomado, decisão 1958). A marca sobrevive à entrada e à saída do
+  jurídico, à contestação e à retenção da assessoria (`CollectionCaseTest`); caso encerrado a leva; caso novo nasce
+  sem.
+* **Elegibilidade**: `EligibilityReason.CREDITOR_SUSPENDED` (`EligibilityPolicy.Input.creditorHold`) — o caso sai da
+  fila e da régua (`campaign.PauseRules` pausa como `CASE_SUSPENDED`). A mensagem já enfileirada no communication e o
+  contato manual não reavaliam a marca (como a retenção `SUSPENDED`; SEG-20261207-63, decisão 1947).
+* **Retenção vista pelo credor** (`CreditorCaseHold.of`): a marca vira `CREDITOR_REQUEST` depois de `LEGAL` e
+  `CONFORMITY` e antes de `DISPUTED`/`AGENCY` (`CreditorCaseHoldTest`).
+* **Comando do credor** (`collection :: creditor` `CreditorCaseCommands`, `CreditorCaseCommandService`, transação
+  obrigatória do portal): `requireCanHold(titleId)` sem efeito e `placeCreditorHold(titleId, reasonCode, requestId,
+  proof)` — `CREDITOR_TITLE_SUSPEND`, título do próprio credor (senão 404), trava do devedor, caso ativo do devedor na
+  carteira do título (senão 409 `case.no_active_collection`), consome o comprovante `CASE_SUSPEND`
+  (`subjectRef = "case-of-title:" + titleId`: o credor nunca recebe o id do caso), reavalia a elegibilidade e audita
+  `collection_case.creditor_hold_placed` (origem, motivo, `creditorRequestId`, `titleId`, sessão e instante do MFA).
+  Já marcado → 409 `case.already_creditor_suspended`. A trava do devedor espera no máximo 3 s → 429 `case.busy`
+  (`DebtorCaseLock.lockShortWait`, decisão 1959). Pôr ou tirar a marca publica `CaseCreditorHoldChanged` (só ids e
+  `held`; decisão 1957) — o `CaseStatusChanged` não é mais forçado.
+* **Retomada pela assessoria** (decisão 1935): `CaseUseCases.releaseCreditorHold(caseId, reason)`,
+  `POST /api/v1/collection/cases/{id}/creditor-hold/release` (`CASE_MANAGE`; motivo `CREDITOR_ASKED`,
+  `SITUATION_RESOLVED` ou `SUSPENDED_BY_MISTAKE`; `CREDITOR_SYSTEM` → 422, SEG-20261207-67), auditoria `collection_case.creditor_hold_released`; o
+  `creditorrequest` avisa o credor no pedido de origem. Sem marca → 409 `case.not_creditor_suspended`.
+* **Leitura para os pedidos** (`collection :: requests` `CaseRequestContexts`, só do `creditorrequest`):
+  `forCreditorByTitle`, `forAgencyRead`, `forSystem` e `activeAssignedToCurrentUser` (casos ativos atribuídos ao
+  usuário, no escopo de credores dele; decisão 1960).
+* **Telas**: `CaseView.creditorHold` (desde, motivo, pedido); aviso "Suspenso a pedido do credor" na ficha do caso com
+  o link para o pedido; "Retomar cobrança suspensa pelo credor" na consulta e na estação (`CASE_MANAGE`), com o
+  diálogo de motivo.

@@ -100,6 +100,16 @@ class CollectionCaseController {
         return cases.resume(id, request.reason());
     }
 
+    /** Retomada da cobrança suspensa a pedido do credor no portal (Portal 3), com o motivo codificado. */
+    @PostMapping("/cases/{id}/creditor-hold/release")
+    @PreAuthorize("hasAuthority('CASE_MANAGE')")
+    CaseView releaseCreditorHold(@PathVariable UUID id, @Valid @RequestBody ReleaseRequest request) {
+        return cases.releaseCreditorHold(id, request.releaseReason());
+    }
+
+    record ReleaseRequest(@NotBlank @Size(max = 30) String releaseReason) {
+    }
+
     @PostMapping("/cases/{id}/legal")
     @PreAuthorize("hasAuthority('CASE_MANAGE')")
     CaseView sendToLegal(@PathVariable UUID id, @Valid @RequestBody ReasonRequest request) {

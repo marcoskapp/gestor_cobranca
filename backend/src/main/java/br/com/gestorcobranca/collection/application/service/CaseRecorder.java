@@ -17,6 +17,7 @@ import br.com.gestorcobranca.shared.domain.Money;
 import br.com.gestorcobranca.shared.domain.Ids;
 import br.com.gestorcobranca.shared.events.collection.CaseAssignmentChanged;
 import br.com.gestorcobranca.shared.events.collection.CaseBalanceChanged;
+import br.com.gestorcobranca.shared.events.collection.CaseCreditorHoldChanged;
 import br.com.gestorcobranca.shared.events.collection.CaseStatusChanged;
 import br.com.gestorcobranca.shared.logging.business.BusinessEvent;
 import br.com.gestorcobranca.shared.logging.business.BusinessEventLogger;
@@ -276,6 +277,26 @@ class CaseRecorder {
                 c.getDebtorId(), c.getCreditorId(), c.getPortfolioId(), before.userId(), c.getAssigneeUserId(),
                 c.getAssigneeTeamId(), c.assignableBalance().amount()));
         return true;
+    }
+
+    /**
+     * Marca da suspensão pedida pelo credor posta ou retirada (Portal 3): grava como {@link #commit} (que publica o
+     * {@link CaseStatusChanged} só se o status ou o "elegível" mudou, decisão 35), audita a ação e publica sempre o
+     * {@link CaseCreditorHoldChanged} (decisão 1957) — a régua e o aviso ao credor no pedido de origem reagem a ele,
+     * também quando o caso já estava inelegível por outro motivo.
+     *
+     * @param held      marca posta (true) ou retirada (false)
+     * @param requestId pedido de origem da marca posta ou retirada
+     */
+    CollectionCase commitCreditorHold(CollectionCase c, Snapshot before, String auditAction, String reason,
+                                      boolean held, UUID requestId, java.util.function.Consumer<AuditEntry> details) {
+        CollectionCase saved = commit(c, before, AssignmentMode.ROUTING, reason, "creditor_hold");
+        AuditEntry audit = AuditEntry.of(auditAction, "collection_case", saved.getId()).creditor(saved.getCreditorId());
+        details.accept(audit);
+        auditTrail.record(audit);
+        events.publishEvent(new CaseCreditorHoldChanged(Ids.newId(), currentActor.tenantId(), Instant.now(clock),
+                saved.getId(), saved.getDebtorId(), saved.getCreditorId(), saved.getPortfolioId(), held, requestId));
+        return saved;
     }
 
     private void publishStatus(CollectionCase c, CaseStatus previous, Instant now) {

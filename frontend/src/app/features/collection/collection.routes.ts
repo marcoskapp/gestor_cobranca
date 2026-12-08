@@ -115,11 +115,10 @@ export const COLLECTION_ROUTES: Routes = [
     loadComponent: () => import('./disputes/dispute-config').then((m) => m.DisputeConfigPage),
   },
   {
+    // endereço antigo da fila da fase C2: a central "Pedidos dos credores", no filtro das mensagens nas contestações
     path: 'mensagens-dos-credores',
-    title: 'Mensagens dos credores',
-    canActivate: [permissionGuard],
-    data: { permissions: COLLECTION_PERMISSIONS.creditorRequests },
-    loadComponent: () => import('../creditor-requests/creditor-requests-page').then((m) => m.CreditorRequestsPage),
+    redirectTo: ({ queryParams }) => inject(Router).createUrlTree(['/pedidos-dos-credores'],
+      { queryParams: { ...queryParams, tema: 'DISPUTE_MESSAGE' } }),
   },
   {
     path: 'contestacoes/:id',

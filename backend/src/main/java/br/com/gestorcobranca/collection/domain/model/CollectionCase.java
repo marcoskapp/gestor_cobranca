@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.collection.domain.model;
 
+import br.com.gestorcobranca.shared.domain.CreditorSuspension;
 import br.com.gestorcobranca.shared.domain.Guard;
 import br.com.gestorcobranca.shared.domain.Money;
 import br.com.gestorcobranca.shared.domain.TenantScopedEntity;
@@ -160,6 +161,38 @@ public class CollectionCase extends TenantScopedEntity {
     @Column(name = "debtor_person_type", length = 20)
     private String debtorPersonType;
 
+    /**
+     * Marca de suspensão pedida pela pessoa do credor no portal (Portal 3, V0618; decisão 1934): própria do caso, não a
+     * retenção {@code SUSPENDED} (que se perderia no jurídico ou na retenção da assessoria). Com ela, o caso fica
+     * inelegível ({@code CREDITOR_SUSPENDED}). Caso encerrado leva a marca; caso novo nasce sem.
+     */
+    @Column(name = "creditor_hold_since")
+    private Instant creditorHoldSince;
+
+    @Column(name = "creditor_hold_by")
+    private UUID creditorHoldBy;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "creditor_hold_reason", length = 30)
+    private CreditorSuspension.Reason creditorHoldReason;
+
+    @Column(name = "creditor_hold_request_id")
+    private UUID creditorHoldRequestId;
+
+    /**
+     * Última retomada da marca pela assessoria (quando, o motivo codificado e o pedido de origem retomado), para o aviso
+     * ao credor exatamente nesse pedido (decisão 1958).
+     */
+    @Column(name = "creditor_hold_released_at")
+    private Instant creditorHoldReleasedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "creditor_hold_release_reason", length = 30)
+    private CreditorSuspension.ReleaseReason creditorHoldReleaseReason;
+
+    @Column(name = "creditor_hold_released_request_id")
+    private UUID creditorHoldReleasedRequestId;
+
     protected CollectionCase() {
     }
 
@@ -295,6 +328,71 @@ public class CollectionCase extends TenantScopedEntity {
         this.eligibilityReasons = EligibilityReason.CASE_CLOSED.name();
         this.contactableChannels = null;
         this.eligibilityEvaluatedAt = now;
+    }
+
+    // ------------------------------------------------------------------ suspensão pedida pelo credor (Portal 3)
+
+    /**
+     * Marca a suspensão pedida pela pessoa do credor: o status (e a retenção da assessoria, do jurídico ou da
+     * contestação) não muda; a elegibilidade reavaliada fica com {@code CREDITOR_SUSPENDED}.
+     */
+    public void placeCreditorHold(UUID creditorUserId, CreditorSuspension.Reason reason, UUID requestId, Instant now) {
+        requireActive();
+        Guard.require(creditorUserId != null && reason != null && requestId != null && now != null,
+                "case.creditor_hold_invalid", "Suspensão pelo credor sem pessoa, motivo ou pedido");
+        Guard.requireState(creditorHoldSince == null, "case.already_creditor_suspended",
+                "A cobrança deste caso já está suspensa a pedido do credor");
+        creditorHoldSince = now;
+        creditorHoldBy = creditorUserId;
+        creditorHoldReason = reason;
+        creditorHoldRequestId = requestId;
+        // a última retomada (pedido, quando, motivo) fica: a reação assíncrona do creditorrequest pode ainda não ter
+        // avisado o credor no pedido retomado (decisão 1958)
+    }
+
+    /** Retomada pela assessoria, com o motivo codificado (o credor é avisado no pedido de origem). */
+    public void releaseCreditorHold(CreditorSuspension.ReleaseReason reason, Instant now) {
+        requireActive();
+        Guard.require(reason != null && now != null, "case.creditor_release_reason_required",
+                "Informe o motivo da retomada (o credor é avisado)");
+        Guard.requireState(creditorHoldSince != null, "case.not_creditor_suspended",
+                "O caso não está suspenso a pedido do credor");
+        creditorHoldReleasedRequestId = creditorHoldRequestId;
+        creditorHoldSince = null;
+        creditorHoldBy = null;
+        creditorHoldReason = null;
+        creditorHoldRequestId = null;
+        creditorHoldReleasedAt = now;
+        creditorHoldReleaseReason = reason;
+    }
+
+    public boolean hasCreditorHold() {
+        return creditorHoldSince != null;
+    }
+
+    public Instant getCreditorHoldSince() {
+        return creditorHoldSince;
+    }
+
+    public CreditorSuspension.Reason getCreditorHoldReason() {
+        return creditorHoldReason;
+    }
+
+    public UUID getCreditorHoldRequestId() {
+        return creditorHoldRequestId;
+    }
+
+    public Instant getCreditorHoldReleasedAt() {
+        return creditorHoldReleasedAt;
+    }
+
+    public CreditorSuspension.ReleaseReason getCreditorHoldReleaseReason() {
+        return creditorHoldReleaseReason;
+    }
+
+    /** Pedido de origem da última marca retomada pela assessoria (nulo sem retomada). */
+    public UUID getCreditorHoldReleasedRequestId() {
+        return creditorHoldReleasedRequestId;
     }
 
     // ------------------------------------------------------------------ fila e dono do atendimento

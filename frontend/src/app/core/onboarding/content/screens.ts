@@ -317,7 +317,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'debt.title-detail',
-    version: 11,
+    version: 12,
     path: '/titulos/:id',
     tourId: 'debt.title-detail',
     changes: [
@@ -346,11 +346,12 @@ export const SCREENS: readonly ScreenGuide[] = [
       { version: 9, items: ['Aviso "Estorno em conferência" no título com pagamento ao credor estornado, com "Ver pagamento" para quem vê pagamentos: não cobre este valor até a liberação.'] },
       { version: 10, items: ['Cancelar título pede o motivo padronizado (devolução do produto, pago ao credor, erro de cadastro, acordo com o credor, contestação procedente ou outro) além do detalhe; o motivo aparece ao lado da situação.'] },
       { version: 11, items: ['Título suspenso porque o credor informou o cancelamento na carga mostra o "Motivo do credor", quando informado; ao cancelar, esse motivo já vem sugerido.'] },
+      { version: 12, items: ['Título suspenso pelo credor no portal: "Origem da suspensão" com a data, o motivo do credor e "Ver o pedido" (para quem trata pedidos dos credores). Ao reativar, a confirmação mostra desde quando está suspenso e o motivo.'] },
     ],
   },
   {
     key: 'collection.queue',
-    version: 21,
+    version: 23,
     path: '/cobranca/fila',
     tourId: 'collection.station',
     changes: [
@@ -393,11 +394,12 @@ export const SCREENS: readonly ScreenGuide[] = [
       { version: 20, items: ['O aviso de pagamento em aprovação diz por onde ele foi informado: pela integração do credor, pelo credor no portal ou por um usuário.'] },
       { version: 21, items: ['Aviso "Cobrança em conferência" no caso quando um pagamento ao credor foi estornado: não cobre este valor até a liberação; os títulos retidos têm o selo "Estorno em conferência".'] },
       { version: 22, items: ['Abrir contestação: no motivo "Problema com produto ou serviço", informe o que o devedor pede (devolver, trocar, consertar ou abatimento), a nota fiscal, quando recebeu e o valor afetado; esses dados vão no pedido ao credor.'] },
+      { version: 23, items: ['Cobrança suspensa pelo credor: "Ver o pedido" aparece só para quem abre o pedido, e a confirmação de "Retomar cobrança suspensa pelo credor" mostra desde quando está suspensa, o motivo do credor e o que volta a correr.'] },
     ],
   },
   {
     key: 'collection.case',
-    version: 20,
+    version: 21,
     path: '/cobranca/casos/:id',
     tourId: 'collection.station',
     changes: [
@@ -442,6 +444,7 @@ export const SCREENS: readonly ScreenGuide[] = [
       { version: 18, items: ['O aviso de pagamento em aprovação diz por onde ele foi informado: pela integração do credor, pelo credor no portal ou por um usuário.'] },
       { version: 19, items: ['Aviso "Cobrança em conferência" no caso quando um pagamento ao credor foi estornado: não cobre até o financeiro liberar; os títulos retidos têm o selo "Estorno em conferência".'] },
       { version: 20, items: ['Abrir contestação: no motivo "Problema com produto ou serviço", informe o que o devedor pede (devolver, trocar, consertar ou abatimento), a nota fiscal, quando recebeu e o valor afetado; esses dados vão no pedido ao credor.'] },
+      { version: 21, items: ['Cobrança suspensa pelo credor: "Ver o pedido" aparece só para quem abre o pedido, e a confirmação de "Retomar cobrança suspensa pelo credor" mostra desde quando está suspensa, o motivo do credor e o que volta a correr.'] },
     ],
   },
   {
@@ -596,7 +599,38 @@ export const SCREENS: readonly ScreenGuide[] = [
       },
     ],
   },
-  { key: 'collection.creditor-requests', version: 1, path: '/cobranca/mensagens-dos-credores' },
+  {
+    key: 'collection.creditor-requests',
+    version: 2,
+    path: '/pedidos-dos-credores',
+    tourId: 'collection.creditor-requests',
+    changes: [
+      {
+        version: 2,
+        items: [
+          '"Mensagens dos credores" virou "Pedidos dos credores": além das mensagens nas contestações, as instruções que os credores enviam pelo portal (suspender ou retomar cobrança, informação, situação do devedor e outros assuntos).',
+          'Cada pessoa vê os assuntos que trata: a suspensão e a informação no título vão ao responsável do caso e à gestão de casos; a situação do devedor, só ao Compliance.',
+          'O endereço antigo continua funcionando e abre as mensagens nas contestações.',
+        ],
+      },
+    ],
+  },
+  {
+    key: 'collection.creditor-request',
+    version: 2,
+    path: '/pedidos-dos-credores/:id',
+    tourId: 'collection.creditor-request',
+    changes: [
+      {
+        version: 2,
+        items: [
+          'Concluir e recusar pedem confirmação, com o pedido, o credor e o que vai ao credor; o resultado das ações aparece em notificação.',
+          'Reclassificado para um assunto de outra área, o pedido sai da sua vista e a tela volta à central com o aviso.',
+          'O aviso de cobrança suspensa diz onde retomar: "Reativar" na ficha do título ou "Retomar cobrança suspensa pelo credor" no caso.',
+        ],
+      },
+    ],
+  },
   {
     key: 'negotiation.simulator',
     version: 4,
@@ -1427,16 +1461,60 @@ export const SCREENS: readonly ScreenGuide[] = [
     ],
   },
   { key: 'creditor.titles', version: 1, path: '/credor/:slug/titulos', tourId: 'creditor.titles' },
-  { key: 'creditor.title', version: 1, path: '/credor/:slug/titulos/:titleId', tourId: 'creditor.title' },
+  {
+    key: 'creditor.title',
+    version: 3,
+    path: '/credor/:slug/titulos/:titleId',
+    tourId: 'creditor.title',
+    changes: [
+      {
+        version: 2,
+        items: [
+          '"Suspender cobrança" (perfil Gestão de recuperação): suspende na hora o título ou toda a cobrança do devedor nesta carteira, com o motivo e o código do autenticador. A assessoria é avisada.',
+          '"Enviar instrução": escreve à assessoria sobre este título ou este devedor, já com o local preenchido.',
+        ],
+      },
+      {
+        version: 3,
+        items: [
+          'Depois de suspender, o aviso leva ao pedido da suspensão; no título suspenso por você, "Ver o pedido da suspensão" e "Pedir a retomada".',
+          'Título já suspenso pela assessoria: só a suspensão do devedor fica disponível. Com o motivo "Situação do devedor", os detalhes vão numa instrução própria, que só a equipe de conformidade lê.',
+        ],
+      },
+    ],
+  },
   { key: 'creditor.payments', version: 1, path: '/credor/:slug/pagamentos' },
   {
-    key: 'creditor.activity',
+    key: 'creditor.request-new',
     version: 2,
+    path: '/credor/:slug/pedidos/novo',
+    changes: [{ version: 2, items: ['"Vale para" mostra só os locais permitidos para o assunto; se as carteiras não carregarem, "Tentar novamente".'] }],
+  },
+  {
+    key: 'creditor.request',
+    version: 2,
+    path: '/credor/:slug/pedidos/:requestId',
+    changes: [{ version: 2, items: ['Logo depois do envio, a ficha confirma que a instrução chegou; voltar leva à lista na mesma aba e página.'] }],
+  },
+  {
+    key: 'creditor.requests',
+    version: 2,
+    path: '/credor/:slug/pedidos',
+    tourId: 'creditor.requests',
+    changes: [{ version: 2, items: ['"Meus pedidos" no menu mostra quantos pedidos aguardam o credor; sem aba escolhida, a lista abre em "Aguardando você" quando há algum.'] }],
+  },
+  {
+    key: 'creditor.activity',
+    version: 3,
     path: '/credor/:slug/atividade',
     changes: [
       {
         version: 2,
         items: ['Na aba "Do seu time", cada consulta do nome de um devedor aparece como "Consultou o nome do devedor", com o link para o título.'],
+      },
+      {
+        version: 3,
+        items: ['Instruções enviadas, mensagens nos pedidos e suspensões feitas pelo portal aparecem na atividade, com o link para o pedido ou o título.'],
       },
     ],
   },

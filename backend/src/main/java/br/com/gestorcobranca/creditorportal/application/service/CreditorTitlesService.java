@@ -174,9 +174,14 @@ class CreditorTitlesService implements CreditorTitlesUseCases {
                 : Map.of(t.id(), new AgreementProgress(active.status(), active.installmentCount(), active.paidCount(),
                 active.overdueCount()));
         CaseStanding own = standing == null ? null : standing.get(t.id());
+        Situation situation = situation(t, standing, progress);
+        // o pedido de origem da suspensão pedida no portal: a do título ou, sem ela, a marca do caso
+        UUID suspensionRequestId = !TitleSituationRule.Code.SUSPENDED_BY_YOU.name().equals(situation.code()) ? null
+                : t.suspensionRequestId() != null ? t.suspensionRequestId()
+                : own == null ? null : own.creditorHoldRequestId();
         return new TitleDetail(t.id(), t.displayReference(), t.masked(), t.contractReference(), t.installmentNumber(),
                 t.documentMasked(), t.dueDate(), t.principal(), t.openBalance(), portfolio(t),
-                situation(t, standing, progress), own == null ? null : own.lastContactOn(),
+                situation, own == null ? null : own.lastContactOn(),
                 reported != null && reported.stream().anyMatch(r -> "IN_REVIEW".equals(r.status())),
                 history == null ? List.of() : history.stream().map(CreditorTitlesService::agreement).toList(),
                 moves == null ? List.of() : moves.stream().map(m -> new Movement(m.movementId(), m.kind(),
@@ -189,7 +194,7 @@ class CreditorTitlesService implements CreditorTitlesUseCases {
                 report.map(m -> new PaymentReport(m.number(), m.installmentNumber(), m.dueDate(), m.openBalance(),
                         m.underAgreement())).orElse(null),
                 currentActor.get().has(Permission.CREDITOR_DEBTOR_NAME_VIEW) && !t.masked(),
-                List.copyOf(new LinkedHashSet<>(unavailable)));
+                List.copyOf(new LinkedHashSet<>(unavailable)), "SUSPENDED".equals(t.status()), suspensionRequestId);
     }
 
     /**

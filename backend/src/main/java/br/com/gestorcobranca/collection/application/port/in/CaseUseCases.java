@@ -73,6 +73,14 @@ public interface CaseUseCases {
     /** Retoma um caso suspenso (volta ao estágio anterior, ou a DISPUTED se houver contestação bloqueante). */
     CaseView resume(UUID caseId, String reason);
 
+    /**
+     * Retoma a cobrança suspensa a pedido do credor pelo portal (Portal 3, decisão 1935): {@code CASE_MANAGE}, motivo
+     * codificado obrigatório ({@code CreditorSuspension.ReleaseReason}, sem {@code CREDITOR_SYSTEM}, que é da integração);
+     * a marca sai, a elegibilidade é reavaliada, {@code CaseCreditorHoldChanged} é publicado e o credor é avisado no
+     * pedido de origem. Caso sem a marca → 409.
+     */
+    CaseView releaseCreditorHold(UUID caseId, String releaseReason);
+
     /** Encaminha ao jurídico: o caso sai da operação regular até retornar. */
     CaseView sendToLegal(UUID caseId, String reason);
 
@@ -107,7 +115,14 @@ public interface CaseUseCases {
                     UUID assigneeUserId, UUID assigneeTeamId, Instant assignedAt, Instant nextActionAt,
                     Instant lastInteractionAt, Instant lastEffectiveContactAt, int interactionCount,
                     int effectiveContactCount, Integer score, long version, Instant newContactUntil,
-                    String debtorPersonType) {
+                    String debtorPersonType, CreditorHoldView creditorHold) {
+    }
+
+    /**
+     * Suspensão pedida pela pessoa do credor no portal (Portal 3): desde quando, o motivo codificado e o pedido de origem
+     * no creditorrequest (a tela busca o protocolo por ele).
+     */
+    record CreditorHoldView(Instant since, String reason, UUID requestId) {
     }
 
     /**

@@ -21,6 +21,13 @@ import { Skeleton } from '../../../shared/components/skeleton/skeleton';
 import { StatusChip } from '../../../shared/components/status-chip/status-chip';
 import { nameMap } from '../../../shared/data/name-map';
 import { DialogService } from '../../../shared/dialog/dialog.service';
+import { AppDatePipe } from '../../../shared/pipes/date-time.pipe';
+import { creditorSuspensionDetails } from '../../creditor-requests/creditor-instructions.models';
+import {
+  CreditorReleaseDialog,
+  CreditorReleaseDialogData,
+  CreditorReleaseReason,
+} from '../../../shared/components/creditor-release-dialog/creditor-release-dialog';
 import { valueOr } from '../../../shared/data/resource-value';
 import { Option } from '../../../shared/models/lookup';
 import { DebtorNames } from '../../debt/data/debt.lookups';
@@ -110,6 +117,8 @@ export class CollectionStation {
   /** `?proximo=1`: "Próximo caso" pedido no início — a estação entrega o caso ao abrir. */
   readonly proximo = input<string>();
 
+  /** Formatador de datas do diálogo de retomada (criado no contexto de injeção). */
+  private readonly dates = new AppDatePipe();
   private readonly auth = inject(AuthService);
   private readonly casesApi = inject(CasesApi);
   private readonly workApi = inject(CaseWorkApi);
@@ -527,6 +536,23 @@ export class CollectionStation {
       .open<AssignDialog, AssignDialogData, CaseView>(AssignDialog, { data: { caseView: c, debtorName: this.current()?.debtor.name ?? '' } })
       .afterClosed()
       .subscribe((saved) => saved && this.refreshAll());
+  }
+
+  /** Suspensão pedida pelo credor no portal (Portal 3): retomada com o motivo, que o credor vê no pedido. */
+  protected releaseCreditorHold(): void {
+    const c = this.selectedCase();
+    if (!c) {
+      return;
+    }
+    this.dialog
+      .open<CreditorReleaseDialog, CreditorReleaseDialogData, CreditorReleaseReason>(CreditorReleaseDialog,
+        { data: { target: 'caso', details: [{ label: 'Credor', value: this.creditors.name(c.creditorId) },
+          ...creditorSuspensionDetails(c.creditorHold?.since, c.creditorHold?.reason, this.dates)] } })
+      .afterClosed()
+      .subscribe((reason) => reason && this.casesApi.releaseCreditorHold(c.id, reason).subscribe(() => {
+        this.notifications.success('Cobrança retomada. O credor vê a retomada no pedido.');
+        this.refreshAll();
+      }));
   }
 
   protected runLifecycle(action: CaseAction): void {

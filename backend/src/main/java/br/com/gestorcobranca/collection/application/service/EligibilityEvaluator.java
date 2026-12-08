@@ -113,7 +113,7 @@ class EligibilityEvaluator {
             Map<InteractionChannel, ChannelAvailability> channels = anonymized || held || !withContact ? Map.of()
                     : channels(c);
             return EligibilityPolicy.evaluate(new EligibilityPolicy.Input(c.getStatus(), operable, c.balance(),
-                    blockingDispute, anonymized, insolvent, channels, held));
+                    blockingDispute, anonymized, insolvent, channels, held, c.hasCreditorHold()));
         }
 
         private Map<InteractionChannel, ChannelAvailability> channels(CollectionCase c) {

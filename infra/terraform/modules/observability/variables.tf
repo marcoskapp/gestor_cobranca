@@ -132,6 +132,12 @@ variable "creditor_debtor_name_anomaly_band" {
   default     = 3
 }
 
+variable "creditor_immediate_suspensions_threshold" {
+  description = "Suspensões na hora pelo portal do credor (título e caso somados) em 1 hora que disparam o alarme (Portal 3)."
+  type        = number
+  default     = 10
+}
+
 variable "inbox_sla_breaches_threshold" {
   description = "Conversas que estouraram a meta de primeira resposta em 15 min que disparam o alarme (todas as assessorias e canais)."
   type        = number

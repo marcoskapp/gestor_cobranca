@@ -24,7 +24,9 @@ import br.com.gestorcobranca.compliance.application.port.in.ContactRestrictionUs
 import br.com.gestorcobranca.compliance.application.port.in.ContactRestrictionUseCases.RestrictionView;
 import br.com.gestorcobranca.debt.application.port.in.DebtorSheetQueries;
 import br.com.gestorcobranca.debt.application.port.in.DebtorSheetQueries.DebtorSummary;
+import br.com.gestorcobranca.shared.domain.CreditorSuspension;
 import br.com.gestorcobranca.shared.domain.Guard;
+import br.com.gestorcobranca.shared.security.Permission;
 import br.com.gestorcobranca.shared.paging.PageQuery;
 import br.com.gestorcobranca.shared.paging.PageResponse;
 import br.com.gestorcobranca.shared.paging.SortableFields;
@@ -246,6 +248,22 @@ class CaseService implements CaseUseCases {
             Guard.requireState(c.getStatus() == CaseStatus.SUSPENDED, "case.not_suspended", "Caso não está suspenso");
             c.releaseHold(CaseStatus.SUSPENDED, disputes.existsBlockingByCaseId(c.getId()), reason);
         });
+    }
+
+    @Override
+    public CaseView releaseCreditorHold(UUID caseId, String releaseReason) {
+        accessScope.requirePermission(Permission.CASE_MANAGE);
+        // a assessoria escolhe da lista dela; CREDITOR_SYSTEM é só da integração do credor (SEG-20261207-67)
+        CreditorSuspension.ReleaseReason reason = CreditorSuspension.agencyReleaseReason(releaseReason);
+        CollectionCase c = access.forCommand(caseId);
+        CaseRecorder.Snapshot before = CaseRecorder.snapshot(c);
+        UUID requestId = c.getCreditorHoldRequestId();
+        c.releaseCreditorHold(reason, java.time.Instant.now(clock));
+        synchronizer.applyEligibilityAndRoute(c, synchronizer.context());
+        CollectionCase saved = recorder.commitCreditorHold(c, before, "collection_case.creditor_hold_released",
+                reason.label(), false, requestId,
+                audit -> audit.meta("creditorRequestId", requestId).meta("releaseReason", reason));
+        return CollectionViews.caseView(saved, CollectionViews.today(clock));
     }
 
     @Override

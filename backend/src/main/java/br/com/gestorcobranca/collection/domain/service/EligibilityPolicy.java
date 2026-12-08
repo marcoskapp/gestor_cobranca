@@ -20,6 +20,7 @@ import java.util.Set;
  *   <li>o devedor não foi anonimizado;</li>
  *   <li>a empresa devedora não está em recuperação judicial, extrajudicial ou falência (cobrança B2B §7);</li>
  *   <li>não há estorno de pagamento recebido pelo credor em conferência para o par devedor–credor (H07 parte 3);</li>
+ *   <li>o credor não suspendeu a cobrança do caso pelo portal (marca própria do caso, Portal 3);</li>
  *   <li>ao menos um canal de contato não está restrito (opt-out, bloqueio) para o devedor e o
  *       credor.</li>
  * </ol>
@@ -42,12 +43,24 @@ public final class EligibilityPolicy {
      * @param debtorInsolvent processo de insolvência ativo para o devedor (debt)
      * @param reversalHeld    estorno de pagamento recebido pelo credor em conferência para o par (debt, H07 parte 3)
      */
+    /**
+     * @param creditorHold suspensão pedida pelo credor no portal (marca do caso, Portal 3)
+     */
     public record Input(CaseStatus status, boolean portfolioOperable, CaseBalance balance, boolean blockingDisputeOpen,
                         boolean debtorAnonymized, boolean debtorInsolvent,
-                        Map<InteractionChannel, ChannelAvailability> channels, boolean reversalHeld) {
+                        Map<InteractionChannel, ChannelAvailability> channels, boolean reversalHeld,
+                        boolean creditorHold) {
 
         public Input {
             channels = channels == null ? Map.of() : Map.copyOf(channels);
+        }
+
+        /** Sem a marca do credor. */
+        public Input(CaseStatus status, boolean portfolioOperable, CaseBalance balance, boolean blockingDisputeOpen,
+                     boolean debtorAnonymized, boolean debtorInsolvent,
+                     Map<InteractionChannel, ChannelAvailability> channels, boolean reversalHeld) {
+            this(status, portfolioOperable, balance, blockingDisputeOpen, debtorAnonymized, debtorInsolvent, channels,
+                    reversalHeld, false);
         }
 
         /** Sem retenção por estorno. */
@@ -90,6 +103,9 @@ public final class EligibilityPolicy {
         }
         if (in.reversalHeld()) {
             reasons.add(EligibilityReason.PAYMENT_REVERSAL_HOLD);
+        }
+        if (in.creditorHold()) {
+            reasons.add(EligibilityReason.CREDITOR_SUSPENDED);
         }
         EnumSet<InteractionChannel> contactable = EnumSet.noneOf(InteractionChannel.class);
         in.channels().forEach((channel, availability) -> {

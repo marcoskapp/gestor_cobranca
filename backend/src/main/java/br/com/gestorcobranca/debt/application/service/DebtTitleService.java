@@ -25,6 +25,7 @@ import br.com.gestorcobranca.shared.crypto.ExternalIdDigest;
 import br.com.gestorcobranca.shared.audit.AuditEntry;
 import br.com.gestorcobranca.shared.audit.AuditTrail;
 import br.com.gestorcobranca.shared.domain.BusinessRuleException;
+import br.com.gestorcobranca.shared.domain.CreditorSuspension;
 import br.com.gestorcobranca.shared.domain.Guard;
 import br.com.gestorcobranca.shared.domain.Money;
 import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
@@ -233,7 +234,30 @@ class DebtTitleService implements DebtTitleUseCases {
 
     @Override
     public TitleView suspend(UUID titleId, String reason, Long expectedVersion) {
-        return suspend(titleId, reason, expectedVersion, suspensionOrigin(currentActor.get().type()));
+        Actor actor = currentActor.get();
+        Actor.ActorType type = actor.type();
+        if (actor.isCreditor() || type == Actor.ActorType.DEBTOR) {
+            // a pessoa do credor suspende só pelo caso de uso próprio, com MFA e teto (Portal 3, ADR 0018): 403
+            throw accessScope.denyActorType("debt_title");
+        }
+        return suspend(titleId, reason, expectedVersion, suspensionOrigin(type));
+    }
+
+    /**
+     * Suspensão imediata pedida pela pessoa do credor no portal (Portal 3, ADR 0018): só pelo
+     * {@code CreditorTitleCommandService} (ator, permissão, MFA e título do credor já conferidos lá). Origem
+     * {@code CREDITOR_PORTAL}, motivo do status montado do código (nunca o texto do credor) e o pedido de origem na
+     * auditoria.
+     */
+    TitleView suspendAtCreditorPortalRequest(UUID titleId, CreditorSuspension.Reason reason, UUID requestId,
+                                             Instant mfaVerifiedAt) {
+        Instant now = Instant.now(clock);
+        return transition(titleId, null, t -> t.suspendAtCreditorRequest(reason, requestId, now),
+                "debt_title.suspended", audit -> audit.created("suspensionOrigin", SuspensionOrigin.CREDITOR_PORTAL)
+                        .created("suspensionReason", reason)
+                        .meta("creditorRequestId", requestId)
+                        .meta("sessionId", currentActor.get().sessionId())
+                        .meta("mfaVerifiedAt", mfaVerifiedAt));
     }
 
     /**
@@ -273,7 +297,27 @@ class DebtTitleService implements DebtTitleUseCases {
 
     @Override
     public TitleView reactivate(UUID titleId, Long expectedVersion) {
-        return transition(titleId, expectedVersion, DebtTitle::reactivate, "debt_title.reactivated");
+        return reactivate(titleId, null, expectedVersion);
+    }
+
+    @Override
+    public TitleView reactivate(UUID titleId, String releaseReason, Long expectedVersion) {
+        Actor actor = currentActor.get();
+        Actor.ActorType type = actor.type();
+        if (actor.isCreditor() || type == Actor.ActorType.DEBTOR) {
+            throw accessScope.denyActorType("debt_title");
+        }
+        // integração = o próprio credor pela API; a assessoria escolhe o motivo da lista dela, nunca CREDITOR_SYSTEM
+        // (SEG-20261207-67): o credor é avisado no pedido
+        CreditorSuspension.ReleaseReason reason = type == Actor.ActorType.INTEGRATION
+                ? CreditorSuspension.ReleaseReason.CREDITOR_SYSTEM
+                : releaseReason == null || releaseReason.isBlank() ? null
+                : CreditorSuspension.agencyReleaseReason(releaseReason);
+        Instant now = Instant.now(clock);
+        return transition(titleId, expectedVersion, t -> {
+            boolean byCreditor = t.getSuspensionOrigin() == SuspensionOrigin.CREDITOR_PORTAL;
+            return t.reactivate(byCreditor ? reason : null, now);
+        }, "debt_title.reactivated", audit -> audit.meta("creditorReleaseReason", reason));
     }
 
     @Override
