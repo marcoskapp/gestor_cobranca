@@ -15,6 +15,7 @@ Contrato com a operação para os painéis do produto (F11 painel operacional, F
 | "Dados até" | Os conjuntos consolidados são atualizados a cada 15 minutos (e sob demanda). O painel mostra o instante a partir do qual os números valem. |
 | Escopo | Cada pessoa vê só os credores do seu escopo. Dados por pessoa seguem as permissões de desempenho: operador vê só o próprio, supervisor a si e às equipes que supervisiona, gestor/financeiro/auditor todos. |
 | Pessoa no indicador | Negociador = quem **fechou** o acordo (formalizou). Acordos fechados pelo assistente, pelo portal ou por campanha ficam em "Sem negociador humano" quando o painel agrupa por pessoa. |
+| Tipo de pessoa (corte PF/PJ) | Carteira, recuperação e conversão filtram e agrupam por **pessoa física (CPF)** ou **pessoa jurídica (CNPJ, inclui MEI)**, pelo cadastro do devedor (decisões 1987 e 1991). Título, interação, proposta e acordo usam o devedor deles; o caso, o espelho do cadastro; o recebimento, o devedor do recebimento ou, sem ele, o do acordo. Vale o tipo **atual** do cadastro (o histórico é reclassificado se ele mudar). Sem tipo (na prática, recebimento avulso sem devedor nem acordo) = **"Não informado"**, que aparece no agrupamento e não entra no filtro PF nem no PJ. Produtividade, confiabilidade, contestações e alertas da Receita não têm o corte (o painel avisa). Com o corte, os números não levam a listas (nenhuma separa PF e PJ). |
 
 ## 2. Carteira (painel operacional)
 
@@ -29,7 +30,8 @@ Posição na data do último refresh (o período não se aplica).
 | Fila pendente | casos elegíveis aguardando na fila (sem negociador atribuído), por fila | **participação** = casos na fila ÷ casos elegíveis |
 | Faixa de atraso | dias entre o vencimento (título) ou o vencimento mais antigo (caso) e a data de referência: a vencer, até 30, 31–90, 91–180, 181–360, mais de 360 | — |
 
-Filtros: credor e carteira. Operador, equipe e canal não se aplicam à posição (o painel avisa).
+Filtros: credor, carteira e tipo de pessoa (§1). Operador, equipe e canal não se aplicam à posição (o painel avisa).
+**Carteira por tipo de pessoa**: valor da carteira, saldo vencido e casos em aberto de PF, PJ e "Não informado".
 
 ## 3. Recuperação
 
@@ -42,11 +44,11 @@ Filtros: credor e carteira. Operador, equipe e canal não se aplicam à posiçã
 | Tempo até o recebimento | dias entre a formalização do acordo e o seu 1º recebimento, para os acordos cujo 1º recebimento caiu no período; média, mediana e percentil 90 | quantidade de acordos da amostra |
 | Custo por real recuperado | comissão variável a pagar aos negociadores (extratos aprovados ou exportados) ÷ recuperado líquido, **nos meses inteiros** contidos no período | recuperado líquido dos mesmos meses |
 
-Quebras da taxa de recuperação: por credor e carteira (do caso), por operador/equipe (o saldo é do **responsável pelo caso** no início do período; o recuperado é de quem **fechou** o acordo — mesma leitura do módulo de remuneração variável). Por canal, origem, faixa de atraso ou período a taxa não é segmentável (o saldo inicial não tem essas dimensões) e o painel mostra "não se aplica a este recorte". Recuperações de casos que entraram durante o período entram no numerador; o denominador é a carteira trabalhável no início — leitura usual de mercado, explícita para não ser confundida com "recuperado ÷ carteira recebida".
+Quebras da taxa de recuperação: por credor e carteira (do caso), por operador/equipe (o saldo é do **responsável pelo caso** no início do período; o recuperado é de quem **fechou** o acordo — mesma leitura do módulo de remuneração variável). Por canal, origem, faixa de atraso, tipo de pessoa ou período a taxa não é segmentável (o saldo inicial não tem essas dimensões) e o painel mostra "não se aplica a este recorte"; com o filtro de tipo de pessoa, a taxa total também não se aplica. Recuperações de casos que entraram durante o período entram no numerador; o denominador é a carteira trabalhável no início — leitura usual de mercado, explícita para não ser confundida com "recuperado ÷ carteira recebida".
 
 **Origem do recebimento**: Negociador (fechou sozinho, com copiloto ou negociou de fato depois da transferência do assistente), Assistente (fechou sozinho ou deixou pronto e o humano só confirmou), Portal, Campanha e Sem acordo (pagamento direto de título).
 
-**Custo**: indisponível com qualquer recorte (credor, carteira, canal, pessoa — o extrato do negociador não se divide), para quem não vê todos os negociadores, com menos de 3 extratos (privacidade da remuneração individual) ou sem mês inteiro no período. **Custos de canal** (tarifas de WhatsApp, SMS, telefonia) ainda não existem no produto e estão listados como indicador sem fonte.
+**Custo**: indisponível com qualquer recorte (credor, carteira, canal, pessoa, tipo de pessoa — o extrato do negociador não se divide), para quem não vê todos os negociadores, com menos de 3 extratos (privacidade da remuneração individual) ou sem mês inteiro no período. **Custos de canal** (tarifas de WhatsApp, SMS, telefonia) ainda não existem no produto e estão listados como indicador sem fonte.
 
 ## 4. Conversão
 
@@ -68,7 +70,9 @@ Quebras da taxa de recuperação: por credor e carteira (do caso), por operador/
 
 A **quebra precoce da qualidade do assistente** (assistente × humanos) usa o mesmo critério, com a janela do assistente (padrão 60 dias): só os acordos do período já expostos ao risco entram no denominador; os ainda dentro da janela aparecem à parte como **em maturação** (decisão 712).
 
-O funil é **de fluxo**: cada etapa conta os eventos do período, não necessariamente as mesmas pessoas (por isso contato → proposta pode passar de 100% quando há propostas de contatos de períodos anteriores ou do portal). Por origem do acordo, contatos e propostas não se aplicam.
+O funil é **de fluxo**: cada etapa conta os eventos do período, não necessariamente as mesmas pessoas (por isso contato → proposta pode passar de 100% quando há propostas de contatos de períodos anteriores ou do portal). Por origem do acordo, contatos e propostas não se aplicam. Por tipo de pessoa, todo o funil e a safra se dividem
+(contato e proposta pelo devedor deles; acordo pelo devedor do acordo): quebra precoce, acordo → 1ª parcela e pago
+sobre acordado de PF e de PJ.
 
 ## 5. Produtividade
 
@@ -182,9 +186,10 @@ ativa** (só conferência, decisão 1838) aparece à parte e fica fora dos demai
 | Fechados sem tratamento | fechados no período porque a situação mudou na Receita ou o mês da base foi descartado | — |
 | Fechados por motivo | fechados no período por motivo (os cinco) | — |
 | Tentativas com alerta aberto | interações de saída (de qualquer ator) com devedor pessoa jurídica (CNPJ, inclui MEI; decisão 1987) no período feitas enquanto havia alerta aberto que não é só de filial nem de mês descartado | interações de saída com devedor pessoa jurídica no período |
+| Tempo médio até sair da cobrança | média e mediana dos dias corridos da abertura ao fechamento dos alertas de **CNPJ baixado ou inapto** (fora a filial) fechados no período porque o devedor ficou sem título em cobrança (pago, devolvido ou baixado; decisão 1992) | empresas baixadas ou inaptas que saíram no período |
 
 "Em aberto agora" leva à lista de alertas quando o painel não tem credor nem carteira e o período chega a hoje.
-Exportação: relatório `company-alerts`. Ainda fora (F2.3b-2 e depois do estado guardado da qualificação, decisão 1983):
-corte PF/PJ dos painéis de carteira, recuperação e conversão; dias até a saída da cobrança; CPC antes e depois da
-verificação; cumprimento de acordos e distribuição por resumo da situação.
+Exportação: relatório `company-alerts`. Ainda fora (depois do estado guardado da qualificação, decisão 1983): CPC antes
+e depois da verificação; cumprimento de acordos e distribuição por resumo da situação; a devolução ao credor sozinha
+(o título não guarda a data da devolução).
 

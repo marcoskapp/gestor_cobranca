@@ -1,6 +1,6 @@
 {
  "generatedBy": "frontend/scripts/export-knowledge-base.mjs",
- "contentVersion": "49c8e692be533458",
+ "contentVersion": "ba6f98d36c676aa0",
  "schemaVersion": 2,
  "profiles": {
   "TODOS": "Todos os usuários",
@@ -6653,7 +6653,8 @@
    "objective": "Posição da carteira agora: valor em cobrança, saldo vencido e elegível, casos por estado e filas pendentes.",
    "purpose": [
     "Mostra a carteira na data da última consolidação; o período não se aplica a esta visão.",
-    "Casos em aberto, fila pendente e as linhas por estado e por fila abrem a lista de casos já filtrada; o recuperado abre o Razão de comissão. O saldo elegível não tem link: é somado por título, e a lista filtra a elegibilidade do caso inteiro."
+    "Casos em aberto, fila pendente e as linhas por estado e por fila abrem a lista de casos já filtrada; o recuperado abre o Razão de comissão. O saldo elegível não tem link: é somado por título, e a lista filtra a elegibilidade do caso inteiro.",
+    "O filtro \"Tipo de pessoa\" separa pessoa física (CPF) e pessoa jurídica (CNPJ, inclui MEI); o cartão \"Carteira por tipo de pessoa\" mostra os dois, pelo tipo atual do cadastro do devedor. Com o filtro, os números não abrem a lista, que não separa PF e PJ."
    ],
    "profiles": [
     "GESTOR",
@@ -6698,7 +6699,8 @@
    "objective": "Valor recuperado líquido e taxa de recuperação sobre o saldo elegível no início do período.",
    "purpose": [
     "Compare credores, carteiras e faixas de atraso. Estornos entram na data do estorno, sem alterar o período do pagamento.",
-    "Recuperado, estornos e as linhas por credor, carteira, mês, semana ou dia abrem o Razão de comissão com os recebimentos e estornos que formam o número."
+    "Recuperado, estornos e as linhas por credor, carteira, mês, semana ou dia abrem o Razão de comissão com os recebimentos e estornos que formam o número.",
+    "Filtre ou agrupe por tipo de pessoa para comparar PF e PJ. A taxa de recuperação e a comissão por real recuperado não se aplicam a esse recorte (o saldo do início do período não guarda o tipo de pessoa), e os números não abrem o razão."
    ],
    "profiles": [
     "GESTOR",
@@ -6740,6 +6742,7 @@
    "objective": "Do contato ao pagamento: contatos efetivos, propostas, acordos, quebras e primeiro pagamento.",
    "purpose": [
     "Mostra onde o funil perde casos, com cada etapa sobre a sua base.",
+    "Filtre ou agrupe por tipo de pessoa para comparar PF e PJ em todo o funil, na quebra precoce de 30, 60 e 90 dias, na 1ª parcela paga e no pago sobre o acordado.",
     "A tabela por grupo mostra as 25 primeiras linhas; \"Mostrar mais\" traz mais 25, e a quantidade fica no endereço para o \"voltar\"."
    ],
    "profiles": [
@@ -6866,7 +6869,7 @@
    "purpose": [
     "Mostra só números da assessoria, por credor e carteira: nunca por pessoa nem por devedor. Para revisar cada empresa, use a lista de alertas (o número \"Em aberto agora\" leva a ela quando o painel não tem filtro de credor nem de carteira e o período chega a hoje; a lista mostra também as filiais só para conferência).",
     "Tratado é o alerta dispensado com motivo, encerrado pelo registro da recuperação judicial ou da falência, ou porque o devedor ficou sem título em cobrança. Situação que mudou na Receita e mês da base descartado aparecem à parte.",
-    "Filial com a matriz ativa é só conferência: aparece separada e fica fora dos demais números. Precisa da permissão de consultar a verificação de empresas, além dos painéis."
+    "Filial com a matriz ativa é só conferência: aparece separada e fica fora dos demais números. Precisa da permissão de consultar a verificação de empresas, além dos painéis. \"Tempo médio até sair da cobrança\" mede, para CNPJ baixado ou inapto, os dias entre o alerta e o momento em que o devedor ficou sem título em cobrança (pago, devolvido ou baixado)."
    ],
    "profiles": [
     "GESTOR",
@@ -9151,6 +9154,17 @@
    ]
   },
   {
+   "id": "analytics.portfolio.by-person-type",
+   "module": "paineis",
+   "title": "Carteira por tipo de pessoa",
+   "what": "Valor da carteira, saldo vencido e casos em aberto separados entre pessoa física (CPF) e pessoa jurídica (CNPJ, inclui MEI).",
+   "how": "Tipo de pessoa atual do cadastro do devedor de cada título e de cada caso. \"Não informado\" aparece só se algum devedor estiver sem o tipo no cadastro.",
+   "use": "Empresas e pessoas físicas pedem abordagens, políticas e prazos diferentes: use o filtro \"Tipo de pessoa\" para comparar carteira, recuperação e conversão de cada grupo.",
+   "screens": [
+    "analytics.operational"
+   ]
+  },
+  {
    "id": "analytics.portfolio.cases-by-status",
    "module": "paineis",
    "title": "Casos por estado",
@@ -9179,7 +9193,7 @@
    "title": "Taxa de recuperação",
    "what": "Quanto do saldo que podia ser cobrado no início do período virou dinheiro recebido.",
    "how": "Recuperado líquido do período dividido pelo saldo elegível dos casos no início do período (último retrato antes da meia-noite do primeiro dia). Por pessoa, o saldo é de quem era responsável pelo caso e o recuperado é de quem fechou o acordo.",
-   "use": "Compara desempenho entre credores, carteiras e pessoas de tamanhos diferentes. Taxa caindo com carteira estável pede revisar estratégia, descontos e esforço. Não se divide por canal, origem ou faixa de atraso.",
+   "use": "Compara desempenho entre credores, carteiras e pessoas de tamanhos diferentes. Taxa caindo com carteira estável pede revisar estratégia, descontos e esforço. Não se divide por canal, origem, faixa de atraso nem tipo de pessoa.",
    "screens": [
     "analytics.recovery",
     "app.home",
@@ -9994,6 +10008,17 @@
    "what": "Parte das tentativas de contato com empresas devedoras feitas enquanto a empresa tinha alerta da Receita aberto.",
    "how": "Interações de saída com devedor pessoa jurídica no período (inclui MEI) com alerta aberto no momento da tentativa, divididas por todas as interações de saída com pessoa jurídica no período. Filial só para conferência não conta.",
    "use": "Percentual alto mostra esforço gasto em empresa que talvez nem exista mais: tratar o alerta antes poupa tentativas.",
+   "screens": [
+    "analytics.company-alerts"
+   ]
+  },
+  {
+   "id": "analytics.company-alerts.collection-exit",
+   "module": "paineis",
+   "title": "Tempo médio até sair da cobrança",
+   "what": "Quantos dias, em média, uma empresa com CNPJ baixado ou inapto levou para sair da cobrança depois do alerta.",
+   "how": "Alertas de CNPJ baixado ou inapto fechados no período porque o devedor ficou sem título em cobrança (pago, devolvido ou baixado): dias da abertura do alerta até o fechamento. Filial só para conferência não conta; o detalhe mostra a mediana.",
+   "use": "Prazo longo mostra empresa irregular parada na carteira: combine com o credor a devolução ou a baixa dos títulos assim que o alerta aparecer.",
    "screens": [
     "analytics.company-alerts"
    ]

@@ -56,6 +56,14 @@ export const INDICATORS: readonly IndicatorHelp[] = [
     screens: ['analytics.company-alerts'],
   },
   {
+    id: 'analytics.company-alerts.collection-exit',
+    title: 'Tempo médio até sair da cobrança',
+    what: 'Quantos dias, em média, uma empresa com CNPJ baixado ou inapto levou para sair da cobrança depois do alerta.',
+    how: 'Alertas de CNPJ baixado ou inapto fechados no período porque o devedor ficou sem título em cobrança (pago, devolvido ou baixado): dias da abertura do alerta até o fechamento. Filial só para conferência não conta; o detalhe mostra a mediana.',
+    use: 'Prazo longo mostra empresa irregular parada na carteira: combine com o credor a devolução ou a baixa dos títulos assim que o alerta aparecer.',
+    screens: ['analytics.company-alerts'],
+  },
+  {
     id: 'analytics.company-alerts.by-situation',
     title: 'Em aberto por situação',
     what: 'Alertas em aberto agora pela situação na Receita: CNPJ baixado, inapto, suspenso ou nulo, recuperação judicial ou falência.',

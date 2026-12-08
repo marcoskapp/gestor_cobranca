@@ -59,6 +59,10 @@ class AnalyticsQueryService implements AnalyticsQueries {
     static final Set<Dimension> PRODUCTIVITY_DIMENSIONS = EnumSet.of(Dimension.NONE, Dimension.OPERATOR, Dimension.TEAM);
     /** Chave de agrupamento sem valor (ex.: recebimento sem negociador humano). */
     static final String NO_KEY = "-";
+    /** Rótulos do corte PF/PJ (o MEI conta como pessoa jurídica pelo cadastro, decisão 1987); sem tipo: "Não informado". */
+    static final Map<String, String> PERSON_TYPE_LABELS = Map.of("INDIVIDUAL", "Pessoa física (CPF)",
+            "COMPANY", "Pessoa jurídica (CNPJ, inclui MEI)");
+    static final List<String> PERSON_TYPE_ORDER = List.of("INDIVIDUAL", "COMPANY", NO_KEY);
     static final List<Integer> BREAK_WINDOWS = List.of(30, 60, 90);
 
     /** Mesmas permissões que dão escopo de pessoas ({@link AnalyticsAccess#peopleScope()}); só relatório não basta. */
@@ -88,7 +92,7 @@ class AnalyticsQueryService implements AnalyticsQueries {
     public PortfolioReport portfolio(ReportFilter filter) {
         access.requireAny("analytics_portfolio", Permission.DASHBOARD_VIEW, Permission.REPORT_VIEW);
         return metrics.query("portfolio", "NONE", () -> {
-            Context ctx = context(filter, false);
+            Context ctx = context(filter, false, true);
             List<String> notApplicable = new ArrayList<>(List.of("from", "to"));
             notApplicableIfSet(notApplicable, filter);
             if (!filter.channels().isEmpty()) {
@@ -108,6 +112,9 @@ class AnalyticsQueryService implements AnalyticsQueries {
             List<PortfolioRow> byBucket = portfolioRows(titles, cases, PositionRow::delayBucket,
                     CasePositionRow::delayBucket, Map.of());
             byBucket.sort(Comparator.comparingInt(r -> BUCKET_ORDER.indexOf(r.key())));
+            List<PortfolioRow> byPersonType = portfolioRows(titles, cases, r -> personKey(r.personType()),
+                    r -> personKey(r.personType()), personTypeLabels());
+            byPersonType.sort(Comparator.comparingInt(r -> PERSON_TYPE_ORDER.indexOf(r.key())));
 
             Map<String, long[]> statusCounts = new LinkedHashMap<>();
             Map<String, BigDecimal[]> statusAmounts = new LinkedHashMap<>();
@@ -152,7 +159,7 @@ class AnalyticsQueryService implements AnalyticsQueries {
             ReportMeta meta = meta(filter, "NONE", dataUntil("portfolio_position", "case_position"), notApplicable,
                     ctx.peopleRestricted(), List.of());
             return new PortfolioReport(meta, reader.positionReferenceDate(), totals, byCreditor, byPortfolio, byBucket,
-                    byStatus, pending);
+                    byPersonType, byStatus, pending);
         });
     }
 
@@ -196,9 +203,10 @@ class AnalyticsQueryService implements AnalyticsQueries {
         access.requireAny("analytics_recovery", Permission.REPORT_VIEW);
         Dimension d = Dimension.parse(groupBy, RECOVERY_DIMENSIONS);
         return metrics.query("recovery", d.name(), () -> {
-            Context ctx = context(filter, d.byPerson() || hasPeopleFilter(filter));
+            Context ctx = context(filter, d.byPerson() || hasPeopleFilter(filter), true);
             Slice s = ctx.slice();
-            boolean denominatorSegmentable = s.channels() == null;
+            // o saldo elegível no início vem do retrato do incentive, sem canal nem tipo de pessoa
+            boolean denominatorSegmentable = s.channels() == null && s.personTypes() == null;
             RecoveryRaw total = reader.recovery(s, Dimension.NONE).stream().findFirst()
                     .orElse(new RecoveryRaw("ALL", BigDecimal.ZERO, BigDecimal.ZERO, 0));
             Ratio totalRate = denominatorSegmentable
@@ -256,7 +264,7 @@ class AnalyticsQueryService implements AnalyticsQueries {
             return new CostPerRecovered(Ratio.unavailable("no_full_month"), null, null, 0);
         }
         boolean sliced = s.creditors() != null || s.portfolios() != null || s.channels() != null
-                || s.operators() != null;
+                || s.operators() != null || s.personTypes() != null;
         if (sliced) {
             return new CostPerRecovered(Ratio.unavailable("not_segmentable"), first, last, 0);
         }
@@ -271,7 +279,8 @@ class AnalyticsQueryService implements AnalyticsQueries {
             return new CostPerRecovered(Ratio.unavailable("privacy_minimum"), first, last, cost.statements());
         }
         LocalDate lastDay = last.withDayOfMonth(last.lengthOfMonth());
-        Slice months = new Slice(first, lastDay, start(first), start(lastDay.plusDays(1)), null, null, null, null);
+        Slice months = new Slice(first, lastDay, start(first), start(lastDay.plusDays(1)), null, null, null, null,
+                null);
         RecoveryRaw recovered = reader.recovery(months, Dimension.NONE).stream().findFirst()
                 .orElse(new RecoveryRaw("ALL", BigDecimal.ZERO, BigDecimal.ZERO, 0));
         return new CostPerRecovered(ratio(cost.payable(), Indicators.net(recovered.gross(), recovered.reversed())),
@@ -285,7 +294,7 @@ class AnalyticsQueryService implements AnalyticsQueries {
         access.requireAny("analytics_conversion", Permission.REPORT_VIEW);
         Dimension d = Dimension.parse(groupBy, CONVERSION_DIMENSIONS);
         return metrics.query("conversion", d.name(), () -> {
-            Context ctx = context(filter, d.byPerson() || hasPeopleFilter(filter));
+            Context ctx = context(filter, d.byPerson() || hasPeopleFilter(filter), true);
             Slice s = ctx.slice();
             Instant asOf = Instant.now(clock);
             long contacts = nzl(reader.effectiveContacts(s, Dimension.NONE).get("ALL"));
@@ -365,7 +374,7 @@ class AnalyticsQueryService implements AnalyticsQueries {
         access.requireAny("analytics_productivity", PEOPLE_PERMISSIONS);
         Dimension d = Dimension.parse(groupBy, PRODUCTIVITY_DIMENSIONS);
         return metrics.query("productivity", d.name(), () -> {
-            Context ctx = context(filter, true);
+            Context ctx = context(filter, true, false);
             Slice s = ctx.slice();
             Map<UUID, EffortRaw> effort = reader.effort(s).stream().collect(Collectors.toMap(EffortRaw::userId, e -> e));
             Map<UUID, Long> logged = reader.loggedSeconds(s);
@@ -398,8 +407,11 @@ class AnalyticsQueryService implements AnalyticsQueries {
                     .sorted(Comparator.comparing(ProductivityRow::recoveredNet).reversed()
                             .thenComparing(ProductivityRow::label))
                     .toList();
-            List<String> notApplicable = timeComparable ? List.of()
-                    : List.of("loggedTime:creditorIds,portfolioIds,channels");
+            List<String> notApplicable = new ArrayList<>();
+            if (!timeComparable) {
+                notApplicable.add("loggedTime:creditorIds,portfolioIds,channels");
+            }
+            personTypesNotApplicable(notApplicable, filter);
             ReportMeta meta = meta(filter, d.name(), dataUntil("recovery_daily", "agreement_cohort"), notApplicable,
                     ctx.peopleRestricted(), List.of());
             return new ProductivityReport(meta, all.row("ALL", "Total", timeComparable), rows);
@@ -433,9 +445,10 @@ class AnalyticsQueryService implements AnalyticsQueries {
     public ReliabilityReport reliability(ReportFilter filter) {
         access.requireAny("analytics_reliability", Permission.DASHBOARD_VIEW, Permission.REPORT_VIEW);
         return metrics.query("reliability", "NONE", () -> {
-            Context ctx = context(filter, false);
+            Context ctx = context(filter, false, false);
             List<String> notApplicable = new ArrayList<>();
             notApplicableIfSet(notApplicable, filter);
+            personTypesNotApplicable(notApplicable, filter);
             if (!filter.portfolioIds().isEmpty()) {
                 notApplicable.add("portfolioIds:exceto importações");
             }
@@ -472,11 +485,12 @@ class AnalyticsQueryService implements AnalyticsQueries {
         access.requireAny("analytics_disputes", Permission.DASHBOARD_VIEW, Permission.REPORT_VIEW,
                 Permission.DISPUTE_MANAGE);
         return metrics.query("disputes", "NONE", () -> {
-            Context ctx = context(filter, false);
+            Context ctx = context(filter, false, false);
             Slice s = ctx.slice();
             LocalDate today = LocalDate.now(clock.withZone(TimeConfig.BUSINESS_ZONE));
             List<String> notApplicable = new ArrayList<>();
             notApplicableIfSet(notApplicable, filter);
+            personTypesNotApplicable(notApplicable, filter);
             if (!filter.channels().isEmpty()) {
                 notApplicable.add("channels");
             }
@@ -589,11 +603,12 @@ class AnalyticsQueryService implements AnalyticsQueries {
         access.requireAny("analytics_company_qualification", Permission.DEBTOR_QUALIFY_VIEW);
         access.requireAny("analytics_company_qualification", Permission.DASHBOARD_VIEW, Permission.REPORT_VIEW);
         return metrics.query("company_alerts", "NONE", () -> {
-            Context ctx = context(filter, false);
+            Context ctx = context(filter, false, false);
             Slice s = ctx.slice();
             Instant now = Instant.now(clock);
             List<String> notApplicable = new ArrayList<>();
             notApplicableIfSet(notApplicable, filter);
+            personTypesNotApplicable(notApplicable, filter);
             if (!filter.channels().isEmpty()) {
                 notApplicable.add("channels");
             }
@@ -631,6 +646,8 @@ class AnalyticsQueryService implements AnalyticsQueries {
                     flow.averageDays(), flow.medianDays(), flow.p90Days(), flow.closedOtherwise());
             CompanyAttempts companyAttempts = new CompanyAttempts(attempts.attempts(), attempts.withOpenAlert(),
                     ratio(attempts.withOpenAlert(), attempts.attempts()));
+            CompanyCollectionExit exit = new CompanyCollectionExit(flow.exited(), flow.exitAverageDays(),
+                    flow.exitMedianDays());
             access.sensitiveViewed("analytics_company_qualification", Map.of("report", "company_alerts",
                     "from", filter.from().toString(), "to", filter.to().toString(),
                     "creditors", String.valueOf(filter.creditorIds().size()),
@@ -638,7 +655,7 @@ class AnalyticsQueryService implements AnalyticsQueries {
                     "effectiveCreditors", s.creditors() == null ? "ALL" : String.valueOf(s.creditors().size())));
             ReportMeta meta = meta(filter, "NONE", now, notApplicable, false, List.of());
             return new CompanyAlertReport(meta, LocalDate.now(clock.withZone(TimeConfig.BUSINESS_ZONE)), totals,
-                    situations, ages, reasons, companyAttempts);
+                    situations, ages, reasons, companyAttempts, exit);
         });
     }
 
@@ -652,10 +669,15 @@ class AnalyticsQueryService implements AnalyticsQueries {
 
     // ================================================================== escopo
 
-    private Context context(ReportFilter filter, boolean personal) {
+    /**
+     * @param personTypeCut o relatório tem o corte PF/PJ (carteira, recuperação e conversão); nos demais o filtro é
+     *                      ignorado e aparece como "não se aplica"
+     */
+    private Context context(ReportFilter filter, boolean personal, boolean personTypeCut) {
         Set<UUID> creditors = access.creditors(filter.creditorIds());
         Set<UUID> portfolios = filter.portfolioIds().isEmpty() ? null : filter.portfolioIds();
         Set<String> channels = filter.channels().isEmpty() ? null : filter.channels();
+        Set<String> personTypes = personTypeCut && !filter.personTypes().isEmpty() ? filter.personTypes() : null;
         List<TeamRaw> teams = List.of();
         Set<UUID> operators = null;
         boolean restricted = false;
@@ -680,7 +702,7 @@ class AnalyticsQueryService implements AnalyticsQueries {
         LocalDate from = filter.from();
         LocalDate to = filter.to();
         return new Context(new Slice(from, to, start(from), start(to.plusDays(1)), creditors, portfolios, operators,
-                channels), restricted, teams, visibleTeams);
+                channels, personTypes), restricted, teams, visibleTeams);
     }
 
     /** Operadores pedidos: filtro por pessoa, membros das equipes pedidas, ou a interseção dos dois. */
@@ -712,6 +734,22 @@ class AnalyticsQueryService implements AnalyticsQueries {
         if (!filter.teamIds().isEmpty()) {
             notApplicable.add("teamIds");
         }
+    }
+
+    private static void personTypesNotApplicable(List<String> notApplicable, ReportFilter filter) {
+        if (!filter.personTypes().isEmpty()) {
+            notApplicable.add("personTypes");
+        }
+    }
+
+    private static String personKey(String personType) {
+        return personType == null ? NO_KEY : personType;
+    }
+
+    private static Map<String, String> personTypeLabels() {
+        Map<String, String> labels = new HashMap<>(PERSON_TYPE_LABELS);
+        labels.put(NO_KEY, "Não informado");
+        return labels;
     }
 
     // ======================================================== equipes (rollup)
@@ -761,6 +799,8 @@ class AnalyticsQueryService implements AnalyticsQueries {
         Map<String, String> labels = new HashMap<>();
         if (d == Dimension.TEAM) {
             ctx.teams().forEach(t -> labels.put(t.teamId().toString(), t.name()));
+        } else if (d == Dimension.PERSON_TYPE) {
+            labels.putAll(PERSON_TYPE_LABELS);
         } else {
             labels.putAll(reader.labels(d, keys));
         }
@@ -790,8 +830,10 @@ class AnalyticsQueryService implements AnalyticsQueries {
 
     private static ReportMeta meta(ReportFilter filter, String groupBy, Instant dataUntil, List<String> notApplicable,
                                    boolean peopleRestricted, List<String> unavailable) {
+        List<String> personTypes = notApplicable.contains("personTypes") ? List.of()
+                : filter.personTypes().stream().sorted().toList();
         return new ReportMeta(filter.from(), filter.to(), groupBy, dataUntil, List.copyOf(notApplicable),
-                peopleRestricted, List.copyOf(unavailable));
+                peopleRestricted, List.copyOf(unavailable), personTypes);
     }
 
     static Instant start(LocalDate date) {

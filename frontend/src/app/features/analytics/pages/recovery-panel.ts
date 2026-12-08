@@ -27,7 +27,7 @@ interface Links {
   reversals: DrillTarget | null;
 }
 
-const GROUPS = ['MONTH', 'WEEK', 'DAY', 'CREDITOR', 'PORTFOLIO', 'OPERATOR', 'TEAM', 'CHANNEL', 'ORIGIN', 'DELAY_BUCKET'];
+const GROUPS = ['MONTH', 'WEEK', 'DAY', 'CREDITOR', 'PORTFOLIO', 'OPERATOR', 'TEAM', 'CHANNEL', 'ORIGIN', 'DELAY_BUCKET', 'PERSON_TYPE'];
 
 /**
  * Recuperação (F18): valor recuperado = pago confirmado, líquido de estornos (acordo não pago não
@@ -41,7 +41,7 @@ const GROUPS = ['MONTH', 'WEEK', 'DAY', 'CREDITOR', 'PORTFOLIO', 'OPERATOR', 'TE
     <app-panel-frame title="Recuperação" subtitle="Valor efetivamente pago (confirmado, líquido de estornos), taxa, tempo e custo."
                      report="recovery" [filter]="state.filter()" [meta]="report()?.meta" [loading]="data.isLoading()" (refreshed)="data.reload()">
       <app-analytics-filters panel-filters [filter]="state.filter()"
-                             [options]="{ period: true, creditor: true, portfolio: true, people: true, channel: true, groupBy: groups() }"
+                             [options]="{ period: true, creditor: true, portfolio: true, people: true, channel: true, personType: true, groupBy: groups() }"
                              (changed)="state.update($event)" />
       @if (data.error()) {
         <app-empty-state tone="error" icon="exclamation-circle" title="Não foi possível carregar a recuperação" message="Verifique os filtros e tente novamente.">
@@ -69,6 +69,9 @@ const GROUPS = ['MONTH', 'WEEK', 'DAY', 'CREDITOR', 'PORTFOLIO', 'OPERATOR', 'TE
             {{ costValue() }}
           </app-kpi-card>
         </section>
+        @if (state.filter().personTypes.length) {
+          <p class="pn__hint">Com o filtro de tipo de pessoa, os números não abrem o razão de comissão, que não separa pessoa física e jurídica.</p>
+        }
         <section class="app-card" data-tour="analytics-chart">
           @if (temporal()) {
             <app-column-chart [title]="'Recuperado líquido por ' + groupName().toLowerCase()" info="analytics.recovery.by-group" [summary]="summary()"

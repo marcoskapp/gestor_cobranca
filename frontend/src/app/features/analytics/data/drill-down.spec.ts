@@ -17,11 +17,20 @@ const filter = (o: Partial<AnalyticsFilter> = {}): AnalyticsFilter => ({
   operatorIds: [],
   teamIds: [],
   channels: [],
+  personTypes: [],
   groupBy: null,
   ...o,
 });
 
 describe('drill-down dos painéis', () => {
+  it('recorte por tipo de pessoa: nenhuma lista separa PF e PJ, então o número fica sem link', () => {
+    const pj = filter({ creditorIds: [C1], personTypes: ['COMPANY'] });
+    expect(casesTarget(pj, {}, 'x')).toBeNull();
+    expect(ledgerTarget(pj, {}, 'x')).toBeNull();
+    // contestações não têm o corte (o servidor o ignora): o filtro herdado não tira o link
+    expect(disputesTarget(pj, '2026-06-30', {}, 'x')).not.toBeNull();
+  });
+
   it('casos: credor e carteira do painel nos parâmetros da lista; mais de um credor ou carteira, sem link', () => {
     expect(casesTarget(filter({ creditorIds: [C1], portfolioIds: [P1] }), { elegivel: 'true', atendimento: 'QUEUE' }, 'x')).toEqual({
       route: DRILL_ROUTES.cases,

@@ -50,26 +50,28 @@ class JdbcAnalyticsReader implements AnalyticsReader {
     @Override
     public List<PositionRow> titlePosition(Slice slice) {
         MapSqlParameterSource params = SqlWhere.params(slice);
-        SqlWhere where = new SqlWhere(params).creditors("creditor_id", slice).in("portfolio_id", slice.portfolios());
+        SqlWhere where = new SqlWhere(params).creditors("creditor_id", slice).in("portfolio_id", slice.portfolios())
+                .in("person_type", slice.personTypes());
         return jdbc.query("""
-                select creditor_id, portfolio_id, delay_bucket, sum(open_titles), sum(portfolio_amount),
+                select creditor_id, portfolio_id, delay_bucket, person_type, sum(open_titles), sum(portfolio_amount),
                        sum(overdue_titles), sum(overdue_amount)
-                from analytics.portfolio_position where %s group by 1, 2, 3
+                from analytics.portfolio_position where %s group by 1, 2, 3, 4
                 """.formatted(where), params, (rs, i) -> new PositionRow(uuid(rs, 1), uuid(rs, 2), rs.getString(3),
-                rs.getLong(4), rs.getBigDecimal(5), rs.getLong(6), rs.getBigDecimal(7)));
+                rs.getString(4), rs.getLong(5), rs.getBigDecimal(6), rs.getLong(7), rs.getBigDecimal(8)));
     }
 
     @Override
     public List<CasePositionRow> casePosition(Slice slice) {
         MapSqlParameterSource params = SqlWhere.params(slice);
-        SqlWhere where = new SqlWhere(params).creditors("creditor_id", slice).in("portfolio_id", slice.portfolios());
+        SqlWhere where = new SqlWhere(params).creditors("creditor_id", slice).in("portfolio_id", slice.portfolios())
+                .in("person_type", slice.personTypes());
         return jdbc.query("""
-                select creditor_id, portfolio_id, delay_bucket, status, eligible, owner_type, queue_id, sum(cases),
-                       sum(open_balance), sum(eligible_balance)
-                from analytics.case_position where %s group by 1, 2, 3, 4, 5, 6, 7
+                select creditor_id, portfolio_id, delay_bucket, status, eligible, owner_type, queue_id, person_type,
+                       sum(cases), sum(open_balance), sum(eligible_balance)
+                from analytics.case_position where %s group by 1, 2, 3, 4, 5, 6, 7, 8
                 """.formatted(where), params, (rs, i) -> new CasePositionRow(uuid(rs, 1), uuid(rs, 2), rs.getString(3),
-                rs.getString(4), rs.getBoolean(5), rs.getString(6), uuid(rs, 7), rs.getLong(8), rs.getBigDecimal(9),
-                rs.getBigDecimal(10)));
+                rs.getString(4), rs.getBoolean(5), rs.getString(6), uuid(rs, 7), rs.getString(8), rs.getLong(9),
+                rs.getBigDecimal(10), rs.getBigDecimal(11)));
     }
 
     // --------------------------------------------------------------- recuperação
@@ -79,7 +81,7 @@ class JdbcAnalyticsReader implements AnalyticsReader {
         MapSqlParameterSource params = SqlWhere.params(slice);
         SqlWhere where = new SqlWhere(params).dateBetween("r.fact_date").creditors("r.creditor_id", slice)
                 .in("r.portfolio_id", slice.portfolios()).in("r.operator_id", slice.operators())
-                .in("r.channel", slice.channels());
+                .in("r.channel", slice.channels()).in("r.person_type", slice.personTypes());
         String key = switch (groupBy) {
             case CREDITOR -> "r.creditor_id::text";
             case PORTFOLIO -> "coalesce(r.portfolio_id::text, '-')";
@@ -87,6 +89,7 @@ class JdbcAnalyticsReader implements AnalyticsReader {
             case CHANNEL -> "r.channel";
             case ORIGIN -> "r.origin_group";
             case DELAY_BUCKET -> "r.delay_bucket";
+            case PERSON_TYPE -> "coalesce(r.person_type, '-')";
             case DAY, WEEK, MONTH -> dateKey("r.fact_date", groupBy);
             case NONE -> "'ALL'";
         };
@@ -106,6 +109,10 @@ class JdbcAnalyticsReader implements AnalyticsReader {
             case NONE -> "'ALL'";
             default -> null;
         };
+        // o retrato do incentive não tem tipo de pessoa: a taxa não se aplica a esse recorte (o serviço não pode pedir)
+        if (slice.personTypes() != null) {
+            throw new IllegalArgumentException("eligibleAtStart não tem corte por tipo de pessoa");
+        }
         if (key == null) {
             return Map.of();
         }
@@ -159,6 +166,7 @@ class JdbcAnalyticsReader implements AnalyticsReader {
             case PORTFOLIO -> "i.portfolio_id::text";
             case OPERATOR, TEAM -> "coalesce(i.operator_id::text, '-')";
             case CHANNEL -> "i.channel";
+            case PERSON_TYPE -> "coalesce(i.debtor_person_type, '-')";
             case DAY, WEEK, MONTH -> dateKey("(i.started_at at time zone :zone)::date", groupBy);
             case NONE -> "'ALL'";
             default -> null;
@@ -169,7 +177,8 @@ class JdbcAnalyticsReader implements AnalyticsReader {
         MapSqlParameterSource params = SqlWhere.params(slice);
         SqlWhere where = new SqlWhere(params).raw("i.effective_contact").instantIn("i.started_at")
                 .creditors("i.creditor_id", slice).in("i.portfolio_id", slice.portfolios())
-                .in("i.operator_id", slice.operators()).in("i.channel", slice.channels());
+                .in("i.operator_id", slice.operators()).in("i.channel", slice.channels())
+                .in("i.debtor_person_type", slice.personTypes());
         return counts("select %s as k, count(*) from analytics.src_interaction i where %s group by 1"
                 .formatted(key, where), params);
     }
@@ -181,6 +190,7 @@ class JdbcAnalyticsReader implements AnalyticsReader {
             case PORTFOLIO -> "p.portfolio_id::text";
             case OPERATOR, TEAM -> "case when p.actor_type = 'USER' then p.actor_id::text else '-' end";
             case CHANNEL -> "coalesce(p.channel, 'UNKNOWN')";
+            case PERSON_TYPE -> "coalesce(p.debtor_person_type, '-')";
             case DAY, WEEK, MONTH -> dateKey("(p.created_at at time zone :zone)::date", groupBy);
             case NONE -> "'ALL'";
             default -> null;
@@ -190,7 +200,8 @@ class JdbcAnalyticsReader implements AnalyticsReader {
         }
         MapSqlParameterSource params = SqlWhere.params(slice);
         SqlWhere where = new SqlWhere(params).instantIn("p.created_at").creditors("p.creditor_id", slice)
-                .in("p.portfolio_id", slice.portfolios()).in("coalesce(p.channel, 'UNKNOWN')", slice.channels());
+                .in("p.portfolio_id", slice.portfolios()).in("coalesce(p.channel, 'UNKNOWN')", slice.channels())
+                .in("p.debtor_person_type", slice.personTypes());
         if (slice.operators() != null) {
             where.raw("p.actor_type = 'USER'").in("p.actor_id", slice.operators());
         }
@@ -206,6 +217,7 @@ class JdbcAnalyticsReader implements AnalyticsReader {
             case OPERATOR, TEAM -> "coalesce(c.operator_id::text, '-')";
             case CHANNEL -> "c.channel";
             case ORIGIN -> "c.origin_group";
+            case PERSON_TYPE -> "coalesce(c.person_type, '-')";
             case DAY, WEEK, MONTH -> dateKey("c.formalized_on", groupBy);
             default -> "'ALL'";
         };
@@ -244,7 +256,8 @@ class JdbcAnalyticsReader implements AnalyticsReader {
 
     private static SqlWhere cohortWhere(SqlWhere where, Slice slice) {
         return where.creditors("c.creditor_id", slice).in("c.portfolio_id", slice.portfolios())
-                .in("c.operator_id", slice.operators()).in("c.channel", slice.channels());
+                .in("c.operator_id", slice.operators()).in("c.channel", slice.channels())
+                .in("c.person_type", slice.personTypes());
     }
 
     // ------------------------------------------------------------- produtividade
@@ -451,6 +464,12 @@ class JdbcAnalyticsReader implements AnalyticsReader {
     /** Tratamento: dispensa, marcador de insolvência ou devedor sem título em cobrança (decisão 1983). */
     private static final String TREATED = "a.closed_reason in ('DISMISSED', 'INSOLVENCY_REGISTERED', 'NO_ACTIVE_TITLES')";
     private static final String CLOSED_IN = "a.closed_at >= :fromTs and a.closed_at < :toTs";
+    /**
+     * Saída da cobrança (indicadores.md §11): empresa baixada ou inapta cujo alerta fechou porque o devedor ficou sem
+     * título em cobrança (pago, devolvido ou baixado). A devolução ao credor sozinha não tem data no título.
+     */
+    private static final String EXITED = "a.kind = 'REGISTRATION' and a.situation in ('CLOSED', 'UNFIT')"
+            + " and a.closed_reason = 'NO_ACTIVE_TITLES'";
     /** Só os alertas criados ou fechados no período entram no fluxo (o histórico inteiro não é varrido). */
     private static final String PERIOD_ROWS = "((v.created_at >= :fromTs and v.created_at < :toTs)"
             + " or (v.closed_at >= :fromTs and v.closed_at < :toTs))";
@@ -482,13 +501,17 @@ class JdbcAnalyticsReader implements AnalyticsReader {
                        percentile_cont(0.5) within group (order by %4$s) filter (where not a.branch_only and %2$s and %3$s),
                        percentile_cont(0.9) within group (order by %4$s) filter (where not a.branch_only and %2$s and %3$s),
                        count(*) filter (where not a.branch_only and %2$s
-                                        and a.closed_reason in ('SITUATION_CHANGED', 'MONTH_DISCARDED'))
+                                        and a.closed_reason in ('SITUATION_CHANGED', 'MONTH_DISCARDED')),
+                       count(*) filter (where not a.branch_only and %2$s and %6$s),
+                       avg(%4$s) filter (where not a.branch_only and %2$s and %6$s),
+                       percentile_cont(0.5) within group (order by %4$s) filter (where not a.branch_only and %2$s and %6$s)
                   from %5$s
                 """.formatted("a.created_at >= :fromTs and a.created_at < :toTs"
                         + " and a.closed_reason is distinct from 'MONTH_DISCARDED'", CLOSED_IN, TREATED, days,
-                distinctAlerts(slice, p, PERIOD_ROWS, false)), p,
+                distinctAlerts(slice, p, PERIOD_ROWS, false), EXITED), p,
                 (rs, i) -> new CompanyAlertFlowRaw(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4),
-                        days(rs.getBigDecimal(5)), days(rs.getBigDecimal(6)), days(rs.getBigDecimal(7)), rs.getLong(8)));
+                        days(rs.getBigDecimal(5)), days(rs.getBigDecimal(6)), days(rs.getBigDecimal(7)), rs.getLong(8),
+                        rs.getLong(9), days(rs.getBigDecimal(10)), days(rs.getBigDecimal(11))));
     }
 
     private static BigDecimal days(BigDecimal value) {

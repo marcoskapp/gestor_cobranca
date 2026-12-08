@@ -66,6 +66,8 @@ final class ReportTable {
         }
         meta.notApplicableFilters().forEach(f -> lines.add(new Line("parametros", "filtro", f, "nao_aplicavel", null,
                 null, null, null)));
+        meta.personTypes().forEach(p -> lines.add(new Line("parametros", "tipo_pessoa",
+                AnalyticsQueryService.PERSON_TYPE_LABELS.getOrDefault(p, p), "filtro_aplicado", null, null, null, p)));
     }
 
     static ReportTable of(PortfolioReport r) {
@@ -87,6 +89,7 @@ final class ReportTable {
         t.portfolioRows("por_credor", r.byCreditor());
         t.portfolioRows("por_carteira", r.byPortfolio());
         t.portfolioRows("por_faixa_atraso", r.byDelayBucket());
+        t.portfolioRows("por_tipo_pessoa", r.byPersonType());
         r.casesByStatus().forEach(c -> t.value("casos_por_estado", c.status(), c.status(), "casos", c.cases())
                 .value("casos_por_estado", c.status(), c.status(), "saldo_em_aberto", c.openBalance())
                 .value("casos_por_estado", c.status(), c.status(), "saldo_elegivel", c.eligibleBalance()));
@@ -302,6 +305,10 @@ final class ReportTable {
         t.value("tentativas_pj", "ALL", "Total", "tentativas", a.attempts())
                 .value("tentativas_pj", "ALL", "Total", "com_alerta_aberto", a.withOpenAlert())
                 .ratio("tentativas_pj", "ALL", "Total", "participacao_com_alerta_aberto", a.share());
+        var e = r.exit();
+        t.value("saida_da_cobranca", "ALL", "Total", "empresas_baixadas_ou_inaptas", e.companies())
+                .value("saida_da_cobranca", "ALL", "Total", "media_dias_ate_saida", e.averageDays())
+                .value("saida_da_cobranca", "ALL", "Total", "mediana_dias_ate_saida", e.medianDays());
         return t;
     }
 

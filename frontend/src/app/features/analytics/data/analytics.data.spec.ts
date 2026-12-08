@@ -20,7 +20,7 @@ describe('filtros dos painéis na URL', () => {
 
   it('lê a URL descartando valores malformados e aplica padrões', () => {
     const f = parseFilter(
-      convertToParamMap({ de: '2026-06-01', ate: '2026-06-30', credor: [ID, 'x; drop'], canal: ['PHONE', 'phone'], agrupar: 'TEAM' }),
+      convertToParamMap({ de: '2026-06-01', ate: '2026-06-30', credor: [ID, 'x; drop'], canal: ['PHONE', 'phone'], 'tipo-pessoa': ['MEI', 'COMPANY', 'INDIVIDUAL'], agrupar: 'TEAM' }),
       TODAY,
       ['CREDITOR', 'MONTH'],
       'MONTH',
@@ -28,6 +28,8 @@ describe('filtros dos painéis na URL', () => {
     expect(f.from).toBe('2026-06-01');
     expect(f.creditorIds).toEqual([ID]);
     expect(f.channels).toEqual(['PHONE']);
+    // tipo de pessoa: código conhecido e um só (a barra é de escolha única)
+    expect(f.personTypes).toEqual(['COMPANY']);
     expect(f.groupBy).toBe('MONTH');
     const fallback = parseFilter(convertToParamMap({ de: '2026-07-01', ate: '2026-06-01' }), TODAY, [], null);
     expect(fallback).toMatchObject({ from: '2026-09-25', to: '2026-10-24', groupBy: null });
@@ -42,13 +44,15 @@ describe('filtros dos painéis na URL', () => {
       operatorIds: [],
       teamIds: [],
       channels: ['PHONE'],
+      personTypes: ['COMPANY'],
       groupBy: 'CREDITOR',
     };
     const params = filterParams(filter);
     expect(params['carteira']).toBeNull();
     expect(parseFilter(convertToParamMap(params as Record<string, string | string[]>), TODAY, ['CREDITOR'], null)).toEqual(filter);
     const api = analyticsParams(filter).toString();
-    expect(api).toBe(`from=2026-06-01&to=2026-06-30&creditorId=${ID}&creditorId=${ID.replace('6666', '7777')}&channel=PHONE&groupBy=CREDITOR`);
+    expect(api).toBe(`from=2026-06-01&to=2026-06-30&creditorId=${ID}&creditorId=${ID.replace('6666', '7777')}&channel=PHONE&personType=COMPANY&groupBy=CREDITOR`);
+    expect(params['tipo-pessoa']).toEqual(['COMPANY']);
     expect(analyticsParams(filter, false).has('groupBy')).toBe(false);
   });
 });
@@ -77,5 +81,7 @@ describe('formatação dos indicadores', () => {
     expect(monthLabel('2026-06')).toBe('jun/26');
     expect(groupLabel('ORIGIN', 'ASSISTANT', 'ASSISTANT')).toBe('Assistente de IA');
     expect(groupLabel('CREDITOR', 'c-1', 'Banco Alfa')).toBe('Banco Alfa');
+    expect(groupLabel('PERSON_TYPE', 'COMPANY', 'COMPANY')).toBe('Pessoa jurídica (CNPJ, inclui MEI)');
+    expect(groupLabel('PERSON_TYPE', '-', 'Não informado')).toBe('Não informado');
   });
 });

@@ -27,6 +27,7 @@ export function analyticsParams(filter: AnalyticsFilter, withGroupBy = true): Ht
     ['operatorId', filter.operatorIds],
     ['teamId', filter.teamIds],
     ['channel', filter.channels],
+    ['personType', filter.personTypes],
   ];
   for (const [name, values] of lists) {
     for (const value of values) {

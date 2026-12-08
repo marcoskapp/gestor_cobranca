@@ -80,6 +80,14 @@ export const INDICATORS: readonly IndicatorHelp[] = [
     screens: ['analytics.operational'],
   },
   {
+    id: 'analytics.portfolio.by-person-type',
+    title: 'Carteira por tipo de pessoa',
+    what: 'Valor da carteira, saldo vencido e casos em aberto separados entre pessoa física (CPF) e pessoa jurídica (CNPJ, inclui MEI).',
+    how: 'Tipo de pessoa atual do cadastro do devedor de cada título e de cada caso. "Não informado" aparece só se algum devedor estiver sem o tipo no cadastro.',
+    use: 'Empresas e pessoas físicas pedem abordagens, políticas e prazos diferentes: use o filtro "Tipo de pessoa" para comparar carteira, recuperação e conversão de cada grupo.',
+    screens: ['analytics.operational'],
+  },
+  {
     id: 'analytics.portfolio.cases-by-status',
     title: 'Casos por estado',
     what: 'Casos não encerrados por estado, com quantos estão elegíveis, o saldo em aberto e o saldo elegível de cada estado.',
@@ -101,7 +109,7 @@ export const INDICATORS: readonly IndicatorHelp[] = [
     title: 'Taxa de recuperação',
     what: 'Quanto do saldo que podia ser cobrado no início do período virou dinheiro recebido.',
     how: 'Recuperado líquido do período dividido pelo saldo elegível dos casos no início do período (último retrato antes da meia-noite do primeiro dia). Por pessoa, o saldo é de quem era responsável pelo caso e o recuperado é de quem fechou o acordo.',
-    use: 'Compara desempenho entre credores, carteiras e pessoas de tamanhos diferentes. Taxa caindo com carteira estável pede revisar estratégia, descontos e esforço. Não se divide por canal, origem ou faixa de atraso.',
+    use: 'Compara desempenho entre credores, carteiras e pessoas de tamanhos diferentes. Taxa caindo com carteira estável pede revisar estratégia, descontos e esforço. Não se divide por canal, origem, faixa de atraso nem tipo de pessoa.',
     screens: ['analytics.recovery', 'app.home', 'analytics.operational'],
   },
   {

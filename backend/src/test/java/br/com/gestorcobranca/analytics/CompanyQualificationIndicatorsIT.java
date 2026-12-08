@@ -127,6 +127,10 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
         assertThat(all.attempts().attempts()).isEqualTo(3);
         assertThat(all.attempts().withOpenAlert()).isEqualTo(2);
         assertThat(all.meta().peopleRestricted()).isFalse();
+        // saída da cobrança: só o alerta de inapta de D1, fechado por falta de título 20 dias depois de aberto
+        assertThat(all.exit().companies()).isEqualTo(1);
+        assertThat(all.exit().averageDays()).isEqualByComparingTo("20.00");
+        assertThat(all.exit().medianDays()).isEqualByComparingTo("20.00");
 
         // "em aberto agora" (com a conferência de filial) bate com o total da lista de alertas em cada escopo (os
         // alertas de D2 contam uma vez só)
@@ -146,6 +150,7 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
         assertThat(onlyB.totals().treated()).isEqualTo(1);
         assertThat(onlyB.totals().openNow()).isEqualTo(1);
         assertThat(onlyB.attempts().attempts()).isZero();
+        assertThat(onlyB.exit().companies()).isZero();
         // pedido fora do escopo: nada
         var outside = asScoped(manager, DefaultRoles.GESTOR, Set.of(creditorB),
                 () -> queries.companyAlerts(last60(Set.of(creditorA))));

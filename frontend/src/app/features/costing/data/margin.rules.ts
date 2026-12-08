@@ -93,9 +93,9 @@ export function marginFilterParams(filter: MarginFilter): Params {
   };
 }
 
-/** O filtro no formato da barra de filtros e do drill-down dos painéis (sem pessoa, equipe nem canal). */
+/** O filtro no formato da barra de filtros e do drill-down dos painéis (sem pessoa, equipe, canal nem tipo de pessoa). */
 export function asAnalyticsFilter(filter: MarginFilter): AnalyticsFilter {
-  return { ...filter, operatorIds: [], teamIds: [], channels: [], groupBy: null };
+  return { ...filter, operatorIds: [], teamIds: [], channels: [], personTypes: [], groupBy: null };
 }
 
 export function fromAnalyticsFilter(filter: AnalyticsFilter): MarginFilter {

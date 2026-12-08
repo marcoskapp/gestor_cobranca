@@ -2,7 +2,7 @@ import { NO_GROUP_KEY, focusable, focusableKey, focusFilter, unfocusFilter } fro
 import { AnalyticsFilter } from './analytics.models';
 
 const base: AnalyticsFilter = {
-  from: '2026-10-01', to: '2026-10-31', creditorIds: ['a', 'b'], portfolioIds: [], operatorIds: [], teamIds: [], channels: [], groupBy: 'CREDITOR',
+  from: '2026-10-01', to: '2026-10-31', creditorIds: ['a', 'b'], portfolioIds: [], operatorIds: [], teamIds: [], channels: [], personTypes: [], groupBy: 'CREDITOR',
 };
 
 describe('filtro pelo clique no gráfico (ux.md §22)', () => {
@@ -19,6 +19,10 @@ describe('filtro pelo clique no gráfico (ux.md §22)', () => {
     expect(focusableKey(NO_GROUP_KEY)).toBe(false);
     expect(focusableKey('__outros__')).toBe(false);
     expect(focusFilter(base, 'PORTFOLIO', NO_GROUP_KEY)).toBeNull();
+    // tipo de pessoa: PF e PJ filtram; "Não informado" não
+    expect(focusable('PERSON_TYPE')).toBe(true);
+    expect(focusFilter(base, 'PERSON_TYPE', 'COMPANY')!.personTypes).toEqual(['COMPANY']);
+    expect(focusFilter(base, 'PERSON_TYPE', NO_GROUP_KEY)).toBeNull();
   });
 
   it('remover limpa só a dimensão', () => {

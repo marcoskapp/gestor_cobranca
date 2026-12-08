@@ -4,6 +4,15 @@
   gap: var(--app-gap);
   margin-bottom: var(--app-gap);
 }
+// três gráficos: cabem lado a lado mais cedo; com só duas colunas, o terceiro ocupa a linha inteira (sem vaga vazia)
+.pn__grid:has(> :nth-child(3):last-child) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+@media (max-width: 1399.98px) {
+  .pn__grid:has(> :nth-child(3):last-child) > :last-child {
+    grid-column: 1 / -1;
+  }
+}
 .pn__table {
   width: 100%;
   border-collapse: collapse;

@@ -15,7 +15,7 @@ export const TOURS: readonly TourDefinition[] = [
       { anchor: 'kpi-portfolio', title: 'Valor da carteira', body: 'O tamanho do trabalho na última atualização. Ao lado, quanto já venceu: vencido crescendo pede foco nas faixas iniciais.' },
       { anchor: 'kpi-eligible', title: 'Saldo elegível', body: 'O que pode ser cobrado agora. Distância grande do saldo dos casos indica dinheiro travado em contestação ou suspensão.' },
       { anchor: 'kpi-queue', title: 'Fila pendente', body: 'Casos elegíveis ainda sem negociador. Fila crescendo pede redistribuir a equipe ou acionar campanhas e o assistente.' },
-      { anchor: 'analytics-chart', title: 'Onde está a carteira', body: 'Valor e vencido por credor, e a carteira por faixa de atraso, para decidir onde concentrar o esforço.' },
+      { anchor: 'analytics-chart', title: 'Onde está a carteira', body: 'Valor e vencido por credor, faixa de atraso e tipo de pessoa (PF ou PJ), para decidir onde concentrar o esforço.' },
       { anchor: 'info-hint', title: 'O "i" de cada número', body: 'Passe o mouse, toque ou use Tab no ícone: o que é o valor, como é calculado e como usar na decisão.' },
       { anchor: 'nav', title: 'Outros painéis', body: 'Recuperação, conversão, produtividade e confiabilidade ficam no menu, em Painéis. O período escolhido acompanha você entre eles.' },
     ],

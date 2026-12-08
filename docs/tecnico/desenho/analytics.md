@@ -35,17 +35,17 @@ Escopo: M08, F11 (painel operacional básico) e F18 (relatórios de recuperaçã
 | `src_portfolio` | `organization.portfolio` | `tenant_id`, `id`, `creditor_id`, `code`, `name` |
 | `src_user` | `identity.app_user` | `tenant_id`, `id`, `name` (nunca e-mail, credenciais ou sessões) |
 | `src_team`, `src_team_member` | `identity.team`, `identity.team_member` | `id`, `name`, `supervisor_id`, `active`; `team_id`, `user_id` |
-| `src_title` | `debt.debt_title` | `creditor_id`, `portfolio_id`, `due_date`, `status`, `open_balance` |
-| `src_case` | `collection.collection_case` | `creditor_id`, `portfolio_id`, `status`, `eligible`, `open_balance`, `eligible_balance`, `oldest_due_date`, `owner_type`, `queue_id`, `assignee_user_id`, `assignee_team_id` |
+| `src_title` | `debt.debt_title` (+ `debtor.person_type`) | `creditor_id`, `portfolio_id`, `due_date`, `status`, `open_balance`, `debtor_person_type` |
+| `src_case` | `collection.collection_case` | `creditor_id`, `portfolio_id`, `status`, `eligible`, `open_balance`, `eligible_balance`, `oldest_due_date`, `owner_type`, `queue_id`, `assignee_user_id`, `assignee_team_id`, `debtor_person_type` (espelho do cadastro mantido pelo collection, V0610) |
 | `src_dispute` | `collection.dispute` | `dispute_id`, `creditor_id`, `portfolio_id`, `type`, `origin`, `status`, `outcome`, `opened_at`, `resolved_at`, `response_due_date`, `internal_due_date`, `assignee_id`, `awaiting_creditor_since`, `adjustment_status` (nunca descrição, parecer ou devedor) |
 | `src_dispute_creditor_request` | `collection.dispute_creditor_request` + `dispute` | `request_id`, `dispute_id`, `creditor_id`, `portfolio_id`, `type`, `origin`, `status`, `requested_due_date`, `overdue`, `sent_at`, `answered_at` (nunca destinatários nem texto) |
-| `src_interaction` | `collection.interaction` | `case_id`, `creditor_id`, `portfolio_id`, `channel`, `direction`, `effective_contact`, `operator_id`, `actor_type`, `started_at` |
+| `src_interaction` | `collection.interaction` (+ `debtor.person_type`) | `case_id`, `creditor_id`, `portfolio_id`, `channel`, `direction`, `effective_contact`, `operator_id`, `actor_type`, `started_at`, `debtor_person_type` |
 | `src_queue` | `collection.queue` | `id`, `code`, `name`, `creditor_id`, `active` |
-| `src_proposal` | `negotiation.proposal` | `creditor_id`, `portfolio_id`, `team_id`, `channel`, `actor_type`, `actor_id`, `status`, `created_at` |
-| `src_agreement` | `negotiation.agreement` | `creditor_id`, `portfolio_id`, `case_id`, `team_id`, `channel`, `origin`, `closer_type`, `closer_id`, `status`, `formalized_at`, `ended_at`, `renegotiation_number`, `total_amount`, `negotiated_amount`, `discount_amount`, `installment_count` |
+| `src_proposal` | `negotiation.proposal` (+ `debtor.person_type`) | `creditor_id`, `portfolio_id`, `team_id`, `channel`, `actor_type`, `actor_id`, `status`, `created_at`, `debtor_person_type` |
+| `src_agreement` | `negotiation.agreement` | `creditor_id`, `portfolio_id`, `case_id`, `team_id`, `channel`, `origin`, `closer_type`, `closer_id`, `status`, `formalized_at`, `ended_at`, `renegotiation_number`, `total_amount`, `negotiated_amount`, `discount_amount`, `installment_count`, `debtor_person_type` (+ `debtor.person_type`) |
 | `src_installment` | `negotiation.agreement_installment` | `agreement_id`, `number`, `due_date`, `amount`, `paid_amount`, `status`, `paid_at` |
 | `src_break_suspension` | `negotiation.agreement_break_suspension` | `agreement_id`, `status` (quebra suspensa por pagamento em análise; acordo "em dia" no portal do credor) |
-| `src_receipt` | `settlement.receipt` | `kind`, `payment_id`, `agreement_id`, `creditor_id`, `portfolio_id`, `amount`, `days_past_due`, `paid_on`, `competence_date`, `received_by` |
+| `src_receipt` | `settlement.receipt` (+ `debtor.person_type`) | `kind`, `payment_id`, `agreement_id`, `creditor_id`, `portfolio_id`, `amount`, `days_past_due`, `paid_on`, `competence_date`, `received_by`, `debtor_person_type` (nulo sem devedor) |
 | `src_payment_instruction` | `payment.payment_instruction` | `creditor_id`, `type`, `status`, `failure_code`, `created_at`, `updated_at` |
 | `src_divergence` | `payment.divergence` | `creditor_id`, `type`, `status`, `amount`, `created_at`, `resolved_at` |
 | `src_statement_import`, `src_statement_line` | `payment.statement_import`, `payment.statement_line` | `creditor_id`, `status`, `failure_code`, `created_at`, `started_at`, `finished_at`, `total_lines`; `import_id`, `status`, `created_at` |
@@ -62,12 +62,14 @@ Escopo: M08, F11 (painel operacional básico) e F18 (relatórios de recuperaçã
 | `src_company_attempt` | `collection.interaction` (saída) + `debt.debtor` (PJ) + alertas | `interaction_id`, `creditor_id`, `portfolio_id`, `started_at`, `alert_open` |
 | `src_commission_statement` | `incentive.commission_statement` | `period_start`, `beneficiary_id`, `status`, `payable_amount` |
 
-Nenhuma view expõe nome, documento ou contato do devedor (conferido em teste).
+Nenhuma view expõe nome, documento ou contato do devedor (conferido em teste). O tipo de pessoa (`debtor_person_type`:
+`INDIVIDUAL` ou `COMPANY`) é categoria do cadastro, para o corte PF/PJ (F2.3b-2, decisão 1991); vem por `left join` pela
+chave do devedor, que o PostgreSQL descarta quando a consulta não usa a coluna.
 
 ### 3.2 Como o contrato protege a produção
 
 - **Colunas**: o PostgreSQL recusa `DROP COLUMN`/`ALTER TYPE` de coluna usada por view. A migration do produtor falha e a suíte inteira com ela (`AnalyticsIsolationAndExportIT#contractViewsRunAsInvokerAndProtectSourceColumns` demonstra com `settlement.receipt.competence_date`). Para mudar uma coluna do contrato, a migration do produtor faz `drop view analytics.src_x` e o **mesmo pull request** altera `R__analytics_contract.sql` — a mudança de checksum reexecuta o arquivo, que recria tudo.
-- **Domínios de valores** de que as fórmulas dependem (status de recebimento, título, caso, acordo, parcela, proposta, instrução, divergência, extrato, mensagem, chamada, lote, job, extrato de comissão, motivo, situação e tipo dos alertas da Receita, tipo e situação do devedor, situação do processo de insolvência, direção da interação e **todas as origens de acordo** mapeadas em `analytics.origin_group`) são conferidos por `producerDomainsStillContainTheValuesTheFormulasUse`, lendo os `check` do catálogo. Origem nova sem mapeamento cai em `OTHER` e quebra o teste.
+- **Domínios de valores** de que as fórmulas dependem (status de recebimento, título, caso, acordo, parcela, proposta, instrução, divergência, extrato, mensagem, chamada, lote, job, extrato de comissão, motivo, situação e tipo dos alertas da Receita, tipo e situação do devedor, tipo de pessoa do caso, situação do processo de insolvência, direção da interação e **todas as origens de acordo** mapeadas em `analytics.origin_group`) são conferidos por `producerDomainsStillContainTheValuesTheFormulasUse`, lendo os `check` do catálogo. Origem nova sem mapeamento cai em `OTHER` e quebra o teste.
 - **Views e invocador**: o teste exige `security_invoker=true` em toda view do schema, a lista exata de views e nenhuma materialized view.
 
 ### 3.3 Por que migration repetível
@@ -78,10 +80,10 @@ As views leem tabelas de módulos com faixa de versão maior (incentive, V18xx).
 
 | Tabela | Conteúdo | Grão |
 | --- | --- | --- |
-| `recovery_daily` | recebido bruto, estornado e quantidade de recebimentos | dia do fato × credor × carteira × negociador humano (closer) × equipe × canal × origem × faixa de atraso × quem recebeu (`received_by`: assessoria ou credor, V1601) |
-| `agreement_cohort` | acordo com valor acordado, pago líquido (todos os recebimentos), 1ª parcela, quebra, renegociação, 1º recebimento; na data de referência do refresh, parcelas vencidas e não pagas (`overdue_installments`) e quebra suspensa (`break_suspended`) (V1601) | acordo |
-| `portfolio_position` | títulos em cobrança, valor e vencido | credor × carteira × faixa |
-| `case_position` | casos não encerrados, saldo em aberto e elegível | credor × carteira × faixa × estado × elegível × dono × fila |
+| `recovery_daily` | recebido bruto, estornado e quantidade de recebimentos | dia do fato × credor × carteira × negociador humano (closer) × equipe × canal × origem × faixa de atraso × quem recebeu (`received_by`: assessoria ou credor, V1601) × tipo de pessoa (`person_type`, V1602: do devedor do recebimento ou, sem ele, do acordo) |
+| `agreement_cohort` | acordo com valor acordado, pago líquido (todos os recebimentos), 1ª parcela, quebra, renegociação, 1º recebimento; na data de referência do refresh, parcelas vencidas e não pagas (`overdue_installments`) e quebra suspensa (`break_suspended`) (V1601); tipo de pessoa do devedor (`person_type`, V1602) | acordo |
+| `portfolio_position` | títulos em cobrança, valor e vencido | credor × carteira × faixa × tipo de pessoa (V1602) |
+| `case_position` | casos não encerrados, saldo em aberto e elegível | credor × carteira × faixa × estado × elegível × dono × fila × tipo de pessoa (V1602) |
 | `refresh_state` | carimbo "dados até" (`data_until` = instante em que a leitura do conjunto começou), duração e linhas | assessoria × conjunto |
 
 Materialized view não serve: não aceita RLS (guardaria todas as assessorias num objeto sem isolamento), o `REFRESH` roda como dono e, com `FORCE ROW LEVEL SECURITY` nas origens, não enxergaria linha alguma sem `app.tenant_id`, e só atualiza tudo de uma vez. Os snapshots são tabelas comuns com RLS forçado, reconstruídas **por assessoria** pelas funções `analytics.refresh_*` (executam como o chamador; exigem assessoria na transação), com `delete + insert` numa única transação para os quatro conjuntos (coerentes entre si; leitores veem a versão anterior até o commit). Atualizações simultâneas da mesma assessoria são serializadas por `pg_advisory_xact_lock`; o tempo limite das instruções é ampliado só nessa transação (`set_config('statement_timeout', …, true)`, padrão 10 min). O `app_runtime` não tem `UPDATE` nos snapshots.
@@ -102,7 +104,7 @@ Job: `AnalyticsJobs#refreshAll` — `@Scheduled(fixedDelay = app.analytics.refre
 | `GET /analytics/reliability` | `DASHBOARD_VIEW` ou `REPORT_VIEW` | processamentos (sem credor) só com todos os credores |
 | `GET /analytics/company-alerts` | `DEBTOR_QUALIFY_VIEW` **e** `DASHBOARD_VIEW` ou `REPORT_VIEW` (conferidos também no serviço, por causa da exportação) | escopo de credores no SQL; nunca por pessoa; `SENSITIVE_DATA_VIEWED` (`resource=analytics_company_qualification`) |
 | `GET /analytics/freshness`, `POST /analytics/refresh` | leitura de qualquer painel | — |
-| `GET /analytics/{report}/export?format=CSV|XLSX` | `REPORT_EXPORT` + leitura do relatório | `DATA_EXPORTED` com relatório, filtros, linhas e SHA-256 |
+| `GET /analytics/{report}/export?format=CSV|XLSX` | `REPORT_EXPORT` + leitura do relatório | `DATA_EXPORTED` com relatório, filtros (quantidades de credores, carteiras, operadores, equipes e canais; `personTypes` = corte PF/PJ pedido), linhas e SHA-256 |
 
 - **Credores**: `AccessScope` reduz o filtro pedido ao escopo (pedido inteiramente fora = nenhum dado, sem revelar existência). Registros sem credor só para quem vê todos.
 - **Pessoas** (mesma regra do incentive, `IncentiveAccess`): `PERFORMANCE_VIEW_ALL`/`COMMISSION_STATEMENT_MANAGE`/`APPROVE` = todos; `PERFORMANCE_VIEW_TEAM` = a pessoa e os membros das equipes ativas que supervisiona; `PERFORMANCE_VIEW_OWN` = só a pessoa. Filtro por pessoa ou equipe fora do escopo → 403 + `SCOPE_DENIED`; dado por pessoa sem nenhuma dessas permissões → 403 + `ACCESS_DENIED`. Com escopo restrito, os totais do relatório por pessoa são os das pessoas visíveis (`meta.peopleRestricted = true`).
@@ -110,11 +112,11 @@ Job: `AnalyticsJobs#refreshAll` — `@Scheduled(fixedDelay = app.analytics.refre
 
 ## 6. API
 
-Filtros comuns por query string (listas repetidas): `from`, `to` (ISO, obrigatórios, até 400 dias), `creditorId`, `portfolioId`, `operatorId`, `teamId`, `channel` (até 200 valores cada), `groupBy` (lista fixa por relatório — nunca vira nome de coluna). Toda resposta traz `meta` com `dataUntil`, `notApplicableFilters`, `peopleRestricted` e `unavailableMetrics`.
+Filtros comuns por query string (listas repetidas): `from`, `to` (ISO, obrigatórios, até 400 dias), `creditorId`, `portfolioId`, `operatorId`, `teamId`, `channel` (até 200 valores cada), `personType` (`INDIVIDUAL`, `COMPANY`; só carteira, recuperação e conversão — nos demais vai para `notApplicableFilters` como `personTypes`), `groupBy` (lista fixa por relatório — nunca vira nome de coluna). Toda resposta traz `meta` com `dataUntil`, `notApplicableFilters`, `peopleRestricted`, `unavailableMetrics` e `personTypes` (corte aplicado; a exportação grava uma linha `parametros;tipo_pessoa`).
 
 | Relatório | `groupBy` aceito |
 | --- | --- |
-| recovery | `CREDITOR`, `PORTFOLIO`, `OPERATOR`, `TEAM`, `CHANNEL`, `ORIGIN`, `DELAY_BUCKET`, `DAY`, `WEEK`, `MONTH` |
+| recovery | `CREDITOR`, `PORTFOLIO`, `OPERATOR`, `TEAM`, `CHANNEL`, `ORIGIN`, `DELAY_BUCKET`, `PERSON_TYPE`, `DAY`, `WEEK`, `MONTH` (`PERSON_TYPE`: chave `-` = não informado) |
 | conversion | os mesmos, exceto `DELAY_BUCKET` |
 | productivity | `OPERATOR`, `TEAM` |
 | disputes | — (cortes fixos por motivo, origem, credor e fila por responsável; `channel` não se aplica) |
@@ -128,7 +130,7 @@ Exportação: formato longo (`secao;chave;rotulo;indicador;valor;numerador;denom
 - **Gráficos em SVG/HTML próprios** (`bar-chart`, `column-chart`, `funnel-chart`), sem biblioteca: ECharts modular custaria ~150–300 kB no chunk dos painéis e Chart.js ~70 kB, ambos com canvas (sem DOM acessível por marca); três formas simples (barras horizontais, colunas por período, funil) cabem em ~400 linhas com acessibilidade completa. Revisitar se surgirem dispersão, mapas ou séries densas.
 - Acessibilidade (skill de visualização adotada no projeto): `figure` com título e resumo textual (`aria-describedby`), tabela equivalente em todo gráfico ("Ver tabela"), valor escrito na ponta de cada barra, legenda com 2 séries, cada marca focável com rótulo (`role="img"`, `aria-label`) e dica no foco e no ponteiro, nunca só cor. Cores `--app-chart-1/2` (azul/laranja) validadas com o validador da skill (CVD ΔE ≥ 24, contraste ≥ 3:1 no claro e no escuro); grade e eixo recessivos; colunas ≤ 24 px com ponta arredondada de 4 px.
 - Cartões de KPI sempre com a base ("R$ 1.100,00 de R$ 4.000,00"); indicador indisponível mostra o motivo.
-- Filtros numa barra única acima dos gráficos, **persistidos na URL** (`de`, `ate`, `credor`, `carteira`, `operador`, `equipe`, `canal`, `agrupar`; valores malformados descartados), preservados ao trocar de painel; seletor de pessoas só para quem vê usuários. Recarga mantém o conteúdo anterior com opacidade reduzida (sem salto de layout).
+- Filtros numa barra única acima dos gráficos, **persistidos na URL** (`de`, `ate`, `credor`, `carteira`, `operador`, `equipe`, `canal`, `tipo-pessoa`, `agrupar`; valores malformados descartados; `tipo-pessoa` é de escolha única e só aparece em carteira, recuperação e conversão), preservados ao trocar de painel; seletor de pessoas só para quem vê usuários. Recarga mantém o conteúdo anterior com opacidade reduzida (sem salto de layout).
 - Carimbo "Dados até …" com "Atualizar agora"; exportação XLSX/CSV no cabeçalho para quem tem `REPORT_EXPORT`.
 - Tour próprio por painel (`analytics.operational`, `analytics.recovery`, `analytics.conversion`, `analytics.productivity`, `analytics.disputes`, `analytics.reliability`, até 6 passos cada, com passos nos cartões e no "i"), que substituiu o tour único `analytics.panels`; notas de versão 6 e 12.
 - Informação contextual ("i") em cada cartão, gráfico e coluna de tabela, com os textos do catálogo `analytics.*` (ux.md §8.6).
@@ -196,9 +198,11 @@ Sem eventos de negócio novos (o módulo só lê). Log técnico: ciclo de atuali
 - Mensagens duplicadas do provedor só existem como métrica técnica.
 - Origens `portal` e `assistant` dependem dos módulos em desenvolvimento paralelo: entram automaticamente pela origem do acordo; se criarem novas origens, o teste de domínios aponta.
 - Reconstrução incremental quando o volume exigir (§4).
-- Alertas da Receita (§12): corte PF/PJ dos painéis de carteira, recuperação e conversão e dias até a saída da cobrança
-  ficam para a F2.3b-2; distribuição e cumprimento por resumo da situação, para depois do estado guardado da
-  qualificação (decisão 1983).
+- Alertas da Receita (§12): distribuição e cumprimento por resumo da situação ficam para depois do estado guardado da
+  qualificação (decisão 1983); CPC antes e depois da verificação e a devolução ao credor sozinha (sem data no título),
+  depois.
+- Corte PF/PJ (§13): a taxa de recuperação e a produtividade não se dividem por tipo de pessoa enquanto os retratos e
+  fatos do incentive não guardarem o tipo.
 - Indicadores do credor (§11): a configuração do prazo e dos limites por assessoria e o recorte por carteira no portal
   ficam para quando o portal tiver filtro de carteira (fase 3 do portal).
 
@@ -264,3 +268,29 @@ Painel `/paineis/alertas-receita` (`AnalyticsQueryService#companyAlerts`; defini
   arquitetura e de texto em `ArchitectureTest`).
 - Exportação `company-alerts` (só contagens). Métricas: as de consulta (`report=company_alerts`).
 
+
+## 13. Corte PF/PJ e saída da cobrança (F2.3b-2)
+
+Decisões 1983, 1987, 1991–1994; definições em [indicadores.md](../../negocio/indicadores.md) §1–§4 e §11.
+
+- **Origem do tipo de pessoa**: o tipo **atual** do cadastro (`debt.debtor.person_type`) pelo devedor do título, da
+  interação, da proposta, do acordo e do recebimento (por `left join` nas views `src_*`); o caso usa
+  `collection_case.debtor_person_type`, espelho do cadastro mantido pelo collection (V0610, `CaseSynchronizer`). Como os
+  snapshots são reconstruídos a cada refresh, o histórico é reclassificado se o tipo do devedor mudar. Os snapshots
+  ganharam `person_type` (V1602) e as funções `refresh_*` o preenchem; até o primeiro refresh depois da migration (no
+  máximo um ciclo de 15 min), tudo aparece em "Não informado". O recebimento sem devedor usa o devedor do acordo; sem os
+  dois, "Não informado". `PersonTypeCutIT` confere no plano que o join com `debt.debtor` é descartado quando a consulta
+  não usa a coluna.
+- **Filtro** (`personType`, URL `tipo-pessoa`): `Slice.personTypes` só nos relatórios com o corte
+  (`context(..., personTypeCut)`); nos demais o pedido vai para `notApplicableFilters` e não chega ao SQL. Nulo nunca
+  entra no filtro (só no agrupamento, chave `-`).
+- **Não se aplica**: taxa de recuperação (saldo inicial do `incentive.case_snapshot`, sem tipo de pessoa) e custo por real
+  recuperado ficam `not_segmentable`; produtividade (fatos do incentive) marca o filtro como sem efeito.
+- **Carteira por tipo de pessoa** (`PortfolioReport.byPersonType`): PF, PJ e não informado, na ordem fixa.
+- **Drill-down**: com tipo de pessoa no filtro, nenhum número vira link (`scopeOf` em `drill-down.ts`); agrupado por tipo
+  de pessoa, a linha não leva ao razão. O clique na barra filtra o painel pelo tipo (PF ou PJ; "Não informado" não).
+- **Tempo médio até sair da cobrança** (`CompanyAlertReport.exit`): alertas `REGISTRATION` `CLOSED`/`UNFIT`, sem a filial,
+  fechados no período por `NO_ACTIVE_TITLES`; média e mediana de `closed_at - created_at`. Mesma leitura ao vivo e
+  escopo do §12.
+- Testes: `PersonTypeCutIT` (snapshots, filtro, agrupamento com "Não informado", taxa e produtividade sem o corte,
+  exportação) e `CompanyQualificationIndicatorsIT` (saída da cobrança por escopo).

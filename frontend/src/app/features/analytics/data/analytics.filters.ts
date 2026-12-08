@@ -10,6 +10,7 @@ export const QUERY = {
   operator: 'operador',
   team: 'equipe',
   channel: 'canal',
+  personType: 'tipo-pessoa',
   groupBy: 'agrupar',
 } as const;
 
@@ -18,6 +19,8 @@ export type PeriodPreset = '7d' | '30d' | '90d' | 'month' | 'previous-month' | '
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[0-9a-f-]{36}$/i;
 const CODE = /^[A-Z_]{1,20}$/;
+/** Tipos de pessoa do corte PF/PJ (a URL guarda o código, como o canal). */
+export const PERSON_TYPES = ['INDIVIDUAL', 'COMPANY'] as const;
 
 export function isoDate(date: Date): string {
   const y = date.getFullYear();
@@ -84,6 +87,8 @@ export function parseFilter(params: ParamMap, today: Date, allowedGroupBy: reado
     operatorIds: ids(QUERY.operator),
     teamIds: ids(QUERY.team),
     channels: params.getAll(QUERY.channel).filter((v) => CODE.test(v)).slice(0, 10),
+    // um tipo só (a barra é de escolha única); valor desconhecido é descartado
+    personTypes: params.getAll(QUERY.personType).filter((v) => (PERSON_TYPES as readonly string[]).includes(v)).slice(0, 1),
     groupBy: groupBy && allowedGroupBy.includes(groupBy) ? groupBy : defaultGroupBy,
   };
 }
@@ -99,6 +104,7 @@ export function filterParams(filter: AnalyticsFilter): Params {
     [QUERY.operator]: list(filter.operatorIds),
     [QUERY.team]: list(filter.teamIds),
     [QUERY.channel]: list(filter.channels),
+    [QUERY.personType]: list(filter.personTypes),
     [QUERY.groupBy]: filter.groupBy,
   };
 }

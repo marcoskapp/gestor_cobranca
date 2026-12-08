@@ -70,6 +70,7 @@ export class HomeKpis {
     operatorIds: [],
     teamIds: [],
     channels: [],
+    personTypes: [],
     groupBy: null,
   };
   /** Drill-down (mesmas regras dos painéis): fila pendente → casos; recuperado em 30 dias → razão. */

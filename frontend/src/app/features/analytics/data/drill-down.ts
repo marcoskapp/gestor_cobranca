@@ -12,7 +12,8 @@ import { DrillTarget as ChartDrillTarget } from '../../../shared/components/char
  * com os mesmos recortes do painel, pelos parâmetros de URL que as listas já leem (ux.md §16). Regras:
  *
  * - só há link quando a lista consegue representar a base: as listas filtram **um** credor e **uma** carteira; recorte
- *   que a lista não tem (operador, equipe, canal, mais de um credor) → sem link (o número fica como texto);
+ *   que a lista não tem (operador, equipe, canal, tipo de pessoa, mais de um credor) → sem link (o número fica como
+ *   texto);
  * - o link respeita a permissão: se o perfil não abre a lista (`canOpen` do menu), o número não vira link;
  * - indicadores "agora" (posição atual) só têm link quando o período do painel chega a hoje (a lista é viva);
  * - os painéis mostram "Dados até…" (consolidação a cada 15 min): a lista pode ter mudado desde então.
@@ -37,9 +38,12 @@ interface Scope {
   carteira?: string;
 }
 
-/** Credor e carteira do painel no formato das listas (um de cada), ou `null` quando o painel tem mais de um. */
+/**
+ * Credor e carteira do painel no formato das listas (um de cada), ou `null` quando o painel tem mais de um ou está
+ * recortado por tipo de pessoa (nenhuma lista de destino filtra PF/PJ).
+ */
 function scopeOf(filter: AnalyticsFilter, portfolio: boolean): Scope | null {
-  if (filter.creditorIds.length > 1 || filter.portfolioIds.length > 1) {
+  if (filter.creditorIds.length > 1 || filter.portfolioIds.length > 1 || filter.personTypes.length > 0) {
     return null;
   }
   if (!portfolio && filter.portfolioIds.length) {
@@ -87,7 +91,8 @@ export function ledgerTarget(filter: AnalyticsFilter, extra: Params, label: stri
 
 /** Fila de contestações (situação atual): sem carteira na lista, e só quando o "agora" do painel é hoje. */
 export function disputesTarget(filter: AnalyticsFilter, today: string, extra: Params, label: string): DrillTarget | null {
-  const scope = scopeOf(filter, false);
+  // o painel de contestações não tem o corte PF/PJ (o servidor o ignora): o filtro herdado não tira o link
+  const scope = scopeOf({ ...filter, personTypes: [] }, false);
   return scope && reachesToday(filter, today) ? { route: DRILL_ROUTES.disputes, queryParams: { ...scope, ...extra }, label } : null;
 }
 

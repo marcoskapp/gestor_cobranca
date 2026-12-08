@@ -22,7 +22,7 @@ import { Ratio } from '../data/analytics.models';
 import { focusFilter, focusable, focusableKey, unfocusFilter, urlFilter } from '../data/url-filter';
 import { peopleGroupBy } from './people-scope';
 
-const GROUPS = ['ORIGIN', 'CREDITOR', 'PORTFOLIO', 'OPERATOR', 'TEAM', 'CHANNEL', 'MONTH'];
+const GROUPS = ['ORIGIN', 'CREDITOR', 'PORTFOLIO', 'OPERATOR', 'TEAM', 'CHANNEL', 'PERSON_TYPE', 'MONTH'];
 
 /**
  * Conversão (F18): funil contato efetivo → proposta → acordo → 1ª parcela paga e a safra dos
@@ -36,7 +36,7 @@ const GROUPS = ['ORIGIN', 'CREDITOR', 'PORTFOLIO', 'OPERATOR', 'TEAM', 'CHANNEL'
     <app-panel-frame title="Conversão" subtitle="Do contato efetivo ao pagamento da 1ª parcela; acordo não pago não é recuperação."
                      report="conversion" [filter]="state.filter()" [meta]="report()?.meta" [loading]="data.isLoading()" (refreshed)="data.reload()">
       <app-analytics-filters panel-filters [filter]="state.filter()"
-                             [options]="{ period: true, creditor: true, portfolio: true, people: true, channel: true, groupBy: groups() }"
+                             [options]="{ period: true, creditor: true, portfolio: true, people: true, channel: true, personType: true, groupBy: groups() }"
                              (changed)="state.update($event)" />
       <app-focus-chip [label]="state.focused()" (removed)="state.update(unfocus())" />
       @if (data.error()) {

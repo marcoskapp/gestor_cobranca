@@ -75,6 +75,7 @@ export const ALERT_REASON_LABELS: Readonly<Record<string, string>> = {
           <app-kpi-card label="Dispensa" info="analytics.company-alerts.dismiss-rate" data-tour="kpi-company-alerts-dismiss" [detail]="ratioDetail(t.dismissRate) + ' tratados'">{{ percent(t.dismissRate) }}</app-kpi-card>
           <app-kpi-card label="Tempo médio até tratar" info="analytics.company-alerts.time-to-treat" data-tour="kpi-company-alerts-time" [detail]="t.treated ? 'sobre ' + count(t.treated) + ' tratados · mediana ' + days(t.medianDaysToTreat) + ' · 90% até ' + days(t.p90DaysToTreat) : 'nenhum alerta tratado no período'">{{ days(t.averageDaysToTreat) }}</app-kpi-card>
           <app-kpi-card label="Tentativas com alerta aberto" info="analytics.company-alerts.attempts" data-tour="kpi-company-alerts-attempts" [detail]="ratioDetail(r.attempts.share) + ' tentativas com empresas'">{{ percent(r.attempts.share) }}</app-kpi-card>
+          <app-kpi-card label="Tempo médio até sair da cobrança" info="analytics.company-alerts.collection-exit" [detail]="r.exit.companies ? 'sobre ' + count(r.exit.companies) + (r.exit.companies === 1 ? ' empresa baixada ou inapta' : ' empresas baixadas ou inaptas') + ' · mediana ' + days(r.exit.medianDays) : 'nenhuma empresa baixada ou inapta saiu da cobrança no período'">{{ days(r.exit.averageDays) }}</app-kpi-card>
         </section>
         <div class="pn__grid app-columns">
           <section class="app-card" data-tour="analytics-company-alerts-age">

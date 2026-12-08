@@ -9,8 +9,8 @@ import { EntityPicker } from '../../../shared/components/entity-picker/entity-pi
 import { UserLookup } from '../../admin/data/user.lookup';
 import { TeamLookup } from '../../collection/data/collection.lookups';
 import { CreditorLookup, PortfolioLookup } from '../../organization/data/organization.lookups';
-import { PeriodPreset, presetOf, presetRange } from '../data/analytics.filters';
-import { CHANNEL_LABELS, GROUP_BY_LABELS } from '../data/analytics.labels';
+import { PERSON_TYPES, PeriodPreset, presetOf, presetRange } from '../data/analytics.filters';
+import { CHANNEL_LABELS, GROUP_BY_LABELS, PERSON_TYPE_FILTER_LABELS } from '../data/analytics.labels';
 import { AnalyticsFilter } from '../data/analytics.models';
 import { DensityService } from '../../../core/preferences/density.service';
 import { isoDate, toDateStruct } from '../../../shared/models/dates';
@@ -25,6 +25,8 @@ export interface FilterOptions {
   portfolio?: boolean;
   people?: boolean;
   channel?: boolean;
+  /** Corte PF/PJ (carteira, recuperação e conversão; F2.3b-2). */
+  personType?: boolean;
   groupBy?: readonly string[];
 }
 
@@ -129,6 +131,16 @@ const CHANNELS = ['PHONE', 'WHATSAPP', 'EMAIL', 'SMS', 'PORTAL', 'IN_PERSON'];
             </div>
           </div>
         }
+        @if (options().personType) {
+          <app-field label="Tipo de pessoa">
+            <select appInput formControlName="personType">
+              <option value="">Todos</option>
+              @for (p of personTypes; track p) {
+                <option [value]="p">{{ personTypeLabels[p] }}</option>
+              }
+            </select>
+          </app-field>
+        }
         @if (groupOptions().length) {
           <app-field label="Agrupar por">
             <select appInput formControlName="groupBy">
@@ -176,6 +188,8 @@ export class AnalyticsFilters implements OnInit {
   protected readonly channels = CHANNELS;
   protected readonly channelLabels = CHANNEL_LABELS;
   protected readonly groupLabels = GROUP_BY_LABELS;
+  protected readonly personTypes = PERSON_TYPES;
+  protected readonly personTypeLabels = PERSON_TYPE_FILTER_LABELS;
 
   protected readonly canCreditors = computed(() => this.auth.hasPermission(Permission.CREDITOR_VIEW));
   protected readonly canPortfolios = computed(() => this.auth.hasPermission(Permission.PORTFOLIO_VIEW));
@@ -197,13 +211,15 @@ export class AnalyticsFilters implements OnInit {
     operatorIds: this.fb.control<string[]>([]),
     teamIds: this.fb.control<string[]>([]),
     channels: this.fb.control<string[]>([]),
+    // '' = todos os tipos
+    personType: this.fb.control<string>(''),
     groupBy: this.fb.control<string | null>(null),
   });
 
   /** Quantos filtros (além do período) estão aplicados: o botão "Filtros (n)" do celular mostra. */
   protected readonly activeCount = computed(() => {
     const f = this.filter();
-    return [f.creditorIds, f.portfolioIds, f.operatorIds, f.teamIds, f.channels].filter((ids) => ids.length > 0).length;
+    return [f.creditorIds, f.portfolioIds, f.operatorIds, f.teamIds, f.channels, f.personTypes].filter((ids) => ids.length > 0).length;
   });
   protected readonly hasFilters = computed(() => this.activeCount() > 0);
 
@@ -221,6 +237,7 @@ export class AnalyticsFilters implements OnInit {
           operatorIds: f.operatorIds,
           teamIds: f.teamIds,
           channels: f.channels,
+          personType: f.personTypes[0] ?? '',
           groupBy: f.groupBy,
         },
         { emitEvent: false },
@@ -260,7 +277,7 @@ export class AnalyticsFilters implements OnInit {
   }
 
   protected clear(): void {
-    this.form.patchValue({ creditorIds: [], portfolioIds: [], operatorIds: [], teamIds: [], channels: [] });
+    this.form.patchValue({ creditorIds: [], portfolioIds: [], operatorIds: [], teamIds: [], channels: [], personType: '' });
   }
 
   private emit(): void {
@@ -278,6 +295,7 @@ export class AnalyticsFilters implements OnInit {
       operatorIds: v.operatorIds,
       teamIds: v.teamIds,
       channels: v.channels,
+      personTypes: v.personType ? [v.personType] : [],
       groupBy: v.groupBy,
     });
   }

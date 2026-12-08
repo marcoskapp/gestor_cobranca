@@ -19,7 +19,10 @@
 --   * Para alterar uma coluna do contrato, a migration do módulo produtor remove a
 --     view afetada (drop view analytics.src_x) e o mesmo pull request altera este
 --     arquivo (a mudança de checksum o reexecuta e recria tudo).
---   * Nenhuma view expõe dado pessoal do devedor (nome, documento, contato).
+--   * Nenhuma view expõe dado pessoal do devedor (nome, documento, contato). O tipo de pessoa do devedor
+--     (debtor_person_type: INDIVIDUAL ou COMPANY, nulo = não informado) é categoria do cadastro, usada no corte PF/PJ
+--     dos painéis (F2.3b-2); vem por left join pela chave do devedor, que o PostgreSQL descarta quando a consulta não
+--     usa a coluna.
 -- =============================================================================
 
 -- Recria do zero: views (e as funções que as leem) não guardam estado.
@@ -60,20 +63,24 @@ from identity.team_member m;
 
 -- ------------------------------------------------------------------------- debt
 create view analytics.src_title with (security_invoker = true) as
-select t.tenant_id, t.id as title_id, t.creditor_id, t.portfolio_id, t.due_date, t.status, t.open_balance
-from debt.debt_title t;
+select t.tenant_id, t.id as title_id, t.creditor_id, t.portfolio_id, t.due_date, t.status, t.open_balance,
+       d.person_type as debtor_person_type
+from debt.debt_title t
+left join debt.debtor d on d.id = t.debtor_id;
 
 -- ------------------------------------------------------------------- collection
 create view analytics.src_case with (security_invoker = true) as
 select c.tenant_id, c.id as case_id, c.creditor_id, c.portfolio_id, c.status, c.eligible, c.open_balance,
-       c.eligible_balance, c.oldest_due_date, c.owner_type, c.queue_id, c.assignee_user_id, c.assignee_team_id
+       c.eligible_balance, c.oldest_due_date, c.owner_type, c.queue_id, c.assignee_user_id, c.assignee_team_id,
+       c.debtor_person_type
 from collection.collection_case c;
 
 -- Interações (contato efetivo = tabulação de pessoa certa), de humanos e do assistente.
 create view analytics.src_interaction with (security_invoker = true) as
 select i.tenant_id, i.id as interaction_id, i.case_id, i.creditor_id, i.portfolio_id, i.channel, i.direction,
-       i.effective_contact, i.operator_id, i.actor_type, i.started_at
-from collection.interaction i;
+       i.effective_contact, i.operator_id, i.actor_type, i.started_at, d.person_type as debtor_person_type
+from collection.interaction i
+left join debt.debtor d on d.id = i.debtor_id;
 
 create view analytics.src_queue with (security_invoker = true) as
 select q.tenant_id, q.id as queue_id, q.code, q.name, q.creditor_id, q.active
@@ -95,14 +102,16 @@ join collection.dispute d on d.id = r.dispute_id;
 -- ------------------------------------------------------------------ negotiation
 create view analytics.src_proposal with (security_invoker = true) as
 select p.tenant_id, p.id as proposal_id, p.creditor_id, p.portfolio_id, p.team_id, p.channel, p.actor_type,
-       p.actor_id, p.status, p.created_at
-from negotiation.proposal p;
+       p.actor_id, p.status, p.created_at, d.person_type as debtor_person_type
+from negotiation.proposal p
+left join debt.debtor d on d.id = p.debtor_id;
 
 create view analytics.src_agreement with (security_invoker = true) as
 select a.tenant_id, a.id as agreement_id, a.creditor_id, a.portfolio_id, a.case_id, a.team_id, a.channel, a.origin,
        a.closer_type, a.closer_id, a.status, a.formalized_at, a.ended_at, a.renegotiation_number, a.total_amount,
-       a.negotiated_amount, a.discount_amount, a.installment_count
-from negotiation.agreement a;
+       a.negotiated_amount, a.discount_amount, a.installment_count, d.person_type as debtor_person_type
+from negotiation.agreement a
+left join debt.debtor d on d.id = a.debtor_id;
 
 create view analytics.src_installment with (security_invoker = true) as
 select i.tenant_id, i.agreement_id, i.number, i.due_date, i.amount, i.paid_amount, i.status, i.paid_at
@@ -119,8 +128,9 @@ from negotiation.agreement_break_suspension s;
 -- competence_date = data do fato (pagamento ou estorno).
 create view analytics.src_receipt with (security_invoker = true) as
 select r.tenant_id, r.id as receipt_id, r.kind, r.payment_id, r.agreement_id, r.creditor_id, r.portfolio_id,
-       r.amount, r.days_past_due, r.paid_on, r.competence_date, r.received_by
-from settlement.receipt r;
+       r.amount, r.days_past_due, r.paid_on, r.competence_date, r.received_by, d.person_type as debtor_person_type
+from settlement.receipt r
+left join debt.debtor d on d.id = r.debtor_id;
 
 -- ---------------------------------------------------------------------- payment
 create view analytics.src_payment_instruction with (security_invoker = true) as
@@ -298,18 +308,19 @@ begin
     perform analytics.require_tenant();
     delete from analytics.recovery_daily;
     insert into analytics.recovery_daily (tenant_id, fact_date, creditor_id, portfolio_id, operator_id, team_id, channel,
-                                          origin, origin_group, delay_bucket, received_by, recovered_gross, reversed,
-                                          receipts)
+                                          origin, origin_group, delay_bucket, received_by, person_type,
+                                          recovered_gross, reversed, receipts)
     select r.tenant_id, r.competence_date, r.creditor_id, r.portfolio_id,
            case when a.closer_type = 'USER' then a.closer_id end, a.team_id,
            coalesce(a.channel, 'UNKNOWN'), coalesce(a.origin, 'NO_AGREEMENT'), analytics.origin_group(a.origin),
            analytics.delay_bucket(r.days_past_due), r.received_by,
+           coalesce(r.debtor_person_type, a.debtor_person_type),
            coalesce(sum(r.amount) filter (where r.kind = 'PAYMENT'), 0),
            coalesce(-sum(r.amount) filter (where r.kind = 'REVERSAL'), 0),
            count(*) filter (where r.kind = 'PAYMENT')
     from analytics.src_receipt r
     left join analytics.src_agreement a on a.agreement_id = r.agreement_id
-    group by 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11;
+    group by 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12;
     get diagnostics n = row_count;
     return n;
 end
@@ -340,7 +351,8 @@ begin
                                             team_id, channel, origin, origin_group, formalized_at, formalized_on, status,
                                             ended_at, broken_at, renegotiation, total_amount, negotiated_amount,
                                             discount_amount, installment_count, first_installment_paid_at,
-                                            first_receipt_on, paid_net, overdue_installments, break_suspended)
+                                            first_receipt_on, paid_net, overdue_installments, break_suspended,
+                                            person_type)
     select a.tenant_id, a.agreement_id, a.creditor_id, a.portfolio_id, a.case_id,
            case when a.closer_type = 'USER' then a.closer_id end, a.team_id, coalesce(a.channel, 'UNKNOWN'), a.origin,
            analytics.origin_group(a.origin), a.formalized_at, (a.formalized_at at time zone p_zone)::date, a.status,
@@ -355,7 +367,8 @@ begin
             where i.agreement_id = a.agreement_id and i.due_date < p_reference
               and i.status not in ('PAID', 'CANCELLED')),
            exists (select 1 from analytics.src_break_suspension b
-                   where b.agreement_id = a.agreement_id and b.status = 'ACTIVE')
+                   where b.agreement_id = a.agreement_id and b.status = 'ACTIVE'),
+           a.debtor_person_type
     from analytics.src_agreement a;
     get diagnostics n = row_count;
     return n;
@@ -371,14 +384,15 @@ begin
     perform analytics.require_tenant();
     delete from analytics.portfolio_position;
     insert into analytics.portfolio_position (tenant_id, reference_date, creditor_id, portfolio_id, delay_bucket,
-                                              open_titles, portfolio_amount, overdue_titles, overdue_amount)
+                                              person_type, open_titles, portfolio_amount, overdue_titles,
+                                              overdue_amount)
     select t.tenant_id, p_reference, t.creditor_id, t.portfolio_id, analytics.delay_bucket(p_reference - t.due_date),
-           count(*), sum(t.open_balance),
+           t.debtor_person_type, count(*), sum(t.open_balance),
            count(*) filter (where t.due_date < p_reference),
            coalesce(sum(t.open_balance) filter (where t.due_date < p_reference), 0)
     from analytics.src_title t
     where t.status in ('OPEN', 'SUSPENDED') and t.open_balance > 0
-    group by 1, 2, 3, 4, 5;
+    group by 1, 2, 3, 4, 5, 6;
     get diagnostics n = row_count;
     return n;
 end
@@ -393,13 +407,14 @@ begin
     perform analytics.require_tenant();
     delete from analytics.case_position;
     insert into analytics.case_position (tenant_id, reference_date, creditor_id, portfolio_id, delay_bucket, status,
-                                         eligible, owner_type, queue_id, cases, open_balance, eligible_balance)
+                                         eligible, owner_type, queue_id, person_type, cases, open_balance,
+                                         eligible_balance)
     select c.tenant_id, p_reference, c.creditor_id, c.portfolio_id,
            analytics.delay_bucket(p_reference - c.oldest_due_date), c.status, c.eligible, c.owner_type, c.queue_id,
-           count(*), sum(c.open_balance), sum(c.eligible_balance)
+           c.debtor_person_type, count(*), sum(c.open_balance), sum(c.eligible_balance)
     from analytics.src_case c
     where c.status <> 'CLOSED'
-    group by 1, 2, 3, 4, 5, 6, 7, 8, 9;
+    group by 1, 2, 3, 4, 5, 6, 7, 8, 9, 10;
     get diagnostics n = row_count;
     return n;
 end

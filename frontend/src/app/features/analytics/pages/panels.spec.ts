@@ -25,6 +25,7 @@ const meta = (o: Partial<ReportMeta> = {}): ReportMeta => ({
   notApplicableFilters: [],
   peopleRestricted: false,
   unavailableMetrics: ['cost.channelCosts'],
+  personTypes: [],
   ...o,
 });
 
@@ -284,6 +285,7 @@ describe('painéis de analytics', () => {
     ],
     closedByReason: [{ key: 'NO_ACTIVE_TITLES', label: 'NO_ACTIVE_TITLES', count: 3 }],
     attempts: { attempts: 10, withOpenAlert: 4, share: ratio(0.4, 4, 10) },
+    exit: { companies: 2, averageDays: 18, medianDays: 15 },
   });
 
   it('alertas da Receita: números com a base, situações sem códigos e lista só sem credor e até hoje', async () => {
@@ -295,6 +297,7 @@ describe('painéis de analytics', () => {
     expect(kpis).toContain('4 de 10 tentativas com empresas');
     expect(kpis).toContain('mais 1 de filial, só conferência (também na lista)');
     expect(kpis).toContain('sobre 4 tratados');
+    expect(kpis).toContain('sobre 2 empresas baixadas ou inaptas');
     const all = text(el(fixture));
     expect(all).toContain('CNPJ inapto');
     expect(all).toContain('Recuperação judicial');

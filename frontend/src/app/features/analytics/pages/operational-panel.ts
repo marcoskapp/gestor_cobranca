@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { of } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -17,7 +17,7 @@ import { KpiCard } from '../../../shared/components/kpi-card/kpi-card';
 import { PanelFrame } from '../components/panel-frame';
 import { AnalyticsApi } from '../data/analytics.api';
 import { count, num, percent, ratioDetail } from '../data/analytics.format';
-import { CASE_STATUS_LABELS, DELAY_BUCKET_LABELS } from '../data/analytics.labels';
+import { CASE_STATUS_LABELS, DELAY_BUCKET_LABELS, PERSON_TYPE_LABELS } from '../data/analytics.labels';
 import { CaseStatusRow, PortfolioRow, QueueRow } from '../data/analytics.models';
 import { DrillTarget, casesTarget, drillAccess, ledgerTarget } from '../data/drill-down';
 import { DrillLink } from '../../../shared/components/charts/drill-link';
@@ -35,9 +35,9 @@ import { focusFilter, focusableKey, unfocusFilter, urlFilter } from '../data/url
     <app-panel-frame title="Painel operacional" subtitle="Carteira, saldos, casos e fila de trabalho da operação."
                      report="portfolio" [filter]="state.filter()" [meta]="report()?.meta" [loading]="data.isLoading()"
                      (refreshed)="reload()">
-      <app-analytics-filters panel-filters [filter]="state.filter()" [options]="{ period: canRecovery(), creditor: true, portfolio: true }"
+      <app-analytics-filters panel-filters [filter]="state.filter()" [options]="{ period: canRecovery(), creditor: true, portfolio: true, personType: true }"
                              (changed)="state.update($event)" />
-      <app-focus-chip [label]="state.focused()" (removed)="state.update(unfocus('CREDITOR'))" />
+      <app-focus-chip [label]="state.focused()" (removed)="state.update(unfocus(focusDimension()))" />
       @if (data.error()) {
         <app-empty-state tone="error" icon="exclamation-circle" title="Não foi possível carregar o painel" message="Verifique a conexão e tente novamente.">
           <button class="btn btn-primary" type="button" (click)="reload()">Tentar novamente</button>
@@ -69,6 +69,9 @@ import { focusFilter, focusableKey, unfocusFilter, urlFilter } from '../data/url
             </app-kpi-card>
           }
         </section>
+        @if (state.filter().personTypes.length) {
+          <p class="pn__hint">Com o filtro de tipo de pessoa, os números não abrem a lista de casos, que não separa pessoa física e jurídica.</p>
+        }
         @if (r.referenceDate) {
           <p class="pn__hint">Posição em {{ r.referenceDate | appDate: 'date' }}. Valor recuperado = pagamentos confirmados, líquidos de estornos.</p>
         }
@@ -83,6 +86,12 @@ import { focusFilter, focusableKey, unfocusFilter, urlFilter } from '../data/url
           <section class="app-card">
             <app-bar-chart title="Carteira por faixa de atraso" info="analytics.portfolio.by-delay" categoryHeader="Faixa" [summary]="bucketSummary()"
                            [series]="[{ name: 'Valor da carteira', color: '--app-chart-1' }]" [rows]="bucketRows()" noteHeader="Saldo elegível" />
+          </section>
+          <section class="app-card" data-tour="analytics-person-type">
+            <app-bar-chart title="Carteira por tipo de pessoa" info="analytics.portfolio.by-person-type" categoryHeader="Tipo de pessoa" [summary]="personTypeSummary()"
+                           [series]="creditorSeries" [rows]="personTypeRows()" noteHeader="Casos em aberto"
+                           tableKey="tipos" [selectable]="true" [selectableRow]="focusableRow" selectHint="Filtrar o painel por este tipo de pessoa."
+                           (selected)="focusOn('PERSON_TYPE', 'Tipo de pessoa', $event)" />
           </section>
         </div>
         <div class="pn__grid app-columns">
@@ -184,10 +193,14 @@ export class OperationalPanel {
     { name: 'Saldo vencido', color: '--app-chart-2', format: (v) => formatAmount(v) },
   ];
 
+  /** Dimensão do último clique numa barra (credor ou tipo de pessoa): o chip remove o filtro dela. */
+  protected readonly focusDimension = signal('CREDITOR');
+
   /** Clique numa barra: filtra o painel pelo item (entra no histórico; o chip e o "voltar" desfazem). */
   protected focusOn(dimension: string, dimensionLabel: string, row: ChartRow): void {
     const next = focusFilter(this.state.filter(), dimension, row.key);
     if (next) {
+      this.focusDimension.set(dimension);
       this.state.focus(next, `${dimensionLabel}: ${row.label}`, dimension);
     }
   }
@@ -216,6 +229,22 @@ export class OperationalPanel {
       note: `elegível ${formatAmount(r.eligibleBalance)}`,
     })),
   );
+  /** Corte PF/PJ pelo tipo atual do cadastro (o "Não informado", resíduo sem tipo, não filtra). */
+  protected readonly personTypeRows = computed<ChartRow[]>(() =>
+    (this.report()?.byPersonType ?? []).map((r: PortfolioRow) => ({
+      key: r.key,
+      label: PERSON_TYPE_LABELS[r.key] ?? r.label,
+      values: [num(r.portfolioAmount), num(r.overdueAmount)],
+      display: [formatAmount(r.portfolioAmount), formatAmount(r.overdueAmount)],
+      note: count(r.openCases),
+    })),
+  );
+  protected readonly personTypeSummary = computed(() => {
+    const rows = this.personTypeRows();
+    return rows.length
+      ? `Valor da carteira e saldo vencido por tipo de pessoa: ${rows.map((r) => `${r.label}, ${r.display[0]}`).join('; ')}.`
+      : 'Valor da carteira e saldo vencido por tipo de pessoa.';
+  });
   protected readonly creditorSummary = computed(() => {
     const rows = this.creditorRows();
     return rows.length === 1

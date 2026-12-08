@@ -15,6 +15,7 @@ const FILTER_LABELS: Record<string, string> = {
   operatorIds: 'operador',
   teamIds: 'equipe',
   channels: 'canal',
+  personTypes: 'tipo de pessoa',
   'portfolioIds:exceto importações': 'carteira (só importações)',
   'loggedTime:creditorIds,portfolioIds,channels': 'credor, carteira e canal no tempo logado',
 };

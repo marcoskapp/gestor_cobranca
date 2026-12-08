@@ -144,10 +144,10 @@ class AnalyticsController {
     record FilterParams(@DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                         Set<UUID> creditorId, Set<UUID> portfolioId, Set<UUID> operatorId, Set<UUID> teamId,
-                        Set<String> channel) {
+                        Set<String> channel, Set<String> personType) {
 
         ReportFilter toFilter() {
-            return new ReportFilter(from, to, creditorId, portfolioId, operatorId, teamId, channel);
+            return new ReportFilter(from, to, creditorId, portfolioId, operatorId, teamId, channel, personType);
         }
     }
 }

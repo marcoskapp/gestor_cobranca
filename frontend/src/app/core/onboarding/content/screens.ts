@@ -24,7 +24,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'analytics.operational',
-    version: 7,
+    version: 8,
     path: '/paineis',
     tourId: 'analytics.operational',
     changes: [
@@ -34,28 +34,31 @@ export const SCREENS: readonly ScreenGuide[] = [
       { version: 5, items: ['Números sublinhados levam à lista que forma o número, com o mesmo credor, carteira e período (ex.: casos em aberto → Casos; recuperado → Razão de comissão). Sem a lista no seu perfil, ou com um recorte que a lista não tem, o número fica só como texto.'] },
       { version: 6, items: ['Gráficos com muitos itens mostram os primeiros e a barra "Outros" com a soma do resto; "Ver todos" abre a lista completa no próprio cartão, com busca e ordenação.', 'Clicar numa barra filtra o painel por aquele item; o chip acima dos cartões e o "voltar" desfazem.'] },
       { version: 7, items: ['"Carteira por credor" mostra os 5 maiores credores e a barra "Outros"; "Ver todos" continua abrindo a lista completa.'] },
+      { version: 8, items: ['Filtro "Tipo de pessoa": pessoa física (CPF) ou pessoa jurídica (CNPJ, inclui MEI). O cartão "Carteira por tipo de pessoa" mostra a carteira e o vencido de cada tipo; clicar numa barra filtra o painel ("Não informado" não filtra). Com o filtro, os números não abrem a lista de casos, que não separa PF e PJ.'] },
     ],
   },
   {
     key: 'analytics.recovery',
-    version: 4,
+    version: 5,
     path: '/paineis/recuperacao',
     tourId: 'analytics.recovery',
     changes: [
       { version: 2, items: ['Ícone "i" ao lado de cada indicador: o que é o número, como é calculado e como usar na decisão, ao passar o mouse, tocar ou com Tab.', 'Tour desta tela refeito: cada passo mostra um indicador e o que fazer quando ele sobe ou cai.'] },
       { version: 3, items: ['Abas sem ícones; no celular, os filtros ficam no botão "Filtros" e os indicadores aparecem logo no início da tela.'] },
       { version: 4, items: ['Recuperado, estornos e cada linha por credor, carteira, mês, semana ou dia levam ao Razão de comissão com o mesmo período e recorte (recebimentos, estornos ou os dois). Com filtro de pessoa ou canal não há link: o razão não tem esses recortes.'] },
+      { version: 5, items: ['Filtro "Tipo de pessoa": pessoa física (CPF) ou pessoa jurídica (CNPJ, inclui MEI), e o agrupamento por tipo de pessoa. A taxa de recuperação e a comissão por real recuperado não se aplicam a esse recorte, e os números não abrem o razão.'] },
     ],
   },
   {
     key: 'analytics.conversion',
-    version: 4,
+    version: 5,
     path: '/paineis/conversao',
     tourId: 'analytics.conversion',
     changes: [
       { version: 2, items: ['Ícone "i" ao lado de cada indicador: o que é o número, como é calculado e como usar na decisão, ao passar o mouse, tocar ou com Tab.', 'Tour desta tela refeito: cada passo mostra um indicador e o que fazer quando ele sobe ou cai.'] },
       { version: 3, items: ['Abas sem ícones; no celular, os filtros ficam no botão "Filtros" e os indicadores aparecem logo no início da tela.'] },
       { version: 4, items: ['Gráficos com muitos itens mostram os primeiros e a barra "Outros" com a soma do resto; "Ver todos" abre a lista completa no próprio cartão, com busca e ordenação.', 'Clicar numa barra filtra o painel por aquele item; o chip acima dos cartões e o "voltar" desfazem.', 'Tabelas longas mostram 25 linhas por vez, com "Mostrar mais".'] },
+      { version: 5, items: ['Filtro "Tipo de pessoa": pessoa física (CPF) ou pessoa jurídica (CNPJ, inclui MEI), e o agrupamento por tipo de pessoa: funil, safra, quebra precoce e pago sobre acordado de cada grupo.'] },
     ],
   },
   {
@@ -79,7 +82,15 @@ export const SCREENS: readonly ScreenGuide[] = [
       { version: 3, items: ['Com o período até hoje, "Em aberto agora" e o número em aberto de cada credor levam à fila de contestações filtrada.'] },
     ],
   },
-  { key: 'analytics.company-alerts', version: 1, path: '/paineis/alertas-receita', tourId: 'analytics.company-alerts' },
+  {
+    key: 'analytics.company-alerts',
+    version: 2,
+    path: '/paineis/alertas-receita',
+    tourId: 'analytics.company-alerts',
+    changes: [
+      { version: 2, items: ['"Tempo médio até sair da cobrança": quanto tempo as empresas com CNPJ baixado ou inapto levaram para sair da cobrança depois do alerta.'] },
+    ],
+  },
   {
     key: 'analytics.reliability',
     version: 5,

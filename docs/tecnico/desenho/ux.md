@@ -916,12 +916,12 @@ parecer de UX:
 * **Clique na barra filtra o painel** (`selectable`): a linha de barras vira um `button` (um por linha; foco visível,
   fundo `--app-chart-track` e funil discreto no foco/ponteiro); o nome à esquerda continua sendo o link para a lista
   com a base (drill-down) — duas ações separadas, nunca aninhadas. Só onde a dimensão existe na barra de filtros
-  (credor, carteira, pessoa, equipe, canal — `focusable` em `data/url-filter.ts`); causas e períodos não filtram.
+  (credor, carteira, pessoa, equipe, canal e tipo de pessoa — `focusable` em `data/url-filter.ts`; o grupo "Não informado" não filtra); causas e períodos não filtram.
   O filtro entra no histórico (`UrlFilter.focus`) e aparece no chip **"Credor: Banco X ×"** (`app-focus-chip`, com
   "Painel filtrado por …" ao leitor de tela); remover o chip ou "voltar" desfaz.
 * **Escopo**: o total, "Outros" e o aviso contam só as linhas que o servidor devolveu ao usuário (já no escopo dele);
   nenhum texto fala em itens ocultos ou no total da assessoria.
-* **Onde está**: operacional (carteira por credor, 10, filtra por credor), conversão (acordado × pago, 15, filtra pelo
+* **Onde está**: operacional (carteira por credor, 10, filtra por credor; carteira por tipo de pessoa, sem corte, filtra por tipo de pessoa), conversão (acordado × pago, 15, filtra pelo
   agrupamento; por dia/semana/mês fica em ordem cronológica, sem corte), produtividade (recuperado por pessoa ou equipe,
   15, filtra), confiabilidade (causas de falha, 10, sem filtro) e desempenho da remuneração variável (15, sem filtro:
   a tela tem filtros próprios).

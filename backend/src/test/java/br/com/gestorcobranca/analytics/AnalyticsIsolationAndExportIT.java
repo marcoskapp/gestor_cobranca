@@ -173,9 +173,14 @@ class AnalyticsIsolationAndExportIT extends AnalyticsTestSupport {
                 Map.entry("debt.company_registry_alert:ck_company_registry_alert_reason", List.of("DISMISSED",
                         "INSOLVENCY_REGISTERED", "NO_ACTIVE_TITLES", "SITUATION_CHANGED", "MONTH_DISCARDED")),
                 Map.entry("debt.company_registry_alert:ck_company_registry_alert_status", List.of("OPEN")),
+                // saída da cobrança: baixada ou inapta
+                Map.entry("debt.company_registry_alert:ck_company_registry_alert_situation", List.of("CLOSED",
+                        "UNFIT")),
                 Map.entry("debt.company_registry_alert:ck_company_registry_alert_kind", List.of("REGISTRATION",
                         "INSOLVENCY")),
-                Map.entry("debt.debtor:ck_debtor_person_type", List.of("COMPANY")),
+                Map.entry("debt.debtor:ck_debtor_person_type", List.of("COMPANY", "INDIVIDUAL")),
+                // corte PF/PJ (F2.3b-2): tipo de pessoa do caso e rótulos dos painéis
+                Map.entry("collection.collection_case:ck_case_debtor_person_type", List.of("COMPANY", "INDIVIDUAL")),
                 Map.entry("debt.debtor:ck_debtor_status", List.of("ACTIVE")),
                 Map.entry("debt.insolvency_proceeding:ck_insolvency_status", List.of("ACTIVE")),
                 Map.entry("collection.interaction:ck_interaction_direction", List.of("OUTBOUND")),

@@ -56,9 +56,11 @@ public interface AnalyticsQueries {
      * @param notApplicableFilters filtros informados que não se aplicam a este relatório
      * @param peopleRestricted    dados por pessoa limitados ao escopo do usuário (próprio/equipe)
      * @param unavailableMetrics  indicadores sem fonte de dados no produto (ex.: custo de canal)
+     * @param personTypes         corte PF/PJ aplicado (INDIVIDUAL, COMPANY); vazio = todos os tipos ou não se aplica
      */
     record ReportMeta(LocalDate from, LocalDate to, String groupBy, Instant dataUntil,
-                      List<String> notApplicableFilters, boolean peopleRestricted, List<String> unavailableMetrics) {
+                      List<String> notApplicableFilters, boolean peopleRestricted, List<String> unavailableMetrics,
+                      List<String> personTypes) {
     }
 
     record CountRow(String key, String label, long count) {
@@ -75,7 +77,8 @@ public interface AnalyticsQueries {
      */
     record PortfolioReport(ReportMeta meta, LocalDate referenceDate, PortfolioTotals totals,
                            List<PortfolioRow> byCreditor, List<PortfolioRow> byPortfolio,
-                           List<PortfolioRow> byDelayBucket, List<CaseStatusRow> casesByStatus,
+                           List<PortfolioRow> byDelayBucket, List<PortfolioRow> byPersonType,
+                           List<CaseStatusRow> casesByStatus,
                            List<QueueRow> pendingQueue) {
     }
 
@@ -281,8 +284,15 @@ public interface AnalyticsQueries {
      * @param openByAge      em aberto agora por idade ({@code UP_TO_7}, {@code D8_30}, {@code OVER_30} dias), sem meta
      * @param closedByReason fechados no período por motivo
      */
+    /**
+     * Saída da cobrança das empresas baixadas ou inaptas (indicadores.md §11): alertas fechados no período porque o
+     * devedor ficou sem título em cobrança, e os dias da abertura do alerta até a saída.
+     */
+    record CompanyCollectionExit(long companies, BigDecimal averageDays, BigDecimal medianDays) {
+    }
+
     record CompanyAlertReport(ReportMeta meta, LocalDate referenceDate, CompanyAlertTotals totals,
                               List<CompanyAlertSituationRow> openBySituation, List<CountRow> openByAge,
-                              List<CountRow> closedByReason, CompanyAttempts attempts) {
+                              List<CountRow> closedByReason, CompanyAttempts attempts, CompanyCollectionExit exit) {
     }
 }

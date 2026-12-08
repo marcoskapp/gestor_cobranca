@@ -18,6 +18,8 @@ export interface ReportMeta {
   notApplicableFilters: string[];
   peopleRestricted: boolean;
   unavailableMetrics: string[];
+  /** Corte PF/PJ aplicado (`INDIVIDUAL`, `COMPANY`); vazio = todos os tipos ou o painel não tem o corte. */
+  personTypes: string[];
 }
 
 export interface CountRow {
@@ -84,6 +86,8 @@ export interface PortfolioReport {
   byCreditor: PortfolioRow[];
   byPortfolio: PortfolioRow[];
   byDelayBucket: PortfolioRow[];
+  /** `INDIVIDUAL`, `COMPANY` e `-` (não informado). */
+  byPersonType: PortfolioRow[];
   casesByStatus: CaseStatusRow[];
   pendingQueue: QueueRow[];
 }
@@ -240,6 +244,8 @@ export interface AnalyticsFilter {
   operatorIds: string[];
   teamIds: string[];
   channels: string[];
+  /** Tipo de pessoa do devedor (`INDIVIDUAL` ou `COMPANY`; a barra escolhe um só). Vazio = todos. */
+  personTypes: string[];
   groupBy: string | null;
 }
 
@@ -332,6 +338,14 @@ export interface CompanyAlertReport {
   openByAge: CountRow[];
   closedByReason: CountRow[];
   attempts: CompanyAttempts;
+  exit: CompanyCollectionExit;
+}
+
+/** Empresas baixadas ou inaptas que saíram da cobrança no período (alerta fechado por falta de título em cobrança). */
+export interface CompanyCollectionExit {
+  companies: number;
+  averageDays: number | null;
+  medianDays: number | null;
 }
 
 export type ReportName = 'portfolio' | 'recovery' | 'conversion' | 'productivity' | 'reliability' | 'disputes' | 'company-alerts';

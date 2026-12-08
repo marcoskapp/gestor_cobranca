@@ -41,6 +41,19 @@ export const CASE_STATUS_LABELS: Record<string, string> = {
   LEGAL: 'No jurídico',
 };
 
+/** Corte PF/PJ (o MEI conta como pessoa jurídica pelo cadastro, decisão 1987); `-` = não informado. */
+export const PERSON_TYPE_LABELS: Record<string, string> = {
+  INDIVIDUAL: 'Pessoa física (CPF)',
+  COMPANY: 'Pessoa jurídica (CNPJ, inclui MEI)',
+  '-': 'Não informado',
+};
+
+/** Rótulo curto do select da barra de filtros (o detalhe "CNPJ, inclui MEI" fica no "i", no gráfico e no manual). */
+export const PERSON_TYPE_FILTER_LABELS: Record<string, string> = {
+  INDIVIDUAL: 'Pessoa física',
+  COMPANY: 'Pessoa jurídica',
+};
+
 export const GROUP_BY_LABELS: Record<string, string> = {
   CREDITOR: 'Credor',
   PORTFOLIO: 'Carteira',
@@ -49,6 +62,7 @@ export const GROUP_BY_LABELS: Record<string, string> = {
   CHANNEL: 'Canal',
   ORIGIN: 'Origem',
   DELAY_BUCKET: 'Faixa de atraso',
+  PERSON_TYPE: 'Tipo de pessoa',
   DAY: 'Dia',
   WEEK: 'Semana',
   MONTH: 'Mês',
@@ -63,6 +77,7 @@ export const GROUP_NOUNS: Record<string, { one: string; this: string; many: stri
   CHANNEL: { one: 'canal', this: 'este', many: 'canais' },
   ORIGIN: { one: 'origem', this: 'esta', many: 'origens' },
   DELAY_BUCKET: { one: 'faixa', this: 'esta', many: 'faixas' },
+  PERSON_TYPE: { one: 'tipo de pessoa', this: 'este', many: 'tipos de pessoa' },
   DAY: { one: 'dia', this: 'este', many: 'dias' },
   WEEK: { one: 'semana', this: 'esta', many: 'semanas' },
   MONTH: { one: 'mês', this: 'este', many: 'meses' },
@@ -99,6 +114,8 @@ export function groupLabel(groupBy: string, key: string, serverLabel: string): s
       return CHANNEL_LABELS[key] ?? serverLabel;
     case 'DELAY_BUCKET':
       return DELAY_BUCKET_LABELS[key] ?? serverLabel;
+    case 'PERSON_TYPE':
+      return PERSON_TYPE_LABELS[key] ?? serverLabel;
     case 'MONTH':
       return monthLabel(key);
     case 'DAY':

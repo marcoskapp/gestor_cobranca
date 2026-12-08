@@ -18,12 +18,13 @@ export interface UrlFilter {
 }
 
 /** Dimensões dos gráficos que existem na barra de filtros (o clique na barra filtra por elas). */
-const FOCUS_FIELDS: Record<string, keyof Pick<AnalyticsFilter, 'creditorIds' | 'portfolioIds' | 'operatorIds' | 'teamIds' | 'channels'>> = {
+const FOCUS_FIELDS: Record<string, keyof Pick<AnalyticsFilter, 'creditorIds' | 'portfolioIds' | 'operatorIds' | 'teamIds' | 'channels' | 'personTypes'>> = {
   CREDITOR: 'creditorIds',
   PORTFOLIO: 'portfolioIds',
   OPERATOR: 'operatorIds',
   TEAM: 'teamIds',
   CHANNEL: 'channels',
+  PERSON_TYPE: 'personTypes',
 };
 
 /** Chave do grupo "sem carteira/sem negociador/não informado" (`AnalyticsQueryService.NO_KEY`): não existe nos filtros. */
@@ -34,7 +35,7 @@ export function focusableKey(key: string): boolean {
   return key !== NO_GROUP_KEY && !key.startsWith('__');
 }
 
-/** A dimensão do agrupamento pode filtrar o painel (credor, carteira, pessoa, equipe ou canal)? */
+/** A dimensão do agrupamento pode filtrar o painel (credor, carteira, pessoa, equipe, canal ou tipo de pessoa)? */
 export function focusable(dimension: string | null | undefined): boolean {
   return !!dimension && dimension in FOCUS_FIELDS;
 }

@@ -10,7 +10,7 @@ import java.util.Set;
  * cliente). Cada relatório aceita um subconjunto, validado por {@link #parse(String, Set)}.
  */
 public enum Dimension {
-    NONE, CREDITOR, PORTFOLIO, OPERATOR, TEAM, CHANNEL, ORIGIN, DELAY_BUCKET, DAY, WEEK, MONTH;
+    NONE, CREDITOR, PORTFOLIO, OPERATOR, TEAM, CHANNEL, ORIGIN, DELAY_BUCKET, PERSON_TYPE, DAY, WEEK, MONTH;
 
     /** Agrupamento por pessoa (sujeito ao escopo próprio/equipe/tudo). */
     public boolean byPerson() {

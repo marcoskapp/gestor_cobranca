@@ -37,6 +37,17 @@ class IndicatorsTest {
     }
 
     @Test
+    void personTypeCutAcceptsOnlyTheCadastroTypesAndDoesNotChangeTheLoggedTimeComparability() {
+        LocalDate d = LocalDate.of(2026, 12, 1);
+        assertThatThrownBy(() -> new ReportFilter(d, d, null, null, null, null, null, Set.of("MEI")))
+                .isInstanceOf(BusinessRuleException.class);
+        ReportFilter companies = new ReportFilter(d, d, null, null, null, null, null, Set.of("COMPANY"));
+        assertThat(companies.personTypes()).containsExactly("COMPANY");
+        assertThat(companies.segmentsBeyondPeople()).isFalse();
+        assertThat(new ReportFilter(d, d, null, null, null, null, null, null).personTypes()).isEmpty();
+    }
+
+    @Test
     void zeroDenominatorIsUnavailableNotZero() {
         Ratio r = Indicators.ratio(5, 0);
         assertThat(r.value()).isNull();

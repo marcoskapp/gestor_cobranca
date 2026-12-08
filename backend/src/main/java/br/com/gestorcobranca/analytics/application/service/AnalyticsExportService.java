@@ -113,6 +113,10 @@ class AnalyticsExportService implements AnalyticsExportUseCases {
         details.put("creditors", String.valueOf(filter.creditorIds().size()));
         details.put("operators", String.valueOf(filter.operatorIds().size()));
         details.put("teams", String.valueOf(filter.teamIds().size()));
+        details.put("portfolios", String.valueOf(filter.portfolioIds().size()));
+        details.put("channels", String.valueOf(filter.channels().size()));
+        // corte PF/PJ pedido (códigos INDIVIDUAL/COMPANY, nunca dado do devedor)
+        details.put("personTypes", String.join(",", new java.util.TreeSet<>(filter.personTypes())));
         details.put("rows", String.valueOf(rows.size()));
         details.put("sha256", sha256);
         details.put("generatedOn", LocalDate.now(clock).toString());

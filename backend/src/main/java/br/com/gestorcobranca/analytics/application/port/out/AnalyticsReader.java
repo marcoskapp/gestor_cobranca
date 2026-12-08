@@ -92,12 +92,14 @@ public interface AnalyticsReader {
 
     // --------------------------------------------------------------- registros
 
-    record PositionRow(UUID creditorId, UUID portfolioId, String delayBucket, long openTitles,
+    /** @param personType tipo de pessoa do devedor; nulo = não informado */
+    record PositionRow(UUID creditorId, UUID portfolioId, String delayBucket, String personType, long openTitles,
                        BigDecimal portfolioAmount, long overdueTitles, BigDecimal overdueAmount) {
     }
 
+    /** @param personType tipo de pessoa do devedor do caso; nulo = não informado */
     record CasePositionRow(UUID creditorId, UUID portfolioId, String delayBucket, String status, boolean eligible,
-                           String ownerType, UUID queueId, long cases, BigDecimal openBalance,
+                           String ownerType, UUID queueId, String personType, long cases, BigDecimal openBalance,
                            BigDecimal eligibleBalance) {
     }
 
@@ -156,8 +158,13 @@ public interface AnalyticsReader {
     record FreshnessRaw(String dataset, Instant dataUntil, Instant refreshedAt, long durationMs, long rowCount) {
     }
 
+    /**
+     * @param exited          baixadas ou inaptas que saíram da cobrança no período (alerta fechado por falta de título)
+     * @param exitAverageDays dias da abertura do alerta até a saída (média); {@code exitMedianDays}, a mediana
+     */
     record CompanyAlertFlowRaw(long opened, long openedBranchOnly, long treated, long dismissed, BigDecimal averageDays,
-                               BigDecimal medianDays, BigDecimal p90Days, long closedOtherwise) {
+                               BigDecimal medianDays, BigDecimal p90Days, long closedOtherwise, long exited,
+                               BigDecimal exitAverageDays, BigDecimal exitMedianDays) {
     }
 
     /** @param ageBand {@code UP_TO_7}, {@code D8_30} ou {@code OVER_30} */
