@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.sandbox.application.service;
 
+import br.com.gestorcobranca.sandbox.application.SandboxProperties;
 import br.com.gestorcobranca.sandbox.application.SandboxSeedComponent;
 import br.com.gestorcobranca.sandbox.domain.model.DemoCatalog;
 import br.com.gestorcobranca.sandbox.domain.model.DemoCatalog.TenantSpec;
@@ -24,7 +25,8 @@ import java.util.function.Consumer;
  * carteiras → usuários de todos os perfis → configuração operacional → canais e provedores simulados → metas →
  * condições das integrações → tokens de integração (ponto de extensão) → histórico de 12 meses (só a {@code aurora})
  * → carga das carteiras → importação PDF de demonstração (PDFs fictícios e mapa salvo do 1º credor) → cenários
- * operacionais e jurídicos → réguas → portal do credor (liberação, demonstrativos, convites; ativação e ações das
+ * operacionais e jurídicos → réguas → portal do credor (liberação, demonstrativos, convites) → credor B2B do histórico
+ * (conciliação, demonstrativos mês a mês e repasses, contestações, jurídico) → portal do credor (ativação e ações das
  * pessoas do credor pela API do portal) → distribuição, demonstrativo e painéis → custos operacionais (margem). Cada etapa
  * confere o que já existe: subir de novo não duplica nada.
  * <p>
@@ -55,6 +57,8 @@ class SandboxSeeder {
     private final CostingSeeder costing;
     private final HistorySeeder history;
     private final CreditorPortalSeeder creditorPortal;
+    private final B2bCreditorSeeder b2bCreditor;
+    private final SandboxProperties properties;
     private final SeedStatus status;
     private final SeedRuntime rt;
     private final MeterRegistry meters;
@@ -63,7 +67,8 @@ class SandboxSeeder {
                   ChannelSeeder channels, IntegrationTokensSeeder integrationTokens, PortfolioLoadSeeder portfolioLoad,
                   PdfImportDemoSeeder pdfImportDemo, OperationSeeder operations, ConformitySeeder conformity,
                   LegalSeeder legal, CampaignSeeder campaigns, CostingSeeder costing, HistorySeeder history,
-                  CreditorPortalSeeder creditorPortal, SeedStatus status, SeedRuntime rt, MeterRegistry meters) {
+                  CreditorPortalSeeder creditorPortal, B2bCreditorSeeder b2bCreditor, SandboxProperties properties,
+                  SeedStatus status, SeedRuntime rt, MeterRegistry meters) {
         this.identity = identity;
         this.organization = organization;
         this.configuration = configuration;
@@ -78,6 +83,8 @@ class SandboxSeeder {
         this.costing = costing;
         this.history = history;
         this.creditorPortal = creditorPortal;
+        this.b2bCreditor = b2bCreditor;
+        this.properties = properties;
         this.status = status;
         this.rt = rt;
         this.meters = meters;
@@ -96,7 +103,7 @@ class SandboxSeeder {
             step("administrador da plataforma", null, t -> identity.activatePlatformAdmin());
             LocalDate today = LocalDate.now(rt.clock().withZone(TimeConfig.BUSINESS_ZONE));
             for (TenantSpec spec : DemoCatalog.tenants()) {
-                TenantSeed seed = new TenantSeed(spec, today);
+                TenantSeed seed = new TenantSeed(spec, today, properties.b2bCreditor());
                 // com histórico, a configuração nasce no primeiro dia dele (relógio de demonstração); usuários,
                 // senhas, tokens e as carteiras do presente ficam no tempo real
                 step("provisionamento", seed, inThePast(identity::provisionTenant, 0));
@@ -118,6 +125,9 @@ class SandboxSeeder {
                 // portal do credor (fatia 8): antes do demonstrativo e dos painéis, que conferem o que já existe; as
                 // ações das pessoas do credor só no tempo real, pela API do portal com sessão real
                 step("portal do credor (liberação e prestação de contas)", seed, creditorPortal::prepare);
+                // credor B2B do histórico: conciliação e demonstrativos mês a mês (relógio de demonstração), o último
+                // enviado pelo portal (portal já liberado) e os cenários do presente (contestações, jurídico)
+                step("credor B2B (prestação de contas e cenários)", seed, b2bCreditor::seed);
                 step("portal do credor (pessoas e ações)", seed, creditorPortal::act);
                 step("distribuição, prestação de contas e painéis", seed, operations::finish);
                 step("custos operacionais e margem", seed, costing::seed);

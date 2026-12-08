@@ -71,10 +71,11 @@ services:
       # scripts/sandbox/tunnel.sh recria a aplicação com SANDBOX_PUBLIC_URL=https://<túnel>: o envio de link exige https.
       APP_BASE_URL: ${SANDBOX_PUBLIC_URL:-http://localhost:${SANDBOX_APP_PORT:-58080}}
       CORS_ALLOWED_ORIGINS: http://localhost:${SANDBOX_APP_PORT:-58080}
-      # Único proxy confiável: o túnel opcional (serviço tunnel, IP fixo na rede edge). Só dele a aplicação aceita
-      # X-Forwarded-For/-Proto/-Port; assim, acessada por https://<túnel>, ela se vê na própria origem pública
-      # (CORS e renovação de sessão de mesma origem) e registra o IP real de quem acessa (decisão 689).
-      APP_HTTP_TRUSTED_PROXIES: ${SANDBOX_TUNNEL_IP:-172.30.58.10}/32
+      # Proxies confiáveis: o túnel opcional (serviço tunnel) e o proxy HTTPS local opcional (serviço https), cada um
+      # com IP fixo na rede edge. Só deles a aplicação aceita X-Forwarded-For/-Proto/-Port; assim, acessada por
+      # https://<túnel> ou https://<domínio local>, ela se vê na própria origem pública (CORS e renovação de sessão de
+      # mesma origem) e registra o IP real de quem acessa (decisão 689).
+      APP_HTTP_TRUSTED_PROXIES: ${SANDBOX_TUNNEL_IP:-172.30.58.10}/32,${SANDBOX_HTTPS_PROXY_IP:-172.30.58.11}/32
       DB_URL: jdbc:postgresql://postgres:5432/cobranca
       DB_USERNAME: app_runtime_login
       DB_PASSWORD: app_runtime_sandbox
@@ -88,6 +89,14 @@ services:
       APP_BOOTSTRAP_PLATFORM_ADMIN_NAME: Administrador da Plataforma (sandbox)
       APP_BOOTSTRAP_PLATFORM_CNPJ: "11222333000181"
       JAVA_OPTS: -XX:MaxRAMPercentage=60 -Duser.timezone=UTC
+      # Nome e marca do credor B2B de demonstração (código AND) só nesta máquina, para uma apresentação comercial com o
+      # nome do cliente: valores em infra/docker/sandbox/.env (fora do Git; modelo em .env.example). Vazio = credor
+      # fictício "Andorinha Tubos". Os nomes valem na criação do credor (trocar depois: reset.sh); a marca do portal, a cada subida.
+      SANDBOX_B2B_CREDITOR_LEGAL_NAME: ${SANDBOX_B2B_CREDITOR_LEGAL_NAME:-}
+      SANDBOX_B2B_CREDITOR_TRADE_NAME: ${SANDBOX_B2B_CREDITOR_TRADE_NAME:-}
+      SANDBOX_B2B_CREDITOR_SITE_SLUG: ${SANDBOX_B2B_CREDITOR_SITE_SLUG:-}
+      SANDBOX_B2B_CREDITOR_PRIMARY_COLOR: ${SANDBOX_B2B_CREDITOR_PRIMARY_COLOR:-}
+      SANDBOX_B2B_CREDITOR_ACCENT_COLOR: ${SANDBOX_B2B_CREDITOR_ACCENT_COLOR:-}
       # Importação PDF com IA real (opcional, desligada por padrão): Amazon Bedrock com credenciais AWS da própria
       # máquina, passadas só por variável de ambiente (nada é gravado na imagem nem no volume). Ligar exige aprovar a
       # transferência internacional (LGPD art. 33) — sem isso a aplicação não sobe. Guia: docs/tecnico/operacao/sandbox.md
@@ -132,9 +141,43 @@ services:
       edge:
         ipv4_address: ${SANDBOX_TUNNEL_IP:-172.30.58.10}
 
+  # Proxy HTTPS local opcional, só com o perfil https: ./scripts/sandbox/https-local.sh <domínio>. Abre o sandbox em
+  # https://<domínio> nesta máquina (o domínio aponta para 127.0.0.1 no arquivo hosts), com certificado gerado aqui e
+  # restrito a esse domínio (.sandbox-tls/, fora do Git). Publica só em 127.0.0.1 e repassa só para a aplicação.
+  https:
+    image: ${SANDBOX_NGINX_IMAGE:-nginx:1.29.8-alpine}
+    profiles: [https]
+    environment:
+      SANDBOX_LOCAL_HOST: ${SANDBOX_LOCAL_HOST:-sandbox.invalid}
+      SANDBOX_LOCAL_PORT: ${SANDBOX_HTTPS_PORT:-443}
+    volumes:
+      - ./https/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      # sintaxe longa sem create_host_path: sem o certificado gerado, falha em vez de criar um diretório no lugar dele
+      - type: bind
+        source: ${SANDBOX_TLS_DIR:-../../../.sandbox-tls}/server.pem
+        target: /etc/nginx/tls/server.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${SANDBOX_TLS_DIR:-../../../.sandbox-tls}/server.key
+        target: /etc/nginx/tls/server.key
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:${SANDBOX_HTTPS_PORT:-443}:8443"
+    depends_on:
+      app:
+        condition: service_started
+    networks:
+      edge:
+        ipv4_address: ${SANDBOX_HTTPS_PROXY_IP:-172.30.58.11}
+
 networks:
   default:
-  # rede só da aplicação e do túnel; faixa trocável (SANDBOX_EDGE_SUBNET + SANDBOX_TUNNEL_IP) se colidir com a sua rede
+  # rede só da aplicação e dos proxies (túnel e HTTPS local); faixa trocável (SANDBOX_EDGE_SUBNET + SANDBOX_TUNNEL_IP +
+  # SANDBOX_HTTPS_PROXY_IP) se colidir com a sua rede
   edge:
     ipam:
       config:

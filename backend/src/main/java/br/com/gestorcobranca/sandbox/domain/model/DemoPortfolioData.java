@@ -78,7 +78,8 @@ public final class DemoPortfolioData {
                 LocalDate received = receivedOn.apply(portfolio);
                 List<Debt> debts = new ArrayList<>();
                 for (int i = 0; i < portfolio.spec().debtors(); i++) {
-                    Debtor debtor = newDebtor(random, documents, sequence, received, companyPortfolio(portfolio.spec()));
+                    Debtor debtor = newDebtor(random, documents, sequence, received,
+                            spec.segment() == DemoCatalog.Segment.B2B || companyPortfolio(portfolio.spec()));
                     debts.add(new Debt(debtor, contract(random, received, spec, portfolio.spec(), i, false)));
                 }
                 historyByPortfolio.put(portfolio.spec().code(spec), debts);

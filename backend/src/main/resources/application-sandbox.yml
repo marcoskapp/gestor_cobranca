@@ -104,3 +104,12 @@ app:
       creditor-mfa-file: ${SANDBOX_CREDITOR_MFA_FILE:/sandbox-data/creditor-mfa.txt}
       # a carga age como a pessoa do credor pela API HTTP do próprio portal, nesta aplicação (Origin = este endereço)
       creditor-portal-url: ${SANDBOX_CREDITOR_PORTAL_URL:http://localhost:${server.port:8080}}
+    # nome e marca do credor B2B de demonstração (código AND) só na máquina de quem demonstra: valores no arquivo
+    # infra/docker/sandbox/.env (fora do Git; modelo em .env.example). Vazio = "Andorinha Tubos" (fictícia). Nunca
+    # versione nome ou marca real de empresa.
+    b2b-creditor:
+      legal-name: ${SANDBOX_B2B_CREDITOR_LEGAL_NAME:}
+      trade-name: ${SANDBOX_B2B_CREDITOR_TRADE_NAME:}
+      site-slug: ${SANDBOX_B2B_CREDITOR_SITE_SLUG:}
+      primary-color: ${SANDBOX_B2B_CREDITOR_PRIMARY_COLOR:}
+      accent-color: ${SANDBOX_B2B_CREDITOR_ACCENT_COLOR:}

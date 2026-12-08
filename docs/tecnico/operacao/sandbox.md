@@ -1,6 +1,6 @@
 # Sandbox de demonstração
 
-Ambiente completo do Gestor de Cobrança que sobe com **um comando**, já com dados **fictícios** em todas as telas principais: duas assessorias, um usuário ativo para cada perfil e casos em vários estágios da operação. A `aurora` tem **30 credores, 80 carteiras, 20 negociadores em 4 equipes e 12 meses de histórico** (§3a); a `boreal`, três credores com quatro carteiras cada e só o presente. Serve para demonstração, treinamento e testes exploratórios. **Nunca** use com dados reais nem como base para produção.
+Ambiente completo do Gestor de Cobrança que sobe com **um comando**, já com dados **fictícios** em todas as telas principais: duas assessorias, um usuário ativo para cada perfil e casos em vários estágios da operação. A `aurora` tem **31 credores, 85 carteiras, 20 negociadores em 4 equipes e 12 meses de histórico** (§3a), inclusive um credor B2B só com empresas devedoras (§3b); a `boreal`, três credores com quatro carteiras cada e só o presente. Serve para demonstração, treinamento e testes exploratórios. **Nunca** use com dados reais nem como base para produção.
 
 > Tudo aqui é inventado: nomes, empresas, CPFs/CNPJs (dígitos verificadores válidos, números gerados ao acaso), e-mails no domínio reservado `exemplo.test` e telefones que só chegam aos simuladores. Nenhuma mensagem, ligação, Pix ou chamada de IA sai do ambiente.
 
@@ -67,7 +67,7 @@ Exemplo: `gestor@aurora.exemplo.test` / `Sandbox@2026!`, assessoria `aurora`.
 ### 2c. Portal do credor (pessoas do credor de demonstração)
 
 O portal do credor (`/credor/<assessoria>/entrar`) vem liberado para o **1º credor de cada assessoria** (Banco Horizonte
-na `aurora`, Coop Sertão na `boreal`) e para o **2º credor da `aurora`** (Varejo Estrela). As pessoas do credor são
+na `aurora`, Coop Sertão na `boreal`), para o **2º credor da `aurora`** (Varejo Estrela) e para o **credor B2B da `aurora`** (§3b). As pessoas do credor são
 convidadas pela assessoria e ativadas pela carga pelo fluxo real (link do convite no Mailpit, cadastro do autenticador
 e senha de demonstração):
 
@@ -75,6 +75,7 @@ e senha de demonstração):
 | --- | --- | --- |
 | `hzn-gestao`, `hzn-financeiro`, `hzn-juridico`, `hzn-compliance`, `hzn-consulta` | Gestão de recuperação, Financeiro, Jurídico, Compliance, Consulta | Banco Horizonte (`aurora`) |
 | `est-consulta` | Consulta | Varejo Estrela (`aurora`) |
+| `b2b-gestao`, `b2b-financeiro`, `b2b-juridico` | Gestão de recuperação, Financeiro, Jurídico | credor B2B (`aurora`, §3b) |
 | `csr-gestao`, `csr-financeiro`, `csr-juridico`, `csr-compliance`, `csr-consulta` | os mesmos cinco | Coop Sertão (`boreal`) |
 
 **Como entrar:**
@@ -134,7 +135,7 @@ Para mostrar o sandbox a quem está fora da sua máquina, sem abrir porta nem te
 ./scripts/sandbox/tunnel.sh --stop   # derruba e volta os links para http://localhost:58080
 ```
 
-O túnel é o serviço `tunnel` do próprio Compose (perfil `tunnel`, imagem `cloudflare/cloudflared` fixada em `SANDBOX_CLOUDFLARED_IMAGE`). Ele fala com a aplicação pela rede interna `edge` com IP fixo (`SANDBOX_TUNNEL_IP`, padrão `172.30.58.10`, na faixa `SANDBOX_EDGE_SUBNET`, padrão `172.30.58.0/24` — troque as duas se colidirem com a sua rede), e esse IP é o **único** proxy confiável da aplicação (`APP_HTTP_TRUSTED_PROXIES`). Assim a aplicação aceita o `X-Forwarded-Proto: https` e o `X-Forwarded-For` do túnel: reconhece a origem pública como a sua própria (login e renovação de sessão de mesma origem, sem liberar a origem no CORS) e registra no log de acesso e no limite de login o IP real de quem acessa (decisão 689).
+O túnel é o serviço `tunnel` do próprio Compose (perfil `tunnel`, imagem `cloudflare/cloudflared` fixada em `SANDBOX_CLOUDFLARED_IMAGE`). Ele fala com a aplicação pela rede interna `edge` com IP fixo (`SANDBOX_TUNNEL_IP`, padrão `172.30.58.10`, na faixa `SANDBOX_EDGE_SUBNET`, padrão `172.30.58.0/24` — troque as duas se colidirem com a sua rede), e esse IP é um dos dois proxies confiáveis da aplicação (`APP_HTTP_TRUSTED_PROXIES`; o outro é o proxy HTTPS local do §2d). Assim a aplicação aceita o `X-Forwarded-Proto: https` e o `X-Forwarded-For` do túnel: reconhece a origem pública como a sua própria (login e renovação de sessão de mesma origem, sem liberar a origem no CORS) e registra no log de acesso e no limite de login o IP real de quem acessa (decisão 689).
 
 **Não use um `cloudflared` rodando direto na sua máquina** (`cloudflared tunnel --url http://127.0.0.1:58080`): a conexão chega à aplicação pelo encaminhamento de porta do Docker, de um endereço que ela não trata como proxy; o cabeçalho `X-Forwarded-Proto` é ignorado, a página vem por `https://…trycloudflare.com` mas a aplicação se vê em `http://…`, e o CORS recusa o login como origem cruzada (**403, "sem permissão"**). Confiar no gateway do Docker para contornar isso deixaria qualquer processo local forjar o IP do cliente — por isso o túnel roda dentro do Compose.
 
@@ -142,13 +143,34 @@ O túnel é o serviço `tunnel` do próprio Compose (perfil `tunnel`, imagem `cl
 
 **Atenção:** com o túnel no ar, qualquer pessoa com o endereço chega ao login, e a senha de demonstração é pública. Use só com os dados fictícios e derrube ao terminar. O endereço muda a cada subida do túnel: links enviados antes deixam de abrir.
 
+### 2d. Domínio próprio em https, só nesta máquina
+
+Para uma apresentação com o endereço da assessoria no navegador (ex.: `https://cobranca.exemplo.com.br`) sem publicar nada na internet:
+
+```bash
+sudo sh -c 'echo "127.0.0.1 cobranca.exemplo.com.br" >> /etc/hosts'   # o domínio passa a apontar para esta máquina
+./scripts/sandbox/https-local.sh cobranca.exemplo.com.br               # certificado, proxy e links em https://<domínio>
+security add-trusted-cert -r trustRoot -p ssl -s cobranca.exemplo.com.br -k ~/Library/Keychains/login.keychain-db .sandbox-tls/ca.pem   # uma vez por AC (macOS)
+./scripts/sandbox/https-local.sh --stop                                # ao terminar (e remova a linha do /etc/hosts)
+security delete-certificate -c "AC local do sandbox - somente cobranca.exemplo.com.br"   # retire a confiança na AC (macOS)
+```
+
+- **Proxy**: serviço `https` do Compose (perfil `https`, imagem `nginx` fixada em `SANDBOX_NGINX_IMAGE`), publicado só em `127.0.0.1:443` (`SANDBOX_HTTPS_PORT` troca a porta). Ele repassa só para a aplicação (`app:8080`; o Mailpit continua em `http://localhost:58025`) e responde 421 a qualquer outro nome. Fica na rede `edge` com IP fixo (`SANDBOX_HTTPS_PROXY_IP`, padrão `172.30.58.11`), segundo proxy confiável da aplicação, pelo mesmo motivo do túnel (§2b): a aplicação vê a origem `https://<domínio>` como a própria, e o login, a renovação de sessão dos três públicos (assessoria, portal do credor e portal do devedor) e o IP do log de acesso funcionam como em produção.
+- **Certificado**: o script cria uma autoridade certificadora (AC) local **restrita ao domínio informado** (*name constraints*: só esse nome DNS, nenhum endereço IP) e assina com ela o certificado do servidor; em seguida **apaga a chave da AC**, que não assina mais nada. AC e certificado ficam em `.sandbox-tls/` (fora do git; chave do servidor com permissão 600), valem 90 dias e são refeitos juntos ao trocar de domínio ou perto de vencer (aí a nova AC precisa ser confiada de novo). O passo de confiança mostrado é do macOS (`-p ssl -s <domínio>`: só TLS, só esse nome); no Firefox ou fora do macOS, importe a AC no navegador ou no sistema.
+- **Portas**: `SANDBOX_HTTPS_PORT` (e as demais `SANDBOX_*_PORT`) vão no shell, não no `.env` do Compose: os scripts montam os endereços com o valor do shell.
+- **Links dos e-mails**: como no túnel, o domínio fica em `.sandbox-local-host` (fora do git) e a aplicação é recriada com `APP_BASE_URL=https://<domínio>` (cerca de 1 minuto; os dados ficam): os links do portal do devedor, do canal com o credor e da ativação saem com o domínio. O `up.sh` sobe o proxy de novo enquanto o arquivo existe; `--stop`, `down.sh` e `reset.sh` apagam o arquivo. O `verify.sh` confere que o proxy está no ar, responde pelo domínio e que a aplicação monta os links com ele.
+- **Um endereço por vez**: túnel (§2b) e domínio local não convivem; cada script recusa subir com o outro registrado.
+- **Nome do cliente**: se a apresentação usou o nome real do cliente (§3b), ao terminar apague os valores do `.env` e rode `./scripts/sandbox/reset.sh --yes`: o nome fica no banco do sandbox, nos e-mails do Mailpit e nos PDFs fictícios até o reset.
+- **HSTS**: o proxy local remove o `Strict-Transport-Security` da aplicação, então o navegador não guarda a obrigação de https para o domínio nem para os subdomínios dele (SEG-20261208-T02). Se o domínio foi aberto por uma versão anterior, apague a política em `chrome://net-internals/#hsts` (*Delete domain security policies*). Prefira um subdomínio dedicado (`cobranca.<domínio>`) ao domínio-raiz.
+- **Túnel com o nome do cliente**: o `tunnel.sh` recusa subir enquanto o sandbox estiver com o nome local do credor B2B (SEG-20261208-T03).
+
 ## 3. O que vem carregado
 
 | Área | Conteúdo |
 | --- | --- |
 | Assessorias | `aurora` (Banco Horizonte, Varejo Estrela, Vale Conecta + 27 credores do histórico) e `boreal` (Coop Sertão, Energia Litoral, Monte Claro), com janela de contato 8h–20h, segunda a sábado |
-| Credores | `aurora`: **30** (os 3 do catálogo principal e 27 do histórico: 3 grandes, 6 médios e 18 pequenos, de bancos, varejo, saneamento, saúde, educação, energia…); `boreal`: 3. Todos com contrato de prestação de serviço (vigência desde o 1º dia de 12 meses atrás, repasse no dia 10), base legal (LGPD), política de negociação e regra de comissão publicadas |
-| Carteiras | `aurora`: **80** (4 por credor do catálogo principal; de 1 a 6 nos do histórico, com 3 a 30 devedores cada, algumas chegando no meio do ano); `boreal`: 12. Ativas, carregadas pela **importação via API** (lotes visíveis em Importações) |
+| Credores | `aurora`: **31** (os 3 do catálogo principal e 28 do histórico: 3 grandes, 6 médios, 18 pequenos, de bancos, varejo, saneamento, saúde, educação, energia…, e o credor B2B da §3b); `boreal`: 3. Todos com contrato de prestação de serviço (vigência desde o 1º dia de 12 meses atrás, repasse no dia 10), base legal (LGPD), política de negociação e regra de comissão publicadas |
+| Carteiras | `aurora`: **85** (4 por credor do catálogo principal; de 1 a 6 nos do histórico, com 3 a 30 devedores cada, algumas chegando no meio do ano); `boreal`: 12. Ativas, carregadas pela **importação via API** (lotes visíveis em Importações) |
 | Devedores e títulos | ~220 devedores, ~460 títulos e ~235 casos de cobrança por assessoria no catálogo principal (mais ~590 devedores das carteiras do histórico na `aurora`), atrasos de 10 a 720 dias **relativos ao dia em que o sandbox subiu**, valores variados, pessoas físicas e jurídicas, 10 devedores com títulos em mais de um credor, contratos com garantia de veículo (alienação fiduciária) e títulos executivos |
 | Políticas de negociação | uma por credor, por segmento: juros, multa, honorários, desconto máximo por forma de pagamento, entrada mínima, parcelas máximas e escada de concessões; sobreposição de "atraso longo" no banco |
 | Alçadas | operador pleno, supervisor e gestor com perfis de alçada; `operador2` no padrão júnior (propostas acima vão para a fila de aprovação) |
@@ -165,7 +187,7 @@ O túnel é o serviço `tunnel` do próprio Compose (perfil `tunnel`, imagem `cl
 | Jurídico | escritório parceiro com o `advogado` como membro; regra de indicação; um caso **ajuizado e citado** (viabilidade, autorização do credor com evidência, processo com número CNJ fictício válido, prazo para embargos, custas) atribuído ao escritório e outro **em análise** |
 | Compliance | pedido de titular (LGPD) aberto; trilha de auditoria e log de acesso de tudo o que a carga fez |
 | Prestação de contas | demonstrativos do 1º credor: um enviado há 14 dias (prazo vencido), um enviado hoje e aceito no portal do credor, o seguinte calculado (§2c) |
-| Portal do credor | liberado no 1º credor de cada assessoria e no 2º da `aurora`, com uma pessoa do credor por perfil (§2c) |
+| Portal do credor | liberado no 1º credor de cada assessoria, no 2º da `aurora` e no credor B2B da `aurora` (§3b), com as pessoas do credor da §2c |
 | Painéis | snapshots do analytics atualizados pelo agendamento (a cada 15 min) |
 | Importação PDF | 5 PDFs **fictícios** por assessoria, gerados pela carga (`./scripts/sandbox/pdfs.sh` copia para `./sandbox-pdfs/`), e o mapa salvo "Histórico financeiro por cliente (demonstração)" no 1º credor de cada assessoria; IA desligada (§4b) |
 | Base do CNPJ | fonte **fictícia** da base aberta do CNPJ (decisão 1835): os devedores PJ do catálogo principal com situação determinística (ativa, baixada, inapta, suspensa, recuperação judicial, falida, MEI) mais 400 linhas "FX…"; o job confere a cada 10 minutos e ativa o mês corrente. Sandbox criado antes da V2700: rode o `bootstrap-roles.sql` de novo no contêiner do banco (idempotente) com `-v reference_loader_password=app_reference_loader_sandbox` antes do `up.sh` — não precisa de reset |
@@ -200,6 +222,34 @@ A carga registra, **pelos casos de uso** e com o **relógio de demonstração** 
 5. **Histórico de acordos**: abra um caso de um credor do histórico (ex.: Banco Meridional) → aba **Acordos** (quitados, quebrados, cancelados e o resumo com a taxa de cumprimento); a ficha do devedor traz o resumo de todos os acordos dele.
 6. **Atenção especial jurídica**: *Devedores* → busque a empresa da carteira `GSN-INDUSTRIAL` com processo em curso (selo **Recuperação judicial** no cabeçalho; cobrança suspensa). Como `juridico`: os casos ajuizados do histórico com custas da assessoria.
 7. **Ligações e chat**: *Telefonia → Chamadas* (conversa e pós-atendimento) e *Caixa de entrada* (conversas antigas com respostas dos negociadores e sugestões do assistente).
+
+## 3b. Credor B2B (indústria que vende só a empresas)
+
+Credor do histórico da `aurora` com código **`AND`** — no catálogo, **"Andorinha Tubos e Conexões S.A. (fictícia)"**,
+indústria de tubos e conexões — feito para a apresentação comercial a um credor industrial (decisões 1950–1952). Todos
+os devedores são **pessoa jurídica** (CNPJ fictício) e o segmento `B2B` tem política e comissão próprias.
+
+| Área | Conteúdo |
+| --- | --- |
+| Carteiras | `AND-DISTRIBUIDORES` e `AND-REVENDAS` (desde o 1º mês), `AND-CONSTRUTORAS` (4º mês), `AND-RENEGOCIADOS` (confissões de dívida quebradas, 7º mês) e `AND-AGRO` (revendas de irrigação, 10º mês); duplicatas mercantis de R$ 2,5 mil a R$ 80 mil |
+| Política de negociação | desconto só nos encargos (principal até 5% à vista; 15% em atraso acima de 1 ano), entrada mínima de 20%, até 12 parcelas de no mínimo R$ 500 |
+| Comissão | 10% (15% em atraso acima de 360 dias, 8% à vista), honorários da assessoria; só entra no demonstrativo o recebimento conciliado |
+| Histórico | acordos, pagamentos e quebras de 12 meses pela "Mesa de negociação" (tendência de alta) |
+| Prestação de contas | todo mês fechado: **extrato da conta importado** (concilia os pagamentos), demonstrativo calculado, revisado, aprovado pelo gestor e enviado por e-mail, **aceite** do credor registrado pela assessoria e **repasse** registrado com comprovante no dia 10; um mês **contestado** pelo credor e aceito depois da conferência; o do mês passado **enviado hoje pelo portal**, aguardando o aceite (para aceitar ao vivo) |
+| Contestações | valor (juros e multa) com **pedido ao credor aguardando** no portal; mercadoria com defeito respondida pelo credor e julgada **improcedente**; "já pagou" **em análise** |
+| Jurídico | **execução de duplicatas** ajuizada e citada (custas adiantadas pelo credor, escritório parceiro) e outro caso **em análise** |
+| Atenção especial | um devedor em **recuperação judicial** (cobrança suspensa) |
+| Portal do credor | Gestão, Financeiro e Jurídico: `b2b-gestao`, `b2b-financeiro`, `b2b-juridico` (`@credor.exemplo.test`); endereço próprio `/credor/aurora/andorinha-demo/entrar`, com cores e logotipo gerado por código |
+
+**Nome do cliente só na sua máquina.** Para uma apresentação com o nome do potencial cliente, copie
+`infra/docker/sandbox/.env.example` para `infra/docker/sandbox/.env` (fora do Git) e preencha razão social, nome,
+endereço do portal e cores (`SANDBOX_B2B_CREDITOR_*`). O nome vale na criação do credor: depois de preencher, rode
+`./scripts/sandbox/reset.sh --yes`. O logotipo continua gerado por código; o real, se houver autorização, envie pela
+tela *Credores → ficha → Portal do credor → Configurações do portal* (a carga não troca logotipo já enviado). Nunca
+versione nome, marca ou dado real de empresa (repositório público). Depois da apresentação, limpe o `.env` e rode `reset.sh --yes` (o nome fica no
+banco do sandbox até o reset), e não publique o sandbox pelo túnel com o nome do cliente.
+
+Sandbox criado antes do credor B2B: o histórico já registrado não é refeito, então é preciso `reset.sh --yes`.
 
 ## 4. Roteiro sugerido de demonstração (30–40 min)
 

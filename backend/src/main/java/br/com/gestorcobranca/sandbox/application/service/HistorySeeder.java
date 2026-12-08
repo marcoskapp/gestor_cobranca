@@ -862,6 +862,7 @@ class HistorySeeder {
             case BANK -> random.between(2, 6);
             case RETAIL -> random.between(2, 4);
             case SERVICES -> random.between(2, 5);
+            case B2B -> random.between(2, 8);
         };
     }
 

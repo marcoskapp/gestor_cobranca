@@ -49,11 +49,50 @@ public_url() {
   fi
 }
 
+# Domínio local em https em uso (gravado por https-local.sh, apagado por https-local.sh --stop, down.sh e reset.sh):
+# o sandbox abre em https://<domínio> nesta máquina (o domínio aponta para 127.0.0.1 no arquivo hosts), por um proxy
+# local com certificado gerado aqui (.sandbox-tls/). Enquanto existe, a aplicação sobe com esse endereço em APP_BASE_URL.
+# Arquivo e certificados ficam fora do git (.gitignore). Túnel e domínio local não convivem (um endereço por vez).
+readonly LOCAL_HOST_FILE="${REPO_ROOT}/.sandbox-local-host"
+readonly TLS_DIR="${REPO_ROOT}/.sandbox-tls"
+readonly HTTPS_PORT="${SANDBOX_HTTPS_PORT:-443}"
+
+# Nome DNS válido (minúsculas), com ao menos um ponto, que não seja do túnel nem localhost.
+valid_local_host() {
+  [[ "$1" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$ ]] \
+    && [[ "$1" != *.trycloudflare.com && "$1" != localhost* && ! "$1" =~ ^[0-9.]+$ && ${#1} -le 253 ]]
+}
+
+# Domínio local registrado (só se tiver formato válido; qualquer outro conteúdo é tratado como "sem domínio local").
+local_host() {
+  local host
+  host="$(head -n 1 "${LOCAL_HOST_FILE}" 2>/dev/null || true)"
+  if valid_local_host "${host}"; then
+    printf '%s' "${host}"
+  fi
+}
+
+# https://<domínio local>[:porta] do domínio registrado (vazio sem registro).
+local_url() {
+  local host
+  host="$(local_host)"
+  [[ -n "${host}" ]] || return 0
+  if [[ "${HTTPS_PORT}" == 443 ]]; then printf 'https://%s' "${host}"; else printf 'https://%s:%s' "${host}" "${HTTPS_PORT}"; fi
+}
+
 compose() {
-  SANDBOX_PUBLIC_URL="$(public_url)" docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" "$@"
+  local url
+  url="$(public_url)"
+  [[ -n "${url}" ]] || url="$(local_url)"
+  SANDBOX_PUBLIC_URL="${url}" SANDBOX_LOCAL_HOST="$(local_host)" SANDBOX_TLS_DIR="${TLS_DIR}" \
+    docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" "$@"
 }
 
 forget_public_url() { rm -f "${PUBLIC_URL_FILE}"; }
+forget_local_host() { rm -f "${LOCAL_HOST_FILE}"; }
+
+# Contêiner do proxy HTTPS local em execução.
+https_running() { [[ -n "$(compose --profile https ps -q --status running https 2>/dev/null)" ]]; }
 
 # Contêiner do túnel em execução.
 tunnel_running() { [[ -n "$(compose --profile tunnel ps -q --status running tunnel 2>/dev/null)" ]]; }
@@ -153,6 +192,8 @@ print_summary() {
   url="$(public_url)"
   if [[ -n "${url}" ]]; then
     tunnel_line=$'\n'"  Túnel (https) .... ${url}  (links dos e-mails saem com este endereço)"
+  elif [[ -n "$(local_url)" ]]; then
+    tunnel_line=$'\n'"  Domínio local .... $(local_url)  (só nesta máquina; links dos e-mails saem com este endereço)"
   fi
   cat >&2 <<EOF
 

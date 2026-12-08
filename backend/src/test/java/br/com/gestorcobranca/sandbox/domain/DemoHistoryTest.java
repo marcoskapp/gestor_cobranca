@@ -36,13 +36,13 @@ class DemoHistoryTest {
     }
 
     @Test
-    void aboutThirtyCreditorsAndEightyPortfoliosWithTheMainCatalogIntact() {
+    void thirtyOneCreditorsAndEightyFivePortfoliosWithTheMainCatalogIntact() {
         TenantSpec tenant = DemoCatalog.tenants().getFirst();
         HistorySpec history = aurora();
         assertThat(tenant.creditors()).hasSize(3);
-        assertThat(tenant.creditors().size() + history.creditors().size()).isEqualTo(30);
+        assertThat(tenant.creditors().size() + history.creditors().size()).isEqualTo(31);
         int portfolios = tenant.creditors().stream().mapToInt(c -> c.portfolios().size()).sum() + history.portfolioCount();
-        assertThat(portfolios).isEqualTo(80);
+        assertThat(portfolios).isEqualTo(85);
         Set<String> prefixes = new HashSet<>();
         tenant.creditors().forEach(c -> prefixes.add(c.prefix()));
         history.creditors().forEach(c -> assertThat(prefixes.add(c.prefix())).as(c.prefix()).isTrue());
@@ -114,5 +114,44 @@ class DemoHistoryTest {
                 .isBefore(TODAY.minusMonths(12)));
         // carteira de empresas gera devedores pessoa jurídica (base da atenção especial por recuperação judicial)
         assertThat(first.historyByPortfolio().get("GSN-INDUSTRIAL")).allMatch(d -> d.debtor().company());
+        // credor B2B: todas as carteiras só com empresas
+        first.historyByPortfolio().entrySet().stream()
+                .filter(e -> e.getKey().startsWith(DemoHistory.B2B_PREFIX + "-"))
+                .forEach(e -> assertThat(e.getValue()).as(e.getKey()).allMatch(d -> d.debtor().company()));
+    }
+
+    @Test
+    void b2bCreditorSellsOnlyToCompaniesWithPortfoliosArrivingAlongTheYear() {
+        HistoryCreditor b2b = aurora().creditors().stream()
+                .filter(c -> DemoHistory.B2B_PREFIX.equals(c.prefix())).findFirst().orElseThrow();
+        assertThat(b2b.segment()).isEqualTo(DemoCatalog.Segment.B2B);
+        assertThat(b2b.legalName()).contains("(fictícia)");
+        assertThat(b2b.portfolios()).hasSizeGreaterThanOrEqualTo(4);
+        assertThat(b2b.startMonth()).isZero();
+        assertThat(b2b.portfolios().stream().mapToInt(DemoHistory.HistoryPortfolio::receivedMonth).max().orElse(0))
+                .isGreaterThanOrEqualTo(6);
+    }
+
+    @Test
+    void b2bNamesChangeOnlyTheNamesOfTheB2bCreditor() {
+        HistorySpec original = aurora();
+        HistorySpec renamed = DemoHistory.withB2bNames(original, " Indústria Exemplo S.A. ", "Exemplo");
+        assertThat(renamed.creditors()).hasSameSizeAs(original.creditors());
+        for (int i = 0; i < original.creditors().size(); i++) {
+            HistoryCreditor before = original.creditors().get(i);
+            HistoryCreditor after = renamed.creditors().get(i);
+            assertThat(after.prefix()).isEqualTo(before.prefix());
+            assertThat(after.portfolios()).isEqualTo(before.portfolios());
+            if (DemoHistory.B2B_PREFIX.equals(before.prefix())) {
+                assertThat(after.legalName()).isEqualTo("Indústria Exemplo S.A.");
+                assertThat(after.tradeName()).isEqualTo("Exemplo");
+            } else {
+                assertThat(after).isEqualTo(before);
+            }
+        }
+        assertThat(DemoHistory.withB2bNames(original, " ", null)).isSameAs(original);
+        HistoryCreditor onlyTrade = DemoHistory.withB2bNames(original, null, "Exemplo").creditors().stream()
+                .filter(c -> DemoHistory.B2B_PREFIX.equals(c.prefix())).findFirst().orElseThrow();
+        assertThat(onlyTrade.legalName()).contains("(fictícia)");
     }
 }

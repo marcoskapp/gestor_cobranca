@@ -8,13 +8,44 @@ import java.time.Duration;
 /**
  * Parâmetros do sandbox de demonstração ({@code app.sandbox.*}, definidos em {@code application-sandbox.yml}).
  *
- * @param seed carga de dados fictícios
+ * @param seed        carga de dados fictícios
+ * @param b2bCreditor nome e marca do credor B2B de demonstração só na máquina de quem demonstra (arquivo {@code .env}
+ *                    do sandbox, fora do Git); vazio = o credor fictício do catálogo
  */
 @ConfigurationProperties(prefix = "app.sandbox")
-public record SandboxProperties(Seed seed) {
+public record SandboxProperties(Seed seed, B2bCreditor b2bCreditor) {
 
     public SandboxProperties {
         seed = seed == null ? new Seed(false, null, null, null, null, null, null, null, null, null) : seed;
+        b2bCreditor = b2bCreditor == null ? new B2bCreditor(null, null, null, null, null) : b2bCreditor;
+    }
+
+    /**
+     * Troca local do nome e da marca do credor B2B do histórico ({@code DemoHistory.B2B_PREFIX}), para uma
+     * apresentação comercial com o nome do cliente. Nunca versionado: vem do {@code .env} do sandbox. Campo em branco
+     * mantém o valor fictício do catálogo. Vale na criação do credor (troca depois exige {@code reset.sh}), exceto a
+     * marca do portal, regravada a cada subida.
+     *
+     * @param legalName    razão social exibida
+     * @param tradeName    nome fantasia exibido (também nos e-mails fictícios {@code <nome>.exemplo.test})
+     * @param siteSlug     endereço próprio no portal do credor ({@code /credor/<assessoria>/<slug>})
+     * @param primaryColor cor principal do portal ({@code #RRGGBB})
+     * @param accentColor  cor de destaque do portal ({@code #RRGGBB})
+     */
+    public record B2bCreditor(String legalName, String tradeName, String siteSlug, String primaryColor,
+                              String accentColor) {
+
+        public B2bCreditor {
+            legalName = blankToNull(legalName);
+            tradeName = blankToNull(tradeName);
+            siteSlug = blankToNull(siteSlug);
+            primaryColor = blankToNull(primaryColor);
+            accentColor = blankToNull(accentColor);
+        }
+
+        private static String blankToNull(String value) {
+            return value == null || value.isBlank() ? null : value.trim();
+        }
     }
 
     /**

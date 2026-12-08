@@ -127,6 +127,13 @@ public final class DemoHistory {
         }
     }
 
+    /**
+     * Código do credor B2B do histórico: indústria fictícia que vende só a empresas (todos os devedores são pessoa
+     * jurídica), base do roteiro da apresentação comercial. O nome exibido pode ser trocado só na máquina de quem
+     * demonstra ({@code app.sandbox.b2b-creditor}, arquivo {@code .env} do sandbox fora do Git).
+     */
+    public static final String B2B_PREFIX = "AND";
+
     /** Código da equipe que já existe no catálogo principal ("Mesa de negociação", com os operadores principais). */
     public static final String MAIN_TEAM = "MESA";
 
@@ -135,6 +142,27 @@ public final class DemoHistory {
 
     public static Optional<HistorySpec> of(String tenantSlug) {
         return "aurora".equals(tenantSlug) ? Optional.of(aurora()) : Optional.empty();
+    }
+
+    /**
+     * O mesmo histórico com outro nome para o credor B2B ({@link #B2B_PREFIX}); só os nomes mudam (código, carteiras e
+     * devedores ficam iguais). Nome em branco mantém o do catálogo.
+     */
+    public static HistorySpec withB2bNames(HistorySpec history, String legalName, String tradeName) {
+        if (isBlank(legalName) && isBlank(tradeName)) {
+            return history;
+        }
+        List<HistoryCreditor> creditors = history.creditors().stream()
+                .map(c -> !B2B_PREFIX.equals(c.prefix()) ? c : new HistoryCreditor(c.prefix(),
+                        isBlank(legalName) ? c.legalName() : legalName.trim(),
+                        isBlank(tradeName) ? c.tradeName() : tradeName.trim(), c.segment(), c.trend(), c.economics(),
+                        c.weight(), c.assistant(), c.portfolios()))
+                .toList();
+        return new HistorySpec(creditors, history.supervisors(), history.negotiators(), history.teams());
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 
     // ------------------------------------------------------------------------------------------------ aurora
@@ -340,6 +368,20 @@ public final class DemoHistory {
                 Trend.SEASONAL, Economics.EFFICIENT, 1, false,
                 p("INSUMOS", "Insumos agrícolas", "Duplicata", 4, 30, 360, 1500, 9000, 3, "DUPLICATA", true, false,
                         0)));
+        // credor B2B (indústria de tubos e conexões fictícia): só empresas, duplicatas de valor alto, carteiras que
+        // chegam ao longo do ano; base do roteiro da apresentação comercial (prestação de contas, contestações, jurídico)
+        list.add(creditor(B2B_PREFIX, "Andorinha Tubos e Conexões S.A. (fictícia)", "Andorinha Tubos", Segment.B2B,
+                Trend.GROWING, Economics.SCALES, 6, false,
+                p("DISTRIBUIDORES", "Distribuidores e atacadistas", "Duplicata mercantil", 12, 20, 360, 8000, 45000, 4,
+                        "DUPLICATA", true, false, 0),
+                p("REVENDAS", "Revendas de materiais de construção", "Duplicata mercantil", 16, 15, 240, 2500, 18000, 4,
+                        "DUPLICATA", true, false, 0),
+                p("CONSTRUTORAS", "Construtoras e instaladoras", "Duplicata de venda para obra", 10, 30, 420, 6000,
+                        60000, 3, "DUPLICATA", true, false, 3),
+                p("RENEGOCIADOS", "Confissões de dívida quebradas", "Confissão de dívida", 6, 60, 540, 10000, 80000, 3,
+                        "CONFISSAO_DIVIDA", true, false, 6),
+                p("AGRO", "Revendas de irrigação e agro", "Duplicata mercantil", 8, 20, 300, 3000, 25000, 3,
+                        "DUPLICATA", true, false, 9)));
         return List.copyOf(list);
     }
 

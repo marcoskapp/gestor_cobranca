@@ -49,6 +49,14 @@ public final class NegotiationCatalog {
             case SERVICES -> new PolicyTerms(rules(charges("1", "2", "10"),
                     List.of(tier(1, "10", "100", "50"), tier(3, "0", "50", "0"), tier(6, "0", "20", "0")),
                     installments(6, "30", "20"), new Validity(5, 10), new BreakRule(1, 10)), List.of());
+            // B2B (duplicatas entre empresas): desconto concentrado nos encargos (principal só até 5% à vista), entrada
+            // maior e prazo mais longo para o capital de giro do cliente; atraso longo libera até 15% do principal à vista
+            case B2B -> new PolicyTerms(rules(charges("1", "2", "10"),
+                    List.of(tier(1, "5", "100", "50"), tier(6, "0", "60", "20"), tier(12, "0", "30", "0")),
+                    installments(12, "500", "20"), new Validity(5, 10), new BreakRule(2, 5)),
+                    List.of(new PolicyOverride("ATRASO_LONGO", null, 361, null, null,
+                            List.of(tier(1, "15", "100", "100"), tier(6, "5", "80", "50"), tier(12, "0", "50", "20")),
+                            null, null, null, null, "Atraso longo (mais de 1 ano)")));
         };
     }
 
@@ -74,6 +82,13 @@ public final class NegotiationCatalog {
                     new RateRule("PARCELADO", "Recebimento parcelado", 10, null, null, null, PaymentType.INSTALLMENTS,
                             null, null, new BigDecimal("16"))),
                     new BigDecimal("5.00"), new HonorariumPolicy(HonorariumOwnership.CREDITOR, null), true);
+            // B2B: tíquete alto, percentual menor; atraso acima de 1 ano paga mais
+            case B2B -> new CommissionRules(new BigDecimal("10"), List.of(
+                    new RateRule("ATRASO_ACIMA_360", "Atraso acima de 360 dias", 20, null, 361, null, null, null, null,
+                            new BigDecimal("15")),
+                    new RateRule("A_VISTA", "Recebimento à vista", 10, null, null, null, PaymentType.LUMP_SUM, null, null,
+                            new BigDecimal("8"))),
+                    null, new HonorariumPolicy(HonorariumOwnership.AGENCY, new BigDecimal("100")), true);
         };
     }
 

@@ -1,0 +1,48 @@
+# =============================================================================
+# Proxy HTTPS local do sandbox (perfil https): scripts/sandbox/https-local.sh. Termina o TLS com o certificado gerado
+# na própria máquina (.sandbox-tls/, fora do Git) e repassa só para a aplicação (app:8080); o Mailpit não é alcançável
+# por aqui. A aplicação confia neste proxy pelo IP fixo na rede edge (APP_HTTP_TRUSTED_PROXIES) e, com o
+# X-Forwarded-Proto, se vê na origem https pública (cookies seguros, mesma origem, links dos e-mails).
+# Variáveis trocadas pelo entrypoint da imagem: SANDBOX_LOCAL_HOST e SANDBOX_LOCAL_PORT.
+# =============================================================================
+
+# nome que não é o do sandbox: nenhuma resposta da aplicação
+server {
+    listen 8443 ssl default_server;
+    server_name _;
+    ssl_certificate     /etc/nginx/tls/server.pem;
+    ssl_certificate_key /etc/nginx/tls/server.key;
+    return 421;
+}
+
+server {
+    listen 8443 ssl;
+    http2 on;
+    server_name ${SANDBOX_LOCAL_HOST};
+
+    ssl_certificate     /etc/nginx/tls/server.pem;
+    ssl_certificate_key /etc/nginx/tls/server.key;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    server_tokens       off;
+
+    # importações (PDF, planilhas) e anexos: limite da própria aplicação (spring.servlet.multipart)
+    client_max_body_size 105m;
+
+    location / {
+        proxy_pass http://app:8080;
+        proxy_http_version 1.1;
+        # sem HSTS: o domínio é de verdade (da assessoria ou do cliente) e só aponta para esta máquina durante a
+        # demonstração; o includeSubDomains de 1 ano da aplicação ficaria gravado no navegador para ele e os subdomínios
+        proxy_hide_header Strict-Transport-Security;
+        # Host original (a aplicação monta a própria origem com ele; X-Forwarded-Host é ignorado por ela)
+        proxy_set_header Host              $http_host;
+        # substitui (não acrescenta) o que vier do navegador: o IP registrado é sempre o do cliente local
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Port  ${SANDBOX_LOCAL_PORT};
+        proxy_set_header Connection        "";
+        # caixa de entrada em tempo real (SSE): sem buffer e com conexão longa
+        proxy_buffering    off;
+        proxy_read_timeout 1h;
+    }
+}

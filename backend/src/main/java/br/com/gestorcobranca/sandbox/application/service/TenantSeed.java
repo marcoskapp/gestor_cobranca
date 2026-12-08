@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.sandbox.application.service;
 
+import br.com.gestorcobranca.sandbox.application.SandboxProperties;
 import br.com.gestorcobranca.sandbox.domain.model.DemoCatalog.CreditorSpec;
 import br.com.gestorcobranca.sandbox.domain.model.DemoCatalog.Person;
 import br.com.gestorcobranca.sandbox.domain.model.DemoCatalog.TenantSpec;
@@ -49,11 +50,17 @@ final class TenantSeed {
     UUID whatsappAccountId;
     UUID lawFirmId;
 
-    TenantSeed(TenantSpec spec, LocalDate today) {
+    /**
+     * @param b2bCreditor nome local do credor B2B do histórico (nulo ou em branco = o do catálogo)
+     */
+    TenantSeed(TenantSpec spec, LocalDate today, SandboxProperties.B2bCreditor b2bCreditor) {
         this.spec = spec;
         this.today = today;
         this.data = DemoPortfolioData.generate(spec, today);
-        this.history = DemoHistory.of(spec.slug()).orElse(null);
+        this.history = DemoHistory.of(spec.slug())
+                .map(h -> b2bCreditor == null ? h
+                        : DemoHistory.withB2bNames(h, b2bCreditor.legalName(), b2bCreditor.tradeName()))
+                .orElse(null);
         this.historyStart = YearMonth.from(today).minusMonths(DemoHistory.MONTHS).atDay(1);
         if (history != null) {
             data.addHistory(history, spec.seed() * 17 + 3, p -> receivedOn(p.receivedMonth()));
@@ -107,6 +114,15 @@ final class TenantSeed {
 
     UUID creditorId(int index) {
         return creditors.get(creditor(index).prefix());
+    }
+
+    /** Credor pelo código (catálogo principal ou histórico); falha se ainda não cadastrado. */
+    UUID creditorId(String prefix) {
+        UUID id = creditors.get(prefix);
+        if (id == null) {
+            throw new IllegalStateException("credor de demonstração '" + prefix + "' ainda não cadastrado");
+        }
+        return id;
     }
 
     String portfolioCode(int creditorIndex, int portfolioIndex) {

@@ -21,6 +21,7 @@ import br.com.gestorcobranca.sandbox.application.port.out.CreditorPortalClient.D
 import br.com.gestorcobranca.sandbox.application.port.out.CreditorPortalClient.PaymentReport;
 import br.com.gestorcobranca.sandbox.application.port.out.CreditorPortalClient.Session;
 import br.com.gestorcobranca.sandbox.domain.model.DemoCatalog;
+import br.com.gestorcobranca.sandbox.domain.model.DemoHistory;
 import br.com.gestorcobranca.sandbox.domain.model.DemoCatalog.CreditorPerson;
 import br.com.gestorcobranca.sandbox.domain.model.DemoCatalog.CreditorPortalSpec;
 import br.com.gestorcobranca.sandbox.domain.model.DemoCatalog.CreditorSiteSpec;
@@ -131,7 +132,7 @@ class CreditorPortalSeeder {
         Actor gestor = seed.actor("gestor");
         int invited = 0;
         for (CreditorPortalSpec spec : DemoCatalog.creditorPortal(seed.spec.slug())) {
-            UUID creditorId = seed.creditorId(spec.creditorIndex());
+            UUID creditorId = seed.creditorId(spec.creditorPrefix());
             if (!rt.as(gestor, () -> portal.status(creditorId)).enabled()) {
                 rt.as(gestor, () -> portal.enable(creditorId));
             }
@@ -152,10 +153,20 @@ class CreditorPortalSeeder {
                 .log("Portal do credor do sandbox liberado");
     }
 
-    /** Marca fictícia (endereço, cores e logotipo gerado) pela tela interna da assessoria, como o gestor faria. */
+    /**
+     * Marca fictícia (endereço, cores e logotipo gerado) pela tela interna da assessoria, como o gestor faria. O credor
+     * B2B usa o endereço e as cores locais de {@code app.sandbox.b2b-creditor}, quando informados (o logotipo continua
+     * gerado por código: o real, se houver, quem demonstra envia pela tela "Configurações do portal").
+     */
     private void sites(TenantSeed seed, Actor gestor) {
-        for (CreditorSiteSpec spec : DemoCatalog.creditorSites(seed.spec.slug())) {
-            UUID creditorId = seed.creditorId(spec.creditorIndex());
+        SandboxProperties.B2bCreditor local = properties.b2bCreditor();
+        for (CreditorSiteSpec catalog : DemoCatalog.creditorSites(seed.spec.slug())) {
+            CreditorSiteSpec spec = !DemoHistory.B2B_PREFIX.equals(catalog.creditorPrefix()) ? catalog
+                    : new CreditorSiteSpec(catalog.creditorPrefix(),
+                    local.siteSlug() == null ? catalog.slug() : local.siteSlug(),
+                    local.primaryColor() == null ? catalog.primaryColor() : local.primaryColor(),
+                    local.accentColor() == null ? catalog.accentColor() : local.accentColor(), catalog.logo());
+            UUID creditorId = seed.creditorId(spec.creditorPrefix());
             var site = rt.as(gestor, () -> sites.save(creditorId, new SiteCommand(spec.slug(), spec.primaryColor(),
                     spec.accentColor())));
             if (spec.logo() && !site.hasLogo()) {
@@ -258,11 +269,11 @@ class CreditorPortalSeeder {
         int actions = 0;
         try {
             for (CreditorPortalSpec spec : DemoCatalog.creditorPortal(seed.spec.slug())) {
-                UUID creditorId = seed.creditorId(spec.creditorIndex());
+                UUID creditorId = seed.creditorId(spec.creditorPrefix());
                 for (CreditorPerson p : spec.people()) {
                     Person person = new Person(p, creditorId, startStep);
                     people.put(p.key(), person);
-                    String scenario = "ativação (" + p.role() + ", credor " + spec.creditorIndex() + ")";
+                    String scenario = "ativação (" + p.role() + ", credor " + spec.creditorPrefix() + ")";
                     if (attempt(scenario, () -> activate(seed, person))) {
                         activated++;
                     }
@@ -475,7 +486,7 @@ class CreditorPortalSeeder {
         Actor gestor = seed.actor("gestor");
         List<String> problems = new ArrayList<>();
         for (CreditorPortalSpec spec : DemoCatalog.creditorPortal(seed.spec.slug())) {
-            UUID creditorId = seed.creditorId(spec.creditorIndex());
+            UUID creditorId = seed.creditorId(spec.creditorPrefix());
             for (CreditorUserView u : rt.as(gestor, () -> portal.status(creditorId)).users()) {
                 if ("INVITED".equals(u.status())) {
                     problems.add("convite pendente");

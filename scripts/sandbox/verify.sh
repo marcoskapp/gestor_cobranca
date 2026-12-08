@@ -2,7 +2,7 @@
 # =============================================================================
 # Verificação de fumaça do sandbox no ar (pela API, como um cliente):
 #   1. login de todos os usuários de demonstração (um por perfil em cada assessoria) e do administrador da plataforma;
-#   2. aurora com 30 credores e 80 carteiras (os 3 do catálogo principal com 4 carteiras cada) e boreal com 3 × 4,
+#   2. aurora com 31 credores e 85 carteiras (os 3 do catálogo principal com 4 carteiras cada) e boreal com 3 × 4,
 #      com casos, acordos e pagamentos; na aurora, o histórico de 12 meses (acordos cumpridos e quebrados, pagamentos,
 #      negociadores, classificação publicada, margem apurada mês a mês e faturas de canal);
 #   3. isolamento entre assessorias: o usuário de uma assessoria não enxerga credores, carteiras, casos, devedores
@@ -137,7 +137,7 @@ for tenant in aurora boreal; do
   active="$(jq '[.content[] | select(.status == "ACTIVE")] | length' <<<"${users}")"
   matters="$(get "$(token "${tenant}" juridico)" '/api/v1/legal/matters?size=20' | jq -r '[.content[].stage] | join(",")')"
   case "${tenant}" in
-    aurora) expected_cred=30; expected_port=80; expected_users=34 ;;
+    aurora) expected_cred=31; expected_port=85; expected_users=34 ;;
     *) expected_cred=3; expected_port=12; expected_users=14 ;;
   esac
   if [[ "${ncred}" == "${expected_cred}" && "${nport}" == "${expected_port}" && "${per_creditor}" == "4,4,4" \
@@ -711,6 +711,34 @@ if [[ -n "${registered}" ]]; then
     ok "túnel: rotas do Mailpit não chegam ao Mailpit pelo endereço público (${mp_api}/${mp_view})"
   else
     fail "túnel: rota do Mailpit respondeu ${mp_api}/${mp_view} pelo endereço público"
+  fi
+elif [[ -n "$(local_host)" ]]; then
+  local_code="$(curl -sS --max-time 20 --cacert "${TLS_DIR}/ca.pem" --resolve "$(local_host):${HTTPS_PORT}:127.0.0.1" \
+    -o /dev/null -w '%{http_code}' "$(local_url)/actuator/health/readiness" || true)"
+  if ! https_running; then
+    fail "domínio local registrado ($(local_host)), mas o proxy HTTPS não está rodando (./scripts/sandbox/https-local.sh $(local_host))"
+  elif [[ "${base}" != "$(local_url)" ]]; then
+    fail "domínio local em $(local_url), mas a aplicação monta os links com '${base}' (./scripts/sandbox/https-local.sh $(local_host))"
+  elif [[ "${local_code}" != 200 ]]; then
+    fail "domínio local: o proxy respondeu HTTP '${local_code}' em $(local_url)"
+  else
+    ok "domínio local: proxy no ar e links dos e-mails em ${base}"
+  fi
+  # HSTS da aplicação não chega ao navegador pelo domínio emprestado (SEG-20261208-T02)
+  if curl -sS --max-time 20 --cacert "${TLS_DIR}/ca.pem" --resolve "$(local_host):${HTTPS_PORT}:127.0.0.1" -D - -o /dev/null \
+      "$(local_url)/actuator/health/readiness" 2>/dev/null | grep -qi '^strict-transport-security'; then
+    fail "domínio local: o proxy repassa o Strict-Transport-Security da aplicação"
+  else
+    ok "domínio local: sem Strict-Transport-Security pelo proxy"
+  fi
+  # AC local sem chave em disco e restrita ao domínio, sem endereço IP (SEG-20261208-T01)
+  ca_text="$(openssl x509 -noout -text -in "${TLS_DIR}/ca.pem" 2>/dev/null || true)"
+  if [[ -e "${TLS_DIR}/ca.key" ]]; then
+    fail "domínio local: a chave da AC local continua em disco (${TLS_DIR}/ca.key; rode ./scripts/sandbox/https-local.sh $(local_host))"
+  elif [[ "${ca_text}" != *Permitted*"DNS:$(local_host)"*Excluded*"IP:0.0.0.0/0.0.0.0"* ]]; then
+    fail "domínio local: a AC local não está restrita ao domínio (sem endereço IP)"
+  else
+    ok "domínio local: AC restrita a $(local_host), sem chave em disco"
   fi
 elif [[ -n "${base}" && "${base}" != "${APP_URL}" ]]; then
   fail "sem túnel registrado, mas a aplicação monta os links com '${base}' (./scripts/sandbox/up.sh --no-build)"

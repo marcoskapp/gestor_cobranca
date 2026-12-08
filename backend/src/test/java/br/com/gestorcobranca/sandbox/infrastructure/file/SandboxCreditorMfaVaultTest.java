@@ -81,7 +81,7 @@ class SandboxCreditorMfaVaultTest {
     void arquivoComPermissao600ESemSegredoNoToString() throws Exception {
         Path file = dir.resolve("creditor-mfa.txt");
         FileCreditorMfaVault vault = new FileCreditorMfaVault(new SandboxProperties(new SandboxProperties.Seed(true, null,
-                null, null, null, null, null, null, file, null)));
+                null, null, null, null, null, null, file, null), null));
         CreditorMfaVault.Entry entry = new CreditorMfaVault.Entry("aurora", "hzn-financeiro@credor.exemplo.test",
                 "FINANCEIRO", SECRET);
         vault.store(entry);

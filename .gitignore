@@ -37,6 +37,9 @@ infra/terraform/**/.terraform.lock.hcl.bak
 # Execução local
 # Endereço do túnel público do sandbox em uso (scripts/sandbox/tunnel.sh)
 .sandbox-public-url
+# Domínio local em https do sandbox e certificados gerados na máquina (scripts/sandbox/https-local.sh)
+.sandbox-local-host
+.sandbox-tls/
 # PDFs fictícios de demonstração copiados do sandbox (scripts/sandbox/pdfs.sh); gerados a cada reset
 sandbox-pdfs/
 # Relatórios da auditoria da interface (scripts/sandbox/audit.sh) e dependências do script

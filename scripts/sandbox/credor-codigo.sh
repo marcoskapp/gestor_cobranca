@@ -8,7 +8,8 @@
 #
 #   ex.: ./scripts/sandbox/credor-codigo.sh aurora hzn-financeiro
 #
-# Pessoas: hzn-gestao, hzn-financeiro, hzn-juridico, hzn-compliance, hzn-consulta e est-consulta (aurora);
+# Pessoas: hzn-gestao, hzn-financeiro, hzn-juridico, hzn-compliance, hzn-consulta, est-consulta, b2b-gestao,
+# b2b-financeiro e b2b-juridico (aurora; b2b-* = credor B2B, sandbox.md §3b);
 # csr-gestao, csr-financeiro, csr-juridico, csr-compliance e csr-consulta (boreal). E-mail: <pessoa>@credor.exemplo.test.
 #
 # O segredo é o que a própria ativação gerou (a carga leu o convite no Mailpit e ativou pelo portal); fica no volume do

@@ -20,7 +20,7 @@ class FileDemoPdfShelfTest {
 
     private FileDemoPdfShelf shelf() {
         return new FileDemoPdfShelf(new SandboxProperties(new SandboxProperties.Seed(true, null, null, null, null, null,
-                null, dir, null, null)));
+                null, dir, null, null), null));
     }
 
     @Test

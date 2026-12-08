@@ -12,7 +12,11 @@ public final class DemoCatalog {
     /** Código do perfil padrão do segundo operador (mesmo perfil OPERADOR, outro usuário). */
     public static final String SECOND_OPERATOR_KEY = "operador2";
 
-    public enum Segment { BANK, RETAIL, SERVICES }
+    /**
+     * Segmento do credor (política de negociação, comissão e equipe). {@code B2B}: indústria que vende só a empresas
+     * (distribuidores, revendas, construtoras) — todos os devedores são pessoa jurídica.
+     */
+    public enum Segment { BANK, RETAIL, SERVICES, B2B }
 
     /** Escopo de credores do usuário: todos ou só o primeiro credor do catálogo da assessoria. */
     public enum Scope { ALL_CREDITORS, FIRST_CREDITOR }
@@ -74,8 +78,11 @@ public final class DemoCatalog {
         }
     }
 
-    /** Portal liberado para o credor de índice {@code creditorIndex} do catálogo da assessoria, com as pessoas dele. */
-    public record CreditorPortalSpec(int creditorIndex, List<CreditorPerson> people) {
+    /**
+     * Portal liberado para o credor de código {@code creditorPrefix} (catálogo principal ou histórico da assessoria),
+     * com as pessoas dele.
+     */
+    public record CreditorPortalSpec(String creditorPrefix, List<CreditorPerson> people) {
     }
 
     public static final String CREDITOR_EMAIL_DOMAIN = "credor.exemplo.test";
@@ -84,17 +91,20 @@ public final class DemoCatalog {
      * Marca própria fictícia de um credor no portal do credor ({@code /credor/<assessoria>/<slug>}); o logotipo é
      * gerado por código ({@code DemoLogo}), nunca uma marca real.
      */
-    public record CreditorSiteSpec(int creditorIndex, String slug, String primaryColor, String accentColor, boolean logo) {
+    public record CreditorSiteSpec(String creditorPrefix, String slug, String primaryColor, String accentColor,
+                                   boolean logo) {
     }
 
     /**
-     * Na {@code aurora}: o 1º credor (portal liberado) com endereço, cores e logotipo, e o 3º credor (sem portal
-     * liberado) com endereço e cores — para o {@code verify.sh} conferir que ele responde igual a um endereço inexistente.
+     * Na {@code aurora}: o 1º credor (portal liberado) com endereço, cores e logotipo, o 3º credor (sem portal
+     * liberado) com endereço e cores — para o {@code verify.sh} conferir que ele responde igual a um endereço
+     * inexistente — e o credor B2B do histórico ({@link DemoHistory#B2B_PREFIX}) com endereço, cores e logotipo.
      */
     public static List<CreditorSiteSpec> creditorSites(String tenantSlug) {
         return "aurora".equals(tenantSlug)
-                ? List.of(new CreditorSiteSpec(0, "horizonte-demo", "#1F4E79", "#0E7C66", true),
-                        new CreditorSiteSpec(2, "sem-portal-demo", "#5B2C83", "#0B6E4F", false))
+                ? List.of(new CreditorSiteSpec("HZN", "horizonte-demo", "#1F4E79", "#0E7C66", true),
+                        new CreditorSiteSpec("TVC", "sem-portal-demo", "#5B2C83", "#0B6E4F", false),
+                        new CreditorSiteSpec(DemoHistory.B2B_PREFIX, "andorinha-demo", "#0B4F8C", "#E8731A", true))
                 : List.of();
     }
 
@@ -103,21 +113,26 @@ public final class DemoCatalog {
 
     /**
      * Portal do credor de demonstração: o 1º credor de cada assessoria com uma pessoa por perfil e, na {@code aurora},
-     * também o 2º credor com uma pessoa de consulta (para comparar o Início entre dois credores com portal).
+     * também o 2º credor com uma pessoa de consulta (para comparar o Início entre dois credores com portal) e o credor
+     * B2B do histórico com Gestão, Financeiro e Jurídico (roteiro da apresentação comercial).
      */
     public static List<CreditorPortalSpec> creditorPortal(String tenantSlug) {
         return switch (tenantSlug) {
             case "aurora" -> List.of(
-                    new CreditorPortalSpec(0, List.of(
+                    new CreditorPortalSpec("HZN", List.of(
                             new CreditorPerson("hzn-gestao", "GESTOR", "Beatriz Lacerda"),
                             new CreditorPerson("hzn-financeiro", "FINANCEIRO", "Rodrigo Esteves"),
                             new CreditorPerson("hzn-juridico", "JURIDICO", "Clara Bittencourt"),
                             new CreditorPerson("hzn-compliance", "COMPLIANCE", "Tiago Moreira"),
                             new CreditorPerson("hzn-consulta", "LEITURA", "Luana Peixoto"))),
-                    new CreditorPortalSpec(1, List.of(
-                            new CreditorPerson("est-consulta", "LEITURA", "Mauro Quintela"))));
+                    new CreditorPortalSpec("EST", List.of(
+                            new CreditorPerson("est-consulta", "LEITURA", "Mauro Quintela"))),
+                    new CreditorPortalSpec(DemoHistory.B2B_PREFIX, List.of(
+                            new CreditorPerson("b2b-gestao", "GESTOR", "Vera Lúcia Antunes"),
+                            new CreditorPerson("b2b-financeiro", "FINANCEIRO", "Otávio Campanella"),
+                            new CreditorPerson("b2b-juridico", "JURIDICO", "Renata Saboia"))));
             case "boreal" -> List.of(
-                    new CreditorPortalSpec(0, List.of(
+                    new CreditorPortalSpec("CSR", List.of(
                             new CreditorPerson("csr-gestao", "GESTOR", "Helena Ventura"),
                             new CreditorPerson("csr-financeiro", "FINANCEIRO", "Ivo Carvalhal"),
                             new CreditorPerson("csr-juridico", "JURIDICO", "Paula Sampaio"),

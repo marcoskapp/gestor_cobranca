@@ -82,12 +82,8 @@ class LegalSeeder {
     void seed(TenantSeed seed) {
         rt.optional("caso jurídico ajuizado (processo em andamento)", () -> fileLawsuit(seed, 0));
         rt.optional("caso jurídico em análise", () -> {
-            Optional<CaseView> c = activeCase(seed, 1);
-            if (c.isPresent() && openMatter(seed, c.get()).isEmpty()) {
-                MatterView m = refer(seed, c.get(), "Garantia localizada; credor pediu avaliação jurídica");
-                rt.as(seed.actor("juridico"), () -> matters.transition(m.id(), new TransitionCommand("UNDER_REVIEW",
-                        "Indicação aceita para análise de viabilidade", null, null)));
-            }
+            activeCase(seed, 1).ifPresent(c -> referForReview(seed, c,
+                    "Garantia localizada; credor pediu avaliação jurídica"));
         });
     }
 
@@ -108,8 +104,30 @@ class LegalSeeder {
      */
     void fileLawsuit(TenantSeed seed, CaseView collectionCase, int debtorIndex, java.time.LocalDate today,
                      String advancedBy, boolean reimbursable) {
+        fileLawsuit(seed, collectionCase, debtorIndex, today, advancedBy, reimbursable, LawsuitStory.VEHICLE);
+    }
+
+    /**
+     * Textos fictícios do caso jurídico (encaminhamento e parecer de viabilidade), conforme a natureza da dívida.
+     *
+     * @param referral  motivo do encaminhamento ao jurídico
+     * @param finding   o que a análise de viabilidade encontrou
+     * @param strategy  estratégia recomendada
+     */
+    record LawsuitStory(String referral, String finding, String strategy) {
+
+        static final LawsuitStory VEHICLE = new LawsuitStory("Atraso relevante, título executivo e veículo em garantia",
+                "Veículo localizado em consulta ao DETRAN (fictício)", "Execução do título com busca do bem (fictício)");
+        static final LawsuitStory TRADE_BILL = new LawsuitStory(
+                "Duplicatas protestadas, aceite comprovado pelos canhotos de entrega e devedor sem proposta",
+                "Empresa ativa, com faturamento e imóvel próprio localizados em pesquisa patrimonial (fictício)",
+                "Execução das duplicatas com pedido de penhora de recebíveis (fictício)");
+    }
+
+    void fileLawsuit(TenantSeed seed, CaseView collectionCase, int debtorIndex, java.time.LocalDate today,
+                     String advancedBy, boolean reimbursable, LawsuitStory story) {
         Actor juridico = seed.actor("juridico");
-        MatterView matter = refer(seed, collectionCase, "Atraso relevante, título executivo e veículo em garantia");
+        MatterView matter = refer(seed, collectionCase, story.referral());
         UUID id = matter.id();
         rt.as(juridico, () -> matters.transition(id, new TransitionCommand("UNDER_REVIEW", "Indicação aceita", null, null)));
 
@@ -125,7 +143,7 @@ class LegalSeeder {
         List<ChecklistEntry> checklist = preview.suggestedChecklist().stream()
                 .map(c -> new ChecklistEntry(c.code(), c.label(), "PRESENT", c.required())).toList();
         rt.as(juridico, () -> viability.record(id, new AssessmentCommand(input, true, List.copyOf(chosen), checklist,
-                "Veículo localizado em consulta ao DETRAN (fictício)", "Execução do título com busca do bem (fictício)")));
+                story.finding(), story.strategy())));
 
         // autorização do credor: solicitada na transição, concedida com evidência anexada
         rt.as(juridico, () -> matters.transition(id, new TransitionCommand("AWAITING_AUTHORIZATION", "Viável", null, null)));
@@ -155,6 +173,16 @@ class LegalSeeder {
                 new BigDecimal("780.00"), today.minusDays(20), advancedBy, reimbursable, lawsuit.id(), null)));
         // acompanhamento pelo escritório parceiro (o advogado parceiro só vê os casos atribuídos ao escritório)
         rt.as(juridico, () -> matters.assign(id, new AssignCommand("LAW_FIRM", null, seed.lawFirmId)));
+    }
+
+    /** Caso encaminhado ao jurídico e aceito para análise de viabilidade (sem ajuizamento). */
+    void referForReview(TenantSeed seed, CaseView c, String reason) {
+        if (openMatter(seed, c).isPresent()) {
+            return;
+        }
+        MatterView m = refer(seed, c, reason);
+        rt.as(seed.actor("juridico"), () -> matters.transition(m.id(), new TransitionCommand("UNDER_REVIEW",
+                "Indicação aceita para análise de viabilidade", null, null)));
     }
 
     private MatterView refer(TenantSeed seed, CaseView c, String reason) {

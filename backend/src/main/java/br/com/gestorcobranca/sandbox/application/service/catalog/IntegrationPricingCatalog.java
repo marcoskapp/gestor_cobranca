@@ -37,6 +37,10 @@ public final class IntegrationPricingCatalog {
             case SERVICES -> new IntegrationPricingCommand(closingDay, new BigDecimal("190.00"), 20_000,
                     new BigDecimal("0.003000"), 500, new BigDecimal("0.080000"), 1_000, new BigDecimal("0.050000"),
                     10_000, new BigDecimal("0.015000"), reason);
+            // indústria B2B: poucos devedores, integração de ERP com volume médio
+            case B2B -> new IntegrationPricingCommand(closingDay, new BigDecimal("390.00"), 50_000,
+                    new BigDecimal("0.002000"), 1_000, new BigDecimal("0.060000"), 2_000, new BigDecimal("0.040000"),
+                    20_000, new BigDecimal("0.010000"), reason);
         };
     }
 }
