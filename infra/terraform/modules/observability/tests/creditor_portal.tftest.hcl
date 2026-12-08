@@ -70,6 +70,30 @@ override_resource {
   values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-scope" }
 }
 
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.creditor_debtor_timeline_slow
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-debtor-slow" }
+}
+
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.creditor_debtor_sources_unavailable
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-debtor-sources" }
+}
+
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.creditor_debtor_analysis_quota
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-debtor-quota" }
+}
+
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.creditor_debtor_analysis_reads
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-debtor-reads" }
+}
+
 variables {
   name_prefix              = "gestor-cobranca-homologacao"
   environment              = "homologacao"
@@ -297,5 +321,49 @@ run "painel_do_portal_do_credor" {
       w.properties.metrics if w.type == "metric" && w.properties.title == "Portal do credor (alarmes)"]) :
     try(m[0].yAxis, "left") == (startswith(try(m[0].expression, ""), "IF(") ? "right" : "left")])
     error_message = "a condição 0/1 do alarme fica no eixo direito, as contagens no esquerdo"
+  }
+}
+
+# Ficha "Devedor" (ADR 0020): lentidão (fração lenta > 5% ≈ p95 > 3 s), fontes indisponíveis (> 5 em 5 min), cotas e
+# raspagem (banda de anomalia), só com dimensões técnicas e no widget de alarmes do painel.
+run "alarmes_da_ficha_do_devedor" {
+  command = plan
+
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.creditor_debtor_timeline_slow.evaluation_periods == 3
+      && aws_cloudwatch_metric_alarm.creditor_debtor_timeline_slow.datapoints_to_alarm == 3
+      && one([for q in aws_cloudwatch_metric_alarm.creditor_debtor_timeline_slow.metric_query : q.expression if q.return_data == true]) == "IF(dtl_pages >= 20 AND dtl_slow > 0.05 * dtl_pages, 1, 0)"
+    && toset([for q in aws_cloudwatch_metric_alarm.creditor_debtor_timeline_slow.metric_query : one(q.metric).metric_name if length(q.metric) > 0]) == toset(["creditor_portal.debtor_timeline.duration.count", "creditor_portal.debtor_timeline.slow.count"]))
+    error_message = "linha do tempo lenta: mais de 5% das páginas acima de 3 s (mínimo 20), 3 de 3 períodos de 5 minutos"
+  }
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.creditor_debtor_sources_unavailable.threshold == 5
+      && aws_cloudwatch_metric_alarm.creditor_debtor_sources_unavailable.comparison_operator == "GreaterThanThreshold"
+      && alltrue([for q in aws_cloudwatch_metric_alarm.creditor_debtor_sources_unavailable.metric_query : one(q.metric).period == 300 && startswith(one(q.metric).dimensions["source"], "debtor_") if length(q.metric) > 0])
+    && length([for q in aws_cloudwatch_metric_alarm.creditor_debtor_sources_unavailable.metric_query : q if length(q.metric) > 0]) == 9)
+    error_message = "fontes da ficha do devedor: mais de 5 falhas em 5 minutos, só as fontes debtor_*"
+  }
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.creditor_debtor_analysis_quota.threshold == 1
+      && aws_cloudwatch_metric_alarm.creditor_debtor_analysis_quota.comparison_operator == "GreaterThanOrEqualToThreshold"
+    && toset([for q in aws_cloudwatch_metric_alarm.creditor_debtor_analysis_quota.metric_query : one(q.metric).dimensions["quota"] if length(q.metric) > 0]) == toset(["debtor_analysis", "debtor_analysis_creditor"]))
+    error_message = "cotas da ficha do devedor (pessoa e credor): 1 ou mais recusas em 1 hora"
+  }
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.creditor_debtor_analysis_reads.threshold_metric_id == "dband"
+    && one([for q in aws_cloudwatch_metric_alarm.creditor_debtor_analysis_reads.metric_query : one(q.metric).dimensions["operation"] if q.id == "dopens"]) == "debtor_analysis")
+    error_message = "fichas do devedor abertas: banda de anomalia sobre creditor_portal.title_reads{operation=debtor_analysis}"
+  }
+  assert {
+    condition = alltrue([for a in [aws_cloudwatch_metric_alarm.creditor_debtor_timeline_slow, aws_cloudwatch_metric_alarm.creditor_debtor_sources_unavailable, aws_cloudwatch_metric_alarm.creditor_debtor_analysis_quota, aws_cloudwatch_metric_alarm.creditor_debtor_analysis_reads] :
+      length([for q in a.metric_query : q if length(q.metric) > 0]) <= 10
+      && length(a.alarm_actions) == 0
+    && alltrue([for q in a.metric_query : alltrue([for m in q.metric : alltrue([for k in keys(m.dimensions) : contains(["application", "env", "source", "operation", "quota"], k)])])])])
+    error_message = "no máximo 10 métricas por alarme, sem SNS e só dimensões técnicas (RS-93)"
+  }
+  assert {
+    condition = alltrue([for arn in ["creditor-debtor-slow", "creditor-debtor-sources", "creditor-debtor-quota", "creditor-debtor-reads"] :
+    length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:${arn}"]) == 1])
+    error_message = "os quatro alarmes da ficha do devedor no widget de alarmes do painel"
   }
 }

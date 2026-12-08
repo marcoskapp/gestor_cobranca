@@ -429,7 +429,12 @@ export class CreditorDisputeRespondDialog {
             <dd>{{ d.dispute.closedAt | appDate: 'date' }}</dd>
           }
         </dl>
-        <h3 class="h6 mt-3">Títulos</h3>
+        <div class="d-flex flex-wrap align-items-baseline gap-2 mt-3">
+          <h3 class="h6 mb-0">Títulos</h3>
+          @if (canSeeDebtor() && d.titles[0]?.titleId; as firstTitle) {
+            <a [routerLink]="address.path('titulos', firstTitle, 'devedor')">Ver tudo deste devedor</a>
+          }
+        </div>
         <div class="table-responsive">
           <table class="table table-sm mb-0">
             <caption class="visually-hidden">Títulos contestados</caption>
@@ -595,6 +600,8 @@ export class CreditorDisputeDetailPage {
   });
   protected readonly notFound = computed(() => toApiError(this.detail.error()).status === 404);
   protected readonly canRespond = computed(() => this.session.me()?.permissions.includes(CreditorPermission.DISPUTE_RESPOND) ?? false);
+  /** Ficha "Devedor" (ADR 0020), pelo primeiro título da contestação: só com a permissão. */
+  protected readonly canSeeDebtor = computed(() => this.session.me()?.permissions.includes(CreditorPermission.DEBTOR_ANALYSIS_VIEW) ?? false);
   protected readonly notice = signal<{ ok: boolean; text: string } | null>(null);
   protected readonly checked = signal<Record<string, boolean>>({});
   protected readonly downloading = signal<string | null>(null);

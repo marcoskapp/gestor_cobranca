@@ -1,0 +1,23 @@
+# Contrato de GET /api/creditor/v1/titles/{id}/debtor/titles (ficha "Devedor"; ADR 0020). Os mesmos campos da busca
+# de títulos; nunca o devedor interno. Campo novo só com decisão.
+items
+items[].contractReference
+items[].documentMasked
+items[].dueDate
+items[].installmentNumber
+items[].masked
+items[].openBalance
+items[].portfolio
+items[].portfolio.id
+items[].portfolio.name
+items[].reference
+items[].situation
+items[].situation.cancellationReason
+items[].situation.code
+items[].situation.installmentCount
+items[].situation.paidInstallments
+items[].situation.reportedKind
+items[].titleId
+items[].underAgreement
+nextCursor
+unavailable

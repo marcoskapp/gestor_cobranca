@@ -35,6 +35,7 @@ export const ACTIVITY_ACTION_LABELS: Record<CreditorActivityAction, string> = {
   DISPUTE_RETURN_REPORTED: 'Informou sobre a devolução de um produto',
   DISPUTE_MESSAGE_SENT: 'Enviou mensagem à assessoria numa contestação',
   DEBTOR_NAME_VIEWED: 'Consultou o nome do devedor',
+  DEBTOR_ANALYSIS_VIEWED: 'Abriu a ficha de um devedor',
   REQUEST_SENT: 'Enviou uma instrução à assessoria',
   REQUEST_MESSAGE_SENT: 'Enviou mensagem à assessoria num pedido',
   TITLE_SUSPENDED: 'Suspendeu a cobrança de um título',

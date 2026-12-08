@@ -109,4 +109,41 @@ class CreditorPortalMetrics {
         Counter.builder("creditor_portal.title_sources.unavailable").tag("source", source).register(registry)
                 .increment();
     }
+    /** Acima disto a linha do tempo da ficha "Devedor" conta como lenta (o alarme de p95 > 3 s usa a fração lenta). */
+    static final Duration DEBTOR_TIMELINE_SLOW = Duration.ofSeconds(3);
+
+    /**
+     * Página da linha do tempo da ficha "Devedor" (ADR 0020): {@code creditor_portal.debtor_timeline.duration} e, acima
+     * de {@link #DEBTOR_TIMELINE_SLOW}, {@code creditor_portal.debtor_timeline.slow} (o alarme compara a fração lenta com
+     * 5%, o mesmo que p95 &gt; 3 s, sem depender da exportação de percentis). WARN só com a duração.
+     */
+    void debtorTimeline(Duration elapsed) {
+        Timer.builder("creditor_portal.debtor_timeline.duration").publishPercentiles(0.5, 0.95, 0.99)
+                .register(registry).record(elapsed);
+        if (elapsed.compareTo(DEBTOR_TIMELINE_SLOW) > 0) {
+            Counter.builder("creditor_portal.debtor_timeline.slow").register(registry).increment();
+        }
+        if (elapsed.compareTo(SLOW) > 0) {
+            LOG.atWarn().addKeyValue("durationMs", elapsed.toMillis()).log("Linha do tempo do devedor lenta");
+        }
+    }
+
+    /** Orçamento total da linha do tempo esgotado: as fontes restantes ficaram indisponíveis sem rodar. */
+    void debtorTimelineBudgetExhausted() {
+        Counter.builder("creditor_portal.debtor_timeline.budget_exhausted").register(registry).increment();
+    }
+
+    /**
+     * Fonte da ficha "Devedor" fora do ar ou sem rodar por orçamento esgotado
+     * ({@code creditor_portal.sources.unavailable{source=debtor_*}}; o alarme do Início soma só as fontes dele).
+     *
+     * @param source {@code titles}, {@code cases} (atendimentos e contestações na linha do tempo; situação dos títulos
+     *               na lista), {@code attendance} (último atendimento), {@code agreements}, {@code payments},
+     *               {@code requests}, {@code legal}, {@code references} (referências dos títulos citados) ou
+     *               {@code portfolio_titles} (títulos da carteira para filtrar os pedidos)
+     */
+    void debtorSourceUnavailable(String source) {
+        Counter.builder("creditor_portal.sources.unavailable").tag("source", "debtor_" + source).register(registry)
+                .increment();
+    }
 }

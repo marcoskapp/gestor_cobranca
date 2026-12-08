@@ -152,13 +152,74 @@ class ArchitectureTest {
                 .collect(java.util.stream.Collectors.toSet());
         assertThat(owners)
                 .containsExactlyInAnyOrder("identity", "settlement", "collection", "payment", "analytics", "creditorrequest",
-                        "debt", "negotiation");
+                        "debt", "negotiation", "legal");
         for (String owner : owners) {
             noClasses().that().resideOutsideOfPackages(ROOT + ".creditorportal..", ROOT + "." + owner + "..")
                     .should().dependOnClassesThat().resideInAPackage(ROOT + "." + owner + ".application.port.in.creditor..")
                     .because("as portas do credor tiram o credor do ator e só servem ao portal do credor (ADR 0011)")
                     .check(classes);
         }
+    }
+
+    /**
+     * Ficha "Devedor" do portal do credor (ADR 0020; SEG-20261208-12): o devedor interno nunca sai do servidor — nenhum
+     * record da web nem da porta do {@code creditorportal} tem componente com o devedor ({@code debtorId}), nem
+     * aninhado.
+     */
+    @Test
+    void creditorPortalResponsesNeverCarryTheDebtorId() {
+        java.util.List<String> offenders = new java.util.ArrayList<>();
+        classes.stream().filter(c -> c.getPackageName().startsWith(ROOT + ".creditorportal.web")
+                        || c.getPackageName().startsWith(ROOT + ".creditorportal.application.port.in"))
+                .map(JavaClass::reflect).filter(Class::isRecord)
+                .forEach(type -> {
+                    for (java.lang.reflect.RecordComponent rc : type.getRecordComponents()) {
+                        if (rc.getName().toLowerCase(java.util.Locale.ROOT).replace("_", "").contains("debtorid")) {
+                            offenders.add(type.getName() + "#" + rc.getName());
+                        }
+                    }
+                });
+        org.assertj.core.api.Assertions.assertThat(offenders)
+                .as("o devedor interno nunca vai ao credor (ADR 0020)").isEmpty();
+    }
+
+    /**
+     * As leituras das portas {@code :: creditor} da ficha "Devedor" (ADR 0020; SEG-20261208-15) nunca leem coluna
+     * criptografada, texto livre (observação, nota, descrição) nem o texto do motivo — a lista branca começa no SQL do
+     * dono.
+     */
+    @Test
+    void debtorAnalysisReadersNeverReadFreeTextOrEncryptedColumns() throws IllegalAccessException {
+        java.util.List<String> readers = new java.util.ArrayList<>();
+        java.util.List<String> offenders = new java.util.ArrayList<>();
+        java.util.regex.Pattern forbidden = java.util.regex.Pattern.compile(
+                "_encrypted|\\bnotes?\\b|_note\\b|description|status_reason|stage_reason|referral_note|\\bname\\b"
+                        + "|external_id\\b"
+                        // todo texto de motivo (status_reason, release_reason…); closed_reason é código fechado (check no
+                        // banco) do pedido encerrado, lido só para a situação do pedido
+                        + "|\\b(?!closed_reason\\b)\\w*reason\\b");
+        for (JavaClass c : classes) {
+            if (!c.getSimpleName().matches("JdbcCreditorDebtor\\w*Reader|JdbcCreditorLegalReader")) {
+                continue;
+            }
+            readers.add(c.getSimpleName());
+            for (java.lang.reflect.Field f : c.reflect().getDeclaredFields()) {
+                if (f.getType() != String.class || !java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                    continue;
+                }
+                f.setAccessible(true);
+                String sql = (String) f.get(null);
+                java.util.regex.Matcher m = forbidden.matcher(sql == null ? "" : sql);
+                while (m.find()) {
+                    offenders.add(c.getSimpleName() + "." + f.getName() + ": " + m.group());
+                }
+            }
+        }
+        org.assertj.core.api.Assertions.assertThat(readers).contains("JdbcCreditorDebtorReader",
+                "JdbcCreditorDebtorCaseReader", "JdbcCreditorDebtorAgreementReader", "JdbcCreditorDebtorPaymentReader",
+                "JdbcCreditorDebtorRequestReader", "JdbcCreditorLegalReader");
+        org.assertj.core.api.Assertions.assertThat(offenders)
+                .as("a ficha do devedor lê só códigos, dias, ids e valores (ADR 0020)").isEmpty();
     }
 
     /**

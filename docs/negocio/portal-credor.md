@@ -128,7 +128,8 @@ Pendências.
   dados de acesso dos usuários do credor, a assessoria é controladora. Aviso de privacidade próprio, versionado.
   *Premissa para o jurídico confirmar o contrato de operador com o credor.*
 - **CDC:** o portal não dá alavanca para aumentar a pressão (reativação e régua só por pedido); pagamento direto
-  confirmado rápido evita cobrança indevida (art. 42); superendividamento aparece como situação do caso.
+  confirmado rápido evita cobrança indevida (art. 42); superendividamento aparece só como "Cobrança suspensa por conformidade", sem o motivo (decidido pelo
+  responsável em 08/12/2026, ficha "Devedor"; decisão 1905).
 - **Auditoria e logs:** `creditor_user.*`, `creditor_request.*`, aceite e contestação com origem "portal do credor",
   pagamento informado por externo; log de acesso em toda abertura de caso com nome do devedor, download e exportação;
   eventos de negócio e métricas documentados no catálogo na mesma mudança.

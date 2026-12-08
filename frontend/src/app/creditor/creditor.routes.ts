@@ -117,6 +117,13 @@ export function creditorPages(): Routes {
       loadComponent: () => import('./pages/creditor-title-detail').then((m) => m.CreditorTitleDetailPage),
     },
     {
+      // ficha "Devedor" (ADR 0020): ancorada no título, sem o devedor na URL; título da aba fixo (nunca o nome)
+      path: 'titulos/:titleId/devedor',
+      title: 'Devedor',
+      canActivate: [creditorAccessGuard(CreditorPermission.DEBTOR_ANALYSIS_VIEW)],
+      loadComponent: () => import('./pages/creditor-debtor').then((m) => m.CreditorDebtorPage),
+    },
+    {
       path: 'pedidos',
       title: 'Meus pedidos',
       canActivate: [creditorAccessGuard(CreditorPermission.OVERVIEW)],

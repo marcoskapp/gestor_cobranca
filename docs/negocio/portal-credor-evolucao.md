@@ -584,3 +584,45 @@ Requisitos para todas as entregas:
 - tetos diários contados no banco, não em memória;
 - texto livre cifrado e fora de log, evento e métrica;
 - toda ação nova do credor no catálogo da "Minha atividade" e com snapshot do contrato.
+
+## 8. Ficha "Devedor" (08/12/2026)
+
+Pedido do responsável: dar ao credor uma análise por devedor. Implementada em 08/12/2026
+([ADR 0020](../arquitetura/adr/0020-analise-por-devedor-no-portal-do-credor.md); desenho em
+[portal-credor.md §3m](../tecnico/desenho/portal-credor.md); decisões de implementação 2003–2020 em
+[decisoes-autonomas.md](decisoes-autonomas.md); riscos SEG-20261208-11 a -20 em
+[seguranca-riscos.md](../tecnico/seguranca-riscos.md)).
+
+**Decidido pelo responsável em 08/12/2026** (todas as recomendações do analista e da avaliação de segurança aprovadas):
+
+1. **Verificações de cadastro por devedor ficam fora** (mantém as decisões 1762/1773: no portal, só o agregado). A
+   ficha não consulta a qualificação nem a base do CNPJ.
+2. **Atendimentos**: só "Devedor atendido pela assessoria", no máximo um por dia, sem canal, hora, tentativas nem quem
+   atendeu (D11).
+3. **Permissão própria** `CREDITOR_DEBTOR_ANALYSIS_VIEW` para Gestão de recuperação, Financeiro, Jurídico e Compliance;
+   Consulta não. O nome continua só com a permissão do nome (Compliance vê a ficha sem nome). Sem a permissão, o atalho
+   e a rota ficam ocultos.
+4. **Rastreio e limites**: cada abertura registrada (log de acesso e "Minha atividade" do time); limite diário por
+   pessoa (50) e por credor (300), contado no banco; no limite, 429 com o horário de volta; limitador por minuto como
+   na ficha do título.
+5. **Jurídico**: só as fases (encaminhado, medida extrajudicial, ação proposta, encerrado), sem número do processo,
+   escritório nem custas.
+6. **Pedidos de outras pessoas** do mesmo credor aparecem, exceto o tema "Situação do devedor" (regra da decisão 1938).
+7. **Período padrão de 12 meses**, com "Tudo" e datas; com todos os títulos devolvidos, só os fatos até a devolução.
+8. **Superendividamento** continua "Cobrança suspensa por conformidade", sem o motivo
+   ([portal-credor.md §6](portal-credor.md) corrigido).
+9. **Fazer agora**, antes do Portal 1; busca por documento fica para uma fase seguinte.
+10. **Sem exportação** (nenhum CSV, PDF ou impressão gerada).
+
+**Pendências registradas** (não implementadas; cada uma volta ao responsável antes de entrar):
+
+- **Verificações de cadastro por devedor, opção (b)**: fase posterior, só para PJ que não seja MEI, com a situação
+  cadastral atual e recuperação judicial/falência, sem nota, com piso temporal, LIA/RIPD e aval jurídico
+  (SEG-20261208-14).
+- **Busca de devedor por documento** no portal do credor (decisão 9).
+- **Histórico de situação do título** no `debt`, para a ficha mostrar suspensões que já terminaram (hoje só o estado
+  gravado, decisão 2005).
+- **Migrar para o `app-timeline`** as linhas do tempo do processo jurídico (`matter-detail`), da ficha do caso
+  (`case-sheet-panel`) e do acordo (`agreement-detail`) (decisão 2018).
+- **"Situação do devedor" para o Compliance do credor**: hoje só quem enviou vê (decisão 2011).
+- **Papéis LGPD** do credor sobre a ficha e terceiros, com o jurídico (SEG-20261208-18).

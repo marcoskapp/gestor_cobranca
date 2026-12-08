@@ -12,12 +12,14 @@
  * faixa V2600–V2699). A consulta de títulos (Portal 2, ADR 0017) compõe também {@code debt :: creditor} e
  * {@code negotiation :: creditor}. As instruções do Portal 3 (ADR 0018) usam {@code creditorrequest :: creditor} e
  * orquestram a suspensão imediata com os comandos {@code debt :: creditor} e {@code collection :: creditor}, na mesma
- * transação da nova verificação do MFA.
+ * transação da nova verificação do MFA. A ficha "Devedor" (ADR 0020) compõe, só para leitura, as portas
+ * {@code :: creditor} do debt, collection, negotiation, payment, creditorrequest e legal (esta só com as fases), com a
+ * cota diária por pessoa e por credor ({@code creditorportal.creditor_usage_quota}, V2601).
  */
 @ApplicationModule(displayName = "Creditor portal",
         allowedDependencies = {"shared", "identity :: creditor", "settlement :: creditor", "collection :: creditor",
                 "payment :: creditor", "analytics :: creditor", "creditorrequest :: creditor", "debt :: creditor",
-                "negotiation :: creditor"})
+                "negotiation :: creditor", "legal :: creditor"})
 package br.com.gestorcobranca.creditorportal;
 
 import org.springframework.modulith.ApplicationModule;

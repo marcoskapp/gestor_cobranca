@@ -5,6 +5,7 @@ import br.com.gestorcobranca.shared.domain.ConflictException;
 import br.com.gestorcobranca.shared.domain.Money;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -12,6 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DebtTitleTest {
+
+    static final Instant AT = Instant.parse("2026-01-20T15:00:00Z");
 
     static DebtTitle title(String principal, LocalDate dueDate) {
         return new DebtTitle(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), null, " CTR-1/01 ", 1, dueDate,
@@ -33,12 +36,46 @@ class DebtTitleTest {
         assertThat(t.getSuspensionOrigin()).isNull();
         assertThatThrownBy(() -> t.suspend("sem origem", null)).isInstanceOf(BusinessRuleException.class)
                 .hasFieldOrPropertyWithValue("code", "title.suspension_origin_required");
-        t.returnToCreditor("fim da vigência");
+        t.returnToCreditor("fim da vigência", AT);
         assertThat(t.getStatus()).isEqualTo(TitleStatus.RETURNED);
 
         assertThatThrownBy(t::reactivate).isInstanceOf(ConflictException.class);
-        assertThatThrownBy(() -> t.cancel("x")).isInstanceOf(ConflictException.class)
+        assertThatThrownBy(() -> t.cancel("x", AT)).isInstanceOf(ConflictException.class)
                 .hasFieldOrPropertyWithValue("code", "title.invalid_transition");
+    }
+
+    /** Referência exibida (RC-07): o identificador de exibição com a parcela, quando há. */
+    @Test
+    void displayReferenceJoinsTheDisplayIdAndTheInstallment() {
+        assertThat(title("100.00", LocalDate.of(2026, 1, 10)).displayReference()).isEqualTo("CTR-1/01/1");
+        DebtTitle single = new DebtTitle(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), null, "CTR-2", null,
+                LocalDate.of(2026, 1, 10), Money.of("100.00"), UUID.randomUUID());
+        assertThat(single.displayReference()).isEqualTo("CTR-2");
+    }
+
+    /** Ficha "Devedor" (decisão 2021): a devolução e o cancelamento gravam o próprio instante, que nunca muda depois. */
+    @Test
+    void returnAndCancellationRecordTheirOwnInstant() {
+        DebtTitle returned = title("100.00", LocalDate.of(2026, 1, 10));
+        assertThat(returned.getReturnedAt()).isNull();
+        returned.returnToCreditor("fim da vigência", AT);
+        assertThat(returned.getReturnedAt()).isEqualTo(AT);
+        assertThat(returned.getCancelledAt()).isNull();
+        // status final: nenhuma transição depois muda o instante
+        assertThatThrownBy(() -> returned.cancel("x", AT.plusSeconds(60))).isInstanceOf(ConflictException.class);
+        assertThat(returned.getReturnedAt()).isEqualTo(AT);
+
+        DebtTitle cancelled = title("100.00", LocalDate.of(2026, 1, 10));
+        cancelled.suspend("análise", SuspensionOrigin.AGENCY);
+        cancelled.cancel(CancellationReason.OTHER, "Confirmado com o credor", AT);
+        assertThat(cancelled.getCancelledAt()).isEqualTo(AT);
+        assertThat(cancelled.getReturnedAt()).isNull();
+
+        DebtTitle noInstant = title("100.00", LocalDate.of(2026, 1, 10));
+        assertThatThrownBy(() -> noInstant.returnToCreditor("devolução", null)).isInstanceOf(BusinessRuleException.class)
+                .hasFieldOrPropertyWithValue("code", "title.transition_instant_required");
+        assertThatThrownBy(() -> noInstant.cancel("indevido", null)).isInstanceOf(BusinessRuleException.class);
+        assertThat(noInstant.getStatus()).isEqualTo(TitleStatus.OPEN);
     }
 
     @Test
@@ -54,7 +91,7 @@ class DebtTitleTest {
         t.recordPosting(LedgerEntryType.PAYMENT, Money.ZERO, Money.of("50.00"), Money.ZERO, null);
         assertThat(t.getStatus()).isEqualTo(TitleStatus.SETTLED);
         assertThatThrownBy(() -> t.suspend("x", SuspensionOrigin.AGENCY)).isInstanceOf(ConflictException.class);
-        assertThatThrownBy(() -> t.cancel("x")).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> t.cancel("x", AT)).isInstanceOf(ConflictException.class);
     }
 
     /** H07 2b (RS-98): o lote da carga só fica no título quitado e sai quando o título reabre. */
@@ -127,7 +164,7 @@ class DebtTitleTest {
         // cancelar o título suspenso também limpa o motivo informado (fica o motivo padronizado do cancelamento)
         t.suspendReportedByCreditor(TitleSuspensionReason.CREDITOR_REPORTED_CANCELLED, CancellationReason.OTHER,
                 "Credor informou cancelamento; aguardando confirmação (carga 2)", batch, at);
-        t.cancel(CancellationReason.OTHER, "Confirmado com o credor");
+        t.cancel(CancellationReason.OTHER, "Confirmado com o credor", AT);
         assertThat(t.getReportedCancellationReasonCode()).isNull();
         assertThat(t.getCancellationReasonCode()).isEqualTo(CancellationReason.OTHER);
     }
@@ -136,27 +173,27 @@ class DebtTitleTest {
     void manualChangesRequireReason() {
         DebtTitle t = title("100.00", LocalDate.of(2026, 1, 10));
         assertThatThrownBy(() -> t.suspend(" ", SuspensionOrigin.AGENCY)).isInstanceOf(BusinessRuleException.class);
-        assertThatThrownBy(() -> t.cancel(null)).isInstanceOf(BusinessRuleException.class);
-        assertThatThrownBy(() -> t.returnToCreditor("")).isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> t.cancel(null, AT)).isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> t.returnToCreditor("", AT)).isInstanceOf(BusinessRuleException.class);
     }
 
     @Test
     void cancellationKeepsTheStandardReasonAndStillRequiresTheText() {
         DebtTitle t = title("100.00", LocalDate.of(2026, 1, 10));
-        assertThatThrownBy(() -> t.cancel(CancellationReason.PRODUCT_RETURN, " ")).isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> t.cancel(CancellationReason.PRODUCT_RETURN, " ", AT)).isInstanceOf(BusinessRuleException.class);
         assertThat(t.getCancellationReasonCode()).isNull();
-        t.cancel(CancellationReason.PRODUCT_RETURN, "Credor aceitou a devolução");
+        t.cancel(CancellationReason.PRODUCT_RETURN, "Credor aceitou a devolução", AT);
         assertThat(t.getStatus()).isEqualTo(TitleStatus.CANCELLED);
         assertThat(t.getCancellationReasonCode()).isEqualTo(CancellationReason.PRODUCT_RETURN);
         DebtTitle legacy = title("100.00", LocalDate.of(2026, 1, 10));
-        legacy.cancel("sem código");
+        legacy.cancel("sem código", AT);
         assertThat(legacy.getCancellationReasonCode()).isNull();
     }
 
     @Test
     void closedTitlesRejectPostingsButAcceptReversals() {
         DebtTitle t = title("100.00", LocalDate.of(2026, 1, 10));
-        t.cancel("lançamento indevido");
+        t.cancel("lançamento indevido", AT);
         assertThatThrownBy(() -> t.requireAcceptsPosting(LedgerEntryType.PAYMENT))
                 .isInstanceOf(ConflictException.class).hasFieldOrPropertyWithValue("code", "title.not_accepting_postings");
         t.requireAcceptsPosting(LedgerEntryType.REVERSAL);
@@ -170,7 +207,7 @@ class DebtTitleTest {
         assertThat(t.daysOverdue(LocalDate.of(2026, 2, 9))).isEqualTo(30);
         t.suspend("análise", SuspensionOrigin.AGENCY);
         assertThat(t.daysOverdue(LocalDate.of(2026, 2, 9))).isEqualTo(30);
-        t.cancel("indevido");
+        t.cancel("indevido", AT);
         assertThat(t.daysOverdue(LocalDate.of(2026, 2, 9))).isZero();
     }
 
@@ -194,7 +231,7 @@ class DebtTitleTest {
         UUID target = UUID.randomUUID();
         t.transferTo(target);
         assertThat(t.getPortfolioId()).isEqualTo(target);
-        t.returnToCreditor("devolução");
+        t.returnToCreditor("devolução", AT);
         assertThatThrownBy(() -> t.transferTo(UUID.randomUUID())).isInstanceOf(ConflictException.class);
     }
 

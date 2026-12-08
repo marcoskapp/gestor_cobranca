@@ -2032,12 +2032,26 @@ export const TOURS: readonly TourDefinition[] = [
   },
   {
     id: 'creditor.title',
-    version: 1,
+    version: 2,
     title: 'Ficha do título (portal do credor)',
     summary: 'Situação na cobrança, acordos, pagamentos, contestações e o atalho para informar um pagamento.',
     steps: [
       { anchor: 'creditor-title-summary', title: 'Situação na cobrança', body: 'Situação atual, último contato e valores. "Mostrar nome", no topo, consulta o nome do devedor: a consulta fica registrada e conta no limite diário.' },
+      { anchor: 'creditor-title-debtor', title: 'Ver tudo deste devedor', body: 'Abre a ficha do devedor: os títulos dele neste credor e o que aconteceu. A abertura fica registrada e conta no limite diário.' },
       { anchor: 'creditor-title-movements', title: 'Pagamentos e estornos', body: 'Separados entre recebidos pela assessoria, pagos a você, estornos e descontos. Cada um leva à linha do demonstrativo em que entrou.' },
+    ],
+  },
+  {
+    id: 'creditor.debtor',
+    version: 1,
+    title: 'Ficha do devedor (portal do credor)',
+    summary: 'Todos os títulos do devedor neste credor e o que aconteceu na cobrança, mês a mês.',
+    steps: [
+      { anchor: 'creditor-debtor-header', title: 'Devedor', body: 'O documento aparece mascarado. "Mostrar nome" consulta o nome, como na ficha do título. Abrir esta ficha fica registrado e conta no limite diário.' },
+      { anchor: 'creditor-debtor-kpis', title: 'Resumo', body: 'Saldo em aberto, títulos em cobrança, o acordo em vigor e o último atendimento, só com os títulos deste credor.' },
+      { anchor: 'creditor-debtor-titles', title: 'Títulos', body: 'Os títulos do devedor neste credor, com a situação na cobrança. O número abre a ficha do título.' },
+      { anchor: 'creditor-debtor-filters', title: 'Filtros', body: 'Escolha os tipos de fato e o período (12 meses, tudo ou datas). Os filtros ficam no endereço da página.' },
+      { anchor: 'creditor-debtor-timeline', title: 'O que aconteceu', body: 'Por mês, do mais recente. Cada fato leva ao título, ao pedido ou à contestação, em nova aba. "Carregar mais" traz os anteriores.' },
     ],
   },
 ];

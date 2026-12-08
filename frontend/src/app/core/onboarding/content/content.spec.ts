@@ -102,12 +102,23 @@ describe('conteúdo do onboarding', () => {
     expect(findScreen('/credor/aurora/titulos?situacao=SETTLED')?.tourId).toBe('creditor.titles');
     expect(findScreen('/credor/aurora/titulos/t-1')?.tourId).toBe('creditor.title');
     expect(findTour('creditor.titles')!.steps.map((s) => s.anchor)).toEqual(['creditor-titles-search', 'creditor-titles-list']);
-    expect(findTour('creditor.title')!.steps.map((s) => s.anchor)).toEqual(['creditor-title-summary', 'creditor-title-movements']);
+    expect(findTour('creditor.title')!.steps.map((s) => s.anchor)).toEqual(['creditor-title-summary', 'creditor-title-debtor',
+      'creditor-title-movements']);
+    expect(findTour('creditor.title')!.version).toBe(2);
     // Portal 3: "Meus pedidos", a nova instrução (rota fixa antes de :id) e a ficha do pedido
     expect(findScreen('/credor/aurora/pedidos?aba=DONE')?.tourId).toBe('creditor.requests');
     expect(findScreen('/credor/aurora/pedidos/novo?titulo=t-1')?.key).toBe('creditor.request-new');
     expect(findScreen('/credor/aurora/pedidos/r-1')?.key).toBe('creditor.request');
-    expect(SCREENS.find((s) => s.key === 'creditor.title')!.version).toBe(4);
+    expect(SCREENS.find((s) => s.key === 'creditor.title')!.version).toBe(5);
+    // atalho "Ver tudo deste devedor" anunciado onde aparece (ficha "Devedor", ADR 0020)
+    expect(SCREENS.find((s) => s.key === 'creditor.titles')!.version).toBe(2);
+    expect(SCREENS.find((s) => s.key === 'creditor.dispute')!.version).toBe(7);
+    expect(SCREENS.find((s) => s.key === 'creditor.request')!.version).toBe(3);
+    // ficha "Devedor" (ADR 0020): rota com um segmento a mais que a do título, com tour próprio de até 5 passos
+    expect(findScreen('/credor/aurora/titulos/t-1/devedor?tipos=PAYMENTS')?.key).toBe('creditor.debtor');
+    expect(findScreen('/credor/aurora/titulos/t-1/devedor')?.tourId).toBe('creditor.debtor');
+    expect(findTour('creditor.debtor')!.steps.map((s) => s.anchor)).toEqual(['creditor-debtor-header', 'creditor-debtor-kpis',
+      'creditor-debtor-titles', 'creditor-debtor-filters', 'creditor-debtor-timeline']);
     // situação do acordo com os nomes do portal ("Acordo em andamento"…) no demonstrativo e na ficha do título
     expect(SCREENS.find((s) => s.key === 'creditor.statement')!.version).toBe(4);
   });

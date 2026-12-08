@@ -32,6 +32,11 @@ public final class CreditorActivityCatalog {
          * ao título — nunca o nome.
          */
         DEBTOR_NAME_VIEWED,
+        /**
+         * Abriu a ficha "Devedor" a partir de um título (ADR 0020; decisão do responsável de 08/12/2026): só na aba do
+         * time, como o nome, com a referência ao título âncora — nunca o devedor.
+         */
+        DEBTOR_ANALYSIS_VIEWED,
         /** Enviou uma instrução à assessoria (Portal 3): a referência é o pedido. */
         REQUEST_SENT,
         /** Escreveu num pedido já aberto (Portal 3). */
@@ -116,14 +121,21 @@ public final class CreditorActivityCatalog {
 
     /**
      * Tipos do log de acesso que aparecem <b>só na aba do time</b> ({@code CREDITOR_ACTIVITY_VIEW}) e só com a origem do
-     * portal e o recurso indicado: a consulta do nome do devedor (Portal 2, decisão 1910). Outras leituras de dado
-     * sensível pela pessoa do credor continuam fora.
+     * portal e um dos recursos de {@link #TEAM_SENSITIVE_RESOURCES}: a consulta do nome do devedor (Portal 2, decisão
+     * 1910) e a abertura da ficha "Devedor" (ADR 0020). Outras leituras de dado sensível pela pessoa do credor continuam
+     * fora.
      */
-    private static final Map<AccessEventType, Activity> TEAM_ACCESS = new EnumMap<>(Map.of(
-            AccessEventType.SENSITIVE_DATA_VIEWED, Activity.DEBTOR_NAME_VIEWED));
+    private static final Set<AccessEventType> TEAM_ACCESS = EnumSet.of(AccessEventType.SENSITIVE_DATA_VIEWED);
 
-    /** Recurso exigido no {@code SENSITIVE_DATA_VIEWED} da aba do time (o nome do devedor na ficha do título). */
+    /** Recurso do nome do devedor na ficha do título. */
     public static final String TEAM_SENSITIVE_RESOURCE = "debtor_name";
+    /** Recurso da abertura da ficha "Devedor" (ADR 0020). */
+    public static final String DEBTOR_ANALYSIS_RESOURCE = "debtor_analysis";
+
+    /** Recursos aceitos no {@code SENSITIVE_DATA_VIEWED} da aba do time e a atividade de cada um. */
+    private static final Map<String, Activity> TEAM_SENSITIVE_RESOURCES = Map.of(
+            TEAM_SENSITIVE_RESOURCE, Activity.DEBTOR_NAME_VIEWED,
+            DEBTOR_ANALYSIS_RESOURCE, Activity.DEBTOR_ANALYSIS_VIEWED);
 
     /**
      * Tipos do log de acesso que não aparecem: falhas e recusas (segurança, investigadas pela assessoria), renovação de
@@ -164,8 +176,10 @@ public final class CreditorActivityCatalog {
             "dispute_evidence", "DISPUTE_DOCUMENT",
             "creditor_request", "REQUEST",
             "debt_title", "TITLE",
-            // nome do devedor consultado na ficha do título: a referência é o título (resourceId), nunca o devedor
-            TEAM_SENSITIVE_RESOURCE, "TITLE");
+            // nome do devedor consultado na ficha do título e ficha "Devedor" aberta: a referência é o título
+            // (resourceId), nunca o devedor
+            TEAM_SENSITIVE_RESOURCE, "TITLE",
+            DEBTOR_ANALYSIS_RESOURCE, "TITLE");
 
     /** Origem exigida no {@code FILE_DOWNLOADED} e no {@code DATA_EXPORTED} (feitos no portal do credor). */
     public static final String PORTAL_ORIGIN = "creditor_portal";
@@ -198,13 +212,19 @@ public final class CreditorActivityCatalog {
         return ACCESS.keySet();
     }
 
-    /** Atividade dos tipos que aparecem só na aba do time ({@link #TEAM_ACCESS}). */
-    public static Optional<Activity> teamAccess(AccessEventType type) {
-        return Optional.ofNullable(TEAM_ACCESS.get(type));
+    /** Atividade dos tipos que aparecem só na aba do time ({@link #TEAM_ACCESS}), pelo recurso lido. */
+    public static Optional<Activity> teamAccess(AccessEventType type, String resource) {
+        return TEAM_ACCESS.contains(type) && resource != null
+                ? Optional.ofNullable(TEAM_SENSITIVE_RESOURCES.get(resource)) : Optional.empty();
     }
 
     public static Set<AccessEventType> teamAccessTypes() {
-        return TEAM_ACCESS.keySet();
+        return TEAM_ACCESS;
+    }
+
+    /** Recursos do {@code SENSITIVE_DATA_VIEWED} que aparecem na aba do time. */
+    public static Set<String> teamSensitiveResources() {
+        return TEAM_SENSITIVE_RESOURCES.keySet();
     }
 
     public static Set<AccessEventType> excludedAccessTypes() {

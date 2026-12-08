@@ -356,3 +356,9 @@ informes já enviados), e `reportedFor` filtra por ela no banco, sem depender do
 - Frontend: telas de instruções, pagamentos, revisão, conciliação e contas Pix.
 - ~~Suspender a quebra do acordo enquanto houver pagamento informado aguardando aprovação (decisão 437).~~ Feito (26/10/2026, decisão do responsável): §5.2.
 - debt: estorno de reconhecimento de encargo (já listado no negotiation) afeta estornos de acordo.
+
+**Portal do credor, ficha "Devedor" (08/12/2026; ADR 0020).** `payment :: creditor` ganha
+`CreditorDebtorPaymentQueries` (`CreditorDebtorPaymentQueryService`, `JdbcCreditorDebtorPaymentReader`): `timeline`
+com pagamento recebido (pela assessoria ou "feito a você"), estornado e informado pelo time do credor com a situação
+do informe (faixa 410–430), sem título, meio, pagador nem comprovante (decisão 2020); o filtro de carteira usa a
+alocação (`payment_allocation.portfolio_id`, decisão 2010). Cada fato sai com dia, tipo (ordem única por faixa do dono), id estável e só campos da lista branca; o leitor recebe o devedor, o credor do ator, a carteira opcional, o período e o corte `until` (`shared.paging.TimelineQuery`) e devolve até página + 1 fatos depois da posição do cursor (`dia desc, tipo asc, id desc`).

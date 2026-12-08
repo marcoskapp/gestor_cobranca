@@ -159,3 +159,11 @@ Para plugar um adaptador real (após aprovação — issues #13 e #14):
 - Captura de publicações automática e envio automático de medidas: só após adaptadores aprovados.
 - Depósito judicial como origem de pagamento (payment); marcar despesas reembolsadas a partir de `SettlementClosed` (settlement já deduz as despesas no demonstrativo).
 - Representação do devedor por advogado (direcionamento do contato) depende do communication.
+
+## Portal do credor: fases do jurídico na ficha "Devedor" (08/12/2026; ADR 0020)
+
+Porta nova `legal :: creditor` (`application.port.in.creditor`, `@NamedInterface("creditor")`, só o `creditorportal`
+usa): `CreditorLegalQueries#timeline` (`CreditorLegalQueryService`, `JdbcCreditorLegalReader`) com as fases
+encaminhado ao jurídico, medida extrajudicial, ação proposta e encerrado (faixa 610–640) dos processos do devedor no
+credor do ator — sem número do processo, escritório, custas, prazos ou audiências (decisão do responsável de
+08/12/2026). Cada fato sai com dia, tipo (ordem única por faixa do dono), id estável e só campos da lista branca; o leitor recebe o devedor, o credor do ator, a carteira opcional, o período e o corte `until` (`shared.paging.TimelineQuery`) e devolve até página + 1 fatos depois da posição do cursor (`dia desc, tipo asc, id desc`).

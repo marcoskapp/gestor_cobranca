@@ -75,10 +75,57 @@ class FieldEncryptorTest {
     }
 
     @Test
+    void sealedTokenOpensOnlyWithTheSamePurposeAndNeverAsAField() {
+        FieldEncryptor encryptor = new FieldEncryptor(new CryptoProperties(Map.of("k1", K1), "k1", BLIND));
+        UUID tenant = UUID.randomUUID();
+        String sealed = inTenant(tenant, () -> encryptor.seal("teste.cursor", "c1|posicao"));
+
+        assertThat(sealed).startsWith("k1tok1:").doesNotContain("posicao");
+        assertThat(inTenant(tenant, () -> encryptor.open("teste.cursor", sealed))).isEqualTo("c1|posicao");
+        // outra finalidade, outra assessoria ou como campo cifrado: não abre
+        assertThatThrownBy(() -> inTenant(tenant, () -> encryptor.open("outra.finalidade", sealed)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> inTenant(UUID.randomUUID(), () -> encryptor.open("teste.cursor", sealed)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> inTenant(tenant, () -> encryptor.decrypt(sealed)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> encryptor.seal(" ", "x")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void openRejectsFieldValuesCurrentAndLegacyWithoutCountingLegacyReads() throws Exception {
+        io.micrometer.core.instrument.simple.SimpleMeterRegistry meters =
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        FieldEncryptor encryptor = new FieldEncryptor(new CryptoProperties(Map.of("k1", K1), "k1", BLIND), meters);
+        javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        byte[] iv = new byte[12];
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(Base64.getDecoder().decode(K1), "AES"),
+                new javax.crypto.spec.GCMParameterSpec(128, iv));
+        cipher.updateAAD("k1".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        byte[] encrypted = cipher.doFinal("c1|posicao".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        byte[] payload = java.nio.ByteBuffer.allocate(12 + encrypted.length).put(iv).put(encrypted).array();
+        String legacy = "k1:" + Base64.getEncoder().encodeToString(payload);
+
+        assertThatThrownBy(() -> encryptor.open("teste.cursor", legacy)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> encryptor.open("teste.cursor", encryptor.encrypt("c1|posicao")))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> encryptor.open("teste.cursor", "tok1:AAAA")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> encryptor.open("teste.cursor", null)).isInstanceOf(IllegalStateException.class);
+        assertThat(meters.counter("crypto.legacy_format_reads").count()).isZero();
+    }
+
+    @Test
     void keyIdsThatCollideWithTheVersionSuffixAreRejected() {
         assertThatThrownBy(() -> new FieldEncryptor(new CryptoProperties(Map.of("k1v2", K1), "k1v2", BLIND)))
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> new FieldEncryptor(new CryptoProperties(Map.of("K:1", K1), "K:1", BLIND)))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void keyIdsThatCollideWithTheTokenSuffixAreRejected() {
+        // "<chave>tok1:" é o prefixo dos tokens selados: um id terminado em tok<n> o tornaria ambíguo (SEG-20261208-24)
+        assertThatThrownBy(() -> new FieldEncryptor(new CryptoProperties(Map.of("k1tok1", K1), "k1tok1", BLIND)))
                 .isInstanceOf(IllegalStateException.class);
     }
 

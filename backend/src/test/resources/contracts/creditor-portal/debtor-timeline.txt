@@ -1,0 +1,24 @@
+# Contrato de GET /api/creditor/v1/titles/{id}/debtor/timeline (ficha "Devedor"; ADR 0020). Lista branca: nunca texto
+# livre, canal, hora, operador, motivo, valor de parcela, processo, escritório, o devedor interno ou fato de outro
+# credor. Campo novo só com decisão.
+from
+items
+items[].amount
+items[].byYou
+items[].detail
+items[].disputeId
+items[].installmentCount
+items[].installmentNumber
+items[].kind
+items[].occurredOn
+items[].protocol
+items[].reference
+items[].referenceMasked
+items[].requestId
+items[].situation
+items[].theme
+items[].titleId
+items[].type
+nextCursor
+unavailable
+until

@@ -1,6 +1,8 @@
 package br.com.gestorcobranca.debt.application.service;
 
+import br.com.gestorcobranca.debt.application.port.in.creditor.CreditorDebtorQueries;
 import br.com.gestorcobranca.debt.application.port.in.creditor.CreditorTitleQueries;
+import br.com.gestorcobranca.debt.application.port.out.CreditorDebtorReader;
 import br.com.gestorcobranca.debt.application.port.out.CreditorTitleSearchReader;
 import br.com.gestorcobranca.debt.domain.model.DebtTitle;
 import br.com.gestorcobranca.debt.domain.model.Debtor;
@@ -20,6 +22,7 @@ import br.com.gestorcobranca.shared.logging.access.AccessEvent;
 import br.com.gestorcobranca.shared.logging.access.AccessEventType;
 import br.com.gestorcobranca.shared.logging.access.AccessLogger;
 import br.com.gestorcobranca.shared.paging.PageQuery;
+import br.com.gestorcobranca.shared.paging.TimelineQuery;
 import br.com.gestorcobranca.shared.persistence.CreditorPortalReadTimeout;
 import br.com.gestorcobranca.shared.security.AccessScope;
 import br.com.gestorcobranca.shared.security.Actor;
@@ -28,11 +31,13 @@ import br.com.gestorcobranca.shared.security.Permission;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Base64;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -48,10 +53,13 @@ import java.util.stream.Collectors;
  * referência pela forma de exibição (a mesma regra de {@code TitleDisplayReferences}, mascarada com o titular
  * eliminado), documento só mascarado, situação codificada e nunca o texto do motivo. O nome do titular sai só por
  * {@link #debtorName}, com o registro no log de acesso.
+ * <p>
+ * Também a ficha "Devedor" ({@link CreditorDebtorQueries}, ADR 0020): o devedor do título âncora, só pelos títulos do
+ * credor do ator ({@code CREDITOR_DEBTOR_ANALYSIS_VIEW}), com a mesma lista branca dos títulos.
  */
 @Service
 @Transactional(readOnly = true)
-class CreditorTitleQueryService implements CreditorTitleQueries {
+class CreditorTitleQueryService implements CreditorTitleQueries, CreditorDebtorQueries {
 
     static final String RESOURCE = "debt_title";
     /** O mesmo padrão do número do título no informe de pagamento, até {@value #TERM_MAX} caracteres. */
@@ -59,6 +67,7 @@ class CreditorTitleQueryService implements CreditorTitleQueries {
     private static final int PORTFOLIO_LIMIT = PageQuery.MAX_SIZE;
 
     private final CreditorTitleSearchReader searchReader;
+    private final CreditorDebtorReader debtorReader;
     private final DebtTitleRepository titles;
     private final DebtorRepository debtors;
     private final OriginContractRepository contracts;
@@ -68,11 +77,13 @@ class CreditorTitleQueryService implements CreditorTitleQueries {
     private final AccessLogger accessLogger;
     private final CreditorPortalReadTimeout readTimeout;
 
-    CreditorTitleQueryService(CreditorTitleSearchReader searchReader, DebtTitleRepository titles,
+    CreditorTitleQueryService(CreditorTitleSearchReader searchReader, CreditorDebtorReader debtorReader,
+                              DebtTitleRepository titles,
                               DebtorRepository debtors, OriginContractRepository contracts,
                               PortfolioUseCases portfolios, AccessScope accessScope, CurrentActor currentActor,
                               AccessLogger accessLogger, CreditorPortalReadTimeout readTimeout) {
         this.searchReader = searchReader;
+        this.debtorReader = debtorReader;
         this.titles = titles;
         this.debtors = debtors;
         this.contracts = contracts;
@@ -144,6 +155,127 @@ class CreditorTitleQueryService implements CreditorTitleQueries {
                 .toList();
     }
 
+    // ------------------------------------------------------------------ ficha "Devedor" (ADR 0020)
+
+    @Override
+    public Optional<DebtorAnchor> anchor(UUID titleId) {
+        UUID creditorId = creditor(Permission.CREDITOR_DEBTOR_ANALYSIS_VIEW);
+        readTimeout.apply();
+        Optional<DebtTitle> title = visible(titleId, creditorId);
+        if (title.isEmpty()) {
+            return Optional.empty();
+        }
+        Debtor debtor = debtors.findById(title.get().getDebtorId()).orElse(null);
+        if (debtor == null) {
+            return Optional.empty();
+        }
+        if (debtor.isAnonymized()) {
+            return Optional.of(new DebtorAnchor(debtor.getId(), true, debtor.isCompany(), null, null, null, true));
+        }
+        CreditorDebtorReader.Totals totals = debtorReader.totals(creditorId, debtor.getId());
+        DebtTitle t = title.get();
+        return Optional.of(new DebtorAnchor(debtor.getId(), false, debtor.isCompany(), debtor.maskedDocument(),
+                totals.allReturned() ? totals.lastReturnOn() : null, t.displayReference(), t.externalIdMasked()));
+    }
+
+    @Override
+    public DebtorTitles titles(UUID debtorId, String cursor) {
+        UUID creditorId = creditor(Permission.CREDITOR_DEBTOR_ANALYSIS_VIEW);
+        Cursor after = Cursor.decode(cursor);
+        if (debtorId == null) {
+            return new DebtorTitles(List.of(), null, 0, 0, BigDecimal.ZERO);
+        }
+        readTimeout.apply();
+        List<UUID> ids = debtorReader.titlePage(creditorId, debtorId, after == null ? null : after.dueDate(),
+                after == null ? null : after.id(), CreditorDebtorQueries.TITLES_PAGE_SIZE + 1);
+        List<UUID> page = ids.subList(0, Math.min(CreditorDebtorQueries.TITLES_PAGE_SIZE, ids.size()));
+        Map<UUID, DebtTitle> loaded = titles.findAllByIdIn(page).stream()
+                .filter(t -> t.getCreditorId().equals(creditorId) && t.getDebtorId().equals(debtorId))
+                .collect(Collectors.toMap(DebtTitle::getId, Function.identity()));
+        List<DebtTitle> ordered = page.stream().map(loaded::get).filter(Objects::nonNull).toList();
+        String next = null;
+        if (ids.size() > CreditorDebtorQueries.TITLES_PAGE_SIZE && !ordered.isEmpty()) {
+            DebtTitle last = ordered.getLast();
+            next = new Cursor(last.getDueDate(), last.getId()).encode();
+        }
+        if (after != null) {
+            // os totais são da abertura (indicadores): as páginas seguintes não os repetem
+            return new DebtorTitles(views(creditorId, ordered), next, 0, 0, BigDecimal.ZERO);
+        }
+        CreditorDebtorReader.Totals totals = debtorReader.totals(creditorId, debtorId);
+        return new DebtorTitles(views(creditorId, ordered), next, totals.total(), totals.inCollection(),
+                totals.openBalance());
+    }
+
+    @Override
+    public List<TitleEvent> timeline(UUID debtorId, TimelineQuery query) {
+        UUID creditorId = creditor(Permission.CREDITOR_DEBTOR_ANALYSIS_VIEW);
+        if (debtorId == null || query == null) {
+            return List.of();
+        }
+        readTimeout.apply();
+        List<CreditorDebtorReader.TitleEventRow> rows = debtorReader.timeline(creditorId, debtorId, query);
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, TitleRef> refs = refs(creditorId, debtorId, rows.stream()
+                .map(CreditorDebtorReader.TitleEventRow::titleId).collect(Collectors.toSet()));
+        Map<UUID, String> suspensions = new HashMap<>();
+        titles.findAllByIdIn(rows.stream().filter(r -> Kind.TITLE_SUSPENDED.name().equals(r.kind()))
+                        .map(CreditorDebtorReader.TitleEventRow::titleId).distinct().toList()).stream()
+                .filter(t -> t.getCreditorId().equals(creditorId))
+                .forEach(t -> {
+                    String code = suspension(t);
+                    if (code != null) {
+                        suspensions.put(t.getId(), code);
+                    }
+                });
+        return rows.stream().filter(r -> refs.containsKey(r.titleId())).map(r -> {
+            TitleRef ref = refs.get(r.titleId());
+            return new TitleEvent(r.occurredOn(), r.kindRank(), r.itemId(), r.kind(), r.titleId(), ref.reference(),
+                    ref.masked(), Kind.TITLE_SUSPENDED.name().equals(r.kind()) ? suspensions.get(r.titleId()) : null);
+        }).toList();
+    }
+
+    @Override
+    public Map<UUID, TitleRef> references(UUID debtorId, Set<UUID> titleIds) {
+        UUID creditorId = creditor(Permission.CREDITOR_DEBTOR_ANALYSIS_VIEW);
+        if (debtorId == null || titleIds == null || titleIds.isEmpty()) {
+            return Map.of();
+        }
+        if (titleIds.size() > MAX_REFERENCES) {
+            throw new BusinessRuleException("title.references_too_many",
+                    "No máximo %d títulos por consulta".formatted(MAX_REFERENCES));
+        }
+        readTimeout.apply();
+        return refs(creditorId, debtorId, titleIds);
+    }
+
+    @Override
+    public Set<UUID> titleIdsIn(UUID debtorId, UUID portfolioId) {
+        UUID creditorId = creditor(Permission.CREDITOR_DEBTOR_ANALYSIS_VIEW);
+        if (debtorId == null || portfolioId == null) {
+            return Set.of();
+        }
+        readTimeout.apply();
+        return Set.copyOf(debtorReader.titleIdsIn(creditorId, debtorId, portfolioId, MAX_TITLE_IDS));
+    }
+
+    /** Referência de exibição dos títulos do devedor no credor (a mesma regra da busca: mascarada com o titular eliminado). */
+    private Map<UUID, TitleRef> refs(UUID creditorId, UUID debtorId, Set<UUID> titleIds) {
+        List<DebtTitle> own = titles.findAllByIdIn(List.copyOf(titleIds)).stream()
+                .filter(t -> t.getCreditorId().equals(creditorId) && t.getDebtorId().equals(debtorId)).toList();
+        if (own.isEmpty()) {
+            return Map.of();
+        }
+        boolean anonymized = debtors.findById(debtorId).map(Debtor::isAnonymized).orElse(true);
+        Map<UUID, TitleRef> result = new HashMap<>();
+        for (DebtTitle t : own) {
+            result.put(t.getId(), new TitleRef(t.displayReference(), t.externalIdMasked() || anonymized));
+        }
+        return Map.copyOf(result);
+    }
+
     // ------------------------------------------------------------------ apoio
 
     /** Credor do ator {@code CREDITOR} com a permissão; outro tipo de ator → 403 registrado. */
@@ -194,8 +326,7 @@ class CreditorTitleQueryService implements CreditorTitleQueries {
 
     private static CreditorTitle view(DebtTitle t, Map<UUID, String> contractRefs, Map<UUID, String> portfolioNames,
                                       Debtor debtor) {
-        String display = t.displayExternalId();
-        String reference = t.getInstallmentNumber() == null ? display : display + "/" + t.getInstallmentNumber();
+        String reference = t.displayReference();
         boolean masked = t.externalIdMasked() || (debtor != null && debtor.isAnonymized());
         String document = debtor == null || debtor.isAnonymized() ? null : debtor.maskedDocument();
         return new CreditorTitle(t.getId(), reference, masked,

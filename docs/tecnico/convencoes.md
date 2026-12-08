@@ -84,6 +84,12 @@ interface AgreementJpaRepository extends JpaRepository<Agreement, UUID>, Agreeme
 - `grant ... to app_runtime` ao final.
 - Tipos devem casar com o mapeamento (o Hibernate valida no startup): `varchar(n)` para `String` com `length`, `numeric(19,2)` para `Money`, `numeric(9,4)` para `Percentage`, `timestamptz` para `Instant`, `date` para `LocalDate`, `jsonb` para JSON.
 - Migration publicada nunca é editada: correções são nova migration.
+- Expand/contract: `check` (ou `not null`) que a versão anterior da aplicação não satisfaz só entra na migration de
+  contract, depois da troca concluída; na expand, só o que a versão anterior não viola (ex.: `check` de implicação).
+- `check` novo em tabela com dados: `add constraint … not valid` numa migration e `validate constraint` em outra
+  (transação própria; a validação não bloqueia leituras nem gravações).
+- DDL em tabela grande ou muito acessada começa com `set local lock_timeout = '5s'`: sem a trava, a migration falha
+  logo em vez de enfileirar as requisições atrás dela (ex.: `debt/V0333`).
 
 ## 7. Logs
 

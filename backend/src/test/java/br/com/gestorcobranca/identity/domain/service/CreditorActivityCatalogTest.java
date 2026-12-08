@@ -53,9 +53,16 @@ class CreditorActivityCatalogTest {
         assertThat(CreditorActivityCatalog.reference(null)).isEmpty();
         // nome do devedor consultado (Portal 2, decisão 1910): só na aba do time, com a referência ao título
         assertThat(CreditorActivityCatalog.access(AccessEventType.SENSITIVE_DATA_VIEWED)).isEmpty();
-        assertThat(CreditorActivityCatalog.teamAccess(AccessEventType.SENSITIVE_DATA_VIEWED))
+        assertThat(CreditorActivityCatalog.teamAccess(AccessEventType.SENSITIVE_DATA_VIEWED, "debtor_name"))
                 .contains(Activity.DEBTOR_NAME_VIEWED);
         assertThat(CreditorActivityCatalog.reference("debtor_name")).contains("TITLE");
+        // ficha "Devedor" aberta (ADR 0020): só na aba do time, com a referência ao título âncora
+        assertThat(CreditorActivityCatalog.teamAccess(AccessEventType.SENSITIVE_DATA_VIEWED, "debtor_analysis"))
+                .contains(Activity.DEBTOR_ANALYSIS_VIEWED);
+        assertThat(CreditorActivityCatalog.reference("debtor_analysis")).contains("TITLE");
+        // outro recurso sensível continua fora
+        assertThat(CreditorActivityCatalog.teamAccess(AccessEventType.SENSITIVE_DATA_VIEWED, "debtor_document")).isEmpty();
+        assertThat(CreditorActivityCatalog.teamAccess(AccessEventType.SENSITIVE_DATA_VIEWED, null)).isEmpty();
     }
 
     /** Armadilha: todo tipo do log de acesso tem decisão explícita — incluído ou excluído, nunca os dois. */

@@ -322,7 +322,7 @@ class DebtTitleService implements DebtTitleUseCases {
 
     @Override
     public TitleView cancel(UUID titleId, String reason, Long expectedVersion) {
-        return transition(titleId, expectedVersion, t -> t.cancel(reason), "debt_title.cancelled");
+        return transition(titleId, expectedVersion, t -> t.cancel(reason, Instant.now(clock)), "debt_title.cancelled");
     }
 
     @Override
@@ -330,7 +330,7 @@ class DebtTitleService implements DebtTitleUseCases {
         CancellationReason code = reasonCode == null || reasonCode.isBlank() ? null
                 : DebtViews.parseEnum(CancellationReason.class, reasonCode,
                 "title.cancellation_reason_invalid", "Motivo do cancelamento");
-        return transition(titleId, expectedVersion, t -> t.cancel(code, reason), "debt_title.cancelled",
+        return transition(titleId, expectedVersion, t -> t.cancel(code, reason, Instant.now(clock)), "debt_title.cancelled",
                 audit -> {
                     if (code != null) {
                         audit.change("cancellationReasonCode", null, code);
@@ -352,7 +352,7 @@ class DebtTitleService implements DebtTitleUseCases {
     }
 
     private TitleView returnLocked(DebtTitle title, String reason, Instant now) {
-        TitleStatus previous = title.returnToCreditor(reason);
+        TitleStatus previous = title.returnToCreditor(reason, now);
         releaseOwnership(title, now, OwnershipReleaseType.RETURN, title.getStatusReason());
         titles.save(title);
         auditTrail.record(AuditEntry.of("debt_title.returned", "debt_title", title.getId())

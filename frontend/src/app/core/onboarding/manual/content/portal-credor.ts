@@ -153,8 +153,28 @@ export const MANUAL: ModuleManual = {
         { screen: 'creditor.statement', why: 'O demonstrativo em que o pagamento entrou.' },
         { screen: 'creditor.dispute', why: 'A contestação com pedido da assessoria.' },
         { screen: 'creditor.payments', why: 'Os pagamentos informados.' },
+        { screen: 'creditor.debtor', why: 'Todos os títulos e fatos do devedor neste credor.' },
       ],
       terms: ['portal-do-credor', 'demonstrativo', 'contestacao'],
+    },
+    {
+      id: 'creditor.debtor',
+      title: 'Ficha do devedor (portal do credor)',
+      objective: 'Ver o devedor de um título como um todo: os títulos dele neste credor e o que aconteceu na cobrança.',
+      purpose: [
+        'Abre pela ficha do título ("Ver tudo deste devedor"), pela busca de títulos, pela contestação ou pelo pedido, para os perfis Gestão de recuperação, Financeiro, Jurídico e Compliance; o perfil Consulta não vê o atalho. Mostra só os títulos e os fatos deste credor: nada do mesmo devedor em outro credor, nem contatos, verificações ou observações. O documento aparece mascarado e "Mostrar nome" consulta o nome como na ficha do título (registrado e com limite diário). Abrir a ficha também fica registrado, aparece em "Minha atividade", na aba do time, e conta num limite diário por pessoa e por credor; no limite, a ficha avisa e o título continua disponível. Se o título não for encontrado ou o titular teve os dados eliminados, a ficha não abre e oferece abrir o título ou voltar aos títulos.',
+        'O resumo traz o saldo em aberto, os títulos em cobrança sobre o total, o acordo em vigor com as parcelas pagas e o dia do último atendimento. A tabela lista os títulos do devedor com a situação na cobrança, cada um com o link para a ficha. "O que aconteceu" mostra os fatos do mais recente ao mais antigo, por mês: títulos recebidos, suspensos, retomados, quitados, cancelados ou devolvidos; "Devedor atendido pela assessoria" (no máximo um por dia, sem canal, hora ou quem atendeu); contestações; acordos e parcelas pagas; pagamentos recebidos, estornados ou informados pelo seu time; pedidos enviados à assessoria (a "Situação do devedor" só aparece para quem a enviou); e as fases do jurídico. Cada fato leva ao título, ao pedido ou à contestação em nova aba, e a ficha continua onde estava. Os filtros de tipo, período (12 meses, tudo ou datas) e carteira ficam no endereço da página; ao menos um tipo fica ligado, e "Ver tudo, sem filtros" volta a mostrar todos os fatos. "Carregar mais" traz os fatos anteriores. Se uma parte não puder ser carregada, o aviso diz qual e "Tentar novamente" busca de novo; o resto continua valendo.',
+        'Quando todos os títulos do devedor foram devolvidos a você, a ficha avisa e os fatos, o último atendimento e o acordo em vigor param no dia da devolução. "Enviar instrução" escreve à assessoria já com o título de onde a ficha foi aberta. Se a ficha ficar aberta de um dia para o outro, ela avisa e "Abrir a ficha de novo" a reabre (a nova abertura conta no limite diário). Não há exportação nem busca por documento.',
+      ],
+      profiles: ['CREDOR'],
+      inputs: ['Títulos do devedor no credor da sessão e os fatos da cobrança deles.'],
+      outputs: ['Atalhos para a ficha do título, a contestação, o pedido e a nova instrução.'],
+      related: [
+        { screen: 'creditor.title', why: 'A ficha de cada título.' },
+        { screen: 'creditor.requests', why: 'Os pedidos enviados à assessoria.' },
+        { screen: 'creditor.activity', why: 'As aberturas da ficha registradas.' },
+      ],
+      terms: ['portal-do-credor', 'contestacao'],
     },
     {
       id: 'creditor.payments',

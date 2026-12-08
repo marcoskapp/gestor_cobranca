@@ -1450,7 +1450,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'creditor.disputes', version: 1, path: '/credor/:slug/contestacoes' },
   {
     key: 'creditor.dispute',
-    version: 6,
+    version: 7,
     path: '/credor/:slug/contestacoes/:id',
     changes: [
       {
@@ -1479,12 +1479,27 @@ export const SCREENS: readonly ScreenGuide[] = [
         version: 6,
         items: ['Cada título contestado leva à ficha do título, com a situação na cobrança, o acordo e os pagamentos.'],
       },
+      {
+        version: 7,
+        items: ['"Ver tudo deste devedor", ao lado dos títulos (perfis Gestão de recuperação, Financeiro, Jurídico e Compliance), abre a ficha do devedor com todos os títulos dele neste credor e o que aconteceu na cobrança.'],
+      },
     ],
   },
-  { key: 'creditor.titles', version: 1, path: '/credor/:slug/titulos', tourId: 'creditor.titles' },
+  {
+    key: 'creditor.titles',
+    version: 2,
+    path: '/credor/:slug/titulos',
+    tourId: 'creditor.titles',
+    changes: [
+      {
+        version: 2,
+        items: ['"Ver tudo deste devedor", sob o número de cada título (perfis Gestão de recuperação, Financeiro, Jurídico e Compliance), abre a ficha do devedor: os títulos dele neste credor e o que aconteceu na cobrança.'],
+      },
+    ],
+  },
   {
     key: 'creditor.title',
-    version: 4,
+    version: 5,
     path: '/credor/:slug/titulos/:titleId',
     tourId: 'creditor.title',
     changes: [
@@ -1506,8 +1521,13 @@ export const SCREENS: readonly ScreenGuide[] = [
         version: 4,
         items: ['A situação do acordo usa os mesmos nomes do demonstrativo: "Acordo em andamento", "Acordo quitado", "Acordo quebrado"…'],
       },
+      {
+        version: 5,
+        items: ['"Ver tudo deste devedor" (perfis Gestão de recuperação, Financeiro, Jurídico e Compliance) abre a ficha do devedor: todos os títulos dele neste credor e o que aconteceu na cobrança, mês a mês.'],
+      },
     ],
   },
+  { key: 'creditor.debtor', version: 1, path: '/credor/:slug/titulos/:titleId/devedor', tourId: 'creditor.debtor' },
   { key: 'creditor.payments', version: 1, path: '/credor/:slug/pagamentos' },
   {
     key: 'creditor.request-new',
@@ -1520,9 +1540,12 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'creditor.request',
-    version: 2,
+    version: 3,
     path: '/credor/:slug/pedidos/:requestId',
-    changes: [{ version: 2, items: ['Logo depois do envio, a ficha confirma que a instrução chegou; voltar leva à lista na mesma aba e página.'] }],
+    changes: [
+      { version: 3, items: ['Pedido sobre um título: "Ver tudo deste devedor" (perfis Gestão de recuperação, Financeiro, Jurídico e Compliance) abre a ficha do devedor ao lado de "Abrir o título".'] },
+      { version: 2, items: ['Logo depois do envio, a ficha confirma que a instrução chegou; voltar leva à lista na mesma aba e página.'] },
+    ],
   },
   {
     key: 'creditor.requests',

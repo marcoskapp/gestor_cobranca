@@ -16,13 +16,14 @@ public interface CreditorActivityReader {
      * @param person        só esta pessoa (tem de ser do credor); {@code null} = todas as pessoas do credor
      * @param auditActions  ações de auditoria da lista branca
      * @param accessEvents  tipos do log de acesso da lista branca ({@code SENSITIVE_DATA_VIEWED} só conta com a origem
-     *                      {@code downloadOrigin} e o recurso {@code sensitiveResource})
+     *                      {@code downloadOrigin} e um dos recursos {@code sensitiveResources})
      * @param since         início da janela (inclusivo)
      * @param beforeAt      posição do cursor: itens estritamente anteriores a ({@code beforeAt}, {@code beforeId})
      * @param limit         itens a ler (o serviço pede um a mais para saber se há página seguinte)
      */
     List<ActivityRow> read(UUID creditorId, UUID person, Collection<String> auditActions,
-                           Collection<String> accessEvents, String downloadOrigin, String sensitiveResource,
+                           Collection<String> accessEvents, String downloadOrigin,
+                           Collection<String> sensitiveResources,
                            Instant since, Instant beforeAt, UUID beforeId, int limit);
 
     /**

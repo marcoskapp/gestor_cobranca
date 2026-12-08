@@ -21,7 +21,7 @@ public interface UsageQuotas {
     /**
      * Conta um uso no dia, se ainda houver vaga. Precisa de transação (a do chamador, curta e só da cota).
      *
-     * @param quota hoje só {@code DEBTOR_NAME}
+     * @param quota {@code DEBTOR_NAME} ou {@code DEBTOR_ANALYSIS}
      * @return o total usado no dia já com este uso; vazio quando o teto já foi alcançado (nada é contado)
      * @throws br.com.gestorcobranca.shared.domain.RetryLaterException {@value #BUSY_CODE} quando a linha da cota fica
      *                                                                 presa além do {@code lock_timeout}
@@ -37,6 +37,19 @@ public interface UsageQuotas {
      */
     boolean refund(UUID tenantId, UUID creditorUserId, String quota, LocalDate businessDay);
 
-    /** Apaga as linhas de dias anteriores a {@code before} da assessoria corrente; devolve quantas. */
+    /**
+     * Conta um uso no dia na cota do <b>credor</b> ({@code creditorportal.creditor_usage_quota}, V2601; ficha
+     * "Devedor", ADR 0020), se ainda houver vaga — a mesma regra de {@link #consume}, na mesma transação curta da cota
+     * da pessoa (sempre depois dela: a ordem fixa das travas evita impasse).
+     *
+     * @param quota hoje só {@code DEBTOR_ANALYSIS}
+     * @return o total usado no dia pelo credor já com este uso; vazio quando o teto já foi alcançado
+     */
+    Optional<Integer> consumeForCreditor(UUID tenantId, UUID creditorId, String quota, LocalDate businessDay, int limit);
+
+    /** Devolve um uso contado no dia na cota do credor (nunca negativo); mesma regra de {@link #refund}. */
+    boolean refundForCreditor(UUID tenantId, UUID creditorId, String quota, LocalDate businessDay);
+
+    /** Apaga as linhas (das pessoas e dos credores) de dias anteriores a {@code before} da assessoria corrente. */
     int purgeBefore(LocalDate before);
 }

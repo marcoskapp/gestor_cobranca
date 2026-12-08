@@ -169,6 +169,14 @@ public class DebtTitle extends TenantScopedEntity {
     @Column(name = "creditor_released_at")
     private Instant creditorReleasedAt;
 
+    /** Instante da devolução ao credor, gravado só pela transição (V0333; o corte da ficha "Devedor", decisão 2021). */
+    @Column(name = "returned_at")
+    private Instant returnedAt;
+
+    /** Instante do cancelamento, gravado só pela transição (V0333, decisão 2021). */
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "creditor_release_reason", length = 30)
     private CreditorSuspension.ReleaseReason creditorReleaseReason;
@@ -476,25 +484,47 @@ public class DebtTitle extends TenantScopedEntity {
         return previous;
     }
 
-    /** @return status anterior */
-    public TitleStatus cancel(String reason) {
-        return cancel(null, reason);
+    /** @param at instante do cancelamento (gravado em {@code cancelled_at}) @return status anterior */
+    public TitleStatus cancel(String reason, Instant at) {
+        return cancel(null, reason, at);
     }
 
-    /** @param code motivo padronizado (nulo = sem código: integração e chamadas antigas) @return status anterior */
-    public TitleStatus cancel(CancellationReason code, String reason) {
+    /**
+     * @param code motivo padronizado (nulo = sem código: integração e chamadas antigas)
+     * @param at   instante do cancelamento (gravado em {@code cancelled_at}; nunca muda depois: o status é final)
+     * @return status anterior
+     */
+    public TitleStatus cancel(CancellationReason code, String reason, Instant at) {
+        Guard.require(at != null, "title.transition_instant_required", "Instante do cancelamento obrigatório");
         TitleStatus previous = manualTransition(TitleStatus.CANCELLED, requiredReason(reason));
         this.cancellationReasonCode = code;
+        this.cancelledAt = at;
         return previous;
+    }
+
+    public Instant getCancelledAt() {
+        return cancelledAt;
+    }
+
+    public Instant getReturnedAt() {
+        return returnedAt;
     }
 
     public CancellationReason getCancellationReasonCode() {
         return cancellationReasonCode;
     }
 
-    /** Devolução ao credor. A titularidade é encerrada pelo caso de uso. @return status anterior */
-    public TitleStatus returnToCreditor(String reason) {
-        return manualTransition(TitleStatus.RETURNED, requiredReason(reason));
+    /**
+     * Devolução ao credor. A titularidade é encerrada pelo caso de uso.
+     *
+     * @param at instante da devolução (gravado em {@code returned_at}; nunca muda depois: o status é final)
+     * @return status anterior
+     */
+    public TitleStatus returnToCreditor(String reason, Instant at) {
+        Guard.require(at != null, "title.transition_instant_required", "Instante da devolução obrigatório");
+        TitleStatus previous = manualTransition(TitleStatus.RETURNED, requiredReason(reason));
+        this.returnedAt = at;
+        return previous;
     }
 
     /** Move para outra carteira do mesmo credor (a validação do credor é do caso de uso). */
@@ -607,6 +637,12 @@ public class DebtTitle extends TenantScopedEntity {
     /** Identificador para exibição: a forma mascarada guardada quando trocado (decisão 1476), senão o gravado. */
     public String displayExternalId() {
         return externalIdDisplay != null ? externalIdDisplay : externalId;
+    }
+
+    /** Referência exibida do título: o identificador de exibição e, quando há, a parcela ({@code "T-60/1"}). */
+    public String displayReference() {
+        String display = displayExternalId();
+        return installmentNumber == null ? display : display + "/" + installmentNumber;
     }
 
     /** O identificador exibido é a forma mascarada (titular anonimizado; decisão 1476). */

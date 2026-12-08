@@ -24,6 +24,8 @@ class JdbcUsageQuotas implements UsageQuotas {
 
     private static final String BUSY_MESSAGE = "Outras consultas de nome estão em andamento agora. Tente de novo em "
             + "alguns segundos; esta tentativa não contou no limite diário.";
+    private static final String BUSY_ANALYSIS_MESSAGE = "Outras aberturas da ficha do devedor estão em andamento agora. "
+            + "Tente de novo em alguns segundos; esta tentativa não contou no limite diário.";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ShortLockWait shortLockWait;
@@ -36,7 +38,7 @@ class JdbcUsageQuotas implements UsageQuotas {
     @Override
     public Optional<Integer> consume(UUID tenantId, UUID creditorUserId, String quota, LocalDate businessDay,
                                      int limit) {
-        List<Integer> used = shortLockWait.run(BUSY_CODE, BUSY_MESSAGE, () -> jdbc.query("""
+        List<Integer> used = shortLockWait.run(BUSY_CODE, busyMessage(quota), () -> jdbc.query("""
                 insert into creditorportal.usage_quota as q (tenant_id, creditor_user_id, quota, business_day, used)
                 values (:tenantId, :userId, :quota, :day, 1)
                 on conflict (tenant_id, creditor_user_id, quota, business_day)
@@ -49,7 +51,7 @@ class JdbcUsageQuotas implements UsageQuotas {
 
     @Override
     public boolean refund(UUID tenantId, UUID creditorUserId, String quota, LocalDate businessDay) {
-        return shortLockWait.run(BUSY_CODE, BUSY_MESSAGE, () -> jdbc.update("""
+        return shortLockWait.run(BUSY_CODE, busyMessage(quota), () -> jdbc.update("""
                 update creditorportal.usage_quota set used = used - 1
                  where tenant_id = :tenantId and creditor_user_id = :userId and quota = :quota
                    and business_day = :day and used > 0
@@ -57,9 +59,43 @@ class JdbcUsageQuotas implements UsageQuotas {
     }
 
     @Override
+    public Optional<Integer> consumeForCreditor(UUID tenantId, UUID creditorId, String quota, LocalDate businessDay,
+                                                int limit) {
+        List<Integer> used = shortLockWait.run(BUSY_CODE, busyMessage(quota), () -> jdbc.query("""
+                insert into creditorportal.creditor_usage_quota as q (tenant_id, creditor_id, quota, business_day, used)
+                values (:tenantId, :creditorId, :quota, :day, 1)
+                on conflict (tenant_id, creditor_id, quota, business_day)
+                do update set used = q.used + 1 where q.used < :limit
+                returning q.used
+                """, creditorKey(tenantId, creditorId, quota, businessDay).addValue("limit", limit),
+                (rs, i) -> rs.getInt(1)));
+        return used.stream().findFirst();
+    }
+
+    @Override
+    public boolean refundForCreditor(UUID tenantId, UUID creditorId, String quota, LocalDate businessDay) {
+        return shortLockWait.run(BUSY_CODE, busyMessage(quota), () -> jdbc.update("""
+                update creditorportal.creditor_usage_quota set used = used - 1
+                 where tenant_id = :tenantId and creditor_id = :creditorId and quota = :quota
+                   and business_day = :day and used > 0
+                """, creditorKey(tenantId, creditorId, quota, businessDay))) > 0;
+    }
+
+    @Override
     public int purgeBefore(LocalDate before) {
-        return jdbc.update("delete from creditorportal.usage_quota where business_day < :before",
-                new MapSqlParameterSource("before", before));
+        MapSqlParameterSource params = new MapSqlParameterSource("before", before);
+        return jdbc.update("delete from creditorportal.usage_quota where business_day < :before", params)
+                + jdbc.update("delete from creditorportal.creditor_usage_quota where business_day < :before", params);
+    }
+
+    private static String busyMessage(String quota) {
+        return "DEBTOR_ANALYSIS".equals(quota) ? BUSY_ANALYSIS_MESSAGE : BUSY_MESSAGE;
+    }
+
+    private static MapSqlParameterSource creditorKey(UUID tenantId, UUID creditorId, String quota,
+                                                     LocalDate businessDay) {
+        return new MapSqlParameterSource("tenantId", tenantId).addValue("creditorId", creditorId)
+                .addValue("quota", quota).addValue("day", businessDay);
     }
 
     private static MapSqlParameterSource key(UUID tenantId, UUID creditorUserId, String quota, LocalDate businessDay) {

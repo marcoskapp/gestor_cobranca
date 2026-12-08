@@ -23,3 +23,4 @@ Cada decisão estrutural fica registrada com contexto, decisão e consequências
 | [0017](0017-consulta-de-titulos-no-portal-do-credor.md) | Consulta de títulos no portal do credor: composição por portas `:: creditor` com minimização no dono e cotas diárias no banco | Aceita |
 | [0018](0018-instrucoes-do-credor-e-acao-imediata-no-portal.md) | Instruções do credor no `creditorrequest` e ação imediata (suspensão) orquestrada pelo `creditorportal` com comandos `:: creditor` nos donos | Aceita |
 | [0019](0019-operacao-da-plataforma-sobre-a-base-do-cnpj.md) | Operação da plataforma sobre a base do CNPJ: pedido em tabela própria aplicado pelo executor do job, guarda da plataforma e nova verificação do MFA | Aceita |
+| [0020](0020-analise-por-devedor-no-portal-do-credor.md) | Análise por devedor no portal do credor: composição sobre portas `:: creditor` dos donos, linha do tempo montada na leitura e abertura ancorada no título | Aceita |

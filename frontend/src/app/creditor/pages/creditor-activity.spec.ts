@@ -131,6 +131,10 @@ describe('minha atividade no portal do credor', () => {
     expect(activityText(entry('DEBTOR_NAME_VIEWED'))).toBe('Consultou o nome do devedor');
     expect(activityLink(entry('DEBTOR_NAME_VIEWED', { referenceType: 'TITLE', referenceId: 't1' }), ['/credor', 'aurora']))
       .toEqual({ route: ['/credor', 'aurora', 'titulos', 't1'], query: null, label: 'Abrir o título' });
+    // ficha "Devedor" (ADR 0020): o link leva ao título âncora (abrir a ficha de novo contaria no limite diário)
+    expect(activityText(entry('DEBTOR_ANALYSIS_VIEWED'))).toBe('Abriu a ficha de um devedor');
+    expect(activityLink(entry('DEBTOR_ANALYSIS_VIEWED', { referenceType: 'TITLE', referenceId: 't1' }), ['/credor', 'aurora']))
+      .toEqual({ route: ['/credor', 'aurora', 'titulos', 't1'], query: null, label: 'Abrir o título' });
     expect(activityText(entry('MFA_ENROLLED'))).toBe('Ativou o autenticador');
     expect(activityLink(entry('FILE_DOWNLOADED', { referenceType: 'STATEMENT_FILE', referenceId: 'f1' }), ['/credor', 'aurora'])).toBeNull();
     const payment = activityLink(entry('PAYMENT_REPORTED', { referenceType: 'PAYMENT', referenceId: 'p1' }), ['/credor', 'aurora'])!;

@@ -864,3 +864,11 @@ contestações do título no credor (abertura, em análise ou encerrada) e o `di
 * **Telas**: `CaseView.creditorHold` (desde, motivo, pedido); aviso "Suspenso a pedido do credor" na ficha do caso com
   o link para o pedido; "Retomar cobrança suspensa pelo credor" na consulta e na estação (`CASE_MANAGE`), com o
   diálogo de motivo.
+
+## Portal do credor: ficha "Devedor" (08/12/2026; ADR 0020)
+
+`collection :: creditor` ganha `CreditorDebtorCaseQueries` (`CreditorDebtorCaseQueryService`,
+`JdbcCreditorDebtorCaseReader`): `lastAttendedOn(devedor, until)` — dia do último contato efetivo
+(`collection.interaction` com `effective_contact`) nos casos do credor, até o corte da devolução (decisão 2014) — e
+`timeline` com `ATTENDED` (no máximo um por dia, id `md5` estável do dia, sem canal, hora ou operador),
+`DISPUTE_OPENED` e `DISPUTE_CLOSED` (faixa 210–230; `disputeId` só com pedido ao credor, decisão 2015). Cada fato sai com dia, tipo (ordem única por faixa do dono), id estável e só campos da lista branca; o leitor recebe o devedor, o credor do ator, a carteira opcional, o período e o corte `until` (`shared.paging.TimelineQuery`) e devolve até página + 1 fatos depois da posição do cursor (`dia desc, tipo asc, id desc`).

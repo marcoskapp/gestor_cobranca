@@ -22,13 +22,18 @@ import java.util.stream.Stream;
 /**
  * Apoio dos ITs de preenchimento feito por migration (backfill): o banco chega ao estado real de antes da migration
  * ({@link #migrateWithout} — todas as outras faixas aplicadas), o teste semeia dados como {@code app_owner} e a
- * migration entra depois ({@link #migrateAll}), fora de ordem, como no deploy. O contexto Spring da
+ * migration (com as posteriores do mesmo módulo) entra depois ({@link #migrateAll}), fora de ordem, como no deploy. O contexto Spring da
  * {@link IntegrationTest} sobe (é a mesma base dos ITs e reaproveita o contêiner do PostgreSQL), mas o teste não usa os
  * beans: trabalha só no banco novo, por JDBC.
  */
 public abstract class MigrationBackfillSupport extends IntegrationTest {
 
-    /** Banco novo com todas as migrations menos a que começa com {@code versionPrefix} (ex.: {@code "V0329__"}). */
+    /**
+     * Banco novo com todas as migrations menos a que começa com {@code versionPrefix} (ex.: {@code "V0329__"}) e as
+     * posteriores a ela na mesma pasta de módulo: uma migration seguinte do módulo pode depender dela (ex.: a V0330 usa a
+     * coluna criada pela V0329), e no deploy as duas entram juntas, na ordem. Limite: migration de outro módulo ou
+     * repetível que dependa da retirada falharia antes dela (hoje não há nenhuma).
+     */
     protected static String migrateWithout(String versionPrefix) throws IOException, URISyntaxException {
         String url = newEmptyDatabase();
         Path copy = migrationsWithout(versionPrefix);
@@ -40,7 +45,7 @@ public abstract class MigrationBackfillSupport extends IntegrationTest {
         return url;
     }
 
-    /** Aplica o que falta (a migration retirada em {@link #migrateWithout}). */
+    /** Aplica o que falta (as migrations retiradas em {@link #migrateWithout}), na ordem. */
     protected static void migrateAll(String url) {
         flyway(url, "classpath:db/migration").migrate();
     }
@@ -157,11 +162,17 @@ public abstract class MigrationBackfillSupport extends IntegrationTest {
     }
 
     /**
-     * Cópia das migrations sem a que começa com {@code versionPrefix}, em {@code target/} (nunca no temporário do
-     * sistema); apagada por {@link #migrateWithout} logo depois do {@code migrate}.
+     * Cópia das migrations sem a que começa com {@code versionPrefix} e sem as posteriores da mesma pasta de módulo, em
+     * {@code target/} (nunca no temporário do sistema); apagada por {@link #migrateWithout} logo depois do
+     * {@code migrate}.
      */
     private static Path migrationsWithout(String versionPrefix) throws IOException, URISyntaxException {
         Path source = Path.of(MigrationBackfillSupport.class.getResource("/db/migration").toURI());
+        Path removed = locate(source, versionPrefix);
+        int removedVersion = version(removed);
+        if (removedVersion == Integer.MIN_VALUE) {
+            throw new IllegalArgumentException("Só migrations versionadas: " + removed.getFileName());
+        }
         Path base = Files.createDirectories(Path.of("target", "migration-backfill"));
         Path target = Files.createTempDirectory(base, "sem-" + versionPrefix.replace("_", "").toLowerCase());
         try (Stream<Path> files = Files.walk(source)) {
@@ -169,12 +180,34 @@ public abstract class MigrationBackfillSupport extends IntegrationTest {
                 Path copy = target.resolve(source.relativize(file).toString());
                 if (Files.isDirectory(file)) {
                     Files.createDirectories(copy);
-                } else if (!file.getFileName().toString().startsWith(versionPrefix)) {
+                } else if (!(file.getParent().equals(removed.getParent()) && version(file) >= removedVersion)) {
                     Files.copy(file, copy);
                 }
             }
         }
         return target;
+    }
+
+    private static Path locate(Path source, String versionPrefix) throws IOException {
+        try (Stream<Path> files = Files.walk(source)) {
+            List<Path> found = files.filter(f -> f.getFileName().toString().startsWith(versionPrefix)).toList();
+            if (found.size() != 1) {
+                throw new IllegalArgumentException("Esperava uma migration com o prefixo " + versionPrefix + ": " + found);
+            }
+            return found.get(0);
+        }
+    }
+
+    /**
+     * Número da versão de {@code V0330__nome.sql} (convenção do projeto: só dígitos; repetíveis ficam sempre).
+     */
+    private static int version(Path file) {
+        String name = file.getFileName().toString();
+        int end = name.indexOf("__");
+        if (!name.startsWith("V") || end < 2) {
+            return Integer.MIN_VALUE;
+        }
+        return Integer.parseInt(name.substring(1, end));
     }
 
     private static void deleteRecursively(Path root) throws IOException {

@@ -764,3 +764,64 @@ exclusivo).
   `ArchitectureTest.onlyCreditorRequestUsesTitleRequestContexts`): `forCreditor` (outro credor → 404), `forAgencyRead`,
   `forSystem` e `referencesOf` (até 50, titular anonimizado → "Título indisponível"); nenhuma cópia do número no
   pedido.
+
+## 22. Portal do credor: ficha "Devedor" (08/12/2026; ADR 0020)
+
+* **Porta `debt :: creditor` `CreditorDebtorQueries`** (`CreditorTitleQueryService`, `JdbcCreditorDebtorReader`), só
+  leitura e sempre com o credor do ator: `anchor(título)` resolve o devedor do título (vazio para outro credor ou
+  titular anonimizado) com o documento mascarado e o corte da devolução (`visibleUntil`: `returned_at` do último título
+  `RETURNED` quando todos estão devolvidos, decisões 2009 e 2021); `titles(devedor, cursor)` lista os títulos do devedor neste
+  credor (situação pela regra do Portal 2; tudo devolvido → "Devolvido", sem ler acordo nem caso); `timeline` com
+  `TITLE_RECEIVED`, `TITLE_SUSPENDED`, `TITLE_RELEASED`, `TITLE_SETTLED`, `TITLE_CANCELLED` e `TITLE_RETURNED` (faixa
+  110–150) tirados do estado gravado (decisão 2005: sem histórico de situação); `references` e `titleIdsIn` (até 500,
+  para o filtro de carteira dos pedidos). Cada fato sai com dia, tipo (ordem única por faixa do dono), id estável e só campos da lista branca; o leitor recebe o devedor, o credor do ator, a carteira opcional, o período e o corte `until` (`shared.paging.TimelineQuery`) e devolve até página + 1 fatos depois da posição do cursor (`dia desc, tipo asc, id desc`).
+* O id do devedor só circula até o `creditorportal`; nenhum leitor cita colunas cifradas, nomes ou `external_id`
+  (regra no `ArchitectureTest`).
+* **`returned_at` e `cancelled_at`** (`V0333` + `V0334`, decisão 2021): `DebtTitle.returnToCreditor(motivo, instante)`
+  e `cancel(…, instante)` gravam o instante da transição. Os fatos `TITLE_CANCELLED`/`TITLE_RETURNED` e o corte saem
+  dessas colunas, com `coalesce(…, updated_at)` enquanto houver título sem a data; regravar o título depois não move o
+  corte. `anchor` devolve também a referência do título âncora (`DebtTitle.displayReference()`, mascarada quando o
+  número tem dado pessoal) e `titles` só traz os totais na primeira página (decisão 2023).
+- **Expand/contract**: a `V0333` (expand, `lock_timeout` de 5 s) só acrescenta as colunas anuláveis e os `check`s de
+  **implicação** `ck_debt_title_returned_at` (`returned_at is null or status = 'RETURNED'`) e `ck_debt_title_cancelled_at`,
+  `not valid`, que a versão anterior (que devolve e cancela sem preencher as datas) não viola. A `V0334`, em transação
+  própria, preenche os títulos já devolvidos ou cancelados assessoria a assessoria (`set_config`, decisão 849) pelo
+  instante da auditoria da transição (`shared.audit_event`, `debt_title.returned`/`debt_title.cancelled`, os únicos
+  caminhos para esses status; `updated_at` só como reserva, ex.: trilha expurgada — SEG-20261208-23) e valida os dois
+  `check`s. O preenchimento ficou na `V0334`, e não na `V0333`, porque na mesma transação do `ALTER TABLE` a trava
+  exclusiva da tabela duraria o `UPDATE` inteiro; na `V0334` o `UPDATE` só trava linhas em status final e o `VALIDATE`
+  não bloqueia leituras nem gravações. A leitura sempre usa `coalesce(returned_at, updated_at)` /
+  `coalesce(cancelled_at, updated_at)`.
+  - **Gatilho**: só depois que todas as instâncias rodarem a versão com a `V0333` (troca concluída, nenhuma instância
+    antiga no balanceador). Antes disso, uma instância antiga que devolve ou cancela não grava a data e teria a
+    transação recusada pelo `check` de igualdade.
+  - **Restos da troca**: títulos devolvidos ou cancelados por instâncias antigas durante a troca ficam sem a data. A
+    migration de contract os preenche **antes** dos `check`s (mesma regra da `V0334`: auditoria, depois `updated_at`), e
+    os `check`s entram `not valid` e depois `validate`:
+
+    ```sql
+    -- contract da V0333 (faixa do debt; número definido quando for escrita). Assessoria a assessoria (set_config,
+    -- decisão 849), como na V0334:
+    update debt.debt_title d
+       set returned_at = coalesce((select max(a.occurred_at) from shared.audit_event a
+                                    where a.tenant_id = d.tenant_id and a.entity_type = 'debt_title'
+                                      and a.entity_id = d.id and a.action = 'debt_title.returned'), d.updated_at)
+     where d.status = 'RETURNED' and d.returned_at is null;
+    update debt.debt_title d
+       set cancelled_at = coalesce((select max(a.occurred_at) from shared.audit_event a
+                                     where a.tenant_id = d.tenant_id and a.entity_type = 'debt_title'
+                                       and a.entity_id = d.id and a.action = 'debt_title.cancelled'), d.updated_at)
+     where d.status = 'CANCELLED' and d.cancelled_at is null;
+    alter table debt.debt_title
+        add constraint ck_debt_title_returned_at_required
+            check (status <> 'RETURNED' or returned_at is not null) not valid,
+        add constraint ck_debt_title_cancelled_at_required
+            check (status <> 'CANCELLED' or cancelled_at is not null) not valid;
+    -- em migration própria (transação própria):
+    alter table debt.debt_title validate constraint ck_debt_title_returned_at_required;
+    alter table debt.debt_title validate constraint ck_debt_title_cancelled_at_required;
+    ```
+  - Depois da contract, o `coalesce` da leitura (`JdbcCreditorDebtorReader`) pode sair.
+  - **Rollback**: voltar para a versão anterior à `V0333` funciona com as colunas e os `check`s de implicação presentes
+    (ela não as grava). Depois da contract, voltar para uma versão anterior a ela exige antes uma migration nova que
+    remova os `check`s de igualdade.

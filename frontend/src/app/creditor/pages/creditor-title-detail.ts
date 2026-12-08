@@ -1,4 +1,4 @@
-import { Component, ElementRef, Injector, afterNextRender, computed, inject, linkedSignal, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize, map } from 'rxjs';
@@ -32,6 +32,8 @@ import { suspendableNow, titleSituationText } from '../data/title-situation';
 
 const UNAVAILABLE_TEXT = 'Não foi possível carregar agora. Tente de novo.';
 const NAME_QUOTA = 'creditor_portal.debtor_name_quota';
+/** Seções que o endereço pode pedir (fragmento): rolam e recebem o foco depois que a ficha carrega. */
+const SECTIONS = new Set(['acordos', 'pagamentos']);
 /** Linha da cota presa por outras consultas ao mesmo tempo (SEG-20261207-61): passa em instantes. */
 const NAME_BUSY = 'creditor_portal.busy';
 
@@ -112,6 +114,11 @@ interface ShownName {
             <a class="btn btn-outline-secondary" [routerLink]="address.path('pedidos', 'novo')" [queryParams]="{ titulo: d.titleId }"
                data-tour="creditor-title-instruction">
               <app-icon name="send" /> Enviar instrução
+            </a>
+          }
+          @if (canSeeDebtor(d)) {
+            <a class="btn btn-outline-secondary" [routerLink]="address.path('titulos', d.titleId, 'devedor')" data-tour="creditor-title-debtor">
+              <app-icon name="person-lines-fill" /> Ver tudo deste devedor
             </a>
           }
           @if (d.paymentReport) {
@@ -213,8 +220,8 @@ interface ShownName {
         </dl>
       </section>
 
-      <section class="app-card" aria-labelledby="ctd-acordos">
-        <h2 class="app-card__title" id="ctd-acordos">Acordos</h2>
+      <section class="app-card" id="acordos" aria-labelledby="ctd-acordos">
+        <h2 class="app-card__title" id="ctd-acordos" tabindex="-1">Acordos</h2>
         @if (isDown(d, 'AGREEMENTS')) {
           <p class="alert alert-warning mb-0" role="note">{{ unavailableText }}</p>
         } @else {
@@ -244,8 +251,8 @@ interface ShownName {
         }
       </section>
 
-      <section class="app-card" aria-labelledby="ctd-movimentos" data-tour="creditor-title-movements">
-        <h2 class="app-card__title" id="ctd-movimentos">Pagamentos e estornos</h2>
+      <section class="app-card" id="pagamentos" aria-labelledby="ctd-movimentos" data-tour="creditor-title-movements">
+        <h2 class="app-card__title" id="ctd-movimentos" tabindex="-1">Pagamentos e estornos</h2>
         @if (isDown(d, 'MOVEMENTS')) {
           <p class="alert alert-warning mb-0" role="note">{{ unavailableText }}</p>
         } @else {
@@ -379,6 +386,43 @@ export class CreditorTitleDetailPage {
   });
   protected readonly nameBusy = signal(false);
   private readonly pageTitle = viewChild<ElementRef<HTMLElement>>('pageTitle');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Seção pedida no endereço (ex.: "#acordos" vindo da ficha "Devedor"). */
+  private readonly fragment = toSignal(this.route.fragment, { initialValue: this.route.snapshot.fragment });
+  /** Título e seção já focados: recarregar a ficha (ex.: depois de "Mostrar nome" ou de uma ação) não move o foco. */
+  private handledSection: string | null = null;
+
+  constructor() {
+    // a ficha carrega depois da navegação: só então a seção existe para rolar e receber o foco (sem anchorScrolling
+    // global, que rolaria antes do conteúdo chegar)
+    effect(() => {
+      const d = this.current();
+      const fragment = this.fragment();
+      if (!d || !fragment || !SECTIONS.has(fragment)) {
+        if (!fragment) {
+          // sair da seção e voltar a ela na mesma tela leva o foco de novo
+          this.handledSection = null;
+        }
+        return;
+      }
+      const key = `${d.titleId}#${fragment}`;
+      if (key === this.handledSection) {
+        return;
+      }
+      this.handledSection = key;
+      untracked(() => afterNextRender(() => this.focusSection(fragment), { injector: this.injector }));
+    });
+  }
+
+  private focusSection(fragment: string): void {
+    const section = this.host.nativeElement.querySelector<HTMLElement>(`#${fragment}`);
+    const heading = section?.querySelector<HTMLElement>('h2');
+    if (!section || !heading) {
+      return;
+    }
+    section.scrollIntoView?.({ block: 'start' });
+    heading.focus({ preventScroll: true });
+  }
 
   protected readonly situationText = (d: CreditorTitleDetail) => titleSituationText(d.situation);
   protected readonly isDown = (d: CreditorTitleDetail, source: CreditorTitleSource) => d.unavailable.includes(source);
@@ -434,6 +478,8 @@ export class CreditorTitleDetailPage {
   }
 
   protected readonly canSend = () => this.can(CreditorPermission.REQUEST_SEND);
+  /** Ficha "Devedor" (ADR 0020): só com a permissão e com o titular não eliminado (o servidor confere de novo). */
+  protected readonly canSeeDebtor = (d: CreditorTitleDetail) => !d.masked && this.can(CreditorPermission.DEBTOR_ANALYSIS_VIEW);
 
   private can(permission: string): boolean {
     return this.session.has(permission);

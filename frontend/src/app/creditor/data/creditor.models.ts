@@ -70,6 +70,7 @@ export const CreditorPermission = {
   DEBTOR_NAME_VIEW: 'CREDITOR_DEBTOR_NAME_VIEW',
   REQUEST_SEND: 'CREDITOR_REQUEST_SEND',
   TITLE_SUSPEND: 'CREDITOR_TITLE_SUSPEND',
+  DEBTOR_ANALYSIS_VIEW: 'CREDITOR_DEBTOR_ANALYSIS_VIEW',
 } as const;
 
 /** Situação do demonstrativo visível ao credor (só os já enviados). */
@@ -276,6 +277,7 @@ export type CreditorActivityAction =
   | 'DISPUTE_RETURN_REPORTED'
   | 'DISPUTE_MESSAGE_SENT'
   | 'DEBTOR_NAME_VIEWED'
+  | 'DEBTOR_ANALYSIS_VIEWED'
   | 'REQUEST_SENT'
   | 'REQUEST_MESSAGE_SENT'
   | 'TITLE_SUSPENDED'
@@ -799,4 +801,88 @@ export interface CreditorTitleDetail {
 /** `POST /titles/{id}/debtor-name`: nulo = dados do titular eliminados. */
 export interface CreditorDebtorName {
   name: string | null;
+}
+
+// ------------------------------------------------------------------ ficha "Devedor" (ADR 0020)
+
+/** Tipos de fato da linha do tempo da ficha "Devedor" (filtros da tela). */
+export type CreditorDebtorEventType = 'TITLES' | 'ATTENDANCE' | 'AGREEMENTS' | 'PAYMENTS' | 'DISPUTES' | 'REQUESTS' | 'LEGAL';
+/** Período da linha do tempo: 12 meses (padrão), tudo ou personalizado. */
+export type CreditorDebtorPeriod = 'LAST_12_MONTHS' | 'ALL' | 'CUSTOM';
+
+export interface CreditorDebtorIndicators {
+  openBalance: number;
+  titlesInCollection: number;
+  titlesTotal: number;
+  /** Acordo em vigor mais recente; nulo sem acordo em vigor ou com a fonte fora do ar. */
+  activeAgreement: { installmentCount: number; paidCount: number; titleId: string | null } | null;
+  lastAttendedOn: string | null;
+}
+
+/** Fonte da situação dos títulos fora do ar (a situação aparece como "Indisponível agora"). */
+export type CreditorDebtorTitleSource = 'CASES' | 'AGREEMENTS';
+
+export interface CreditorDebtorTitlePage {
+  items: CreditorTitleListItem[];
+  nextCursor: string | null;
+  unavailable: CreditorDebtorTitleSource[];
+}
+
+/**
+ * `GET /titles/{id}/debtor`: a ficha do devedor do título, só com fatos do credor da sessão. Nunca o devedor interno,
+ * o nome (vem só por "Mostrar nome") nem o documento em claro. `viewToken`: passe da abertura para as páginas seguintes
+ * (cabeçalho `X-Debtor-View`; só na memória da tela).
+ */
+export interface CreditorDebtorAnalysis {
+  anchorTitleId: string;
+  documentMasked: string | null;
+  company: boolean;
+  canShowDebtorName: boolean;
+  indicators: CreditorDebtorIndicators;
+  titles: CreditorDebtorTitlePage;
+  /** Títulos todos devolvidos: os fatos param neste dia. */
+  visibleUntil: string | null;
+  /** Indicadores fora do ar (ATTENDANCE, AGREEMENTS). */
+  unavailable: string[];
+  viewToken: string;
+  /** Referência do título de onde a ficha foi aberta (trilha); nula ou mascarada quando o número tem dado pessoal. */
+  anchorReference: string | null;
+  anchorReferenceMasked: boolean;
+}
+
+export interface CreditorDebtorTimelineItem {
+  occurredOn: string;
+  type: CreditorDebtorEventType;
+  kind: string;
+  titleId: string | null;
+  reference: string | null;
+  referenceMasked: boolean;
+  amount: number | null;
+  installmentNumber: number | null;
+  installmentCount: number | null;
+  /** Origem da suspensão, quem recebeu o pagamento, a situação do informe ou o local do pedido. */
+  detail: string | null;
+  requestId: string | null;
+  protocol: string | null;
+  theme: string | null;
+  situation: string | null;
+  disputeId: string | null;
+  byYou: boolean;
+}
+
+export interface CreditorDebtorTimeline {
+  items: CreditorDebtorTimelineItem[];
+  /** Nulo sem mais itens ou com fonte fora do ar (aí a tela oferece "Tentar novamente"). */
+  nextCursor: string | null;
+  unavailable: CreditorDebtorEventType[];
+  from: string | null;
+  until: string;
+}
+
+export interface CreditorDebtorTimelineFilter {
+  types: CreditorDebtorEventType[];
+  period: CreditorDebtorPeriod;
+  from: string | null;
+  to: string | null;
+  portfolioId: string | null;
 }

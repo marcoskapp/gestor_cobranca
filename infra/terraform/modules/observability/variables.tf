@@ -132,6 +132,12 @@ variable "creditor_debtor_name_anomaly_band" {
   default     = 3
 }
 
+variable "creditor_debtor_analysis_anomaly_band" {
+  description = "Largura da banda de detecção de anomalia (desvios-padrão) para as fichas do devedor abertas no portal do credor (ADR 0020)."
+  type        = number
+  default     = 3
+}
+
 variable "creditor_immediate_suspensions_threshold" {
   description = "Suspensões na hora pelo portal do credor (título e caso somados) em 1 hora que disparam o alarme (Portal 3)."
   type        = number

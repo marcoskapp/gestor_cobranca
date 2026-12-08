@@ -210,6 +210,8 @@ locals {
     [for a in concat(local.query_alarm_widgets.creditor_portal, local.creditor_portal_insights_alarms, local.creditor_portal_single_alarms) : a.arn],
     # consulta de títulos do portal do credor (Portal 2, decisão 1913): só no widget de alarmes
     [aws_cloudwatch_metric_alarm.creditor_debtor_name_quota.arn, aws_cloudwatch_metric_alarm.creditor_debtor_name_reads.arn],
+    # ficha "Devedor" do portal do credor (ADR 0020): só no widget de alarmes
+    [for a in local.creditor_debtor_alarms : a.arn],
     [for a in local.query_alarm_widgets.compliance : a.arn],
     [aws_cloudwatch_metric_alarm.company_registry_stale.arn], # base do CNPJ (ADR 0014)
     [for a in aws_cloudwatch_metric_alarm.company_registry : a.arn],

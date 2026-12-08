@@ -403,3 +403,12 @@ Interface nova `negotiation :: creditor` (`application.port.in.creditor.Creditor
 (acordos que cobrem ou cobriram o título, com total, desconto só pelo valor, parcelas e a próxima parcela em aberto do
 acordo em vigor). Nunca política, alçada, negociador, canal, proposta ou simulação. Repositório:
 `AgreementRepository#findAllCovering`. Só o `creditorportal` declara a interface (`ArchitectureTest`).
+
+## Portal do credor: ficha "Devedor" (08/12/2026; ADR 0020)
+
+`negotiation :: creditor` ganha `CreditorDebtorAgreementQueries` (`CreditorDebtorAgreementQueryService`,
+`JdbcCreditorDebtorAgreementReader`): `activeOf(devedor, until)` — o acordo mais recente em vigor do devedor neste
+credor, com parcelas pagas sobre o total; com o corte da devolução, o acordo em vigor naquele dia (formalizado até ele
+e encerrado só depois) e as parcelas pagas até ele (decisão 2009) — e `timeline` com acordo fechado, parcela paga,
+acordo quitado, quebrado, cancelado e renegociado (faixa 310–360), sem condições negociadas nem quem negociou.
+Cada fato sai com dia, tipo (ordem única por faixa do dono), id estável e só campos da lista branca; o leitor recebe o devedor, o credor do ator, a carteira opcional, o período e o corte `until` (`shared.paging.TimelineQuery`) e devolve até página + 1 fatos depois da posição do cursor (`dia desc, tipo asc, id desc`).

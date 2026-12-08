@@ -163,7 +163,7 @@ class TitleLedgerTest {
     void reversalIsAcceptedOnCancelledTitle() {
         UUID payment = UUID.randomUUID();
         apply(TitleLedger.applyPayment(title, ledger, payment, Map.of(PRINCIPAL, m("100.00")), T0, AGENCY));
-        title.cancel("indevido");
+        title.cancel("indevido", Instant.parse("2026-01-20T15:00:00Z"));
         apply(TitleLedger.reversePayment(title, ledger, payment, T0, "devolução"));
         assertThat(title.getStatus()).isEqualTo(TitleStatus.CANCELLED);
         assertThat(title.getOpenBalance()).isEqualTo(m("1000.00"));

@@ -322,3 +322,12 @@ Auditoria: `creditor_request.opened` (`effect`), `.taken`, `.acknowledged`, `.co
 `creditorRequestId`, instante do MFA); `collection_case.creditor_hold_placed`/`_released`. Eventos de negócio e
 métricas em [logs-e-metricas.md](../logs-e-metricas.md) (`creditor_request.*`, `creditor_requests.*`); nunca o texto
 do credor, o nome do devedor ou o credor como dimensão.
+
+## 11. Ficha "Devedor" do portal do credor (08/12/2026; ADR 0020)
+
+- `creditorrequest :: creditor` ganha `CreditorDebtorRequestQueries` (`CreditorDebtorRequestQueryService`,
+  `JdbcCreditorDebtorRequestReader`): `timeline` com `REQUEST_OPENED` (faixa 510) — protocolo, tema, situação e se
+  foi a própria pessoa, sem texto nem documentos — dos pedidos do devedor no credor do ator, de qualquer pessoa do
+  time, exceto o tema "Situação do devedor", que só aparece para quem enviou (filtro no SQL e conferido de novo no
+  serviço; decisões 1938 e 2011). Com o filtro de carteira, só os pedidos dos títulos do devedor naquela carteira
+  (decisão 2010). Cada fato sai com dia, tipo (ordem única por faixa do dono), id estável e só campos da lista branca; o leitor recebe o devedor, o credor do ator, a carteira opcional, o período e o corte `until` (`shared.paging.TimelineQuery`) e devolve até página + 1 fatos depois da posição do cursor (`dia desc, tipo asc, id desc`).

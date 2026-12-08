@@ -61,4 +61,37 @@ export const INDICATORS: readonly IndicatorHelp[] = [
     use: 'Ajuda a ver quais carteiras puxam o resultado e quais pedem atenção na conversa com a assessoria.',
     screens: ['creditor.home'],
   },
+  // ficha "Devedor" (ADR 0020): sempre só os títulos e os fatos do devedor neste credor
+  {
+    id: 'creditor.debtor.balance',
+    title: 'Saldo em aberto',
+    what: 'Quanto o devedor ainda deve nos títulos dele neste credor.',
+    how: 'Soma do saldo em aberto dos títulos do devedor neste credor que estão em cobrança ou suspensos. Títulos quitados, cancelados ou devolvidos não entram; títulos do mesmo devedor em outro credor nunca entram.',
+    use: 'Dá o tamanho do que está em jogo com este devedor. O saldo de cada título está na tabela "Títulos deste devedor".',
+    screens: ['creditor.debtor'],
+  },
+  {
+    id: 'creditor.debtor.titles',
+    title: 'Títulos em cobrança',
+    what: 'Quantos títulos do devedor neste credor estão em cobrança agora, sobre o total de títulos dele aqui.',
+    how: 'Títulos em aberto na cobrança, contados sobre todos os títulos do devedor neste credor (em cobrança, suspensos, quitados, cancelados ou devolvidos).',
+    use: 'Mostra se a cobrança ainda tem o que fazer com este devedor. A situação de cada título está na tabela.',
+    screens: ['creditor.debtor'],
+  },
+  {
+    id: 'creditor.debtor.agreement',
+    title: 'Acordo em vigor',
+    what: 'O acordo mais recente do devedor neste credor que ainda está valendo, com as parcelas pagas sobre o total.',
+    how: 'Acordo formalizado ou em andamento, o mais recente. Com todos os títulos devolvidos a você, vale o acordo em vigor no dia da devolução, com as parcelas pagas até esse dia.',
+    use: 'Diz se o devedor está pagando um acordo agora. O detalhe do acordo e a próxima parcela estão na ficha do título.',
+    screens: ['creditor.debtor'],
+  },
+  {
+    id: 'creditor.debtor.attended',
+    title: 'Último atendimento',
+    what: 'O dia do último contato em que a assessoria falou com o devedor sobre os títulos deste credor.',
+    how: 'O dia mais recente de um contato efetivo da assessoria com o devedor nos títulos deste credor, sem canal, hora ou quem atendeu. Com todos os títulos devolvidos a você, vale até o dia da devolução.',
+    use: 'Mostra se a assessoria tem conseguido falar com o devedor. Os dias de atendimento aparecem em "O que aconteceu".',
+    screens: ['creditor.debtor'],
+  },
 ];

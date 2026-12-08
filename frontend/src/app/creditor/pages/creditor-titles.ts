@@ -18,7 +18,9 @@ import { AppValidators } from '../../shared/validation/validators';
 import { CreditorTitleSearchMemory } from '../data/creditor-title-search';
 import { CreditorTour } from '../data/creditor-tour';
 import { CreditorTitlesApi } from '../data/creditor-titles.api';
+import { CreditorSession } from '../data/creditor-session';
 import {
+  CreditorPermission,
   CreditorTitleListItem,
   CreditorTitleSearchResult,
   CreditorTitleSituationCode,
@@ -118,6 +120,9 @@ interface SearchQuery {
       >
         <ng-template appCell="title" [appCellOf]="rows()" let-t>
           <a [routerLink]="[t.titleId]">{{ t.reference }}</a>
+          @if (canSeeDebtor() && !t.masked) {
+            <a class="app-subline" [routerLink]="[t.titleId, 'devedor']">Ver tudo deste devedor<span class="visually-hidden"> (título {{ t.reference }})</span></a>
+          }
           @if (t.masked) {
             <span class="app-subline fst-italic">Dados do titular eliminados</span>
           }
@@ -158,6 +163,9 @@ export class CreditorTitles {
   private readonly memory = inject(CreditorTitleSearchMemory);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly tour = inject(CreditorTour);
+  /** Ficha "Devedor" (ADR 0020): o link só aparece com a permissão (o servidor confere de novo). */
+  private readonly session = inject(CreditorSession);
+  protected readonly canSeeDebtor = computed(() => this.session.has(CreditorPermission.DEBTOR_ANALYSIS_VIEW));
   protected readonly termMax = TITLE_TERM_MAX;
   protected readonly situations = TITLE_SITUATION_FILTERS;
   protected readonly situationLabels = TITLE_SITUATION_LABELS;

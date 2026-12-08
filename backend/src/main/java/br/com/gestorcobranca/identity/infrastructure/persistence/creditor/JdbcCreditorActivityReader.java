@@ -48,7 +48,7 @@ class JdbcCreditorActivityReader implements CreditorActivityReader {
                   and l.event_type in (:accessEvents)
                   and (l.event_type not in ('FILE_DOWNLOADED', 'DATA_EXPORTED') or l.details ->> 'origin' = :downloadOrigin)
                   and (l.event_type <> 'SENSITIVE_DATA_VIEWED' or (l.details ->> 'origin' = :downloadOrigin
-                       and l.details ->> 'resource' = cast(:sensitiveResource as varchar)))
+                       and l.details ->> 'resource' = any(cast(:sensitiveResources as varchar[]))))
                   and l.occurred_at >= cast(:since as timestamptz)
                   and l.occurred_at <= cast(:beforeAt as timestamptz)
                   and (l.occurred_at, l.id) < (cast(:beforeAt as timestamptz), cast(:beforeId as uuid))
@@ -66,7 +66,8 @@ class JdbcCreditorActivityReader implements CreditorActivityReader {
 
     @Override
     public List<ActivityRow> read(UUID creditorId, UUID person, Collection<String> auditActions,
-                                  Collection<String> accessEvents, String downloadOrigin, String sensitiveResource,
+                                  Collection<String> accessEvents, String downloadOrigin,
+                                  Collection<String> sensitiveResources,
                                   Instant since,
                                   Instant beforeAt, UUID beforeId, int limit) {
         MapSqlParameterSource params = new MapSqlParameterSource()
@@ -75,7 +76,7 @@ class JdbcCreditorActivityReader implements CreditorActivityReader {
                 .addValue("auditActions", auditActions)
                 .addValue("accessEvents", accessEvents)
                 .addValue("downloadOrigin", downloadOrigin)
-                .addValue("sensitiveResource", sensitiveResource, java.sql.Types.VARCHAR)
+                .addValue("sensitiveResources", sensitiveResources.toArray(String[]::new))
                 .addValue("since", since.atOffset(ZoneOffset.UTC))
                 .addValue("beforeAt", beforeAt.atOffset(ZoneOffset.UTC))
                 .addValue("beforeId", beforeId)

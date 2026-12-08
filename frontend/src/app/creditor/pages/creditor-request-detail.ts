@@ -120,6 +120,9 @@ export function requestSendMessage(error: ApiError): string {
             {{ where(d) }}
             @if (d.item.titleId && !d.item.unavailable) {
               <a class="ms-2" [routerLink]="address.path('titulos', d.item.titleId)">Abrir o título</a>
+              @if (canSeeDebtor()) {
+                <a class="ms-2" [routerLink]="address.path('titulos', d.item.titleId, 'devedor')">Ver tudo deste devedor</a>
+              }
             }
           </dd>
           @if (d.reasonCode) {
@@ -289,6 +292,8 @@ export class CreditorRequestDetailPage {
   });
   protected readonly notFound = computed(() => toApiError(this.detail.error()).status === 404);
   protected readonly canSend = computed(() => this.session.me()?.permissions.includes(CreditorPermission.REQUEST_SEND) ?? false);
+  /** Ficha "Devedor" (ADR 0020), pelo título do pedido: só com a permissão. */
+  protected readonly canSeeDebtor = computed(() => this.session.me()?.permissions.includes(CreditorPermission.DEBTOR_ANALYSIS_VIEW) ?? false);
   protected readonly files = signal<File[]>([]);
   protected readonly fileError = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);

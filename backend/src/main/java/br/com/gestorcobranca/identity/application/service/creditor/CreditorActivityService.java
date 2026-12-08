@@ -74,12 +74,13 @@ class CreditorActivityService implements CreditorActivityQueries {
         }
         List<String> accessEvents = new ArrayList<>(CreditorActivityCatalog.accessTypes().stream().map(Enum::name).toList());
         if (team) {
-            // a consulta do nome do devedor só aparece para quem vê o time (decisão 1910)
+            // a consulta do nome do devedor e a abertura da ficha "Devedor" só aparecem para quem vê o time (decisão
+            // 1910, ADR 0020)
             CreditorActivityCatalog.teamAccessTypes().forEach(t -> accessEvents.add(t.name()));
         }
         List<ActivityRow> rows = reader.read(creditorId, team ? null : actor.id(), CreditorActivityCatalog.auditActions(),
                 accessEvents, CreditorActivityCatalog.PORTAL_ORIGIN,
-                team ? CreditorActivityCatalog.TEAM_SENSITIVE_RESOURCE : null, since,
+                team ? CreditorActivityCatalog.teamSensitiveResources() : java.util.Set.of(), since,
                 cursor == null ? now.plus(Duration.ofDays(1)) : cursor.occurredAt(),
                 cursor == null ? MAX_ID : cursor.id(), size + 1);
         List<CreditorActivityItem> items = new ArrayList<>();
@@ -102,7 +103,7 @@ class CreditorActivityService implements CreditorActivityQueries {
         try {
             AccessEventType type = AccessEventType.valueOf(row.code());
             Optional<Activity> own = CreditorActivityCatalog.access(type);
-            return own.isPresent() || !team ? own : CreditorActivityCatalog.teamAccess(type);
+            return own.isPresent() || !team ? own : CreditorActivityCatalog.teamAccess(type, row.entityType());
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }

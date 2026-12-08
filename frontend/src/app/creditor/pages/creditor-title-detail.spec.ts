@@ -62,8 +62,9 @@ describe('ficha do título no portal do credor', () => {
       me: me(permissions) });
   }
 
-  async function open(value: CreditorTitleDetail = detail()): Promise<{ harness: RouterTestingHarness; root: HTMLElement }> {
-    const harness = await RouterTestingHarness.create('/credor/aurora/titulos/t1');
+  async function open(value: CreditorTitleDetail = detail(), url = '/credor/aurora/titulos/t1'):
+    Promise<{ harness: RouterTestingHarness; root: HTMLElement }> {
+    const harness = await RouterTestingHarness.create(url);
     http.expectOne('/api/creditor/v1/titles/t1').flush(value);
     await harness.fixture.whenStable();
     harness.detectChanges();
@@ -196,5 +197,39 @@ describe('ficha do título no portal do credor', () => {
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect(harness.routeNativeElement!.textContent).toContain('Título não encontrado.');
+  });
+
+  it('"Ver tudo deste devedor" só com a permissão da ficha do devedor e com o titular não eliminado; âncoras das seções', async () => {
+    login(['CREDITOR_PORTAL_OVERVIEW', 'CREDITOR_DEBTOR_ANALYSIS_VIEW']);
+    const { root } = await open();
+    expect(root.querySelector('a[href="/credor/aurora/titulos/t1/devedor"]')?.textContent).toContain('Ver tudo deste devedor');
+    expect(root.querySelector('#acordos')).not.toBeNull();
+    expect(root.querySelector('#pagamentos')).not.toBeNull();
+  });
+
+  it('com "#acordos" no endereço, a seção recebe o foco depois que a ficha carrega', async () => {
+    login();
+    const { harness, root } = await open(detail(), '/credor/aurora/titulos/t1#acordos');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const heading = root.querySelector<HTMLElement>('#acordos h2');
+    expect(heading?.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(heading);
+
+    // recarregar a ficha (mesmo título e seção) não puxa o foco de volta
+    const other = root.querySelector<HTMLElement>('a[href]')!;
+    other.focus();
+    (harness.routeDebugElement!.componentInstance as { detail: { reload(): void } }).detail.reload();
+    harness.detectChanges();
+    http.expectOne('/api/creditor/v1/titles/t1').flush(detail());
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(document.activeElement).toBe(other);
+  });
+
+  it('sem a permissão da ficha do devedor o atalho não aparece', async () => {
+    login();
+    const { root } = await open();
+    expect(root.querySelector('a[href="/credor/aurora/titulos/t1/devedor"]')).toBeNull();
   });
 });
