@@ -304,7 +304,11 @@ final class ReportTable {
         var a = r.attempts();
         t.value("tentativas_pj", "ALL", "Total", "tentativas", a.attempts())
                 .value("tentativas_pj", "ALL", "Total", "com_alerta_aberto", a.withOpenAlert())
-                .ratio("tentativas_pj", "ALL", "Total", "participacao_com_alerta_aberto", a.share());
+                .ratio("tentativas_pj", "ALL", "Total", "participacao_com_alerta_aberto", a.share())
+                .value("tentativas_pj", "ALL", "Total", "contatos_efetivos_com_alerta", a.effectiveWithAlert())
+                .ratio("tentativas_pj", "ALL", "Total", "taxa_contato_efetivo_com_alerta", a.effectiveRateWithAlert())
+                .value("tentativas_pj", "ALL", "Total", "contatos_efetivos_sem_alerta", a.effectiveWithoutAlert())
+                .ratio("tentativas_pj", "ALL", "Total", "taxa_contato_efetivo_sem_alerta", a.effectiveRateWithoutAlert());
         var e = r.exit();
         t.value("saida_da_cobranca", "ALL", "Total", "empresas_baixadas_ou_inaptas", e.companies())
                 .value("saida_da_cobranca", "ALL", "Total", "media_dias_ate_saida", e.averageDays())

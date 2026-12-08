@@ -130,14 +130,14 @@ revele a situação de cada uma.
 Construídos na F2.3b-1 (08/12/2026; [indicadores.md](indicadores.md) §11): painel "Alertas da Receita" (em aberto,
 abertos, tratados, dispensa, tempo até tratar) e tentativas de contato com alerta aberto. Os demais seguem a ordem da
 decisão 1983: corte PF/PJ e dias até a saída da cobrança (F2.3b-2; "devolução" exige a data da devolução do título,
-ainda não registrada); cumprimento por resumo depois do estado guardado; ações judiciais sem patrimônio dependem de um
+ainda não registrada); contato efetivo com e sem alerta (F2.3b-3, decisão 1996); cumprimento por resumo depois do estado guardado; ações judiciais sem patrimônio dependem de um
 campo que não existe.
 
 | Indicador | Para quem |
 | --- | --- |
 | Dias até a devolução de título de empresa baixada ou inapta | Credor e assessoria |
 | Tentativas de contato gastas em empresa com alerta | Assessoria |
-| Contato com a pessoa certa (CPC) em PJ, antes e depois da verificação | Assessoria |
+| Contato com a pessoa certa (CPC) em PJ, com e sem alerta da Receita aberto (decisão 1996; antes e depois da verificação por empresa não será feito) | Assessoria |
 | **Taxa de cumprimento de acordos com PJ** por resumo de situação (não só o fechamento) | Assessoria |
 | Ações judiciais sem patrimônio localizado, por situação cadastral | Jurídico |
 

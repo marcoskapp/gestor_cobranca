@@ -269,13 +269,15 @@ left join lateral (
 
 -- Tentativas de contato (interações de saída, de qualquer ator) com devedor pessoa jurídica; alert_open = havia, no
 -- momento da tentativa, alerta da Receita do devedor que não é só conferência de filial (mês descartado não conta).
--- Escopo pelo credor da própria interação.
+-- Escopo pelo credor da própria interação. effective_contact = a tentativa achou a pessoa certa (tabulação de contato
+-- efetivo), para o contato efetivo com e sem alerta (decisão 1996).
 create view analytics.src_company_attempt with (security_invoker = true) as
 select i.tenant_id, i.id as interaction_id, i.creditor_id, i.portfolio_id, i.started_at,
        exists (select 1 from debt.company_registry_alert a
                 where a.debtor_id = i.debtor_id and not a.branch_only
                   and a.closed_reason is distinct from 'MONTH_DISCARDED'
-                  and a.created_at <= i.started_at and (a.closed_at is null or a.closed_at > i.started_at)) as alert_open
+                  and a.created_at <= i.started_at and (a.closed_at is null or a.closed_at > i.started_at)) as alert_open,
+       i.effective_contact
 from collection.interaction i
 join debt.debtor d on d.id = i.debtor_id
 where i.direction = 'OUTBOUND' and d.person_type = 'COMPANY';

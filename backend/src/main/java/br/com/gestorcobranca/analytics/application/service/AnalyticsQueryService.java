@@ -644,8 +644,11 @@ class AnalyticsQueryService implements AnalyticsQueries {
             CompanyAlertTotals totals = new CompanyAlertTotals(openNow, openBranch, flow.opened(),
                     flow.openedBranchOnly(), flow.treated(), flow.dismissed(), ratio(flow.dismissed(), flow.treated()),
                     flow.averageDays(), flow.medianDays(), flow.p90Days(), flow.closedOtherwise());
+            long withoutAlert = attempts.attempts() - attempts.withOpenAlert();
             CompanyAttempts companyAttempts = new CompanyAttempts(attempts.attempts(), attempts.withOpenAlert(),
-                    ratio(attempts.withOpenAlert(), attempts.attempts()));
+                    ratio(attempts.withOpenAlert(), attempts.attempts()), attempts.effectiveWithAlert(),
+                    ratio(attempts.effectiveWithAlert(), attempts.withOpenAlert()), attempts.effectiveWithoutAlert(),
+                    ratio(attempts.effectiveWithoutAlert(), withoutAlert));
             CompanyCollectionExit exit = new CompanyCollectionExit(flow.exited(), flow.exitAverageDays(),
                     flow.exitMedianDays());
             access.sensitiveViewed("analytics_company_qualification", Map.of("report", "company_alerts",

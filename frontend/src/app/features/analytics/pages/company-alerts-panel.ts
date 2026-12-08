@@ -13,8 +13,8 @@ import { KpiCard } from '../../../shared/components/kpi-card/kpi-card';
 import { AnalyticsFilters } from '../components/analytics-filters';
 import { PanelFrame } from '../components/panel-frame';
 import { AnalyticsApi } from '../data/analytics.api';
-import { count, days, num, percent, ratioDetail } from '../data/analytics.format';
-import { CompanyAlertReport, CompanyAlertSituationRow, CountRow } from '../data/analytics.models';
+import { count, days, num, percent, ratioDetail, unavailable } from '../data/analytics.format';
+import { CompanyAlertReport, CompanyAlertSituationRow, CompanyAttempts, CountRow, Ratio } from '../data/analytics.models';
 import { registryAlertsAccess, registryAlertsTarget, todayIso } from '../data/drill-down';
 import { urlFilter } from '../data/url-filter';
 
@@ -74,7 +74,8 @@ export const ALERT_REASON_LABELS: Readonly<Record<string, string>> = {
           <app-kpi-card label="Tratados no período" info="analytics.company-alerts.treated" [detail]="count(t.closedOtherwise) + ' fechados sem tratamento'">{{ count(t.treated) }}</app-kpi-card>
           <app-kpi-card label="Dispensa" info="analytics.company-alerts.dismiss-rate" data-tour="kpi-company-alerts-dismiss" [detail]="ratioDetail(t.dismissRate) + ' tratados'">{{ percent(t.dismissRate) }}</app-kpi-card>
           <app-kpi-card label="Tempo médio até tratar" info="analytics.company-alerts.time-to-treat" data-tour="kpi-company-alerts-time" [detail]="t.treated ? 'sobre ' + count(t.treated) + ' tratados · mediana ' + days(t.medianDaysToTreat) + ' · 90% até ' + days(t.p90DaysToTreat) : 'nenhum alerta tratado no período'">{{ days(t.averageDaysToTreat) }}</app-kpi-card>
-          <app-kpi-card label="Tentativas com alerta aberto" info="analytics.company-alerts.attempts" data-tour="kpi-company-alerts-attempts" [detail]="ratioDetail(r.attempts.share) + ' tentativas com empresas'">{{ percent(r.attempts.share) }}</app-kpi-card>
+          <app-kpi-card label="Tentativas com alerta aberto" info="analytics.company-alerts.attempts" data-tour="kpi-company-alerts-attempts" [detail]="attemptsDetail(r.attempts)">{{ percent(r.attempts.share) }}</app-kpi-card>
+          <app-kpi-card label="Contato efetivo com alerta" info="analytics.company-alerts.effective-contact" data-tour="kpi-company-alerts-effective" [detail]="effectiveDetail(r.attempts)">{{ percent(r.attempts.effectiveRateWithAlert) }}</app-kpi-card>
           <app-kpi-card label="Tempo médio até sair da cobrança" info="analytics.company-alerts.collection-exit" [detail]="r.exit.companies ? 'sobre ' + count(r.exit.companies) + (r.exit.companies === 1 ? ' empresa baixada ou inapta' : ' empresas baixadas ou inaptas') + ' · mediana ' + days(r.exit.medianDays) : 'nenhuma empresa baixada ou inapta saiu da cobrança no período'">{{ days(r.exit.averageDays) }}</app-kpi-card>
         </section>
         <div class="pn__grid app-columns">
@@ -144,6 +145,23 @@ export class CompanyAlertsPanel {
   protected readonly openNowLink = computed(() =>
     this.access(registryAlertsTarget(this.state.filter(), todayIso(), 'ver a lista de alertas em aberto, com as filiais só para conferência')),
   );
+
+  /** Base das tentativas com alerta; sem tentativas com empresa no período, só o motivo. */
+  protected attemptsDetail(a: CompanyAttempts): string {
+    return unavailable(a.share) ?? `${ratioDetail(a.share)} tentativas com empresas`;
+  }
+
+  /** Os dois grupos rotulados; grupo sem tentativas mostra o motivo no lugar da base. */
+  protected effectiveDetail(a: CompanyAttempts): string {
+    const side = (label: string, r: Ratio, withPercent: boolean): string => {
+      const reason = unavailable(r);
+      if (reason) {
+        return `${label}: ${reason}`;
+      }
+      return withPercent ? `${label} ${percent(r)} (${ratioDetail(r)})` : `${label} ${ratioDetail(r)}`;
+    };
+    return `${side('com alerta', a.effectiveRateWithAlert, false)} · ${side('sem alerta', a.effectiveRateWithoutAlert, true)}`;
+  }
 
   /** Filiais só para conferência, fora do número principal (a lista de alertas mostra as duas). */
   protected branchDetail(n: number, inList: boolean): string {

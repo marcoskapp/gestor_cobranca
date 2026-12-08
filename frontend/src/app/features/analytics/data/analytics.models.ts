@@ -326,6 +326,11 @@ export interface CompanyAttempts {
   attempts: number;
   withOpenAlert: number;
   share: Ratio;
+  /** Contato efetivo (pessoa certa) nas tentativas com e sem alerta aberto (decisão 1996). */
+  effectiveWithAlert: number;
+  effectiveRateWithAlert: Ratio;
+  effectiveWithoutAlert: number;
+  effectiveRateWithoutAlert: Ratio;
 }
 
 /** Alertas da Receita (qualificação do devedor PJ; indicadores.md §11). */

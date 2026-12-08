@@ -284,7 +284,15 @@ describe('painéis de analytics', () => {
       { key: 'OVER_30', label: 'OVER_30', count: 1 },
     ],
     closedByReason: [{ key: 'NO_ACTIVE_TITLES', label: 'NO_ACTIVE_TITLES', count: 3 }],
-    attempts: { attempts: 10, withOpenAlert: 4, share: ratio(0.4, 4, 10) },
+    attempts: {
+      attempts: 10,
+      withOpenAlert: 4,
+      share: ratio(0.4, 4, 10),
+      effectiveWithAlert: 1,
+      effectiveRateWithAlert: ratio(0.25, 1, 4),
+      effectiveWithoutAlert: 3,
+      effectiveRateWithoutAlert: ratio(0.5, 3, 6),
+    },
     exit: { companies: 2, averageDays: 18, medianDays: 15 },
   });
 
@@ -298,12 +306,27 @@ describe('painéis de analytics', () => {
     expect(kpis).toContain('mais 1 de filial, só conferência (também na lista)');
     expect(kpis).toContain('sobre 4 tratados');
     expect(kpis).toContain('sobre 2 empresas baixadas ou inaptas');
+    expect(kpis).toContain('com alerta 1 de 4 · sem alerta 50,0% (3 de 6)');
     const all = text(el(fixture));
     expect(all).toContain('CNPJ inapto');
     expect(all).toContain('Recuperação judicial');
     expect(all).not.toMatch(/UNFIT|JUDICIAL_RECOVERY|NO_ACTIVE_TITLES|OVER_30/);
     // período que não chega a hoje: sem link para a lista (ela é a situação atual)
     expect(el(fixture).querySelectorAll('a.app-drill-link')).toHaveLength(0);
+  });
+
+  it('alertas da Receita: grupo sem tentativas mostra o motivo, sem colar a base', async () => {
+    permissions.set(['DASHBOARD_VIEW', 'DEBTOR_QUALIFY_VIEW']);
+    const report = alerts();
+    report.attempts = {
+      ...report.attempts,
+      effectiveWithAlert: 0,
+      effectiveRateWithAlert: ratio(null, 0, 0, 'no_denominator'),
+    };
+    const fixture = await render(CompanyAlertsPanel, { '/api/v1/analytics/company-alerts': report });
+    const kpis = text(el(fixture).querySelector('[data-tour="analytics-kpis"]'));
+    expect(kpis).toMatch(/com alerta: [^·]+ · sem alerta 50,0% \(3 de 6\)/);
+    expect(kpis).not.toMatch(/período tentativas/);
   });
 
   it('alertas da Receita: até hoje e sem credor leva à lista; sem a ficha do devedor, não', async () => {

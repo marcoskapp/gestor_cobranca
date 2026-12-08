@@ -171,6 +171,6 @@ public interface AnalyticsReader {
     record CompanyAlertOpenRaw(String kind, String situation, boolean branchOnly, String ageBand, long alerts) {
     }
 
-    record CompanyAttemptsRaw(long attempts, long withOpenAlert) {
+    record CompanyAttemptsRaw(long attempts, long withOpenAlert, long effectiveWithAlert, long effectiveWithoutAlert) {
     }
 }

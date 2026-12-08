@@ -97,6 +97,8 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
             f.interaction(c1, d1, creditorA, pa, "PHONE", false, operatorX, "USER", days(40));  // antes dos alertas
             f.interaction(c2, d2, creditorA, pa, "WHATSAPP", true, operatorX, "USER", days(1)); // com alerta
             f.interaction(cp, person, creditorA, pa, "PHONE", false, operatorX, "USER", days(1)); // pessoa natural
+            f.interaction(cp, person, creditorA, pa, "PHONE", true, operatorX, "USER", days(2));  // PF efetivo: fora
+            f.interaction(c2, d2, creditorA, pa, "WHATSAPP", true, operatorX, "USER", days(1), "INBOUND"); // recebido: fora
         });
     }
 
@@ -126,6 +128,12 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
         // tentativas: só PJ no denominador; com alerta aberto no momento da tentativa
         assertThat(all.attempts().attempts()).isEqualTo(3);
         assertThat(all.attempts().withOpenAlert()).isEqualTo(2);
+        // contato efetivo com e sem alerta: 1 de 2 com alerta (D2), 0 de 1 sem alerta (D1 antes dos alertas)
+        assertThat(all.attempts().effectiveWithAlert()).isEqualTo(1);
+        assertThat(all.attempts().effectiveRateWithAlert().value()).isEqualByComparingTo("0.5000");
+        assertThat(all.attempts().effectiveWithoutAlert()).isZero();
+        assertThat(all.attempts().effectiveRateWithoutAlert().value()).isEqualByComparingTo("0.0000");
+        assertThat(all.attempts().effectiveRateWithoutAlert().denominator()).isEqualByComparingTo("1");
         assertThat(all.meta().peopleRestricted()).isFalse();
         // saída da cobrança: só o alerta de inapta de D1, fechado por falta de título 20 dias depois de aberto
         assertThat(all.exit().companies()).isEqualTo(1);
@@ -150,6 +158,8 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
         assertThat(onlyB.totals().treated()).isEqualTo(1);
         assertThat(onlyB.totals().openNow()).isEqualTo(1);
         assertThat(onlyB.attempts().attempts()).isZero();
+        assertThat(onlyB.attempts().effectiveWithAlert() + onlyB.attempts().effectiveWithoutAlert()).isZero();
+        assertThat(onlyB.attempts().effectiveRateWithAlert().unavailableReason()).isEqualTo("no_denominator");
         assertThat(onlyB.exit().companies()).isZero();
         // pedido fora do escopo: nada
         var outside = asScoped(manager, DefaultRoles.GESTOR, Set.of(creditorB),
@@ -183,6 +193,10 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
                 "CSV"));
         String csv = new String(file.content().readAllBytes(), StandardCharsets.UTF_8);
         assertThat(csv).contains("tratados_no_periodo").contains("com_alerta_aberto").doesNotContain("Empresa teste");
+        assertThat(csv).contains("tentativas_pj;ALL;Total;contatos_efetivos_com_alerta;1;")
+                .contains("tentativas_pj;ALL;Total;taxa_contato_efetivo_com_alerta;0.5000;")
+                .contains("tentativas_pj;ALL;Total;contatos_efetivos_sem_alerta;0;")
+                .contains("tentativas_pj;ALL;Total;taxa_contato_efetivo_sem_alerta;0.0000;");
         assertThat(count("""
                 select count(*) from shared.access_log
                  where event_type = 'SENSITIVE_DATA_VIEWED' and details ->> 'resource' = 'analytics_company_qualification'
@@ -200,7 +214,7 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
                 select column_name from information_schema.columns
                  where table_schema = 'analytics' and table_name = 'src_company_attempt' order by ordinal_position""",
                 String.class)).containsExactly("tenant_id", "interaction_id", "creditor_id", "portfolio_id", "started_at",
-                "alert_open");
+                "alert_open", "effective_contact");
         // nenhuma view do analytics depende da base do CNPJ nem das verificações (SEG-20261207-26; ADR 0014 §3)
         List<String> forbidden = jdbc.queryForList("""
                 select distinct v.relname || ' -> ' || sn.nspname || '.' || s.relname

@@ -59,7 +59,7 @@ Escopo: M08, F11 (painel operacional básico) e F18 (relatórios de recuperaçã
 | `src_logged_time` | `incentive.logged_time_daily` | `fact_date`, `user_id`, `seconds` |
 | `src_case_snapshot` | `incentive.case_snapshot` | `case_id`, `effective_at`, `creditor_id`, `portfolio_id`, `assignee_id`, `team_id`, `eligible_balance` |
 | `src_company_registry_alert` | `debt.company_registry_alert` (+ `debtor`, títulos e coobrigações para o credor; insolvência para `reviewable`) | `alert_id`, `creditor_id`, `portfolio_id`, `kind`, `situation`, `branch_only`, `status`, `closed_reason`, `created_at`, `closed_at`, `reviewable` — uma linha por alerta e credor/carteira; nunca devedor, motivo da dispensa nem quem dispensou (painel "Alertas da Receita", §12) |
-| `src_company_attempt` | `collection.interaction` (saída) + `debt.debtor` (PJ) + alertas | `interaction_id`, `creditor_id`, `portfolio_id`, `started_at`, `alert_open` |
+| `src_company_attempt` | `collection.interaction` (saída) + `debt.debtor` (PJ) + alertas | `interaction_id`, `creditor_id`, `portfolio_id`, `started_at`, `alert_open`, `effective_contact` |
 | `src_commission_statement` | `incentive.commission_statement` | `period_start`, `beneficiary_id`, `status`, `payable_amount` |
 
 Nenhuma view expõe nome, documento ou contato do devedor (conferido em teste). O tipo de pessoa (`debtor_person_type`:
@@ -199,8 +199,9 @@ Sem eventos de negócio novos (o módulo só lê). Log técnico: ciclo de atuali
 - Origens `portal` e `assistant` dependem dos módulos em desenvolvimento paralelo: entram automaticamente pela origem do acordo; se criarem novas origens, o teste de domínios aponta.
 - Reconstrução incremental quando o volume exigir (§4).
 - Alertas da Receita (§12): distribuição e cumprimento por resumo da situação ficam para depois do estado guardado da
-  qualificação (decisão 1983); CPC antes e depois da verificação e a devolução ao credor sozinha (sem data no título),
-  depois.
+  qualificação (decisão 1983); a devolução ao credor sozinha (sem data no título), depois. O CPC antes e depois da
+  primeira verificação de cada empresa não será feito nessa forma (decisão 1996): exige ler `debt.company_verification`
+  (SEG-20261207-26) e quase não há "antes", porque a empresa é verificada ao entrar na carga.
 - Corte PF/PJ (§13): a taxa de recuperação e a produtividade não se dividem por tipo de pessoa enquanto os retratos e
   fatos do incentive não guardarem o tipo.
 - Indicadores do credor (§11): a configuração do prazo e dos limites por assessoria e o recorte por carteira no portal
@@ -249,7 +250,7 @@ negócio novo; métricas e logs no `creditorportal` ([logs-e-metricas.md](../log
 ## 12. Alertas da Receita (qualificação do devedor PJ, F2.3b-1)
 
 Painel `/paineis/alertas-receita` (`AnalyticsQueryService#companyAlerts`; definições em
-[indicadores.md](../../negocio/indicadores.md) §11; decisões 1983–1990; SEG-20261207-17 e -26).
+[indicadores.md](../../negocio/indicadores.md) §11; decisões 1983–1990 e 1996; SEG-20261207-17, -26 e -28).
 
 - **Leitura ao vivo**, sem snapshot nem cache, sobre `src_company_registry_alert` e `src_company_attempt`. Cada consulta
   aplica o escopo de credores e a carteira na view e só depois faz o `distinct` por alerta: o alerta de um devedor com
@@ -263,6 +264,11 @@ Painel `/paineis/alertas-receita` (`AnalyticsQueryService#companyAlerts`; defini
 - **Tentativas com alerta aberto**: interações de saída com devedor PJ (`person_type = COMPANY`, inclui MEI) no período e,
   entre elas, as feitas com alerta que não é só de filial nem de mês descartado aberto no instante; escopo pelo credor da
   interação.
+- **Contato efetivo com e sem alerta** (decisão 1996): nas mesmas tentativas, as com `effective_contact` divididas pelas
+  tentativas com alerta aberto e, à parte, pelas sem alerta (`CompanyAttempts.effectiveRate*`). Só saída no numerador e
+  no denominador; qualquer ator, como a linha anterior. A view só ganhou o booleano da interação (sem marco de
+  verificação, sem dado do devedor); a regra de texto do `scoring` passou a proibir o prefixo `src_company_`
+  (SEG-20261207-28).
 - **Isolamento da base do CNPJ**: nenhuma view do analytics depende do `companyregistry` nem de
   `debt.company_verification` (teste de catálogo com `pg_depend`); o `scoring` não usa a qualificação (regras de
   arquitetura e de texto em `ArchitectureTest`).

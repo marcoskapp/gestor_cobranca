@@ -275,9 +275,14 @@ public interface AnalyticsQueries {
 
     /**
      * Tentativas de contato (interações de saída) com devedor pessoa jurídica no período e, entre elas, as feitas com
-     * alerta da Receita aberto (fora a conferência de filial).
+     * alerta da Receita aberto (fora a conferência de filial). O contato efetivo (pessoa certa) é comparado nas
+     * tentativas com e sem alerta aberto (decisão 1996): mostra onde o esforço cai, não o efeito da verificação.
+     *
+     * @param effectiveWithAlert    tentativas com alerta aberto que acharam a pessoa certa
+     * @param effectiveWithoutAlert tentativas sem alerta aberto que acharam a pessoa certa
      */
-    record CompanyAttempts(long attempts, long withOpenAlert, Ratio share) {
+    record CompanyAttempts(long attempts, long withOpenAlert, Ratio share, long effectiveWithAlert,
+                           Ratio effectiveRateWithAlert, long effectiveWithoutAlert, Ratio effectiveRateWithoutAlert) {
     }
 
     /**

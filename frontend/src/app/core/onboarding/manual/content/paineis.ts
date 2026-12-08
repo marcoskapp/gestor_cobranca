@@ -104,7 +104,7 @@ export const MANUAL: ModuleManual = {
       purpose: [
         'Mostra só números da assessoria, por credor e carteira: nunca por pessoa nem por devedor. Para revisar cada empresa, use a lista de alertas (o número "Em aberto agora" leva a ela quando o painel não tem filtro de credor nem de carteira e o período chega a hoje; a lista mostra também as filiais só para conferência).',
         'Tratado é o alerta dispensado com motivo, encerrado pelo registro da recuperação judicial ou da falência, ou porque o devedor ficou sem título em cobrança. Situação que mudou na Receita e mês da base descartado aparecem à parte.',
-        'Filial com a matriz ativa é só conferência: aparece separada e fica fora dos demais números. Precisa da permissão de consultar a verificação de empresas, além dos painéis. "Tempo médio até sair da cobrança" mede, para CNPJ baixado ou inapto, os dias entre o alerta e o momento em que o devedor ficou sem título em cobrança (pago, devolvido ou baixado).',
+        'Filial com a matriz ativa é só conferência: aparece separada e fica fora dos demais números. Precisa da permissão de consultar a verificação de empresas, além dos painéis. "Tempo médio até sair da cobrança" mede, para CNPJ baixado ou inapto, os dias entre o alerta e o momento em que o devedor ficou sem título em cobrança (pago, devolvido ou baixado). "Contato efetivo com alerta" compara as tentativas que acharam a pessoa certa com e sem alerta aberto: mostra onde o esforço cai, não o efeito da verificação.',
       ],
       profiles: ['GESTOR', 'SUPERVISOR', 'JURIDICO', 'COMPLIANCE', 'QUALIDADE', 'ANALISTA_CARTEIRA', 'FINANCEIRO', 'AUDITOR'],
       inputs: ['Alertas da Receita abertos pela verificação automática e tentativas de contato com empresas devedoras.'],

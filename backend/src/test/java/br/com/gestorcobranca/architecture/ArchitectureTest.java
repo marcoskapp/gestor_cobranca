@@ -727,6 +727,8 @@ class ArchitectureTest {
                 .should().dependOnClassesThat().resideInAPackage(ROOT + ".companyregistry..")
                 .orShould().dependOnClassesThat().haveSimpleNameContaining("CompanyQualification")
                 .orShould().dependOnClassesThat().haveSimpleNameContaining("CompanyRegistry")
+                .orShould().dependOnClassesThat().haveSimpleNameStartingWith("CompanyAlert")
+                .orShould().dependOnClassesThat().haveSimpleNameContaining("CompanyAttempts")
                 .because("situação da empresa não entra no score (decisão 1761)")
                 .check(classes);
     }
@@ -734,7 +736,7 @@ class ArchitectureTest {
     @Test
     void scoringSourcesNeverCiteTheCompanyQualification() throws IOException {
         List<String> forbidden = List.of("company_registry_alert", "company_verification", "companyregistry.",
-                "src_company_registry_alert", "src_company_attempt");
+                "src_company_");
         List<Path> roots = List.of(Path.of("src/main/java/br/com/gestorcobranca/scoring"),
                 Path.of("src/main/resources/db/migration/scoring"));
         List<String> hits = new ArrayList<>();

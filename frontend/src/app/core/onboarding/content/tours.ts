@@ -64,14 +64,14 @@ export const TOURS: readonly TourDefinition[] = [
   },
   {
     id: 'analytics.company-alerts',
-    version: 1,
+    version: 2,
     title: 'Alertas da Receita',
     summary: 'Empresas devedoras com situação irregular: o que está em aberto, como foi tratado e o esforço de contato.',
     steps: [
       { anchor: 'kpi-company-alerts-open', title: 'Em aberto agora', body: 'Os alertas da lista de revisão, sem as filiais (à parte). Sem credor nem carteira e com período até hoje, o número abre a lista.' },
       { anchor: 'kpi-company-alerts-time', title: 'Tempo médio até tratar', body: 'Da abertura à dispensa, ao registro do processo ou à saída da cobrança. Subindo, a revisão está acumulando.' },
       { anchor: 'kpi-company-alerts-dismiss', title: 'Dispensa', body: 'Dispensas sobre os alertas tratados. Alta pode indicar alerta sem utilidade ou revisão apressada: confira os motivos.' },
-      { anchor: 'kpi-company-alerts-attempts', title: 'Tentativas com alerta aberto', body: 'Esforço de contato com empresa que a Receita indica irregular. Tratar o alerta antes poupa tentativas.' },
+      { anchor: 'kpi-company-alerts-attempts', title: 'Tentativas com alerta aberto', body: 'Esforço com empresa que a Receita indica irregular. O cartão "Contato efetivo com alerta" compara a pessoa certa encontrada com e sem alerta.' },
       { anchor: 'analytics-company-alerts-age', title: 'Tempo em aberto', body: 'Faixas informativas, sem meta. Muitos alertas antigos pedem uma rodada de revisão.' },
       { anchor: 'info-hint', title: 'O "i" de cada número', body: 'Passe o mouse, toque ou use Tab no ícone: o que é o valor, como é calculado e como usar na decisão.' },
     ],

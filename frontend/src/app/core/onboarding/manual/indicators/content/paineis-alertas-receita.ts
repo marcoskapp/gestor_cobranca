@@ -56,6 +56,14 @@ export const INDICATORS: readonly IndicatorHelp[] = [
     screens: ['analytics.company-alerts'],
   },
   {
+    id: 'analytics.company-alerts.effective-contact',
+    title: 'Contato efetivo com alerta',
+    what: 'Em quantas tentativas com empresa devedora a assessoria achou a pessoa certa, comparando as feitas com alerta da Receita aberto e as feitas sem alerta.',
+    how: 'Tentativas de saída com devedor pessoa jurídica no período (inclui MEI; de qualquer pessoa, do assistente ou de campanha) com contato efetivo registrado, divididas pelas tentativas do mesmo grupo: com alerta aberto no momento da tentativa (o número grande) e sem alerta (no detalhe). Filial só para conferência não conta como alerta. Contato recebido do devedor não entra.',
+    use: 'Mostra onde o esforço cai, não o efeito da verificação: empresa baixada ou inapta naturalmente atende menos. Taxa bem menor com alerta reforça tratar o alerta antes de insistir no contato.',
+    screens: ['analytics.company-alerts'],
+  },
+  {
     id: 'analytics.company-alerts.collection-exit',
     title: 'Tempo médio até sair da cobrança',
     what: 'Quantos dias, em média, uma empresa com CNPJ baixado ou inapto levou para sair da cobrança depois do alerta.',

@@ -186,10 +186,11 @@ ativa** (só conferência, decisão 1838) aparece à parte e fica fora dos demai
 | Fechados sem tratamento | fechados no período porque a situação mudou na Receita ou o mês da base foi descartado | — |
 | Fechados por motivo | fechados no período por motivo (os cinco) | — |
 | Tentativas com alerta aberto | interações de saída (de qualquer ator) com devedor pessoa jurídica (CNPJ, inclui MEI; decisão 1987) no período feitas enquanto havia alerta aberto que não é só de filial nem de mês descartado | interações de saída com devedor pessoa jurídica no período |
+| Contato efetivo com alerta | tentativas de saída (de qualquer ator) com devedor pessoa jurídica no período, **com alerta aberto** (mesmo critério da linha anterior), que registraram contato efetivo (pessoa certa); no detalhe, a mesma taxa nas tentativas **sem alerta aberto**. Contato recebido não entra. Mostra onde o esforço cai, não o efeito da verificação (decisão 1996) | tentativas de saída com PJ do mesmo grupo (com ou sem alerta) |
 | Tempo médio até sair da cobrança | média e mediana dos dias corridos da abertura ao fechamento dos alertas de **CNPJ baixado ou inapto** (fora a filial) fechados no período porque o devedor ficou sem título em cobrança (pago, devolvido ou baixado; decisão 1992) | empresas baixadas ou inaptas que saíram no período |
 
 "Em aberto agora" leva à lista de alertas quando o painel não tem credor nem carteira e o período chega a hoje.
-Exportação: relatório `company-alerts`. Ainda fora (depois do estado guardado da qualificação, decisão 1983): CPC antes
-e depois da verificação; cumprimento de acordos e distribuição por resumo da situação; a devolução ao credor sozinha
+Exportação: relatório `company-alerts`. Ainda fora (depois do estado guardado da qualificação, decisão 1983): cumprimento
+de acordos e distribuição por resumo da situação; a devolução ao credor sozinha
 (o título não guarda a data da devolução).
 

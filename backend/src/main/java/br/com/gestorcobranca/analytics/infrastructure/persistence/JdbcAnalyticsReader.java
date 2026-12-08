@@ -556,9 +556,12 @@ class JdbcAnalyticsReader implements AnalyticsReader {
         String where = new SqlWhere(p).instantIn("i.started_at").creditors("i.creditor_id", slice)
                 .in("i.portfolio_id", slice.portfolios()).toString();
         return jdbc.queryForObject("""
-                select count(*), count(*) filter (where i.alert_open)
+                select count(*), count(*) filter (where i.alert_open),
+                       count(*) filter (where i.alert_open and i.effective_contact),
+                       count(*) filter (where not i.alert_open and i.effective_contact)
                   from analytics.src_company_attempt i where %s
-                """.formatted(where), p, (rs, i) -> new CompanyAttemptsRaw(rs.getLong(1), rs.getLong(2)));
+                """.formatted(where), p, (rs, i) -> new CompanyAttemptsRaw(rs.getLong(1), rs.getLong(2), rs.getLong(3),
+                rs.getLong(4)));
     }
 
     @Override

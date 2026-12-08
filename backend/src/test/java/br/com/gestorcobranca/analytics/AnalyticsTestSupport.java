@@ -248,13 +248,19 @@ abstract class AnalyticsTestSupport extends IntegrationTest {
 
         void interaction(UUID caseId, UUID debtorId, UUID creditorId, UUID portfolioId, String channel, boolean effective,
                          UUID operatorId, String actorType, Instant at) {
+            interaction(caseId, debtorId, creditorId, portfolioId, channel, effective, operatorId, actorType, at,
+                    "OUTBOUND");
+        }
+
+        void interaction(UUID caseId, UUID debtorId, UUID creditorId, UUID portfolioId, String channel, boolean effective,
+                         UUID operatorId, String actorType, Instant at, String direction) {
             Instant now = Instant.now();
             jdbc.update("""
                     insert into collection.interaction (id, tenant_id, version, created_at, updated_at, case_id, debtor_id,
                         creditor_id, portfolio_id, channel, direction, tabulation_id, outcome_code, effective_contact,
                         started_at, operator_id, actor_type, source, follow_up)
-                    values (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 'OUTBOUND', ?, ?, ?, ?, ?, ?, 'MANUAL', 'NONE')""",
-                    Ids.newId(), tenant, ts(now), ts(now), caseId, debtorId, creditorId, portfolioId, channel,
+                    values (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'MANUAL', 'NONE')""",
+                    Ids.newId(), tenant, ts(now), ts(now), caseId, debtorId, creditorId, portfolioId, channel, direction,
                     effective ? tabulationCpc : tabulationNoAnswer, effective ? "CPC_TESTE" : "NA_TESTE", effective,
                     ts(at), operatorId, actorType);
         }

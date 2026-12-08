@@ -1,6 +1,6 @@
 {
  "generatedBy": "frontend/scripts/export-knowledge-base.mjs",
- "contentVersion": "ba6f98d36c676aa0",
+ "contentVersion": "6692f17bc3794d4b",
  "schemaVersion": 2,
  "profiles": {
   "TODOS": "Todos os usuários",
@@ -6869,7 +6869,7 @@
    "purpose": [
     "Mostra só números da assessoria, por credor e carteira: nunca por pessoa nem por devedor. Para revisar cada empresa, use a lista de alertas (o número \"Em aberto agora\" leva a ela quando o painel não tem filtro de credor nem de carteira e o período chega a hoje; a lista mostra também as filiais só para conferência).",
     "Tratado é o alerta dispensado com motivo, encerrado pelo registro da recuperação judicial ou da falência, ou porque o devedor ficou sem título em cobrança. Situação que mudou na Receita e mês da base descartado aparecem à parte.",
-    "Filial com a matriz ativa é só conferência: aparece separada e fica fora dos demais números. Precisa da permissão de consultar a verificação de empresas, além dos painéis. \"Tempo médio até sair da cobrança\" mede, para CNPJ baixado ou inapto, os dias entre o alerta e o momento em que o devedor ficou sem título em cobrança (pago, devolvido ou baixado)."
+    "Filial com a matriz ativa é só conferência: aparece separada e fica fora dos demais números. Precisa da permissão de consultar a verificação de empresas, além dos painéis. \"Tempo médio até sair da cobrança\" mede, para CNPJ baixado ou inapto, os dias entre o alerta e o momento em que o devedor ficou sem título em cobrança (pago, devolvido ou baixado). \"Contato efetivo com alerta\" compara as tentativas que acharam a pessoa certa com e sem alerta aberto: mostra onde o esforço cai, não o efeito da verificação."
    ],
    "profiles": [
     "GESTOR",
@@ -10008,6 +10008,17 @@
    "what": "Parte das tentativas de contato com empresas devedoras feitas enquanto a empresa tinha alerta da Receita aberto.",
    "how": "Interações de saída com devedor pessoa jurídica no período (inclui MEI) com alerta aberto no momento da tentativa, divididas por todas as interações de saída com pessoa jurídica no período. Filial só para conferência não conta.",
    "use": "Percentual alto mostra esforço gasto em empresa que talvez nem exista mais: tratar o alerta antes poupa tentativas.",
+   "screens": [
+    "analytics.company-alerts"
+   ]
+  },
+  {
+   "id": "analytics.company-alerts.effective-contact",
+   "module": "paineis",
+   "title": "Contato efetivo com alerta",
+   "what": "Em quantas tentativas com empresa devedora a assessoria achou a pessoa certa, comparando as feitas com alerta da Receita aberto e as feitas sem alerta.",
+   "how": "Tentativas de saída com devedor pessoa jurídica no período (inclui MEI; de qualquer pessoa, do assistente ou de campanha) com contato efetivo registrado, divididas pelas tentativas do mesmo grupo: com alerta aberto no momento da tentativa (o número grande) e sem alerta (no detalhe). Filial só para conferência não conta como alerta. Contato recebido do devedor não entra.",
+   "use": "Mostra onde o esforço cai, não o efeito da verificação: empresa baixada ou inapta naturalmente atende menos. Taxa bem menor com alerta reforça tratar o alerta antes de insistir no contato.",
    "screens": [
     "analytics.company-alerts"
    ]
