@@ -53,6 +53,17 @@ public interface CreditorSettlementUseCases {
     CreditorReconciliationFile reconciliationFile(LocalDate from, LocalDate to);
 
     /**
+     * Movimentos do título no credor do ator (Portal 2, ficha do título; {@code CREDITOR_PORTAL_OVERVIEW}): pagamentos,
+     * estornos, descontos e estornos de desconto, do mais recente ao mais antigo (até {@value #TITLE_MOVEMENTS_LIMIT}).
+     * Título de outro credor → lista vazia (o filtro é pelo credor da linha). O movimento e o demonstrativo só vêm
+     * identificados quando o demonstrativo já foi enviado ao credor (SENT, ACKNOWLEDGED, CONTESTED) — o link leva à
+     * ficha do demonstrativo, que só existe para o credor nesse caso.
+     */
+    List<CreditorTitleMovement> titleMovements(UUID titleId);
+
+    int TITLE_MOVEMENTS_LIMIT = 100;
+
+    /**
      * Confere, sem efeito, que a pessoa pode responder a este demonstrativo (tipo do ator, {@code CREDITOR_STATEMENT_RESPOND}
      * e demonstrativo visível) — chamado antes da nova verificação do MFA, para quem não responde nunca gastar código.
      */
@@ -145,6 +156,7 @@ public interface CreditorSettlementUseCases {
      * @param kind                     PAYMENT, REVERSAL, DISCOUNT ou DISCOUNT_REVERSAL
      * @param reversesId               movimento estornado (estornos)
      * @param reversedStatementId      demonstrativo (enviado) em que o movimento estornado foi prestado
+     * @param titleId                  título do credor (link para a ficha do título, Portal 2)
      * @param titleReference           identificação do título no credor (mascarada com o titular anonimizado)
      * @param referenceMasked          o titular foi anonimizado ("dados do titular eliminados")
      * @param components               nulo quando o pagamento não tem a divisão por componente
@@ -159,7 +171,7 @@ public interface CreditorSettlementUseCases {
      * @param currentTitleStatus       situação atual do título
      */
     record CreditorMovement(UUID id, String kind, UUID reversesId, UUID reversedStatementId,
-                            Integer reversedStatementSequence, LocalDate occurredOn, LocalDate paidOn,
+                            Integer reversedStatementSequence, LocalDate occurredOn, LocalDate paidOn, UUID titleId,
                             String titleReference, boolean referenceMasked, String contractReference, UUID agreementId,
                             BigDecimal agreementAmount, Integer agreementInstallmentCount,
                             List<Integer> installmentNumbers, String method, String receivedBy,
@@ -167,6 +179,20 @@ public interface CreditorSettlementUseCases {
                             BigDecimal creditorHonorarium, BigDecimal commission, BigDecimal commissionRate,
                             String commissionRule, BigDecimal fixedFee, BigDecimal transferEffect,
                             String titleStatusAfter, String agreementStatusAfter, String currentTitleStatus) {
+    }
+
+    /**
+     * Movimento do título na ficha do título (lista branca: sem componentes, comissão, regra ou repasse).
+     *
+     * @param movementId        id do movimento, só com o demonstrativo enviado (senão nulo)
+     * @param kind              PAYMENT, REVERSAL, DISCOUNT ou DISCOUNT_REVERSAL
+     * @param amount            valor da linha (negativo nos estornos)
+     * @param receivedBy        quem recebeu (AGENCY ou CREDITOR)
+     * @param statementId       demonstrativo enviado em que o movimento entrou (nulo antes do envio)
+     * @param statementSequence número desse demonstrativo
+     */
+    record CreditorTitleMovement(UUID movementId, String kind, LocalDate occurredOn, LocalDate paidOn,
+                                 BigDecimal amount, String receivedBy, UUID statementId, Integer statementSequence) {
     }
 
     /**

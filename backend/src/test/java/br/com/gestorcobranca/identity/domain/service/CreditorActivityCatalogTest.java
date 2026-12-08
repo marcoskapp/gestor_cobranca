@@ -51,6 +51,11 @@ class CreditorActivityCatalogTest {
         assertThat(CreditorActivityCatalog.reference("settlement_statement")).contains("STATEMENT");
         assertThat(CreditorActivityCatalog.reference("debtor")).isEmpty();
         assertThat(CreditorActivityCatalog.reference(null)).isEmpty();
+        // nome do devedor consultado (Portal 2, decisão 1910): só na aba do time, com a referência ao título
+        assertThat(CreditorActivityCatalog.access(AccessEventType.SENSITIVE_DATA_VIEWED)).isEmpty();
+        assertThat(CreditorActivityCatalog.teamAccess(AccessEventType.SENSITIVE_DATA_VIEWED))
+                .contains(Activity.DEBTOR_NAME_VIEWED);
+        assertThat(CreditorActivityCatalog.reference("debtor_name")).contains("TITLE");
     }
 
     /** Armadilha: todo tipo do log de acesso tem decisão explícita — incluído ou excluído, nunca os dois. */
@@ -58,11 +63,15 @@ class CreditorActivityCatalogTest {
     void todoTipoDoLogDeAcessoTemDecisaoExplicita() {
         Set<AccessEventType> decided = EnumSet.noneOf(AccessEventType.class);
         decided.addAll(CreditorActivityCatalog.accessTypes());
+        decided.addAll(CreditorActivityCatalog.teamAccessTypes());
         decided.addAll(CreditorActivityCatalog.excludedAccessTypes());
         assertThat(EnumSet.complementOf(EnumSet.copyOf(decided)))
                 .as("tipo novo do log de acesso sem decisão para \"Minha atividade\" (CreditorActivityCatalog)").isEmpty();
         assertThat(CreditorActivityCatalog.accessTypes()).doesNotContainAnyElementsOf(
                 CreditorActivityCatalog.excludedAccessTypes());
+        assertThat(CreditorActivityCatalog.teamAccessTypes()).doesNotContainAnyElementsOf(
+                CreditorActivityCatalog.excludedAccessTypes()).doesNotContainAnyElementsOf(
+                CreditorActivityCatalog.accessTypes());
     }
 
     /**

@@ -24,10 +24,15 @@ class DebtTitleTest {
         assertThat(t.getExternalId()).isEqualTo("CTR-1/01");
         assertThat(t.getStatus()).isEqualTo(TitleStatus.OPEN);
 
-        assertThat(t.suspend("pedido do credor")).isEqualTo(TitleStatus.OPEN);
+        assertThat(t.suspend("pedido do credor", SuspensionOrigin.CREDITOR_API)).isEqualTo(TitleStatus.OPEN);
         assertThat(t.getStatusReason()).isEqualTo("pedido do credor");
+        assertThat(t.getSuspensionOrigin()).isEqualTo(SuspensionOrigin.CREDITOR_API);
         assertThat(t.reactivate()).isEqualTo(TitleStatus.SUSPENDED);
         assertThat(t.getStatusReason()).isNull();
+        // a origem só vale em SUSPENDED (Portal 2, decisão 1904)
+        assertThat(t.getSuspensionOrigin()).isNull();
+        assertThatThrownBy(() -> t.suspend("sem origem", null)).isInstanceOf(BusinessRuleException.class)
+                .hasFieldOrPropertyWithValue("code", "title.suspension_origin_required");
         t.returnToCreditor("fim da vigência");
         assertThat(t.getStatus()).isEqualTo(TitleStatus.RETURNED);
 
@@ -48,7 +53,7 @@ class DebtTitleTest {
         DebtTitle t = title("50.00", LocalDate.of(2026, 1, 10));
         t.recordPosting(LedgerEntryType.PAYMENT, Money.ZERO, Money.of("50.00"), Money.ZERO, null);
         assertThat(t.getStatus()).isEqualTo(TitleStatus.SETTLED);
-        assertThatThrownBy(() -> t.suspend("x")).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> t.suspend("x", SuspensionOrigin.AGENCY)).isInstanceOf(ConflictException.class);
         assertThatThrownBy(() -> t.cancel("x")).isInstanceOf(ConflictException.class);
     }
 
@@ -91,7 +96,7 @@ class DebtTitleTest {
         assertThat(t.getSuspensionReasonCode()).isNull();
         assertThat(t.getSuspensionImportBatchId()).isNull();
         // a suspensão comum não leva motivo codificado
-        t.suspend("pedido do credor");
+        t.suspend("pedido do credor", SuspensionOrigin.AGENCY);
         assertThat(t.getSuspensionReasonCode()).isNull();
     }
 
@@ -130,7 +135,7 @@ class DebtTitleTest {
     @Test
     void manualChangesRequireReason() {
         DebtTitle t = title("100.00", LocalDate.of(2026, 1, 10));
-        assertThatThrownBy(() -> t.suspend(" ")).isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> t.suspend(" ", SuspensionOrigin.AGENCY)).isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(() -> t.cancel(null)).isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(() -> t.returnToCreditor("")).isInstanceOf(BusinessRuleException.class);
     }
@@ -163,7 +168,7 @@ class DebtTitleTest {
         assertThat(t.daysOverdue(LocalDate.of(2026, 1, 10))).isZero();
         assertThat(t.daysOverdue(LocalDate.of(2026, 1, 5))).isZero();
         assertThat(t.daysOverdue(LocalDate.of(2026, 2, 9))).isEqualTo(30);
-        t.suspend("análise");
+        t.suspend("análise", SuspensionOrigin.AGENCY);
         assertThat(t.daysOverdue(LocalDate.of(2026, 2, 9))).isEqualTo(30);
         t.cancel("indevido");
         assertThat(t.daysOverdue(LocalDate.of(2026, 2, 9))).isZero();

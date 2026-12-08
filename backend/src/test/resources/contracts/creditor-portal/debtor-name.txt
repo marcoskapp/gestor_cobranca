@@ -1,0 +1,3 @@
+# Contrato de POST /api/creditor/v1/titles/{id}/debtor-name (Portal 2, "Mostrar nome"; ADR 0017). Só o nome (nulo com
+# os dados do titular eliminados). Campo novo só com decisão (RS-26).
+name

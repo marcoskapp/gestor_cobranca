@@ -423,7 +423,7 @@ class CreditorDisputeService implements CreditorDisputeUseCases {
     }
 
     private static CreditorDisputedTitle title(DisputedTitle t) {
-        return new CreditorDisputedTitle(t.externalId(), t.installmentNumber(), t.dueDate(), t.openBalance());
+        return new CreditorDisputedTitle(t.titleId(), t.externalId(), t.installmentNumber(), t.dueDate(), t.openBalance());
     }
 
     private static CreditorDisputeDocument document(DisputeEvidence e) {

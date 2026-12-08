@@ -111,6 +111,22 @@ interface PaymentJpaRepository extends JpaRepository<Payment, UUID>, JpaSpecific
     List<Payment> creditorPortalReports(UUID creditorId, org.springframework.data.domain.Limit limit);
 
     @Override
+    default List<Payment> findCreditorPortalReportsForTitle(UUID creditorId, UUID titleId, int limit) {
+        return creditorPortalReportsForTitle(creditorId, titleId, org.springframework.data.domain.Limit.of(limit));
+    }
+
+    @Query("""
+            select p from Payment p
+             where p.creditorId = :creditorId and p.informedChannel = 'CREDITOR_PORTAL'
+               and p.status in (br.com.gestorcobranca.payment.domain.model.PaymentStatus.INFORMED,
+                                br.com.gestorcobranca.payment.domain.model.PaymentStatus.REJECTED)
+               and exists (select 1 from CreditorReportTitle r where r.paymentId = p.id and r.titleId = :titleId)
+             order by p.informedAt desc, p.id
+            """)
+    List<Payment> creditorPortalReportsForTitle(UUID creditorId, UUID titleId,
+                                                org.springframework.data.domain.Limit limit);
+
+    @Override
     default List<Payment> findCreditorPortalRejectedSince(UUID creditorId, java.time.Instant since, int limit) {
         return creditorPortalRejectedSince(creditorId, since, org.springframework.data.domain.Limit.of(limit));
     }

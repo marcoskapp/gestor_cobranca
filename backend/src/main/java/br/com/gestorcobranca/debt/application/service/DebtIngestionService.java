@@ -123,6 +123,7 @@ class DebtIngestionService implements DebtIngestionPort {
     private final ExternalIdLookup externalIds;
     private final TitleHolderLock holderLock;
     private final CompanyRegistryCheckJob registryChecks;
+    private final DebtTitleService titleCommands;
 
     DebtIngestionService(DebtorRepository debtors, DebtTitleRepository titles, OriginContractRepository contracts,
                          TitleLedgerEntryRepository ledger, TitleBalanceSnapshotRepository snapshots,
@@ -136,7 +137,8 @@ class DebtIngestionService implements DebtIngestionPort {
                          BusinessEventLogger businessEvents, ApplicationEventPublisher events,
                          AmountDivergenceRecorder divergenceRecorder, Clock clock, DebtorContactRepository contacts,
                          ExternalIdLookup externalIds, TitleHolderLock holderLock,
-                         CompanyRegistryCheckJob registryChecks) {
+                         CompanyRegistryCheckJob registryChecks, DebtTitleService titleCommands) {
+        this.titleCommands = titleCommands;
         this.holderLock = holderLock;
         this.registryChecks = registryChecks;
         this.contacts = contacts;
@@ -188,6 +190,11 @@ class DebtIngestionService implements DebtIngestionPort {
     }
 
     // ---------------------------------------------------------------- devedor
+
+    @Override
+    public void suspendAtCreditorRequest(UUID titleId, String reason) {
+        titleCommands.suspendAtCreditorImportRequest(titleId, reason);
+    }
 
     @Override
     public UpsertResult upsertDebtor(DebtorRecord record) {

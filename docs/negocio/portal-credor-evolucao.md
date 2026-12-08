@@ -245,6 +245,13 @@ implementadas, viram decisões autônomas numeradas em [decisoes-autonomas.md](d
 
 ## 3. Portal 2: consulta de títulos
 
+> **Portal 2, corte mínimo, implementado (07/12/2026).** Busca exata pelo número do título ou do contrato, ficha do
+> título (situação, acordos, movimentos, pagamentos informados e contestações), "Mostrar nome" com permissão própria e
+> cota diária, e "Informar pagamento" a partir da ficha. Arquitetura na
+> [ADR 0017](../arquitetura/adr/0017-consulta-de-titulos-no-portal-do-credor.md); desenho em
+> [portal-credor.md §3k](../tecnico/desenho/portal-credor.md); decisões 1903–1933. Fora do corte: busca por documento
+> e linha do tempo de contatos (item 4 da priorização). O texto abaixo é o levantamento anterior à implementação.
+
 ### O que já existe
 - A busca de título por número exato para o pagamento: `GET /api/creditor/v1/payments/titles?number=` (`CreditorPaymentService`). Devolve vencimento, parcela, saldo e se está em acordo.
 - O informe de pagamento direto: `CreditorPaymentUseCases`/`CreditorPaymentPortalService`, sempre revisado, com MFA, `Idempotency-Key` e quarentena.
@@ -557,9 +564,9 @@ São recomendações, com números provisórios. Viram decisões autônomas nume
 | SEG-20261205-65 | Alta (desenho) | Portal 1 | porta `ingestion :: creditor` com DTOs próprios; nada das visões de lote da assessoria (contadores de devedores, recibo de contatos) chega ao credor |
 | SEG-20261205-64 | Média (desenho) | Portal 1 | a pessoa do credor em colunas próprias da conferência; acima do limite, continuam duas pessoas da assessoria |
 | SEG-20261205-66 | Média (suspeita) | decisão do responsável | carga de um credor não sobrescreve nome e nascimento de devedor que tem título em outro credor sem confirmação |
-| SEG-20261205-67 | Baixa | Portal 2 | busca de título por POST, com o termo no corpo |
+| SEG-20261205-67 | Baixa | Portal 2 | busca de título por POST, com o termo no corpo — **corrigido no Portal 2 e validado (07/12/2026)** |
 | SEG-20261205-68 | Média (desenho) | Portal 3 | suspensão pelo credor com nova verificação do MFA, teto diário no banco e motivo codificado |
-| SEG-20261205-69 | Média (desenho) | Portal 2 | teto diário de fichas com nome; recomendado permissão própria para ver o nome |
+| SEG-20261205-69 | Média (desenho) | Portal 2 | teto diário de fichas com nome; recomendado permissão própria para ver o nome — **corrigido no Portal 2 (07/12/2026): permissão própria e cota diária no banco, validado (07/12/2026)** |
 
 Requisitos para todas as entregas:
 

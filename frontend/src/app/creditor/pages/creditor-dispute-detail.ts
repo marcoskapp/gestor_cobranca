@@ -439,7 +439,7 @@ export class CreditorDisputeRespondDialog {
             <tbody>
               @for (t of d.titles; track $index) {
                 <tr>
-                  <td>{{ t.externalId }}</td>
+                  <td><a [routerLink]="address.path('titulos', t.titleId)">{{ t.externalId }}</a></td>
                   <td>{{ t.installmentNumber ?? '—' }}</td>
                   <td>{{ t.dueDate ? (t.dueDate | appDate: 'date') : '—' }}</td>
                   <td class="text-end">@if (t.openBalance !== null) { <app-amount [value]="t.openBalance" /> } @else { — }</td>

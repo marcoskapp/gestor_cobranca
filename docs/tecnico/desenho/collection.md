@@ -815,3 +815,16 @@ retenção publicam `TitleStatusChanged` dos títulos retidos e o `CaseSynchroni
 valor desconhecido de motivo/canal (log + `collection.eligibility.unknown_reason`, AQ-03). Promessa: o estorno de
 pagamento ao credor não cumpre nem quebra promessa por si (a cobrança fica parada até a liberação). Ver
 [debt.md](debt.md) §15 e decisões 1644–1670.
+
+## Portal do credor: caso e contestações do título (Portal 2, 07/12/2026; ADR 0017)
+
+`collection :: creditor` ganha `CreditorCaseQueries` (`CreditorCaseQueryService`), só leitura e com
+`CREDITOR_PORTAL_OVERVIEW`: `standingOf(títulos)` (até 50) devolve a **retenção do caso** numa lista fechada
+(`CreditorCaseHold`: `LEGAL`, `CONFORMITY` — restrição de contato, insolvência, estorno em conferência ou titular
+anonimizado, sem o motivo —, `DISPUTED`, `AGENCY`, `NO_ACTIVE_COLLECTION` — sem caso, caso encerrado ou fora da
+cobrança por carteira inoperante ou sem título em aberto, sem o motivo (decisão 1922) —, `NONE`; `CREDITOR_REQUEST`
+reservado ao Portal 3) e o dia do último
+contato efetivo; o marcador de vulnerabilidade não muda a retenção (decisão 1917). `disputesOf(título)` devolve as
+contestações do título no credor (abertura, em análise ou encerrada) e o `disputeId` só quando houve pedido ao credor
+(regra 1423). Repositório: `DisputeRepository#findByTitleId`. A ficha da contestação no portal passa a levar o
+`titleId` de cada título (link para a ficha do título; decisão 1912).

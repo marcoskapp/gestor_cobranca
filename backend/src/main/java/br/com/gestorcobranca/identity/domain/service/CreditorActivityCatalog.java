@@ -26,7 +26,12 @@ public final class CreditorActivityCatalog {
         /** Informou se recebeu o produto devolvido numa contestação (devolução de produto, fase C1). */
         DISPUTE_RETURN_REPORTED,
         /** Enviou mensagem à assessoria numa contestação (fase C2, decisão 1891). */
-        DISPUTE_MESSAGE_SENT
+        DISPUTE_MESSAGE_SENT,
+        /**
+         * Consultou o nome do devedor na ficha do título (Portal 2, decisão 1910): só na aba do time, com a referência
+         * ao título — nunca o nome.
+         */
+        DEBTOR_NAME_VIEWED
     }
 
     /** Ações de auditoria da própria pessoa do credor que aparecem. */
@@ -93,6 +98,17 @@ public final class CreditorActivityCatalog {
             AccessEventType.DATA_EXPORTED, Activity.FILE_EXPORTED));
 
     /**
+     * Tipos do log de acesso que aparecem <b>só na aba do time</b> ({@code CREDITOR_ACTIVITY_VIEW}) e só com a origem do
+     * portal e o recurso indicado: a consulta do nome do devedor (Portal 2, decisão 1910). Outras leituras de dado
+     * sensível pela pessoa do credor continuam fora.
+     */
+    private static final Map<AccessEventType, Activity> TEAM_ACCESS = new EnumMap<>(Map.of(
+            AccessEventType.SENSITIVE_DATA_VIEWED, Activity.DEBTOR_NAME_VIEWED));
+
+    /** Recurso exigido no {@code SENSITIVE_DATA_VIEWED} da aba do time (o nome do devedor na ficha do título). */
+    public static final String TEAM_SENSITIVE_RESOURCE = "debtor_name";
+
+    /**
      * Tipos do log de acesso que não aparecem: falhas e recusas (segurança, investigadas pela assessoria), renovação de
      * sessão (ruído), eventos de outros atores (usuário interno, devedor, integração, plataforma).
      */
@@ -105,7 +121,7 @@ public final class CreditorActivityCatalog {
             AccessEventType.USER_DISABLED, AccessEventType.USER_ENABLED, AccessEventType.USER_UNLOCKED,
             AccessEventType.ROLE_CHANGED, AccessEventType.PERMISSION_CHANGED, AccessEventType.SCOPE_CHANGED,
             AccessEventType.ACCESS_DENIED, AccessEventType.SCOPE_DENIED, AccessEventType.UNAUTHENTICATED,
-            AccessEventType.SENSITIVE_DATA_VIEWED, AccessEventType.PERSONAL_DATA_SEARCHED,
+            AccessEventType.PERSONAL_DATA_SEARCHED,
             AccessEventType.COMPENSATION_DATA_VIEWED, AccessEventType.WEBHOOK_REJECTED,
             AccessEventType.DISPUTE_LINK_REJECTED, AccessEventType.MALWARE_DETECTED,
             AccessEventType.INBOUND_MAIL_REJECTED, AccessEventType.PORTAL_LOGIN_SUCCESS,
@@ -128,7 +144,9 @@ public final class CreditorActivityCatalog {
             "dispute", "DISPUTE",
             "payment", "PAYMENT",
             "statement_export", "STATEMENT_FILE",
-            "dispute_evidence", "DISPUTE_DOCUMENT");
+            "dispute_evidence", "DISPUTE_DOCUMENT",
+            // nome do devedor consultado na ficha do título: a referência é o título (resourceId), nunca o devedor
+            TEAM_SENSITIVE_RESOURCE, "TITLE");
 
     /** Origem exigida no {@code FILE_DOWNLOADED} e no {@code DATA_EXPORTED} (feitos no portal do credor). */
     public static final String PORTAL_ORIGIN = "creditor_portal";
@@ -159,6 +177,15 @@ public final class CreditorActivityCatalog {
 
     public static Set<AccessEventType> accessTypes() {
         return ACCESS.keySet();
+    }
+
+    /** Atividade dos tipos que aparecem só na aba do time ({@link #TEAM_ACCESS}). */
+    public static Optional<Activity> teamAccess(AccessEventType type) {
+        return Optional.ofNullable(TEAM_ACCESS.get(type));
+    }
+
+    public static Set<AccessEventType> teamAccessTypes() {
+        return TEAM_ACCESS.keySet();
     }
 
     public static Set<AccessEventType> excludedAccessTypes() {

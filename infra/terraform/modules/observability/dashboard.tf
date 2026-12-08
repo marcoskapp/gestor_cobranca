@@ -86,6 +86,13 @@ locals {
       }]
     ] },
     { title = "Portal do credor (alarmes)", x = 0, y = 30, w = 16, metrics = concat(local.query_alarm_series.creditor_portal, [
+      for a in local.creditor_portal_insights_alarms : [{
+        expression = one(a.metric_query).expression
+        id         = one(a.metric_query).id
+        label      = "${one(a.metric_query).label} (${local.window_label[one(a.metric_query).period]})"
+        period     = one(a.metric_query).period
+      }]
+      ], [
       for a in local.creditor_portal_single_alarms :
       concat([a.namespace, a.metric_name], flatten([for k, v in a.dimensions : [k, v]]), [{
         stat = a.statistic, period = a.period, label = "${trimprefix(a.alarm_name, "${local.alarm_prefix}-")} (${local.window_label[a.period]})"
@@ -108,11 +115,16 @@ locals {
   query_alarm_widgets = {
     creditor_portal = [
       aws_cloudwatch_metric_alarm.creditor_home_sources_unavailable,
-      aws_cloudwatch_metric_alarm.creditor_rate_limited,
+      aws_cloudwatch_metric_alarm.creditor_title_sources_unavailable,
       aws_cloudwatch_metric_alarm.creditor_daily_limit,
     ]
     compliance = [aws_cloudwatch_metric_alarm.erased_subject_returns_refused]
   }
+  # alarmes Metrics Insights do portal do credor (decisão 1925): a própria consulta, no período do alarme
+  creditor_portal_insights_alarms = [
+    aws_cloudwatch_metric_alarm.creditor_read_rate_limited,
+    aws_cloudwatch_metric_alarm.creditor_upload_rate_limited,
+  ]
   creditor_portal_single_alarms = concat(
     [for a in aws_cloudwatch_metric_alarm.creditor_auth_failures : a],
     [aws_cloudwatch_metric_alarm.creditor_scope_denied],
@@ -194,9 +206,13 @@ locals {
     ],
     [for a in aws_cloudwatch_metric_alarm.debtor_portal : a.arn], # decisão 1715
     [for a in aws_cloudwatch_metric_alarm.provider : a.arn],      # decisão 1716
-    [for a in concat(local.query_alarm_widgets.creditor_portal, local.creditor_portal_single_alarms) : a.arn],
+    [for a in concat(local.query_alarm_widgets.creditor_portal, local.creditor_portal_insights_alarms, local.creditor_portal_single_alarms) : a.arn],
+    # consulta de títulos do portal do credor (Portal 2, decisão 1913): só no widget de alarmes
+    [aws_cloudwatch_metric_alarm.creditor_debtor_name_quota.arn, aws_cloudwatch_metric_alarm.creditor_debtor_name_reads.arn],
     [for a in local.query_alarm_widgets.compliance : a.arn],
     [aws_cloudwatch_metric_alarm.company_registry_stale.arn], # base do CNPJ (ADR 0014)
     [for a in aws_cloudwatch_metric_alarm.company_registry : a.arn],
+    [for a in aws_cloudwatch_metric_alarm.job_failures : a.arn],       # falhas dos agendamentos (decisões 1926 e 1929)
+    [for a in aws_cloudwatch_metric_alarm.job_failures_total : a.arn], # idem, soma com os jobs frequentes
   )
 }

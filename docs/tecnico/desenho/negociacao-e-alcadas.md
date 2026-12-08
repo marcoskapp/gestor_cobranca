@@ -394,3 +394,12 @@ estorno). Os demais títulos do par seguem negociáveis; o contato de cobrança 
 Quebra: `NegotiationMaintenance` passa a `Agreement.breakRuleMet(today, exempt)` as parcelas retidas e as liberadas há
 menos de `grace-days` (`ReversalHoldUseCases#breakExemptInstallmentIds`); as demais parcelas seguem a regra normal
 (decisões 1655–1656).
+
+## Portal do credor: acordos do título (Portal 2, 07/12/2026; ADR 0017)
+
+Interface nova `negotiation :: creditor` (`application.port.in.creditor.CreditorAgreementQueries`,
+`CreditorAgreementQueryService`), só leitura, ator `CREDITOR` com `CREDITOR_PORTAL_OVERVIEW` e o credor do ator:
+`progressOf(títulos)` (até 50; andamento do acordo ativo — situação, parcelas, pagas e vencidas) e `agreementsOf(título)`
+(acordos que cobrem ou cobriram o título, com total, desconto só pelo valor, parcelas e a próxima parcela em aberto do
+acordo em vigor). Nunca política, alçada, negociador, canal, proposta ou simulação. Repositório:
+`AgreementRepository#findAllCovering`. Só o `creditorportal` declara a interface (`ArchitectureTest`).

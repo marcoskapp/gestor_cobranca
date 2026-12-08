@@ -126,6 +126,12 @@ variable "login_failure_anomaly_band" {
   default     = 3
 }
 
+variable "creditor_debtor_name_anomaly_band" {
+  description = "Largura da banda de detecção de anomalia (desvios-padrão) para os nomes de devedor mostrados no portal do credor (Portal 2)."
+  type        = number
+  default     = 3
+}
+
 variable "inbox_sla_breaches_threshold" {
   description = "Conversas que estouraram a meta de primeira resposta em 15 min que disparam o alarme (todas as assessorias e canais)."
   type        = number

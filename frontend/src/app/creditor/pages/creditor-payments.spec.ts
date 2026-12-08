@@ -87,8 +87,12 @@ describe('pagamentos informados no portal do credor', () => {
     number.value = 'T-60';
     number.dispatchEvent(new Event('input'));
     [...modal().querySelectorAll('button')].find((b) => b.textContent?.includes('Adicionar'))!.click();
-    http.expectOne((r) => r.url === '/api/creditor/v1/payments/titles' && r.params.get('number') === 'T-60')
-      .flush([{ number: 'T-60', installmentNumber: 1, dueDate: '2026-09-25', openBalance: 1000, underAgreement: false }]);
+    // número no corpo, nunca na URL (SEG-20261205-67)
+    const search = http.expectOne('/api/creditor/v1/payments/titles/search');
+    expect(search.request.method).toBe('POST');
+    expect(search.request.body).toEqual({ number: 'T-60' });
+    expect(search.request.urlWithParams).not.toContain('T-60');
+    search.flush([{ number: 'T-60', installmentNumber: 1, dueDate: '2026-09-25', openBalance: 1000, underAgreement: false }]);
     harness.detectChanges();
     expect(modal().textContent).toContain('T-60');
 

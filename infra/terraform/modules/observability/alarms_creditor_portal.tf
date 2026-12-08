@@ -7,10 +7,11 @@
 locals {
   creditor_home_sources    = ["indicators", "transfer", "disputes", "statements", "payments"]
   creditor_overview_caches = ["hit", "miss", "none"]
-  creditor_read_operations = ["overview", "awaiting", "activity", "dispute_messages", "dispute_message_download", "statement_movements", "statement_download"]
+  # fontes da consulta de títulos (creditor_portal.title_sources.unavailable{source}) e as leituras que as usam
+  creditor_title_sources    = ["agreements", "cases", "payments", "movements", "disputes"]
+  creditor_title_source_ops = ["title_search", "title_detail"]
   # tetos diários das mensagens do credor (creditor_requests.daily_limit.rejected, tag limit; decisão 1887)
-  creditor_daily_limits      = ["dispute_messages", "dispute_documents", "conversation_documents", "creditor_messages", "creditor_bytes"]
-  creditor_upload_operations = ["payment_report", "payment_title_search", "dispute_response", "dispute_return_report", "dispute_message"]
+  creditor_daily_limits = ["dispute_messages", "dispute_documents", "conversation_documents", "creditor_messages", "creditor_bytes"]
 
   creditor_auth_alarms = {
     login-failure = {
@@ -96,11 +97,13 @@ resource "aws_cloudwatch_metric_alarm" "creditor_home_sources_unavailable" {
   }
 }
 
-# Picos de RATE_LIMITED pela MÉTRICA (o log de acesso registra só a 1ª recusa da janela, decisão 1563): leituras e
-# envios recusados por limite, somados, acima de 50 em 5 minutos.
-resource "aws_cloudwatch_metric_alarm" "creditor_rate_limited" {
-  alarm_name          = "${local.alarm_prefix}-creditor-rate-limited"
-  alarm_description   = "Mais de 50 leituras ou envios recusados por limite no portal do credor em 5 minutos (creditor_portal.reads.rejected + creditor_portal.document_uploads.rejected): uso automatizado ou tela em laco."
+# Picos de RATE_LIMITED pela MÉTRICA (o log de acesso registra só a 1ª recusa da janela, decisão 1563): recusas por
+# limite acima de 50 em 5 minutos, em dois alarmes Metrics Insights (leituras, inclusive a consulta de títulos, e
+# envios). A consulta soma todas as operações da métrica (decisão 1925): operação nova do portal entra sozinha, sem lista
+# a manter. O SCHEMA fixa as tags da métrica (CreditorReadLimiterTest e CreditorUploadLimiterTest conferem).
+resource "aws_cloudwatch_metric_alarm" "creditor_read_rate_limited" {
+  alarm_name          = "${local.alarm_prefix}-creditor-read-rate-limited"
+  alarm_description   = "Mais de 50 leituras recusadas por limite no portal do credor em 5 minutos (creditor_portal.reads.rejected{reason=rate_limited}, todas as operacoes: Inicio, atividade, mensagens, demonstrativos e consulta de titulos): uso automatizado ou tela em laco. A operacao esta na tag operation e no log de acesso (RATE_LIMITED, scope creditor_read)."
   comparison_operator = "GreaterThanThreshold"
   threshold           = 50
   evaluation_periods  = 1
@@ -110,41 +113,31 @@ resource "aws_cloudwatch_metric_alarm" "creditor_rate_limited" {
   ok_actions          = local.alarm_actions
 
   metric_query {
-    id = "rejected"
-    expression = join(" + ", concat(
-      [for o in local.creditor_read_operations : "FILL(read_${o}, 0)"],
-      [for o in local.creditor_upload_operations : "FILL(up_${o}, 0)"],
-    ))
-    label       = "Recusas por limite no portal do credor (soma)"
+    id          = "read_rejected"
+    label       = "Leituras recusadas por limite no portal do credor (soma)"
+    period      = 300
     return_data = true
+    expression  = "SELECT SUM(\"creditor_portal.reads.rejected.count\") FROM SCHEMA(\"${var.metrics_namespace}\", \"application\", \"env\", \"operation\", \"reason\") WHERE \"application\" = '${var.application_name}' AND \"env\" = '${var.environment}' AND \"reason\" = 'rate_limited'"
   }
+}
 
-  dynamic "metric_query" {
-    for_each = toset(local.creditor_read_operations)
-    content {
-      id = "read_${metric_query.value}"
-      metric {
-        namespace   = var.metrics_namespace
-        metric_name = "creditor_portal.reads.rejected.count"
-        dimensions  = merge(local.app_dimensions, { operation = metric_query.value, reason = "rate_limited" })
-        period      = 300
-        stat        = "Sum"
-      }
-    }
-  }
+resource "aws_cloudwatch_metric_alarm" "creditor_upload_rate_limited" {
+  alarm_name          = "${local.alarm_prefix}-creditor-upload-rate-limited"
+  alarm_description   = "Mais de 50 envios recusados por limite no portal do credor em 5 minutos (creditor_portal.document_uploads.rejected, todas as operacoes: informe de pagamento, busca do titulo do informe, respostas e mensagens): uso automatizado ou tela em laco. A operacao esta na tag operation e no log de acesso (RATE_LIMITED, scope creditor_upload)."
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 50
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
 
-  dynamic "metric_query" {
-    for_each = toset(local.creditor_upload_operations)
-    content {
-      id = "up_${metric_query.value}"
-      metric {
-        namespace   = var.metrics_namespace
-        metric_name = "creditor_portal.document_uploads.rejected.count"
-        dimensions  = merge(local.app_dimensions, { operation = metric_query.value })
-        period      = 300
-        stat        = "Sum"
-      }
-    }
+  metric_query {
+    id          = "upload_rejected"
+    label       = "Envios recusados por limite no portal do credor (soma)"
+    period      = 300
+    return_data = true
+    expression  = "SELECT SUM(\"creditor_portal.document_uploads.rejected.count\") FROM SCHEMA(\"${var.metrics_namespace}\", \"application\", \"env\", \"operation\") WHERE \"application\" = '${var.application_name}' AND \"env\" = '${var.environment}'"
   }
 }
 
@@ -218,4 +211,120 @@ resource "aws_cloudwatch_metric_alarm" "creditor_scope_denied" {
   treat_missing_data  = "notBreaching"
   alarm_actions       = local.alarm_actions
   ok_actions          = local.alarm_actions
+}
+
+# Consulta de títulos do portal do credor (Portal 2, ADR 0017; decisão 1913). Cota diária do "Mostrar nome" esgotada:
+# uma recusa em 1 hora já alarma (o teto de 100 nomes por pessoa e dia não é alcançado no uso normal; quem chega nele
+# está listando devedores). Métrica sem credor nem pessoa: quem foi está no log de acesso (RATE_LIMITED,
+# scope=creditor_quota).
+resource "aws_cloudwatch_metric_alarm" "creditor_debtor_name_quota" {
+  alarm_name          = "${local.alarm_prefix}-creditor-debtor-name-quota"
+  alarm_description   = "Cota diaria de consultas de nome do devedor esgotada no portal do credor (1 ou mais recusas em 1 hora; creditor_portal.quota.refused{quota=debtor_name}). Ver o log de acesso (RATE_LIMITED, scope creditor_quota)."
+  namespace           = var.metrics_namespace
+  metric_name         = "creditor_portal.quota.refused.count"
+  dimensions          = merge(local.app_dimensions, { quota = "debtor_name" })
+  statistic           = "Sum"
+  period              = 3600
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+}
+
+# Nomes de devedor mostrados acima do padrão histórico (banda de anomalia, como os logins negados): consulta em massa
+# espalhada entre pessoas, que a cota por pessoa não pega.
+resource "aws_cloudwatch_metric_alarm" "creditor_debtor_name_reads" {
+  alarm_name          = "${local.alarm_prefix}-creditor-debtor-name-reads"
+  alarm_description   = "Nomes de devedor mostrados no portal do credor acima do padrao historico (creditor_portal.title_reads{operation=debtor_name}). Ver o log de acesso (SENSITIVE_DATA_VIEWED, resource debtor_name)."
+  comparison_operator = "GreaterThanUpperThreshold"
+  threshold_metric_id = "band"
+  evaluation_periods  = 3
+  datapoints_to_alarm = 2
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+
+  metric_query {
+    id          = "band"
+    expression  = "ANOMALY_DETECTION_BAND(names, ${var.creditor_debtor_name_anomaly_band})"
+    label       = "Faixa esperada"
+    return_data = true
+  }
+
+  metric_query {
+    id          = "names"
+    return_data = true
+
+    metric {
+      namespace   = var.metrics_namespace
+      metric_name = "creditor_portal.title_reads.count"
+      dimensions  = merge(local.app_dimensions, { operation = "debtor_name" })
+      period      = 900
+      stat        = "Sum"
+    }
+  }
+}
+
+# Fontes da consulta de títulos indisponíveis (Portal 2, decisão 1923), separadas das do Início: falhas de fonte acima
+# de metade das buscas e fichas abertas (mínimo de 3) ou 3+ falhas, em 3 de 3 períodos de 5 minutos. Ids próprios
+# (prefixo title_/tsrc_/topen_): o gráfico do painel junta as consultas dos alarmes do credor e exige ids distintos.
+resource "aws_cloudwatch_metric_alarm" "creditor_title_sources_unavailable" {
+  alarm_name          = "${local.alarm_prefix}-creditor-title-sources-unavailable"
+  alarm_description   = "Falhas de fonte da consulta de titulos do portal do credor acima de metade das buscas e fichas (minimo 3) ou 3+ falhas, por 15 minutos (creditor_portal.title_sources.unavailable). Ver o log tecnico do CreditorTitlesService e app.creditor-portal.source-timeout."
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 0
+  evaluation_periods  = 3
+  datapoints_to_alarm = 3
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = local.alarm_actions
+  ok_actions          = local.alarm_actions
+
+  metric_query {
+    id          = "title_breach"
+    expression  = "IF((title_opens >= 3 AND title_unavailable > 0.5 * title_opens) OR title_unavailable >= 3, 1, 0)"
+    label       = "Fontes da consulta de titulos indisponiveis"
+    return_data = true
+  }
+
+  metric_query {
+    id         = "title_unavailable"
+    expression = join(" + ", [for s in local.creditor_title_sources : "FILL(tsrc_${s}, 0)"])
+    label      = "creditor_portal.title_sources.unavailable (soma das fontes)"
+  }
+
+  metric_query {
+    id         = "title_opens"
+    expression = join(" + ", [for o in local.creditor_title_source_ops : "FILL(topen_${o}, 0)"])
+    label      = "Buscas e fichas (creditor_portal.title_reads.count)"
+  }
+
+  dynamic "metric_query" {
+    for_each = toset(local.creditor_title_sources)
+    content {
+      id = "tsrc_${metric_query.value}"
+      metric {
+        namespace   = var.metrics_namespace
+        metric_name = "creditor_portal.title_sources.unavailable.count"
+        dimensions  = merge(local.app_dimensions, { source = metric_query.value })
+        period      = 300
+        stat        = "Sum"
+      }
+    }
+  }
+
+  dynamic "metric_query" {
+    for_each = toset(local.creditor_title_source_ops)
+    content {
+      id = "topen_${metric_query.value}"
+      metric {
+        namespace   = var.metrics_namespace
+        metric_name = "creditor_portal.title_reads.count"
+        dimensions  = merge(local.app_dimensions, { operation = metric_query.value })
+        period      = 300
+        stat        = "Sum"
+      }
+    }
+  }
 }

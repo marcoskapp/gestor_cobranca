@@ -6,6 +6,7 @@ import java.util.EnumSet;
 import java.util.Set;
 
 import static br.com.gestorcobranca.shared.security.Permission.CREDITOR_ACTIVITY_VIEW;
+import static br.com.gestorcobranca.shared.security.Permission.CREDITOR_DEBTOR_NAME_VIEW;
 import static br.com.gestorcobranca.shared.security.Permission.CREDITOR_DISPUTE_RESPOND;
 import static br.com.gestorcobranca.shared.security.Permission.CREDITOR_PAYMENT_REPORT;
 import static br.com.gestorcobranca.shared.security.Permission.CREDITOR_PORTAL_OVERVIEW;
@@ -20,18 +21,21 @@ public enum CreditorRole {
 
     /**
      * Gestão de recuperação: vê tudo e age em contestações e pagamentos; vê a atividade do time; baixa o arquivo de
-     * baixas.
+     * baixas; vê o nome do devedor na ficha do título (Portal 2, decisão 1906).
      */
     GESTOR("Gestão de recuperação", EnumSet.of(CREDITOR_PORTAL_OVERVIEW, CREDITOR_DISPUTE_RESPOND, CREDITOR_PAYMENT_REPORT,
-            CREDITOR_ACTIVITY_VIEW, CREDITOR_RECONCILIATION_EXPORT)),
-    /** Financeiro: aceita ou contesta a prestação de contas, informa pagamento direto e baixa o arquivo de baixas. */
+            CREDITOR_ACTIVITY_VIEW, CREDITOR_RECONCILIATION_EXPORT, CREDITOR_DEBTOR_NAME_VIEW)),
+    /**
+     * Financeiro: aceita ou contesta a prestação de contas, informa pagamento direto, baixa o arquivo de baixas e vê o
+     * nome do devedor na ficha do título.
+     */
     FINANCEIRO("Financeiro", EnumSet.of(CREDITOR_PORTAL_OVERVIEW, CREDITOR_STATEMENT_RESPOND, CREDITOR_PAYMENT_REPORT,
-            CREDITOR_RECONCILIATION_EXPORT)),
-    /** Jurídico: responde às contestações que aguardam o credor. */
-    JURIDICO("Jurídico", EnumSet.of(CREDITOR_PORTAL_OVERVIEW, CREDITOR_DISPUTE_RESPOND)),
-    /** Compliance: acompanha e vê a atividade dos usuários do próprio credor. */
+            CREDITOR_RECONCILIATION_EXPORT, CREDITOR_DEBTOR_NAME_VIEW)),
+    /** Jurídico: responde às contestações que aguardam o credor e vê o nome do devedor na ficha do título. */
+    JURIDICO("Jurídico", EnumSet.of(CREDITOR_PORTAL_OVERVIEW, CREDITOR_DISPUTE_RESPOND, CREDITOR_DEBTOR_NAME_VIEW)),
+    /** Compliance: acompanha e vê a atividade dos usuários do próprio credor (sem o nome do devedor). */
     COMPLIANCE("Compliance", EnumSet.of(CREDITOR_PORTAL_OVERVIEW, CREDITOR_ACTIVITY_VIEW)),
-    /** Só consulta. */
+    /** Só consulta (sem o nome do devedor). */
     LEITURA("Consulta", EnumSet.of(CREDITOR_PORTAL_OVERVIEW));
 
     private final String label;

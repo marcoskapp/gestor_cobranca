@@ -110,6 +110,17 @@ class JdbcReconciliationMovements implements ReconciliationMovements {
     }
 
     @Override
+    public List<MovementRow> ofTitle(UUID creditorId, UUID titleId, int limit) {
+        return jdbc.query(SELECT + """
+                 where l.title_id = :titleId and l.creditor_id = :creditorId and r.creditor_id = :creditorId
+                   and l.kind in ('PAYMENT', 'REVERSAL', 'DISCOUNT', 'DISCOUNT_REVERSAL')
+                 order by l.occurred_on desc, r.paid_on desc, l.receipt_id, l.id
+                 limit :limit
+                """, new MapSqlParameterSource("titleId", titleId).addValue("creditorId", creditorId)
+                .addValue("limit", limit), ROW);
+    }
+
+    @Override
     public java.util.Optional<Long> positionInStatement(UUID statementId, String kind, UUID lineId) {
         List<Long> found = jdbc.query("""
                 select x.rn from (

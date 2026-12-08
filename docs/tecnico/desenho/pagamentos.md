@@ -339,6 +339,14 @@ Escopo por credor em tudo (404 em leitura, 403 em comando). Perfis padrão: oper
 | 15 | Situação de revisão servida pelo payment com `AGREEMENT_VIEW`, sem evidência/observação; motivo da recusa só para quem informou ou `PAYMENT_VIEW` | Projeção no negotiation; exigir `PAYMENT_VIEW` | Grafo proíbe negotiation → payment; menor privilégio (decisões 430–438) |
 | 16 | Quebra suspensa enquanto há externo em revisão: o payment implementa a porta `PaymentReviewHolds` do negotiation (`negotiation :: spi`) e encerra a suspensão na mesma transação da revisão | Eventos novos payment → negotiation com projeção | Fonte única, sem atraso nem carga inicial (decisões 540–549, ADR-0010) |
 
+**Portal do credor, Portal 2 (07/12/2026; ADR 0017).** `payment :: creditor` ganha `titleForReport(título)` (a mesma
+regra da busca do informe, pelo id do título da ficha; `CREDITOR_PAYMENT_REPORT`) e `reportedFor(título)` (informes do
+portal em análise ou recusados que citam o título; `CREDITOR_PORTAL_OVERVIEW`). Os títulos citados por cada informe
+ficam em `payment.creditor_report_title` (V0816: gravada no envio, só inserção, RLS, com backfill por número para os
+informes já enviados), e `reportedFor` filtra por ela no banco, sem depender dos últimos informes do credor
+(decisão 1920). A busca do título do informe passa a
+`POST /api/creditor/v1/payments/titles/search` com o número no corpo e `no-store` (SEG-20261205-67, decisão 1915).
+
 ## 14. Pendências
 
 - KMS/Secrets Manager para certificado e segredos (issues #6, #8); WAF com regra de taxa no webhook.

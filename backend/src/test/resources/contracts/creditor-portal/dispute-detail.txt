@@ -4,6 +4,7 @@
 # Decisão 1863 (devolução de produto, fase B): productReturn (etapa "aguardando devolução" na assessoria).
 # Fase C1 (decisões 1876–1882): productReturn.report (declaração de recebimento do credor) — os campos de productReturn
 # estão em dispute-detail-product-return.txt (aqui a contestação não aguardou devolução).
+# Portal 2 (consulta de títulos, decisão 1912): titles[].titleId (link para a ficha do título).
 dispute
 dispute.closedAt
 dispute.disputedAmount
@@ -55,3 +56,4 @@ titles[].dueDate
 titles[].externalId
 titles[].installmentNumber
 titles[].openBalance
+titles[].titleId

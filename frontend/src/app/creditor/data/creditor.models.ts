@@ -67,6 +67,7 @@ export const CreditorPermission = {
   PAYMENT_REPORT: 'CREDITOR_PAYMENT_REPORT',
   ACTIVITY_VIEW: 'CREDITOR_ACTIVITY_VIEW',
   RECONCILIATION_EXPORT: 'CREDITOR_RECONCILIATION_EXPORT',
+  DEBTOR_NAME_VIEW: 'CREDITOR_DEBTOR_NAME_VIEW',
 } as const;
 
 /** Situação do demonstrativo visível ao credor (só os já enviados). */
@@ -270,8 +271,9 @@ export type CreditorActivityAction =
   | 'FILE_DOWNLOADED'
   | 'FILE_EXPORTED'
   | 'DISPUTE_RETURN_REPORTED'
-  | 'DISPUTE_MESSAGE_SENT';
-export type CreditorActivityReference = 'STATEMENT' | 'DISPUTE' | 'PAYMENT' | 'STATEMENT_FILE' | 'DISPUTE_DOCUMENT';
+  | 'DISPUTE_MESSAGE_SENT'
+  | 'DEBTOR_NAME_VIEWED';
+export type CreditorActivityReference = 'STATEMENT' | 'DISPUTE' | 'PAYMENT' | 'STATEMENT_FILE' | 'DISPUTE_DOCUMENT' | 'TITLE';
 
 export interface CreditorActivityItem {
   occurredAt: string;
@@ -315,6 +317,8 @@ export interface CreditorDisputeItem {
 }
 
 export interface CreditorDisputeTitle {
+  /** Abre a ficha do título no portal. */
+  titleId: string;
   externalId: string;
   installmentNumber: number | null;
   dueDate: string | null;
@@ -581,6 +585,8 @@ export interface CreditorMovementComponents {
 export interface CreditorMovement {
   id: string;
   kind: CreditorMovementKind;
+  /** Abre a ficha do título no portal. */
+  titleId: string;
   /** Movimento estornado (no estorno e no estorno do desconto). */
   reversesId: string | null;
   /** Demonstrativo em que o movimento estornado foi prestado. */
@@ -638,4 +644,141 @@ export interface CreditorMovementPage {
   totalPages: number;
   totals: CreditorMovementTotals;
   focusId: string | null;
+}
+
+// ---------------------------------------------------------------- consulta de títulos (Portal 2)
+
+/** Situação do título em linguagem do credor (lista fechada; o texto fica em `title-situation.ts`). */
+export type CreditorTitleSituationCode =
+  | 'IN_COLLECTION'
+  | 'IN_AGREEMENT'
+  | 'NOT_IN_COLLECTION'
+  | 'SUSPENDED_BY_YOU'
+  | 'REPORTED_BY_YOU'
+  | 'DISPUTED'
+  | 'CONFORMITY'
+  | 'LEGAL'
+  | 'SUSPENDED_BY_AGENCY'
+  | 'SETTLED'
+  | 'CANCELLED'
+  | 'RETURNED'
+  | 'UNAVAILABLE';
+
+export interface CreditorTitleSituation {
+  code: CreditorTitleSituationCode;
+  /** Só em CANCELLED (código do motivo; nulo sem motivo). */
+  cancellationReason: string | null;
+  /** Só em REPORTED_BY_YOU: o que o credor informou na carga. */
+  reportedKind: 'PAID' | 'CANCELLED' | null;
+  /** Só em IN_AGREEMENT. */
+  paidInstallments: number | null;
+  installmentCount: number | null;
+}
+
+export interface CreditorPortfolioOption {
+  id: string;
+  name: string;
+}
+
+export interface CreditorTitleListItem {
+  titleId: string;
+  /** Número do título no credor (com `/parcela` quando houver). */
+  reference: string;
+  /** Titular com dados eliminados: referência mascarada. */
+  masked: boolean;
+  contractReference: string | null;
+  installmentNumber: number | null;
+  documentMasked: string | null;
+  situation: CreditorTitleSituation;
+  openBalance: number;
+  dueDate: string;
+  portfolio: CreditorPortfolioOption;
+  underAgreement: boolean;
+}
+
+/** Fonte fora do ar numa resposta da consulta de títulos. */
+export type CreditorTitleSource = 'CASES' | 'AGREEMENTS' | 'PAYMENTS' | 'MOVEMENTS' | 'DISPUTES';
+
+export interface CreditorTitleSearchRequest {
+  term: string;
+  portfolioId: string | null;
+  situation: CreditorTitleSituationCode | null;
+  cursor: string | null;
+}
+
+export interface CreditorTitleSearchResult {
+  items: CreditorTitleListItem[];
+  nextCursor: string | null;
+  unavailable: CreditorTitleSource[];
+}
+
+export interface CreditorTitleAgreement {
+  status: CreditorAgreementStatus;
+  total: number;
+  discountAmount: number;
+  installmentCount: number;
+  paidCount: number;
+  overdueCount: number;
+  next: { number: number; dueDate: string; amount: number } | null;
+  createdOn: string;
+}
+
+export interface CreditorTitleMovement {
+  /** Com o demonstrativo enviado: o movimento em destaque na ficha do demonstrativo. */
+  movementId: string | null;
+  kind: CreditorMovementKind;
+  occurredOn: string;
+  paidOn: string;
+  amount: number;
+  receivedBy: 'AGENCY' | 'CREDITOR';
+  /** Nulo: ainda entra no próximo demonstrativo. */
+  statementId: string | null;
+  statementSequence: number | null;
+}
+
+export interface CreditorTitleReportedPayment {
+  id: string;
+  status: 'IN_REVIEW' | 'REJECTED';
+  amount: number;
+  paidOn: string;
+  informedAt: string;
+  decidedAt: string | null;
+  rejectionReason: CreditorRejectionReason | null;
+}
+
+export interface CreditorTitleDispute {
+  openedOn: string;
+  situation: 'IN_PROGRESS' | 'CLOSED';
+  /** Só quando a assessoria pediu a posição do credor (abre a ficha da contestação). */
+  disputeId: string | null;
+}
+
+export interface CreditorTitleDetail {
+  titleId: string;
+  reference: string;
+  masked: boolean;
+  contractReference: string | null;
+  installmentNumber: number | null;
+  documentMasked: string | null;
+  dueDate: string;
+  principal: number;
+  openBalance: number;
+  portfolio: CreditorPortfolioOption;
+  situation: CreditorTitleSituation;
+  lastContactOn: string | null;
+  /** Informação ao lado da situação (não é situação). */
+  paymentInReview: boolean;
+  agreements: CreditorTitleAgreement[];
+  movements: CreditorTitleMovement[];
+  reportedPayments: CreditorTitleReportedPayment[];
+  disputes: CreditorTitleDispute[];
+  /** Presente: a pessoa pode informar pagamento deste título (já conferido). */
+  paymentReport: CreditorTitleMatch | null;
+  canShowDebtorName: boolean;
+  unavailable: CreditorTitleSource[];
+}
+
+/** `POST /titles/{id}/debtor-name`: nulo = dados do titular eliminados. */
+export interface CreditorDebtorName {
+  name: string | null;
 }

@@ -32,6 +32,12 @@ public interface PaymentRepository {
     /** Informes do portal do credor, do mais recente ao mais antigo. */
     List<Payment> findCreditorPortalReports(UUID creditorId, int limit);
 
+    /**
+     * Informes do portal do credor que cobrem o título (ligação por id, decisão 1920), só os em análise e os recusados,
+     * do mais recente ao mais antigo.
+     */
+    List<Payment> findCreditorPortalReportsForTitle(UUID creditorId, UUID titleId, int limit);
+
     /** Informes do portal do credor recusados com a decisão a partir de {@code since}, do mais recente ao mais antigo. */
     List<Payment> findCreditorPortalRejectedSince(UUID creditorId, java.time.Instant since, int limit);
 

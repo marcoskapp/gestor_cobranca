@@ -189,6 +189,12 @@ Métricas: `settlement.position.duration{cache}`, `settlement.position.requests{
 - `LegalExpenseChanged` publicado pelo legal; `SettlementClosed` publicado pelo settlement.
 - (02/12/2026) `PaymentConfirmed.Allocation` + `components` e `titleStatusAfter` (construtores anteriores mantidos); `PaymentDistributionView` + `concessions` (`ConcessionShareView`: título, componente, `DISCOUNT`/`WRITE_OFF`, valor); evento novo `PaymentReconciled` (payment); interface `debt :: references` (`TitleDisplayReferences`, ADR 0013).
 
+- (07/12/2026, Portal 2, ADR 0017) `CreditorSettlementUseCases#titleMovements(título)` (`settlement :: creditor`):
+  pagamentos, estornos, descontos e estornos de desconto do título no credor, do mais recente ao mais antigo (até 100),
+  lidos de `receipt_line` pelo índice `ix_receipt_line_title` (`V0904`); o movimento e o demonstrativo só vêm
+  identificados com o demonstrativo enviado ao credor (decisão 1909). O movimento do demonstrativo no portal ganha o
+  `titleId` (link para a ficha do título; decisão 1912).
+
 ## 12. Decisões
 
 | # | Decisão | Alternativa | Motivo |

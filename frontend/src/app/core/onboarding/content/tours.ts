@@ -1964,6 +1964,26 @@ export const TOURS: readonly TourDefinition[] = [
       { anchor: 'creditor-statement-movements', title: 'O que entrou', body: 'Cada pagamento, estorno e desconto por título, com a divisão do valor, honorários, comissão e efeito no repasse. Filtre pelo tipo.' },
     ],
   },
+  {
+    id: 'creditor.titles',
+    version: 1,
+    title: 'Títulos (portal do credor)',
+    summary: 'Busque um título pelo número do título ou do contrato e veja a situação dele na cobrança.',
+    steps: [
+      { anchor: 'creditor-titles-search', title: 'Buscar', body: 'Digite o número do título ou do contrato como vem na sua carga. Carteira e situação refinam a busca.' },
+      { anchor: 'creditor-titles-list', title: 'Resultado', body: 'Cada título com a situação, o vencimento e o saldo em aberto. O número abre a ficha do título.' },
+    ],
+  },
+  {
+    id: 'creditor.title',
+    version: 1,
+    title: 'Ficha do título (portal do credor)',
+    summary: 'Situação na cobrança, acordos, pagamentos, contestações e o atalho para informar um pagamento.',
+    steps: [
+      { anchor: 'creditor-title-summary', title: 'Situação na cobrança', body: 'Situação atual, último contato e valores. "Mostrar nome", no topo, consulta o nome do devedor: a consulta fica registrada e conta no limite diário.' },
+      { anchor: 'creditor-title-movements', title: 'Pagamentos e estornos', body: 'Separados entre recebidos pela assessoria, pagos a você, estornos e descontos. Cada um leva à linha do demonstrativo em que entrou.' },
+    ],
+  },
 ];
 
 export function findTour(id: string): TourDefinition | undefined {

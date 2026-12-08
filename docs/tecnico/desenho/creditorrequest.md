@@ -82,7 +82,7 @@ U+061C/U+200E/U+200F) → documentos lidos (até 10 MB + 1, tipo pelo conteúdo,
 pedido (HMAC `BlindIndex` do texto, finalidade `creditor_request.message_text`, mais o SHA-256 de cada documento; nunca
 o SHA-256 sem chave do texto) → repetição devolve a conversa sem gastar teto nem gravar → documentos na quarentena
 (`QUARANTINE`, nome neutro, SHA-256 conferido, apagados se a transação for desfeita) **fora da trava** → trava por
-credor e trava compartilhada por devedor (advisory locks com `lock_timeout` de 3 s: passou disso, 429
+credor e trava compartilhada por devedor (advisory locks com `lock_timeout` de 3 s pelo `ShortLockWait`, decisão 1930: passou disso, 429
 `creditor_request.busy` com `Retry-After: 3`) → devedor anonimizado → 409 `creditor_request.debtor_anonymized` →
 idempotência relida sob a trava (a mesma chave ao mesmo tempo grava uma vez) → conversa (`PESSIMISTIC_WRITE`) → tetos
 diários → mensagem, documentos e job de varredura na mesma transação → auditoria, evento de negócio e métrica. Arquivo

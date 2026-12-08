@@ -105,6 +105,18 @@ export function creditorPages(): Routes {
       loadComponent: () => import('./pages/creditor-dispute-detail').then((m) => m.CreditorDisputeDetailPage),
     },
     {
+      path: 'titulos',
+      title: 'Títulos',
+      canActivate: [creditorAccessGuard(CreditorPermission.OVERVIEW)],
+      loadComponent: () => import('./pages/creditor-titles').then((m) => m.CreditorTitles),
+    },
+    {
+      path: 'titulos/:titleId',
+      title: 'Título',
+      canActivate: [creditorAccessGuard(CreditorPermission.OVERVIEW)],
+      loadComponent: () => import('./pages/creditor-title-detail').then((m) => m.CreditorTitleDetailPage),
+    },
+    {
       path: 'pagamentos',
       title: 'Pagamentos informados',
       canActivate: [creditorAccessGuard(CreditorPermission.OVERVIEW)],

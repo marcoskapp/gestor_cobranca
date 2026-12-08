@@ -24,6 +24,21 @@ public interface CreditorPaymentUseCases {
     List<CreditorTitleMatch> findTitles(String number);
 
     /**
+     * O título pelo id para o "Informar pagamento" da ficha do título (Portal 2; {@code CREDITOR_PAYMENT_REPORT}): a
+     * mesma regra de {@link #findTitles} — do próprio credor e aceitando pagamento —; senão vazio (inclusive outro
+     * credor, sem erro). Titular com dados eliminados → vazio (o informe usa o número no credor).
+     */
+    java.util.Optional<CreditorTitleMatch> titleForReport(UUID titleId);
+
+    /**
+     * Informes do portal que cobrem o título ({@code CREDITOR_PORTAL_OVERVIEW}; Portal 2, ficha do título): só os em
+     * análise e os recusados (o confirmado aparece nos movimentos do demonstrativo), do mais recente ao mais antigo,
+     * até 200, pela ligação informe → título gravada no informe (decisão 1920; consulta indexada por título). Título
+     * de outro credor → vazio.
+     */
+    List<ReportedPayment> reportedFor(UUID titleId);
+
+    /**
      * Verificação do comprovante <b>fora</b> de transação (tipo pelo conteúdo, tamanho, conteúdo ativo em PDF e
      * malware). Infectado → 422; verificador indisponível → 503. Nada é gravado.
      */

@@ -80,6 +80,9 @@ import { fragmentToken } from '../pages/creditor-errors';
             <app-icon name="house" /> Início
           </a>
           @if (can(permission.OVERVIEW)) {
+            <a [routerLink]="address.path('titulos')" routerLinkActive="cr__nav--active" ariaCurrentWhenActive="page">
+              <app-icon name="card-list" /> Títulos
+            </a>
             <a [routerLink]="address.path('prestacao-de-contas')" routerLinkActive="cr__nav--active" ariaCurrentWhenActive="page">
               <app-icon name="file-earmark-text" /> Prestação de contas
             </a>

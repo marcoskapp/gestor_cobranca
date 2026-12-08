@@ -73,7 +73,7 @@ class CreditorDisputePortalService implements CreditorDisputePortalUseCases {
 
     private static DisputeDetail detail(CreditorDisputeDetail d) {
         return new DisputeDetail(item(d.summary()),
-                d.titles().stream().map(t -> new TitleItem(t.externalId(), t.installmentNumber(), t.dueDate(),
+                d.titles().stream().map(t -> new TitleItem(t.titleId(), t.externalId(), t.installmentNumber(), t.dueDate(),
                         t.openBalance())).toList(),
                 d.requests().stream().map(r -> new RequestItem(r.id(), r.sequenceNumber(), r.sentAt(),
                         r.requestedDueDate(), r.awaiting(), r.overdue(), r.subject(), r.body(),

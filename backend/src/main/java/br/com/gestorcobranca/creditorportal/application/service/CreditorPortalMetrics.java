@@ -11,7 +11,8 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 
 /**
- * Métricas técnicas das leituras do Início e da atividade do portal do credor (fatia 7; logs-e-metricas.md §3.16).
+ * Métricas técnicas das leituras do Início, da atividade e da consulta de títulos do portal do credor (fatia 7 e
+ * Portal 2; logs-e-metricas.md §3.16).
  * Tags de cardinalidade fixa — nunca assessoria, credor ou pessoa. Acima de 2 s, WARN só com a duração.
  */
 @Component
@@ -62,8 +63,50 @@ class CreditorPortalMetrics {
         }
     }
 
+    /**
+     * Leitura da consulta de títulos (Portal 2): {@code creditor_portal.title_reads{operation}} — nunca o termo, o
+     * título ou o nome.
+     *
+     * @param operation {@code title_search}, {@code title_detail} ou {@code debtor_name} (nome mostrado, dentro da cota)
+     */
+    void titleRead(String operation) {
+        Counter.builder("creditor_portal.title_reads").tag("operation", operation).register(registry).increment();
+    }
+
+    /** Cota diária esgotada ({@code creditor_portal.quota.refused{quota}}; hoje só {@code debtor_name}). */
+    void quotaRefused(String quota) {
+        Counter.builder("creditor_portal.quota.refused").tag("quota", quota).register(registry).increment();
+    }
+
+    /**
+     * Linha da cota presa além do {@code lock_timeout} ({@code creditor_portal.quota.busy{quota}}; 429
+     * {@code creditor_portal.busy}, SEG-20261207-61); hoje só {@code debtor_name}.
+     */
+    void quotaBusy(String quota) {
+        Counter.builder("creditor_portal.quota.busy").tag("quota", quota).register(registry).increment();
+    }
+
     /** Fonte do Início fora do ar nesta resposta (a seção fica indisponível). */
     void sourceUnavailable(String source) {
         Counter.builder("creditor_portal.sources.unavailable").tag("source", source).register(registry).increment();
+    }
+
+    /**
+     * Falha de um agendamento do portal do credor ({@code creditor_portal.jobs.failures{job}}, como os
+     * {@code *.jobs.failures} dos demais módulos); hoje só {@code creditorportal.usage-quota-retention}, por assessoria.
+     */
+    void jobFailure(String job) {
+        Counter.builder("creditor_portal.jobs.failures").tag("job", job).register(registry).increment();
+    }
+
+    /**
+     * Fonte da consulta de títulos fora do ar nesta resposta ({@code creditor_portal.title_sources.unavailable{source}},
+     * separada da do Início para o alarme próprio; decisão 1923).
+     *
+     * @param source {@code agreements}, {@code cases}, {@code payments}, {@code movements} ou {@code disputes}
+     */
+    void titleSourceUnavailable(String source) {
+        Counter.builder("creditor_portal.title_sources.unavailable").tag("source", source).register(registry)
+                .increment();
     }
 }

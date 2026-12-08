@@ -47,6 +47,10 @@ interface DisputeJpaRepository extends JpaRepository<Dispute, UUID>, JpaSpecific
 
 
     @Override
+    @Query("select d from Dispute d where :titleId member of d.titleIds order by d.openedAt desc, d.id")
+    List<Dispute> findByTitleId(UUID titleId);
+
+    @Override
     @Query("""
             select case when count(d) > 0 then true else false end from Dispute d
              where d.caseId = :caseId and d.blocksCollection

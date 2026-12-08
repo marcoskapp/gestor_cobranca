@@ -37,6 +37,9 @@ public interface DisputeRepository {
 
     List<Dispute> findByCaseIdOrderByOpenedAtDesc(UUID caseId);
 
+    /** Contestações que envolvem o título, da mais recente à mais antiga (índice {@code ix_dispute_title_title}). */
+    List<Dispute> findByTitleId(UUID titleId);
+
     /** Contestações abertas a partir de um pedido externo (ex.: {@code portal_request:<id>}), em todos os casos. */
     List<Dispute> findByOriginReference(String originReference);
 

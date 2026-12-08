@@ -54,6 +54,11 @@ class CreditorReadLimiterTest {
                 new MockHttpServletResponse())).isInstanceOf(ResponseStatusException.class);
         assertThat(registry.counter("creditor_portal.reads.rejected", "operation", "overview", "reason", "rate_limited")
                 .count()).isEqualTo(2);
+        // contrato com o alarme creditor-read-rate-limited (Metrics Insights, SCHEMA(application, env, operation,
+        // reason)): outra tag tiraria a série da consulta sem aviso (decisão 1925)
+        assertThat(registry.find("creditor_portal.reads.rejected").meters()).allSatisfy(m ->
+                assertThat(m.getId().getTags()).extracting(io.micrometer.core.instrument.Tag::getKey)
+                        .containsExactlyInAnyOrder("operation", "reason"));
         ArgumentCaptor<AccessEvent> event = ArgumentCaptor.forClass(AccessEvent.class);
         verify(accessLogger).log(event.capture());
         assertThat(event.getValue().type()).isEqualTo(AccessEventType.RATE_LIMITED);

@@ -17,15 +17,17 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -63,11 +65,17 @@ class CreditorPaymentController {
         return payments.reported();
     }
 
-    /** Busca exata pelo número do título no credor (termo fora da URL de navegação; parâmetro só nesta chamada). */
-    @GetMapping("/titles")
-    List<TitleMatch> titles(@RequestParam @Size(max = 60) String number, HttpServletResponse http) {
+    /**
+     * Busca exata pelo número do título no credor. O número vai no corpo (nunca na URL: fica fora do log de acesso, do
+     * histórico e de proxies — SEG-20261205-67); resposta {@code no-store}.
+     */
+    @PostMapping(path = "/titles/search", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<List<TitleMatch>> titles(@Valid @RequestBody TitleSearchRequest request, HttpServletResponse http) {
         limiter.acquire("payment_title_search", CreditorUploadLimiter.SEARCH_LIMIT_PER_MINUTE, http);
-        return payments.findTitles(number);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(payments.findTitles(request.number()));
+    }
+
+    record TitleSearchRequest(@NotBlank @Size(max = 60) String number) {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

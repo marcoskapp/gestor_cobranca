@@ -61,7 +61,8 @@ class CreditorApiBoundaryIT extends IntegrationTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/creditor/v1/disputes")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/creditor/v1/payments").with(authentication(user))).andExpect(status().isForbidden());
-        mvc.perform(get("/api/creditor/v1/payments/titles").param("number", "T-1").with(authentication(debtor)))
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/creditor/v1/payments/titles/search")
+                        .contentType("application/json").content("{\"number\":\"T-1\"}").with(authentication(debtor)))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/creditor/v1/payments")).andExpect(status().isUnauthorized());
         // Idempotency-Key fora do formato ou ausente: 400 da própria chave (o detail diz o motivo), antes do comprovante e do

@@ -215,6 +215,21 @@ class CreditorSettlementService implements CreditorSettlementUseCases {
                 (int) ((total + page.size() - 1) / page.size()), totals, focusId);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<CreditorTitleMovement> titleMovements(UUID titleId) {
+        UUID creditorId = creditor(Permission.CREDITOR_PORTAL_OVERVIEW);
+        if (titleId == null) {
+            return List.of();
+        }
+        readTimeout.apply();
+        return movements.ofTitle(creditorId, titleId, TITLE_MOVEMENTS_LIMIT).stream()
+                .map(r -> new CreditorTitleMovement(r.statementId() == null ? null : r.lineId(), r.kind(),
+                        r.occurredOn(), r.paidOn(), r.total(), r.receivedBy(), r.statementId(),
+                        r.statementSequence()))
+                .toList();
+    }
+
     private static java.math.BigDecimal sum(Map<String, java.math.BigDecimal> byKind, String kind) {
         return byKind.getOrDefault(kind, java.math.BigDecimal.ZERO.setScale(2));
     }
@@ -252,7 +267,7 @@ class CreditorSettlementService implements CreditorSettlementUseCases {
         TitleDisplay title = line.title();
         boolean discount = "DISCOUNT".equals(r.kind()) || "DISCOUNT_REVERSAL".equals(r.kind());
         return new CreditorMovement(r.lineId(), r.kind(), r.reversesLineId(), r.reversedStatementId(),
-                r.reversedStatementSequence(), r.occurredOn(), r.paidOn(),
+                r.reversedStatementSequence(), r.occurredOn(), r.paidOn(), r.titleId(),
                 title == null ? null : title.displayReference(), title != null && title.masked(),
                 title == null ? null : title.contractReference(), r.agreementId(),
                 r.agreementId() == null ? null : r.agreementAmount(),

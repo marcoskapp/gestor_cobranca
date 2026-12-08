@@ -17,7 +17,6 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.util.UriComponentsBuilder;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -158,9 +157,16 @@ class HttpCreditorPortalClient implements CreditorPortalClient {
     @Override
     @SuppressWarnings("unchecked")
     public boolean titleAvailable(Session session, String titleNumber) {
-        String uri = UriComponentsBuilder.fromPath(API + "/payments/titles").queryParam("number", titleNumber)
-                .build().toUriString();
-        return getList("payment titles", uri, session).stream().map(t -> (Map<String, Object>) t)
+        // número no corpo, nunca na URL (SEG-20261205-67)
+        ResponseEntity<String> response = exchange("payment titles", () -> client.post()
+                .uri(API + "/payments/titles/search").headers(h -> {
+                    h.set(HttpHeaders.ORIGIN, origin);
+                    auth(h, session);
+                }).contentType(MediaType.APPLICATION_JSON).body(json.toJson(Map.of("number", titleNumber)))
+                .retrieve().toEntity(String.class));
+        List<Object> found = json.fromJson(response.getBody(),
+                new tools.jackson.core.type.TypeReference<List<Object>>() { });
+        return found.stream().map(t -> (Map<String, Object>) t)
                 .anyMatch(t -> !Boolean.TRUE.equals(t.get("underAgreement")));
     }
 

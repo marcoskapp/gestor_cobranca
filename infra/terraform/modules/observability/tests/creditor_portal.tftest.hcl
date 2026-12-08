@@ -17,9 +17,21 @@ override_resource {
 }
 
 override_resource {
-  target          = aws_cloudwatch_metric_alarm.creditor_rate_limited
+  target          = aws_cloudwatch_metric_alarm.creditor_read_rate_limited
   override_during = plan
-  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-rate" }
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-read-rate" }
+}
+
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.creditor_upload_rate_limited
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-upload-rate" }
+}
+
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.creditor_title_sources_unavailable
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-title-sources" }
 }
 
 override_resource {
@@ -32,6 +44,18 @@ override_resource {
   target          = aws_cloudwatch_metric_alarm.creditor_auth_failures
   override_during = plan
   values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-auth" }
+}
+
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.creditor_debtor_name_quota
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-name-quota" }
+}
+
+override_resource {
+  target          = aws_cloudwatch_metric_alarm.creditor_debtor_name_reads
+  override_during = plan
+  values          = { arn = "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-name-reads" }
 }
 
 override_resource {
@@ -108,15 +132,22 @@ run "alarmes_do_portal_do_credor" {
     error_message = "sondagem de IDOR: 5 ou mais SCOPE_DENIED do credor em 5 minutos, só por env"
   }
   assert {
-    condition = (aws_cloudwatch_metric_alarm.creditor_rate_limited.threshold == 50
-      && aws_cloudwatch_metric_alarm.creditor_rate_limited.comparison_operator == "GreaterThanThreshold"
-    && length([for q in aws_cloudwatch_metric_alarm.creditor_rate_limited.metric_query : q if q.return_data == true]) == 1)
-    error_message = "picos de RATE_LIMITED: soma das recusas > 50 em 5 minutos"
+    condition = alltrue([for a in [aws_cloudwatch_metric_alarm.creditor_read_rate_limited, aws_cloudwatch_metric_alarm.creditor_upload_rate_limited] :
+      a.threshold == 50 && a.comparison_operator == "GreaterThanThreshold" && length(a.metric_query) == 1
+    && one(a.metric_query).period == 300 && one(a.metric_query).return_data == true && length(one(a.metric_query).metric) == 0])
+    error_message = "picos de RATE_LIMITED: soma das recusas > 50 em 5 minutos, numa consulta Metrics Insights por alarme (leituras e envios)"
   }
+  # Decisão 1925: a consulta soma todas as operações da métrica (sem lista a manter), só com as tags que a métrica tem
   assert {
-    condition = alltrue([for o in ["dispute_messages", "dispute_message_download", "statement_movements", "statement_download"] :
-    length([for q in aws_cloudwatch_metric_alarm.creditor_rate_limited.metric_query : q if q.id == "read_${o}"]) == 1])
-    error_message = "as leituras das mensagens e dos demonstrativos do credor entram na soma das recusas por limite"
+    condition = (one(aws_cloudwatch_metric_alarm.creditor_read_rate_limited.metric_query).expression == "SELECT SUM(\"creditor_portal.reads.rejected.count\") FROM SCHEMA(\"GestorCobranca\", \"application\", \"env\", \"operation\", \"reason\") WHERE \"application\" = 'gestor-cobranca' AND \"env\" = 'homologacao' AND \"reason\" = 'rate_limited'"
+    && one(aws_cloudwatch_metric_alarm.creditor_upload_rate_limited.metric_query).expression == "SELECT SUM(\"creditor_portal.document_uploads.rejected.count\") FROM SCHEMA(\"GestorCobranca\", \"application\", \"env\", \"operation\") WHERE \"application\" = 'gestor-cobranca' AND \"env\" = 'homologacao'")
+    error_message = "recusas por limite do credor: todas as operações da métrica, leituras só com reason=rate_limited (busy fica de fora)"
+  }
+  # Decisão 1923: um alarme de metric math do CloudWatch aceita no máximo 10 métricas; o plano não confere, o apply falha
+  assert {
+    condition = alltrue([for a in [aws_cloudwatch_metric_alarm.creditor_home_sources_unavailable, aws_cloudwatch_metric_alarm.creditor_title_sources_unavailable, aws_cloudwatch_metric_alarm.creditor_daily_limit, aws_cloudwatch_metric_alarm.creditor_debtor_name_reads] :
+    length([for q in a.metric_query : q if length(q.metric) > 0]) <= 10])
+    error_message = "no máximo 10 métricas por alarme de metric math do portal do credor"
   }
   assert {
     condition = (aws_cloudwatch_metric_alarm.creditor_daily_limit.threshold == 5
@@ -133,43 +164,92 @@ run "alarmes_do_portal_do_credor" {
     && strcontains(one([for q in aws_cloudwatch_metric_alarm.creditor_home_sources_unavailable.metric_query : q.expression if q.return_data == true]), "opens >= 3"))
     error_message = "fontes do Início: 3 de 3 períodos, mínimo de 3 aberturas, sem dado não é alarme"
   }
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.creditor_title_sources_unavailable.evaluation_periods == 3
+      && aws_cloudwatch_metric_alarm.creditor_title_sources_unavailable.datapoints_to_alarm == 3
+      && strcontains(one([for q in aws_cloudwatch_metric_alarm.creditor_title_sources_unavailable.metric_query : q.expression if q.return_data == true]), "title_unavailable > 0.5 * title_opens")
+      && toset([for q in aws_cloudwatch_metric_alarm.creditor_title_sources_unavailable.metric_query : one(q.metric).metric_name if length(q.metric) > 0]) == toset(["creditor_portal.title_sources.unavailable.count", "creditor_portal.title_reads.count"])
+    && toset([for q in aws_cloudwatch_metric_alarm.creditor_title_sources_unavailable.metric_query : one(q.metric).dimensions["operation"] if length(q.metric) > 0 && one(q.metric).metric_name == "creditor_portal.title_reads.count"]) == toset(["title_search", "title_detail"]))
+    error_message = "fontes da consulta de títulos: métrica própria (não a do Início), acima de metade das buscas e fichas, 3 de 3 períodos"
+  }
   # RS-93: as métricas da aplicação usadas pelos alarmes só têm application, env e a dimensão técnica (fonte, cache,
   # operação, motivo)
   assert {
-    condition = alltrue(flatten([for alarm in [aws_cloudwatch_metric_alarm.creditor_rate_limited, aws_cloudwatch_metric_alarm.creditor_home_sources_unavailable, aws_cloudwatch_metric_alarm.creditor_daily_limit] : [
+    condition = alltrue(flatten([for alarm in [aws_cloudwatch_metric_alarm.creditor_home_sources_unavailable, aws_cloudwatch_metric_alarm.creditor_title_sources_unavailable, aws_cloudwatch_metric_alarm.creditor_daily_limit] : [
       for q in alarm.metric_query : [for m in q.metric : alltrue([for k in keys(m.dimensions) : contains(["application", "env", "source", "cache", "operation", "reason", "limit"], k)])]
     ]]))
     error_message = "nenhuma dimensão de assessoria, credor, pessoa, e-mail ou IP nas métricas dos alarmes do credor"
   }
   assert {
-    condition     = alltrue([for a in concat(values(aws_cloudwatch_metric_alarm.creditor_auth_failures), [aws_cloudwatch_metric_alarm.creditor_scope_denied, aws_cloudwatch_metric_alarm.creditor_rate_limited, aws_cloudwatch_metric_alarm.creditor_home_sources_unavailable, aws_cloudwatch_metric_alarm.creditor_daily_limit]) : length(a.alarm_actions) == 0])
+    condition     = alltrue([for a in concat(values(aws_cloudwatch_metric_alarm.creditor_auth_failures), [aws_cloudwatch_metric_alarm.creditor_scope_denied, aws_cloudwatch_metric_alarm.creditor_read_rate_limited, aws_cloudwatch_metric_alarm.creditor_upload_rate_limited, aws_cloudwatch_metric_alarm.creditor_home_sources_unavailable, aws_cloudwatch_metric_alarm.creditor_title_sources_unavailable, aws_cloudwatch_metric_alarm.creditor_daily_limit]) : length(a.alarm_actions) == 0])
     error_message = "sem SNS aprovado, os alarmes ficam só no console, como os demais"
   }
 }
 
-# Painel operacional: os sete alarmes do portal do credor no widget "Alarmes" e um gráfico com as mesmas consultas
+# Consulta de títulos (Portal 2, decisão 1913): cota do "Mostrar nome" esgotada e nomes acima do padrão.
+run "alarmes_da_consulta_de_titulos" {
+  command = plan
+
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.creditor_debtor_name_quota.metric_name == "creditor_portal.quota.refused.count"
+      && aws_cloudwatch_metric_alarm.creditor_debtor_name_quota.threshold == 1
+      && aws_cloudwatch_metric_alarm.creditor_debtor_name_quota.period == 3600
+      && aws_cloudwatch_metric_alarm.creditor_debtor_name_quota.comparison_operator == "GreaterThanOrEqualToThreshold"
+    && aws_cloudwatch_metric_alarm.creditor_debtor_name_quota.dimensions["quota"] == "debtor_name")
+    error_message = "cota do nome do devedor: 1 ou mais recusas em 1 hora"
+  }
+  assert {
+    condition = (aws_cloudwatch_metric_alarm.creditor_debtor_name_reads.comparison_operator == "GreaterThanUpperThreshold"
+      && aws_cloudwatch_metric_alarm.creditor_debtor_name_reads.threshold_metric_id == "band"
+      && strcontains(one([for q in aws_cloudwatch_metric_alarm.creditor_debtor_name_reads.metric_query : q.expression if q.id == "band"]), "ANOMALY_DETECTION_BAND(names")
+    && one([for q in aws_cloudwatch_metric_alarm.creditor_debtor_name_reads.metric_query : one(q.metric).dimensions["operation"] if q.id == "names"]) == "debtor_name")
+    error_message = "nomes de devedor mostrados: banda de anomalia sobre creditor_portal.title_reads{operation=debtor_name}"
+  }
+  # RS-93: só application, env e a dimensão técnica
+  assert {
+    condition = (toset(keys(aws_cloudwatch_metric_alarm.creditor_debtor_name_quota.dimensions)) == toset(["application", "env", "quota"])
+    && toset(keys(one([for q in aws_cloudwatch_metric_alarm.creditor_debtor_name_reads.metric_query : one(q.metric).dimensions if q.id == "names"]))) == toset(["application", "env", "operation"]))
+    error_message = "nenhuma dimensão de assessoria, credor, pessoa, e-mail ou IP nas métricas da consulta de títulos"
+  }
+  assert {
+    condition = (length(aws_cloudwatch_metric_alarm.creditor_debtor_name_quota.alarm_actions) == 0
+    && length(aws_cloudwatch_metric_alarm.creditor_debtor_name_reads.alarm_actions) == 0)
+    error_message = "sem SNS aprovado, os alarmes ficam só no console, como os demais"
+  }
+  assert {
+    condition = (length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-name-quota"]) == 1
+    && length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-name-reads"]) == 1)
+    error_message = "os dois alarmes da consulta de títulos no widget de alarmes do painel"
+  }
+}
+
+# Painel operacional: os alarmes do portal do credor no widget "Alarmes" e um gráfico com as mesmas consultas
 # (expressões visíveis, métricas de base ocultas com o id que a expressão usa) e as métricas dos filtros do log.
 run "painel_do_portal_do_credor" {
   command = plan
 
   assert {
     condition = (length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-home"]) == 1
-      && length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-rate"]) == 1
+      && alltrue([for arn in ["creditor-read-rate", "creditor-upload-rate", "creditor-title-sources"] : length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:${arn}"]) == 1])
       && length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-auth"]) == 3
       && length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-daily-limit"]) == 1
     && length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:creditor-scope"]) == 1)
-    error_message = "os sete alarmes do portal do credor no widget de alarmes do painel"
+    error_message = "os alarmes do portal do credor no widget de alarmes do painel"
   }
   assert {
-    condition     = toset([for m in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.metrics if w.type == "metric" && w.properties.title == "Portal do credor (alarmes)"]) : m[0].id if length(m) == 1]) == toset(["breach", "unavailable", "opens", "rejected", "daily_limited"])
+    condition     = toset([for m in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.metrics if w.type == "metric" && w.properties.title == "Portal do credor (alarmes)"]) : m[0].id if length(m) == 1]) == toset(["breach", "unavailable", "opens", "title_breach", "title_unavailable", "title_opens", "read_rejected", "upload_rejected", "daily_limited"])
     error_message = "as expressões dos alarmes aparecem no gráfico"
+  }
+  assert {
+    condition     = alltrue([for id in ["read_rejected", "upload_rejected"] : startswith(one([for m in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.metrics if w.type == "metric" && w.properties.title == "Portal do credor (alarmes)"]) : m[0].expression if length(m) == 1 && m[0].id == id]), "SELECT SUM(")])
+    error_message = "o gráfico mostra a mesma consulta Metrics Insights dos alarmes de recusa por limite"
   }
   assert {
     condition = toset([for m in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.metrics if w.type == "metric" && w.properties.title == "Portal do credor (alarmes)"]) : m[length(m) - 1].id if length(m) > 1 && try(m[length(m) - 1].visible, true) == false]) == toset(concat(
       [for s in ["indicators", "transfer", "disputes", "statements", "payments"] : "src_${s}"],
       [for c in ["hit", "miss", "none"] : "open_${c}"],
-      [for o in ["overview", "awaiting", "activity", "dispute_messages", "dispute_message_download", "statement_movements", "statement_download"] : "read_${o}"],
-      [for o in ["payment_report", "payment_title_search", "dispute_response", "dispute_return_report", "dispute_message"] : "up_${o}"],
+      [for s in ["agreements", "cases", "payments", "movements", "disputes"] : "tsrc_${s}"],
+      [for o in ["title_search", "title_detail"] : "topen_${o}"],
       [for l in ["dispute_messages", "dispute_documents", "conversation_documents", "creditor_messages", "creditor_bytes"] : "dl_${l}"],
     ))
     error_message = "as métricas de base entram ocultas, com o id que a expressão do alarme usa"

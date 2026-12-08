@@ -22,6 +22,14 @@ public interface DebtTitleUseCases {
 
     TitleView get(UUID titleId);
 
+    /**
+     * Títulos em lote (até {@value #MAX_GET_ALL}), na ordem do id; os de credor fora do escopo do ator e os inexistentes
+     * ficam de fora, sem erro (ex.: o caso de cada título da página da consulta de títulos do portal do credor).
+     */
+    List<TitleView> getAll(java.util.Collection<UUID> titleIds);
+
+    int MAX_GET_ALL = 500;
+
     /** Título pelo identificador do credor ({@code id_titulo} da carga); vazio se inexistente ou fora do escopo. */
     java.util.Optional<TitleView> findByExternalId(UUID creditorId, String externalId);
 

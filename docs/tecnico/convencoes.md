@@ -47,6 +47,7 @@ interface AgreementJpaRepository extends JpaRepository<Agreement, UUID>, Agreeme
 
 - Buscas dinâmicas: método `default` com `Specification` (ver `CreditorJpaRepository`).
 - Operações financeiras concorrentes: `@Lock(PESSIMISTIC_WRITE)` em método `...ForUpdate`.
+- Espera por trava ou linha disputada em requisição do usuário (rajada possível): `ShortLockWait.run(codigoBusy, mensagem, instrução)` (`shared.persistence`), que exige transação ativa, aplica `lock_timeout` de 3 s só durante a instrução, restaura o valor anterior e converte o SQLSTATE 55P03 em `RetryLaterException` (429 com `Retry-After`); nunca reimplementar o `set_config` e o tratamento do 55P03 no módulo (decisão 1930).
 - Leitura agregada/relatórios: `NamedParameterJdbcTemplate` em `infrastructure/persistence`, exposta por porta `application/port/out`.
 
 ## 4. Casos de uso (application)

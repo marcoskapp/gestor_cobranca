@@ -1376,7 +1376,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'creditor.statement',
-    version: 2,
+    version: 3,
     path: '/credor/:slug/prestacao-de-contas/:id',
     tourId: 'creditor.statement',
     changes: [
@@ -1386,12 +1386,16 @@ export const SCREENS: readonly ScreenGuide[] = [
           '"O que entrou neste demonstrativo": cada pagamento, estorno e desconto por título, com o acordo, a divisão do valor, os honorários, a comissão e o efeito no repasse; o estorno leva ao pagamento estornado.',
         ],
       },
+      {
+        version: 3,
+        items: ['O número do título em "O que entrou neste demonstrativo" leva à ficha do título, com a situação na cobrança, o acordo e os outros pagamentos.'],
+      },
     ],
   },
   { key: 'creditor.disputes', version: 1, path: '/credor/:slug/contestacoes' },
   {
     key: 'creditor.dispute',
-    version: 5,
+    version: 6,
     path: '/credor/:slug/contestacoes/:id',
     changes: [
       {
@@ -1416,10 +1420,26 @@ export const SCREENS: readonly ScreenGuide[] = [
           'A conversa fica só para leitura quando a contestação é encerrada.',
         ],
       },
+      {
+        version: 6,
+        items: ['Cada título contestado leva à ficha do título, com a situação na cobrança, o acordo e os pagamentos.'],
+      },
     ],
   },
+  { key: 'creditor.titles', version: 1, path: '/credor/:slug/titulos', tourId: 'creditor.titles' },
+  { key: 'creditor.title', version: 1, path: '/credor/:slug/titulos/:titleId', tourId: 'creditor.title' },
   { key: 'creditor.payments', version: 1, path: '/credor/:slug/pagamentos' },
-  { key: 'creditor.activity', version: 1, path: '/credor/:slug/atividade' },
+  {
+    key: 'creditor.activity',
+    version: 2,
+    path: '/credor/:slug/atividade',
+    changes: [
+      {
+        version: 2,
+        items: ['Na aba "Do seu time", cada consulta do nome de um devedor aparece como "Consultou o nome do devedor", com o link para o título.'],
+      },
+    ],
+  },
   { key: 'help.center', version: 1, path: '/ajuda' },
   { key: 'help.module', version: 1, path: '/ajuda/:modulo' },
 ];

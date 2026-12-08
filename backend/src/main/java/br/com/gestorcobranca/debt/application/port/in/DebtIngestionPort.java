@@ -58,6 +58,14 @@ public interface DebtIngestionPort {
     record ReportedTitle(UUID titleId, String status) {
     }
 
+    /**
+     * Suspende a cobrança do título a pedido do credor na carga (situação "suspenso"/"contestado" da linha que grava,
+     * depois de {@link #upsertTitle}): a origem da suspensão é a carga do credor, explícita (decisão 1919). Mesma
+     * transição da suspensão comum (trava, auditoria, notificação); exige o processamento da carga (ator de sistema
+     * com {@code IMPORT_EXECUTE}).
+     */
+    void suspendAtCreditorRequest(UUID titleId, String reason);
+
     /** Casa pelo documento; contatos novos do registro são acrescentados (origem IMPORT). */
     UpsertResult upsertDebtor(DebtorRecord record);
 

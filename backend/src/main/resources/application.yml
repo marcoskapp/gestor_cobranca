@@ -751,6 +751,9 @@ app:
     source-timeout: PT2S
     # gerações simultâneas do arquivo de baixas por instância (uma por pessoa; sem vaga → 429)
     reconciliation-concurrency: 2
+    # "Mostrar nome" do devedor na ficha do título (Portal 2): consultas por pessoa do credor e dia (contador no banco,
+    # creditorportal.usage_quota; acima → 429 até a meia-noite). Valor inicial a revisar pelo responsável (decisão 1906)
+    debtor-name-daily-limit: 100
   settlement:
     # ajuste de demonstrativo acima deste valor (absoluto) exige segunda aprovação (SETTLEMENT_APPROVE)
     adjustment-dual-approval-threshold: 1000.00

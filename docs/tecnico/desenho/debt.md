@@ -701,3 +701,26 @@ exclusivo).
 * Tela: o atalho da contestação procedente leva só `contestacao`; o diálogo busca o `DisputeSupport` e reduz o
   principal pelo valor autorizado (abatimento) ou afetado (cancelamento parcial), limitado ao saldo e só com um título
   (decisão 1867). Nenhum valor vem pela URL.
+
+## 20. Portal do credor: consulta de títulos (Portal 2, `V0329`, 07/12/2026; ADR 0017)
+
+* **Porta `debt :: creditor`** (`application.port.in.creditor.CreditorTitleQueries`, `CreditorTitleQueryService`): só
+  o ator `CREDITOR`, credor do ator, cada método na própria transação somente leitura com o tempo limite das fontes do
+  portal (`CreditorPortalReadTimeout`). `search` (busca **exata** pelo número do título ou do contrato de origem no
+  credor, `JdbcCreditorTitleSearchReader`; termo canônico de 1 a 80 caracteres sem prefixo reservado, titular
+  anonimizado fora; 50 por página por (vencimento, id) com cursor opaco), `title` (outro credor → vazio com
+  `SCOPE_DENIED`), `debtorName` (`CREDITOR_DEBTOR_NAME_VIEW`, `SENSITIVE_DATA_VIEWED` com `resource=debtor_name` e o
+  título; anonimizado → sem nome e sem registro) e `portfolios`. O record `CreditorTitle` é a lista branca: referência
+  de exibição (`displayExternalId`, mascarada pela `externalIdMasked()`), contrato, parcela, vencimento, valores,
+  carteira, documento mascarado, situação, motivo codificado do cancelamento, origem da suspensão e o bloqueio por
+  contestação — nunca nome, contato, observação, texto do motivo ou lote (decisão 1903).
+* **Origem da suspensão** (`debt_title.suspension_origin`, `SuspensionOrigin`, V0329; decisão 1904): gravada na
+  transição para `SUSPENDED` e limpa em toda saída de `SUSPENDED`; `DebtTitle#suspend` exige a origem. A carga do
+  credor declara a origem pela porta própria `DebtIngestionPort#suspendAtCreditorRequest` (ator de sistema com
+  `IMPORT_EXECUTE` → `CREDITOR_IMPORT`); nas demais suspensões a origem vem do tipo do ator
+  (`DebtTitleService#suspensionOrigin`: integração = API, pessoa, assistente ou outro job de sistema = assessoria;
+  credor e devedor não suspendem; `CREDITOR_PORTAL` reservado ao Portal 3; decisão 1919). Os já suspensos (backfill da
+  V0329, por assessoria por causa da RLS forçada; `SuspensionOriginBackfillMigrationIT`): motivo codificado da carga →
+  `CREDITOR_IMPORT`; os demais → `AGENCY`.
+* **`DebtTitleUseCases#getAll(ids)`** (até 500, só os títulos do escopo, ordenados por id): leitura em lote usada
+  pelo collection e pelo payment para resolver os títulos da página do portal.

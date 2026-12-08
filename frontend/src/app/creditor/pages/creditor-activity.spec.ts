@@ -128,6 +128,9 @@ describe('minha atividade no portal do credor', () => {
     expect(activityText(entry('DISPUTE_RETURN_REPORTED'))).toBe('Informou sobre a devolução de um produto');
     expect(activityText(entry('DISPUTE_MESSAGE_SENT'))).toBe('Enviou mensagem à assessoria numa contestação');
     expect(activityLink(entry('FILE_EXPORTED'), ['/credor', 'aurora'])).toBeNull();
+    expect(activityText(entry('DEBTOR_NAME_VIEWED'))).toBe('Consultou o nome do devedor');
+    expect(activityLink(entry('DEBTOR_NAME_VIEWED', { referenceType: 'TITLE', referenceId: 't1' }), ['/credor', 'aurora']))
+      .toEqual({ route: ['/credor', 'aurora', 'titulos', 't1'], query: null, label: 'Abrir o título' });
     expect(activityText(entry('MFA_ENROLLED'))).toBe('Ativou o autenticador');
     expect(activityLink(entry('FILE_DOWNLOADED', { referenceType: 'STATEMENT_FILE', referenceId: 'f1' }), ['/credor', 'aurora'])).toBeNull();
     const payment = activityLink(entry('PAYMENT_REPORTED', { referenceType: 'PAYMENT', referenceId: 'p1' }), ['/credor', 'aurora'])!;

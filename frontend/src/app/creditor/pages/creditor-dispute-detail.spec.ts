@@ -18,7 +18,7 @@ function detail(situation: 'AWAITING_YOU' | 'ANSWERED' = 'AWAITING_YOU'): Credit
   return {
     dispute: { id: 'd1', protocol: 'AB12CD34', type: 'ALREADY_PAID', situation, outcome: null, openedAt: '2026-11-10T12:00:00Z',
       disputedAmount: 300, titleCount: 1, requestedDueDate: '2026-11-30', overdue: false, lastResponseAt: null, closedAt: null },
-    titles: [{ externalId: 'T-100', installmentNumber: 1, dueDate: '2026-03-11', openBalance: 300 }],
+    titles: [{ titleId: 't-100', externalId: 'T-100', installmentNumber: 1, dueDate: '2026-03-11', openBalance: 300 }],
     requests: [{ id: 'r1', sequenceNumber: 1, sentAt: '2026-11-11T12:00:00Z', requestedDueDate: '2026-11-30',
       awaiting: situation === 'AWAITING_YOU', overdue: false, subject: 'Contestação AB12CD34', body: 'Solicitamos o extrato de pagamentos.',
       documents: [{ id: 'e1', fileName: 'comprovante.pdf', size: 9, sha256: 'b'.repeat(64) }] }],

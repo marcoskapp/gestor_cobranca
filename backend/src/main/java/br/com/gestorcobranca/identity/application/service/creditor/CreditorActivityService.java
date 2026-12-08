@@ -72,14 +72,19 @@ class CreditorActivityService implements CreditorActivityQueries {
             accessLogger.log(AccessEvent.of(AccessEventType.USER_DIRECTORY_QUERIED, actor,
                     Map.of("scope", "creditor_team", "origin", "creditor_portal")));
         }
+        List<String> accessEvents = new ArrayList<>(CreditorActivityCatalog.accessTypes().stream().map(Enum::name).toList());
+        if (team) {
+            // a consulta do nome do devedor só aparece para quem vê o time (decisão 1910)
+            CreditorActivityCatalog.teamAccessTypes().forEach(t -> accessEvents.add(t.name()));
+        }
         List<ActivityRow> rows = reader.read(creditorId, team ? null : actor.id(), CreditorActivityCatalog.auditActions(),
-                CreditorActivityCatalog.accessTypes().stream().map(Enum::name).toList(),
-                CreditorActivityCatalog.PORTAL_ORIGIN, since,
+                accessEvents, CreditorActivityCatalog.PORTAL_ORIGIN,
+                team ? CreditorActivityCatalog.TEAM_SENSITIVE_RESOURCE : null, since,
                 cursor == null ? now.plus(Duration.ofDays(1)) : cursor.occurredAt(),
                 cursor == null ? MAX_ID : cursor.id(), size + 1);
         List<CreditorActivityItem> items = new ArrayList<>();
         for (ActivityRow row : rows.subList(0, Math.min(size, rows.size()))) {
-            activity(row).ifPresent(a -> items.add(new CreditorActivityItem(row.occurredAt(), a.name(),
+            activity(row, team).ifPresent(a -> items.add(new CreditorActivityItem(row.occurredAt(), a.name(),
                     row.personId().equals(actor.id()), row.personName(),
                     CreditorActivityCatalog.reference(row.entityType()).orElse(null),
                     CreditorActivityCatalog.reference(row.entityType()).isPresent() ? uuid(row.entityId()) : null)));
@@ -90,12 +95,14 @@ class CreditorActivityService implements CreditorActivityQueries {
     }
 
     /** Defesa em profundidade: a consulta já filtra pela lista branca; aqui, só o que tem código. */
-    private static Optional<Activity> activity(ActivityRow row) {
+    private static Optional<Activity> activity(ActivityRow row, boolean team) {
         if ("AUDIT".equals(row.source())) {
             return CreditorActivityCatalog.audit(row.code());
         }
         try {
-            return CreditorActivityCatalog.access(AccessEventType.valueOf(row.code()));
+            AccessEventType type = AccessEventType.valueOf(row.code());
+            Optional<Activity> own = CreditorActivityCatalog.access(type);
+            return own.isPresent() || !team ? own : CreditorActivityCatalog.teamAccess(type);
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }

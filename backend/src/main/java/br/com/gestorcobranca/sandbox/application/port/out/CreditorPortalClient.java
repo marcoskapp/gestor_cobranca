@@ -50,7 +50,7 @@ public interface CreditorPortalClient {
     /** {@code GET /payments}: id e situação dos pagamentos informados pelo credor no portal. */
     List<Item> reportedPayments(Session session);
 
-    /** {@code GET /payments/titles?number=}: o título existe no credor da sessão, com saldo e sem acordo misturado. */
+    /** {@code POST /payments/titles/search} (número no corpo): o título existe no credor da sessão, com saldo e sem acordo misturado. */
     boolean titleAvailable(Session session, String titleNumber);
 
     /** {@code POST /payments} (multipart, {@code Idempotency-Key}) com o código do autenticador; devolve o id. */

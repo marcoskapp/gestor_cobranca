@@ -28,7 +28,7 @@ function detail(): CreditorStatementDetail {
 
 function movement(over: Partial<CreditorMovement>): CreditorMovement {
   return {
-    id: 'm1', kind: 'PAYMENT', reversesId: null, reversedStatementId: null, reversedStatementSequence: null, occurredOn: '2026-10-10',
+    id: 'm1', kind: 'PAYMENT', titleId: 't1', reversesId: null, reversedStatementId: null, reversedStatementSequence: null, occurredOn: '2026-10-10',
     paidOn: '2026-10-10', titleReference: 'CT-1001/2', referenceMasked: false, contractReference: 'CONTR-9', agreementId: null,
     agreementAmount: null, agreementInstallmentCount: null, installmentNumbers: [], method: 'PIX', receivedBy: 'AGENCY',
     components: { principal: 400, interest: 50, fine: 20, fees: 10, honorarium: 20 }, total: 500, agencyHonorarium: 20,

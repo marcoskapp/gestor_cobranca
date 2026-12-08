@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Limite das leituras agregadas do portal do credor (Início e atividade, fatia 7): janelas fixas de 1 minuto por
+ * Limite das leituras agregadas do portal do credor (Início e atividade, fatia 7; consulta de títulos, Portal 2): janelas fixas de 1 minuto por
  * pessoa do credor e operação, por instância (o mesmo padrão do {@link CreditorUploadLimiter}). Excesso → 429 com
  * {@code Retry-After}, log de acesso {@code RATE_LIMITED} ({@code scope=creditor_read}, só na primeira recusa da
  * janela) e a métrica {@code creditor_portal.reads.rejected{operation,reason}} (toda recusa).
@@ -32,6 +32,8 @@ class CreditorReadLimiter {
     static final int READ_LIMIT_PER_MINUTE = 30;
     /** "Aguardando você" (também o contador do menu, lido a cada navegação). */
     static final int AWAITING_LIMIT_PER_MINUTE = 60;
+    /** Ficha do título (Portal 2): navegação de um título a outro a partir da busca e dos links. */
+    static final int TITLE_DETAIL_LIMIT_PER_MINUTE = 60;
     /** Downloads dos arquivos do demonstrativo (por pessoa e minuto). */
     static final int DOWNLOAD_LIMIT_PER_MINUTE = 20;
     /** Arquivo de baixas (gerado na hora; RS-135). */

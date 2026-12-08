@@ -4,15 +4,13 @@ import br.com.gestorcobranca.creditorrequest.application.port.out.CreditorReques
 import br.com.gestorcobranca.creditorrequest.domain.service.MessageLimits;
 import br.com.gestorcobranca.shared.pendingwork.PendingWorkCount;
 import br.com.gestorcobranca.shared.pendingwork.PendingWorkRows;
+import br.com.gestorcobranca.shared.persistence.ShortLockWait;
 import br.com.gestorcobranca.shared.security.CurrentActor;
-import br.com.gestorcobranca.shared.domain.RetryLaterException;
-import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.sql.Date;
-import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,15 +22,14 @@ import java.util.UUID;
 @Component
 class JdbcCreditorRequestQueries implements CreditorRequestQueries {
 
-    static final int BUSY_RETRY_SECONDS = 3;
-    private static final String LOCK_NOT_AVAILABLE = "55P03";
-
     private final NamedParameterJdbcTemplate jdbc;
     private final CurrentActor currentActor;
+    private final ShortLockWait shortLockWait;
 
-    JdbcCreditorRequestQueries(NamedParameterJdbcTemplate jdbc, CurrentActor currentActor) {
+    JdbcCreditorRequestQueries(NamedParameterJdbcTemplate jdbc, CurrentActor currentActor, ShortLockWait shortLockWait) {
         this.jdbc = jdbc;
         this.currentActor = currentActor;
+        this.shortLockWait = shortLockWait;
     }
 
     @Override
@@ -71,28 +68,14 @@ class JdbcCreditorRequestQueries implements CreditorRequestQueries {
     }
 
     /**
-     * Trava do envio com espera curta (SEG-20261205-77): {@code lock_timeout} de 3 s só durante a espera; quem não
-     * consegue recebe 429 {@code creditor_request.busy} em vez de prender a conexão.
+     * Trava do envio com espera curta (SEG-20261205-77, {@link ShortLockWait}): {@code lock_timeout} de 3 s só durante a
+     * espera, restaurado depois (o envio continua na mesma transação); quem não consegue recebe 429
+     * {@code creditor_request.busy} em vez de prender a conexão.
      */
     private void advisory(String function, String key) {
-        String previous = jdbc.queryForObject("select current_setting('lock_timeout')", new MapSqlParameterSource(),
-                String.class);
-        jdbc.query("select set_config('lock_timeout', '3s', true)", new MapSqlParameterSource(), rs -> null);
-        try {
-            jdbc.query("select " + function + "(hashtextextended(:key, 0))", new MapSqlParameterSource("key", key),
-                    rs -> null);
-        } catch (DataAccessException e) {
-            // lock_timeout esgotado = SQLSTATE 55P03 (lock_not_available); o tradutor padrão do Spring não o converte em
-            // PessimisticLockingFailureException, então a decisão é pelo SQLSTATE da causa (SEG-20261207-60)
-            if (e.getMostSpecificCause() instanceof SQLException cause && LOCK_NOT_AVAILABLE.equals(cause.getSQLState())) {
-                throw new RetryLaterException("creditor_request.busy",
-                        "Muitos envios ao mesmo tempo. Tente de novo em instantes.", BUSY_RETRY_SECONDS);
-            }
-            throw e;
-        }
-        // sem finally: na exceção a transação já está abortada e o rollback descarta o set_config local
-        jdbc.query("select set_config('lock_timeout', :previous, true)", new MapSqlParameterSource("previous", previous),
-                rs -> null);
+        shortLockWait.run("creditor_request.busy", "Muitos envios ao mesmo tempo. Tente de novo em instantes.",
+                () -> jdbc.query("select " + function + "(hashtextextended(:key, 0))",
+                        new MapSqlParameterSource("key", key), rs -> null));
     }
 
     private String debtorKey(UUID debtorId) {

@@ -171,6 +171,10 @@ class IngestionModuleIT extends IngestionTestSupport {
         assertThat(allTitles(creditorA)).extracting(t -> t.externalId()).doesNotContain("S-9");
         assertThat(issues(done.id())).extracting(ImportIssueView::code)
                 .contains("row.title_closed_not_found", "row.title_suspended_by_creditor", "row.title_disputed_by_creditor");
+        // Portal 2 (decisão 1919): a suspensão pedida na carga grava a origem explícita, nunca deduzida do ator
+        assertThat(system(() -> jdbcTemplate.queryForList("select suspension_origin from debt.debt_title "
+                + "where creditor_id = ? and external_id in ('S-2', 'S-3')", String.class, creditorA)))
+                .containsExactly("CREDITOR_IMPORT", "CREDITOR_IMPORT");
 
         ImportBatchView second = uploadCsv("situacoes-2.csv", file(line(MARIA, "Maria Silva", "S-1", "999", "pago")), null);
         runJobs();

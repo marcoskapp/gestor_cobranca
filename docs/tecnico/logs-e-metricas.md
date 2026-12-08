@@ -640,6 +640,21 @@ banco — inclusive o tempo limite de `app.creditor-portal.source-timeout`, padr
 `creditor_portal.activity.requests{scope}` e `creditor_portal.sources.unavailable{source}` (§5). Nenhuma tag de
 assessoria, credor ou pessoa.
 
+**Consulta de títulos (Portal 2, ADR 0017; decisões 1903–1933).** Sem evento de negócio novo: a busca e a ficha são
+leituras. Log de acesso: `SENSITIVE_DATA_VIEWED` a cada nome do devedor mostrado (`origin=creditor_portal`,
+`resource=debtor_name`, `resourceId` = título, `creditorId`; nunca o nome), `SCOPE_DENIED` na ficha ou no nome de título de outro
+credor e `RATE_LIMITED` com `scope=creditor_quota` (`operation=debtor_name`, `limit`) quando a cota diária se esgota
+(e `scope=creditor_read` no limite por minuto). O termo da busca vai no corpo do `POST` e nunca entra no log de acesso
+(rota), no log técnico, em métrica ou evento. "Minha atividade" do time mostra a consulta do nome como
+`DEBTOR_NAME_VIEWED` (referência `TITLE`). Log técnico: WARN "Fonte da consulta de títulos do portal do credor
+indisponível" com `source` (`CASES`, `AGREEMENTS`, `PAYMENTS`, `MOVEMENTS`, `DISPUTES`) e a classe do erro; INFO/ERROR
+da retenção das cotas (`creditorportal.usage-quota-retention`, só `tenantId` e `deleted`; a falha também conta em
+`creditor_portal.jobs.failures{job}`); WARN "Consumo da cota do nome no portal do credor não devolvido" só com a
+classe do erro (decisão 1924: o nome não chegou a ser mostrado e a devolução falhou; o pior caso é um uso a mais no
+dia). Métricas `creditor_portal.title_reads{operation}`, `creditor_portal.quota.refused{quota}`,
+`creditor_portal.quota.busy{quota}` (429 `creditor_portal.busy`, SEG-20261207-61) e as fontes em
+`creditor_portal.title_sources.unavailable{source}` (§5; separadas das do Início desde a decisão 1923).
+
 ### 3.17 Mensagens do credor na contestação (creditorrequest, fase C2)
 
 Credor, `context` (`dispute`) e a referência `dispute` em todos. **Nunca** o texto, o nome do arquivo, a pessoa do
@@ -794,16 +809,21 @@ fields @timestamp, tenantId, callId, instance, process
 | `publicapi.document_uploads.rejected{operation}` | envios com documentos recusados pelo limite próprio por token (429) |
 | `creditor_portal.document_uploads.rejected{operation}` | envios do portal do credor recusados pelo limite por pessoa do credor (429; `operation=dispute_response`, `dispute_message` — mensagem do credor na contestação, fase C2 —, ou `dispute_return_report` — recebimento do produto informado, fase C1, que não envia documento; o nome da métrica é o do limitador compartilhado) |
 | `creditor_portal.overview.duration{cache}` (p50/p95/p99) | tempo do Início do portal do credor (indicadores + repasse estimado); `cache=hit`/`miss` do cache curto dos indicadores (60 s, por assessoria, credor e período), `none` quando os indicadores estão fora do ar |
-| `creditor_portal.reads.rejected{operation,reason}` | leituras do portal do credor recusadas (429): pelo limite por pessoa (`reason=rate_limited`; `operation=overview\|awaiting\|activity\|statement_movements\|statement_download\|reconciliation_export\|dispute_messages\|dispute_message_download`) ou, no arquivo de baixas, pelo portão de gerações simultâneas (`operation=reconciliation_export`, `reason=busy`: 2 por instância e 1 por pessoa) |
+| `creditor_portal.reads.rejected{operation,reason}` | leituras do portal do credor recusadas (429): pelo limite por pessoa (`reason=rate_limited`; `operation=overview\|awaiting\|activity\|statement_movements\|statement_download\|reconciliation_export\|dispute_messages\|dispute_message_download\|title_search\|title_portfolios\|title_detail\|debtor_name`) ou, no arquivo de baixas, pelo portão de gerações simultâneas (`operation=reconciliation_export`, `reason=busy`: 2 por instância e 1 por pessoa) |
 | `creditor_portal.reconciliation.exports{format,outcome}` | arquivos de baixas pedidos (`format=csv`; `outcome=generated\|too_large\|invalid\|denied\|timeout\|failed`; `timeout` = 503 `reconciliation.timeout` da duração máxima, que também conta no alarme de 5xx do ALB); `failed` ou `timeout` contínuos pedem atenção, `too_large` frequente sugere rever os tetos |
 | `creditor_portal.reconciliation.duration{outcome}` (p50/p95/p99) | tempo da geração do arquivo de baixas (acima de 2 s, WARN com a duração) |
 | `creditor_portal.reconciliation.rows` | linhas de movimento por arquivo gerado (distribuição) |
 | `creditor_portal.activity.requests{scope}` | consultas de "Minha atividade" (`scope=own\|team`) |
+| `creditor_portal.title_reads{operation}` | consulta de títulos do portal do credor (Portal 2): `title_search` (buscas), `title_detail` (fichas abertas) e `debtor_name` (nomes do devedor mostrados, dentro da cota); nunca o termo, o título ou o nome |
+| `creditor_portal.quota.refused{quota}` | cota diária do portal do credor esgotada (429; hoje só `quota=debtor_name`, `app.creditor-portal.debtor-name-daily-limit`); a pessoa está no log de acesso (`RATE_LIMITED`, `scope=creditor_quota`) |
+| `creditor_portal.quota.busy{quota}` | linha da cota presa além do `lock_timeout` de 3 s (429 `creditor_portal.busy` com `Retry-After: 3`, sem ler o nome nem gastar a cota; SEG-20261207-61, decisão 1924; hoje só `quota=debtor_name`). Rara: rajada de consultas da mesma pessoa ou transação longa segurando a linha; sem alarme próprio (a rajada também aparece em `creditor-read-rate-limited`) |
 | `creditor_portal.sources.unavailable{source}` | fonte do Início ou do "Aguardando você" fora do ar numa resposta por falha técnica, inclusive o tempo limite de 2 s por fonte (`indicators`, `transfer`, `disputes`, `statements`, `payments`); a seção fica indisponível e o restante responde — contínuo pede atenção |
+| `creditor_portal.title_sources.unavailable{source}` | fonte da consulta de títulos fora do ar numa busca ou ficha (`cases`, `agreements`, `payments`, `movements`, `disputes`; decisão 1923): a parte afetada aparece como "Indisponível agora" e o restante responde — alarme `creditor-title-sources-unavailable` |
+| `creditor_portal.jobs.failures{job}` | falha de um agendamento do portal do credor, por assessoria (hoje só `job=creditorportal.usage-quota-retention`, a retenção das cotas diárias; alarme `creditor-portal-jobs-failures`, §6.7); repetida, ver o log técnico ERROR "Falha na retenção das cotas diárias do portal do credor" (`tenantId`, `job`) |
 | `collection.disputes.evidence_link{outcome}` | downloads do link de evidências (`served`, `expired`, `exhausted`, `unknown`, `malformed`, `rate_limited`) — recusas em alta podem indicar varredura |
 | `integration.calls{provider=smtp,operation=dispute_mail,outcome}` | chamadas ao SMTP dos e-mails de contestação |
 | `collection.sync.cases{trigger}`, `collection.sync.duration{trigger}` | sincronização/reavaliação em lote (carga, roteamento, política, carteira) |
-| `collection.events.consumed{type}`, `collection.jobs.failures{job}` | consumo de eventos (inclui `case_score`, do scoring, `debtor_insolvency` e `contact_novelty`, do debt, e `negotiator_tier`/`negotiator_tier_invalid`, do incentive) e falhas dos agendamentos (alarme) |
+| `collection.events.consumed{type}`, `collection.jobs.failures{job}` | consumo de eventos (inclui `case_score`, do scoring, `debtor_insolvency` e `contact_novelty`, do debt, e `negotiator_tier`/`negotiator_tier_invalid`, do incentive) e falhas dos agendamentos (alarme `collection-jobs-failures`, §6.7) |
 | `ingestion.batches.received{source,mode}`, `ingestion.batches.finished{source,mode,status}`, `ingestion.batch.duration{source,mode,status}` | volume e duração dos lotes de importação |
 | `ingestion.files.rejected{reason}` | envios recusados no recebimento (tamanho, tipo pelo conteúdo, duplicidade, chave de idempotência…) |
 | `ingestion.rows{mode,outcome}`, `ingestion.titles{outcome}`, `ingestion.issues{severity}`, `ingestion.issues.stored` | linhas válidas/rejeitadas, títulos criados/atualizados/inalterados/não gravados/suspensos, ocorrências |
@@ -832,7 +852,7 @@ fields @timestamp, tenantId, callId, instance, process
 | `incentive.ledger.entries{kind,beneficiary}`, `incentive.ledger.transitions{status}` | lançamentos do razão e liberações/dispensas |
 | `incentive.payments.awaiting_attribution` | pagamento recebido antes da atribuição do acordo (crescimento contínuo = produtor sem `AgreementAttributionRecorded`) |
 | `incentive.period.close.duration{trigger}`, `incentive.statements.calculated{trigger}`, `incentive.statements.transitions{status}` | fechamento de período e ciclo dos extratos |
-| `incentive.exports{format}`, `incentive.jobs.failures{job}` | exportações para a folha e falhas dos agendamentos (alarme) |
+| `incentive.exports{format}`, `incentive.jobs.failures{job}` | exportações para a folha e falhas dos agendamentos (alarme `incentive-jobs-failures`, §6.7) |
 | `incentive.tier.rounds{outcome}` | rodadas da classificação de desempenho: `proposed_scheduled`, `proposed_manual`, `published`, `expired` (sem nível, nota ou pessoa) |
 | `negotiation.simulations{actorType,outcome}`, `negotiation.simulation.offers{actorType}`, `negotiation.simulation.duration{actorType}` | simulações (OFFERED × NO_VALID_OFFER), ofertas geradas e latência do motor |
 | `negotiation.guard.decisions{actorType,outcome}`, `negotiation.guard.violations{rule}` | validações de condições (WITHIN_AUTHORITY, REQUIRES_APPROVAL, REJECTED) e regras violadas |
@@ -860,13 +880,13 @@ fields @timestamp, tenantId, callId, instance, process
 | `payment.reconciliation.imports{format,status}`, `payment.reconciliation.lines{outcome}`, `payment.divergences{type,status}` | conciliação por extrato e fila de divergências (`outcome` inclui `PENDING_REVIEW`; `type` inclui `SELF_RECONCILIATION` — decisões 1450 e 1453) |
 | `payment.reconciliation.lines_resumed` | linhas do extrato já gravadas numa tentativa anterior e puladas na retomada do processamento em lotes (decisão 868); crescer com frequência indica falhas no meio do processamento. A nova tentativa pedida na tela (`POST .../statements/{id}/retry`, auditoria `statement_import.retried`) não tem métrica própria: a importação retomada conta de novo em `payment.reconciliation.imports{status}` ao terminar. O cancelamento do processamento (`POST .../statements/{id}/cancel`, auditoria `statement_import.cancelled` com o motivo; decisão 912) conta em `payment.reconciliation.imports{status=CANCELLED}` depois do commit; o log técnico "Processamento do extrato cancelado" leva só `importId`, `previousStatus` e `lines` (o motivo fica só na auditoria) |
 | `payment.ledger.postings{operation,outcome}` | lançamentos no razão de títulos avulsos (`payment`/`reversal`; `failed` = alarme) |
-| `payment.events.consumed{type}`, `payment.jobs.failures{job}` | consumo de eventos e falhas (`pix_sync`, `expiration`, `webhook_receipts`; alarme) |
+| `payment.events.consumed{type}`, `payment.jobs.failures{job}` | consumo de eventos e falhas (`pix_sync`, `expiration`, `webhook_receipts`; alarme `payment-jobs-failures`, §6.7) |
 | `integration.calls{provider=pix_bacen|pix_sandbox,operation,outcome}` | chamadas à API Pix (`oauth_token`, `create_cob`, `create_cobv`, `cancel_charge`, `find_pix`, `configure_webhook`) |
 | `integration.calls{provider=bedrock,operation=converse,outcome}`, `integration.calls.duration{provider=bedrock,operation=converse}` | chamadas do assistente ao Amazon Bedrock (`ok`, `timeout`, `transient`, `rejected`) |
 | `negotiation.payments{outcome}`, `negotiation.payment.reversals{outcome}` | baixas (APPLIED, PARTIAL = excedente, UNAPPLIED = acordo encerrado, DUPLICATE, IGNORED) e estornos (REVERSED, UNKNOWN, DUPLICATE); UNAPPLIED/PARTIAL contínuos = realocação pendente no payment |
 | `negotiation.ledger.postings{operation,outcome}` | lançamentos no razão do título (PAYMENT inclui a quitação do título; REVERSAL); `FAILED` = job em DEAD (alarme) |
 | `negotiation.anonymized_records` | registros neutralizados na anonimização LGPD do devedor |
-| `negotiation.jobs.failures{job}` | falhas dos agendamentos do módulo (alarme) |
+| `negotiation.jobs.failures{job}` | falhas dos agendamentos do módulo (alarme `negotiation-jobs-failures`, §6.7) |
 | `debt.external_ids.anonymized{kind,origin}` | identificadores trocados por `anon:` + HMAC na anonimização (decisão 1476): `kind` (`title`, `contract`), `origin` (`erasure` na anonimização, `backfill` no job `debt.external-id-anonymization`); contada depois do commit, sem credor nem assessoria. Auditoria: `debtor.anonymized` com `titleIdsAnonymized` e `contractIdsAnonymized`; `debtor.external_ids_anonymized` no preenchimento (só quantidades). Jobs de uso único `debt.external-id-anonymization` e `ingestion.row-title-key-backfill` registram em log técnico só as quantidades por lote; se um deles for para `DEAD` (alarme genérico de jobs), as linhas antigas ficam fora da detecção até ser reenfileirado (decisão 1617) |
 | `debt.creditor_reported.queries{tab,situation,outcome}` | consultas da aba "Pela carga do credor" (H07 2b): `tab=imports`, `situation` (`SETTLED_BY_IMPORT`, `REPORTED_PAID`, `REPORTED_CANCELLED`, `ALL`), `outcome` (`ok`, `empty`) |
 | `debt.collateral.registered{type,source}`, `debt.collateral.transitions{type,to}`, `debt.collateral.appraisals{source}` | garantias cadastradas, mudanças de situação e avaliações |
@@ -884,7 +904,7 @@ fields @timestamp, tenantId, callId, instance, process
 | `debt.prescription.recalculated{trigger}` | linhas de prescrição criadas/alteradas/removidas por recálculo (`IMPORT`, `CLASSIFICATION`, `INTERRUPTION`, `RULE_CHANGE`, `RECONCILIATION`); `RECONCILIATION` contínuo indica recálculo que não está acontecendo na origem |
 | `debt.prescription.alerts{claim,instrumentType}` | alertas de prescrição próxima emitidos |
 | `debt.prescription.scan.duration{phase}` | duração da varredura diária por fase (`reconcile`, `alert`) |
-| `debt.jobs.failures{job}` | falhas dos agendamentos do módulo debt (alarme): `prescription_daily`, `debt.amount_threshold_proposal_expiry`, `debt.contact_novelty_sweep`, `debt.document_root_backfill` (raiz do CNPJ de cadastros anteriores; log INFO com a quantidade preenchida por assessoria) |
+| `debt.jobs.failures{job}` | falhas dos agendamentos do módulo debt (alarme `debt-jobs-failures`, §6.7): `prescription_daily`, `debt.amount_threshold_proposal_expiry`, `debt.contact_novelty_sweep`, `debt.document_root_backfill` (raiz do CNPJ de cadastros anteriores; log INFO com a quantidade preenchida por assessoria), `debt.company_registry_daily`, `debt.company_registry_alert_sweep`, `debt.company_registry_alert_note_retention` |
 | `debt.contacts.received{kind}` | contatos recebidos em carga: `new` (contato novo para devedor já existente, abre a janela de novidade), `resent` (reenvio de contato que o devedor já tinha) |
 | `debt.contacts.usage_ignored{reason}` | uso de contato descartado pelo consumidor `debt.contact-usage`: `contact_mismatch` (o contato do evento não é do devedor do evento — investigar o produtor), `contact_not_found` (contato removido, ex.: anonimização) |
 | `debt.contacts.novelty_sweep{outcome}` | varredura diária da novidade vencida (`app.debt.contact-novelty.sweep-cron`, 03:40): `published` (devedores com a novidade republicada), `failed` (assessorias com falha) |
@@ -899,7 +919,7 @@ fields @timestamp, tenantId, callId, instance, process
 | `legal.prescription.interruptions{type,outcome}` | interrupções enviadas ao debt (`registered`/`duplicate`) |
 | `legal.providers.manual_requests{port,operation}`, `legal.providers.captured{provider}` | pedidos de operação automática com adaptador manual; andamentos capturados |
 | `legal.access.law_firm_denied{resource}` | acessos negados a membros de escritório fora dos casos atribuídos |
-| `legal.events.consumed{type}`, `legal.scan.duration{phase}`, `legal.jobs.failures{job}` | consumo de eventos (inclui `cadence_exhausted` e `cadence_exhausted_ignored` — régua de outra finalidade), duração da varredura diária e falhas (alarme) |
+| `legal.events.consumed{type}`, `legal.scan.duration{phase}`, `legal.jobs.failures{job}` | consumo de eventos (inclui `cadence_exhausted` e `cadence_exhausted_ignored` — régua de outra finalidade), duração da varredura diária e falhas (alarme `legal-jobs-failures`, §6.7) |
 | `assistant.turns{mode,outcome}`, `assistant.turn.duration{mode,outcome}` (p50/p95/p99) | turnos por resultado (`REPLIED`, `DRAFTED`, `HANDED_OFF`, `APPROVAL_REQUESTED`, `SEND_BLOCKED`, `GUARDRAIL_BLOCKED`, `SKIPPED`, `FAILED`) e latência total do turno |
 | `assistant.model.calls{provider,outcome}`, `assistant.model.latency{provider}` (p50/p95/p99) | chamadas ao modelo (`ok`, `MODEL_TIMEOUT`, `MODEL_UNAVAILABLE`, `MODEL_REJECTED`) — alarme em taxa de falha |
 | `assistant.tokens{provider,direction}`, `assistant.cost{provider,currency}` | consumo de tokens (`input` sem cache, `output`, `cache_read`, `cache_write`) e custo estimado do modelo (base do custo por acordo) |
@@ -913,7 +933,7 @@ fields @timestamp, tenantId, callId, instance, process
 | `assistant.drafts{mode}`, `assistant.identity.checks{outcome}`, `debt.identity_checks{outcome}` | rascunhos gerados; confirmações de identidade (`MATCHED`, `NOT_MATCHED`, `UNAVAILABLE`) |
 | `assistant.turns.scheduled{outcome}`, `assistant.turns.recovered` | agendamento dos turnos (`enqueued`, `deferred` fora do horário, `not_applicable`, `no_new_messages`, `skipped_conversation`, `turn_in_progress` — outro turno da conversa em andamento, job encerrado com retomada adiada —, `follow_up` — turno seguinte agendado pelas mensagens que chegaram durante o turno) e turnos interrompidos recuperados (alarme se contínuo) |
 | `assistant.policy.transitions{status}`, `assistant.reviews{verdict}` | ciclo das políticas e avaliações humanas (`OUT_OF_POLICY` deve ser zero para avançar de fase) |
-| `assistant.retention.purged`, `assistant.events.consumed{type}`, `assistant.jobs.failures{job}` | descarte do conteúdo da trilha, consumo de eventos e falhas dos agendamentos (alarme) |
+| `assistant.retention.purged`, `assistant.events.consumed{type}`, `assistant.jobs.failures{job}` | descarte do conteúdo da trilha, consumo de eventos e falhas dos agendamentos (alarme `assistant-jobs-failures`, §6.7) |
 | `assistant.pix.issued{mode,reused}`, `assistant.pix.denied{reason}`, `assistant.pix.suggested{mode}` | Pix na conversa: gerados (instrução nova ou reutilizada), recusados por critério e sugeridos ao operador |
 | `assistant.pix.deliveries{outcome,code}`, `assistant.pix.delivery.latency` (p50/p95/p99) | entrega do código (`DELIVERED`, `NOT_DELIVERED`, `CANCELLED`) e tempo pedido → entrega (registro no PSP); `NOT_DELIVERED` com `INVALID_PIX_CODE`/`STATIC_PIX_CODE`/`AMOUNT_MISMATCH` = alarme (PSP devolvendo código fora do padrão) |
 | `assistant.pix.paid{within_24h}` | Pix do assistente pagos, dentro ou fora de 24 h do pedido (conversão: ÷ `assistant.pix.issued`) |
@@ -927,7 +947,7 @@ fields @timestamp, tenantId, callId, instance, process
 | `helpdesk.feedback{rating,screen}` | negócio: avaliações 👍/👎 por tela (satisfação = `UP` ÷ total) |
 | `helpdesk.tickets{outcome}`, `helpdesk.tickets.opened{screen}` | chamados (`DRAFTED`, `OPENED`, `DUPLICATE`, `CANCELLED`, `FAILED`, `UNAVAILABLE`, `BLOCKED_PUBLIC_REPOSITORY`) e abertos por tela |
 | `integration.calls{provider=github,operation,outcome}`, `integration.calls.duration{provider=github,operation}` | chamadas ao GitHub (`create_issue`, `find_issue`, `get_repository`; `ok`, `transient`, `rejected`, `timeout`) — alarme em `rejected` (token) |
-| `helpdesk.retention.purged`, `helpdesk.jobs.failures{job}` | descarte do conteúdo das conversas e falhas da retenção (alarme) |
+| `helpdesk.retention.purged`, `helpdesk.jobs.failures{job}` | descarte do conteúdo das conversas e falhas da retenção (alarme `helpdesk-jobs-failures`, §6.7) |
 | `settlement.receipts{kind,outcome}`, `settlement.ratings{kind,outcome}` | recebimentos registrados (`recorded`, `duplicate`) e apuração (`rated`, `pending_no_rules`, `pending_no_contract`, `pending_original_pending`); `pending_*` contínuo = contrato sem regras publicadas |
 | `settlement.events.ignored{type,reason}` | eventos sem efeito (ex.: `agreement_payment_recorded`/`unapplied`, `legal_expense`/`reimbursed_after_statement` — possível reembolso em duplicidade, investigar) |
 | `settlement.expenses{kind,effect}` | custas do jurídico materializadas (`CHARGE`/`CANCELLATION` × `DEDUCT`/`INFORMATIVE`) |
@@ -953,7 +973,7 @@ fields @timestamp, tenantId, callId, instance, process
 | `communication.handoffs{kind,from,to}` | mudanças de dono das conversas |
 | `communication.interactions{direction,outcome}` | interações registradas no caso (`recorded`, `duplicate`, `skipped_*`) |
 | `communication.drafts{mode,outcome}` | rascunhos do assistente: `proposed`, `sent`, `edited`, `discarded` |
-| `communication.retention.purged`, `communication.events.consumed{type}`, `communication.jobs.failures{job}` | descarte de conteúdo, consumo de eventos e falhas (alarme; inclui `communication.send` com tentativas esgotadas) |
+| `communication.retention.purged`, `communication.events.consumed{type}`, `communication.jobs.failures{job}` | descarte de conteúdo, consumo de eventos e falhas (alarme `communication-jobs-failures`, §6.7; inclui `communication.send` com tentativas esgotadas) |
 | `campaign.enrollments{outcome}` | inscrições: `enrolled`, `holdout`, `suppressed_concurrency`, `preempted`, `skipped_blocked`, `already_enrolled` |
 | `campaign.enrollments.ended{reason}` | encerramentos por motivo (`cadence_exhausted`, `replied`, `left_segment`, `preempted`…) |
 | `campaign.steps{action,channel,outcome}`, `campaign.step.duration{action}` (p50/p95/p99) | etapas executadas, puladas, com falha e adiadas; latência da execução |
@@ -962,7 +982,7 @@ fields @timestamp, tenantId, callId, instance, process
 | `campaign.replies{transition}`, `campaign.attributions{kind}`, `campaign.cadence.exhausted{purpose}` | respostas (RB07), resultados atribuídos e réguas esgotadas |
 | `campaign.audience.refreshes{trigger,outcome}`, `campaign.segment.evaluation{operation}` (p50/p95/p99) | atualização do read model e tempo de avaliação de segmentos |
 | `campaign.experiment.assignments{arm}` | atribuições de braço (controle × variante) |
-| `campaign.events.consumed{type}`, `campaign.jobs.failures{job}` | consumo de eventos (inclui `contact_novelty`, do debt) e falhas de agendamentos/etapas (alarme) |
+| `campaign.events.consumed{type}`, `campaign.jobs.failures{job}` | consumo de eventos (inclui `contact_novelty`, do debt) e falhas de agendamentos/etapas (alarme `campaign-jobs-failures`, §6.7) |
 | `telephony.calls{direction,origin,result}` | chamadas encerradas que chegaram ao provedor, por resultado (base do ASR: atendidas ÷ discadas) |
 | `telephony.dial.requests{origin,outcome}` | pedidos de discagem: `accepted`, `rejected`, `transient`, `blocked`, `exhausted` |
 | `telephony.calls.blocked{origin,stage,reason}` | negações do porteiro por motivo (`precheck`/`dial`) |
@@ -975,7 +995,7 @@ fields @timestamp, tenantId, callId, instance, process
 | `telephony.tabulations{mode}`, `telephony.interactions{outcome}` | tabulações (`operator`, `automatic`, `deadline`) e registros no caso (`recorded`, `duplicate`, `skipped_*`) |
 | `telephony.recordings{outcome}`, `telephony.recording.access{purpose}` | gravações (`stored`, `failed`, `too_large`, `purged_retention`, `purged_anonymization`) e acessos por finalidade |
 | `telephony.webhook.requests{provider,outcome}`, `telephony.webhook.events{provider,type,outcome}` | webhooks (`ACCEPTED`, `DUPLICATE`, `UNKNOWN_ROUTE`, `INVALID_SIGNATURE` — alarme —, `MALFORMED`, `TOO_LARGE`, `RATE_LIMITED`) e eventos (`applied`, `duplicate`, `stale`, `unknown_call`, `ignored`) |
-| `telephony.reconciliation{kind}`, `telephony.events.consumed{type}`, `telephony.jobs.failures{job}` | conciliação (`agent_timeout`, `stale_call`), consumo de eventos e falhas de jobs/agendamentos (alarme) |
+| `telephony.reconciliation{kind}`, `telephony.events.consumed{type}`, `telephony.jobs.failures{job}` | conciliação (`agent_timeout`, `stale_call`), consumo de eventos e falhas de jobs/agendamentos (alarme `telephony-jobs-failures`, §6.7) |
 | `telephony.provider.calls{provider,origin,result}`, `telephony.provider.talk_time{provider}` (p50/p95/p99) | multiprovedor: chamadas encerradas e conversação **por plataforma** (ASR por provedor = atendidas ÷ discadas); série separada para não mudar as dimensões de `telephony.calls` |
 | `telephony.provider.dial{provider,origin,outcome}` | pedidos à plataforma: `accepted`, `rejected`, `transient` (ambíguo), `transient_not_processed` (não criou a chamada), `error` (falha inesperada do adaptador: o lote do discador fica recusado com `PROVIDER_ERROR`; no clique para ligar, nova tentativa) |
 | `telephony.provider.fallbacks{from,to,origin}` | discagens desviadas para a conta de contingência (alarme sugerido: qualquer valor sustentado por 15 min = plataforma principal fora do ar) |
@@ -991,7 +1011,7 @@ fields @timestamp, tenantId, callId, instance, process
 | `portal.access.links{channel,outcome}`, `portal.sessions{event}` | links emitidos e ciclo das sessões (`OPENED`, `REFRESHED`, `LOGOUT`, `REVOKED`, `EXPIRED`; retomada pelo cookie, decisão 1683: `RESUMED`, `RESUME_NO_COOKIE`, `RESUME_REFUSED`, `REVOKED_REUSE` — o `TOKEN_REUSE_DETECTED` do log de acesso dispara o alarme global `token-reuse` —, `REPLACED`) |
 | `portal.debts.unavailable{reason}` | carteira exibida sem condição em "Minhas dívidas", por consulta: `AGREEMENT_ACTIVE`, `NO_POLICY`, `LEGAL_HOLD` (só a retenção jurídica), `NOT_ELIGIBLE` (qualquer outro motivo); mostra quanto do portal está travado no jurídico |
 | `portal.offers.refused{reason}`, `portal.agreements.formalized{plan}`, `portal.pix{outcome}` | condições recusadas no servidor (`not_offered`, `guard_*`), acordos (`CASH`/`INSTALLMENTS`) e Pix (`ISSUED`, `REUSED`, `FAILED`) |
-| `portal.service_requests{reason,outcome}`, `portal.job.failures{job}` | pedidos à fila humana (`CREATED`, `FORWARDED`, `UNDELIVERED` — alarme `debtor-service-requests-undelivered`, §6.3) e falhas de jobs (`portal.session_expiry`, `portal.retention`) |
+| `portal.service_requests{reason,outcome}`, `portal.job.failures{job}` | pedidos à fila humana (`CREATED`, `FORWARDED`, `UNDELIVERED` — alarme `debtor-service-requests-undelivered`, §6.3) e falhas de jobs (`portal.session_expiry`, `portal.retention`; alarme `debtor-job-failures`, §6.3) |
 | `portal.retention.purged{kind}` | retenção dos dados de acesso (job `portal.retention`): `CHALLENGE` (desafios vencidos apagados, inclusive fictícios), `THROTTLE` (contadores do bloqueio sem uso apagados), `SESSION_CLIENT_DATA` (sessões encerradas com IP e agente apagados). Prazo e origem de cada categoria (`TENANT` = configurado pela assessoria na tela de Retenção; `SYSTEM_DEFAULT` = `app.portal.retention`) vão no log técnico INFO da execução, por assessoria, não em tag de métrica |
 | `compliance.privacy_acknowledgments{channel,outcome}` | aviso de privacidade reconhecido com/sem base legal vigente do credor (`without_legal_basis` exige regularização) |
 | `scoring.cases.scored{trigger,model,band}`, `scoring.cases.skipped{reason}` | casos escorados por gatilho, tipo de modelo e faixa; não escorados (`legal`, `closed`, `anonymized`, `error`) |
@@ -1006,20 +1026,20 @@ fields @timestamp, tenantId, callId, instance, process
 | `scoring.contact_facts.ignored{reason}` | eventos sem fato de contato: `no_legal_basis`, `duplicate`, `unknown_source` (interação sem origem ou de versão anterior), `mirrored` (interação de telefonia/comunicação, contada pelo evento próprio, ou do assistente, cuja conversa já entrou como resposta), `contact_mismatch` (contato de outro devedor; também WARN técnico com ids), `agreement_not_tracked` (acordo cujo primeiro evento visto não é a formalização: fica sem desfecho), `not_applicable` |
 | `scoring.contact_profile.rebuild{trigger}` | perfis de contato recalculados por devedor (`event`, `retention`) |
 | `scoring.contact_rate_base.refresh` (timer) | recálculo diário da base das taxas da inteligência de contato por assessoria (manutenção, processo `scoring.contact_rate_base`; log técnico INFO `Base das taxas da inteligência de contato recalculada` com `rows` e `durationMs`) |
-| `scoring.retention.purged{what}`, `scoring.jobs.failures{job}` | retenção (`facts`, `snapshots`, `contact_facts`, `contact_outcomes` — esta última conta desfechos de acordo que ficaram sem identificação; log técnico INFO `Retenção da inteligência de contato executada` com prazo e origem, um por rodada que descartou algo; WARN `Teto de rodadas atingido…` quando a assessoria passa de 500 rodadas); prazo e origem `TENANT`/`SYSTEM_DEFAULT` no log técnico INFO `Retenção de fatos e snapshots do score executada`) e falhas de agendamento/execução interrompida (alarme) |
+| `scoring.retention.purged{what}`, `scoring.jobs.failures{job}` | retenção (`facts`, `snapshots`, `contact_facts`, `contact_outcomes` — esta última conta desfechos de acordo que ficaram sem identificação; log técnico INFO `Retenção da inteligência de contato executada` com prazo e origem, um por rodada que descartou algo; WARN `Teto de rodadas atingido…` quando a assessoria passa de 500 rodadas); prazo e origem `TENANT`/`SYSTEM_DEFAULT` no log técnico INFO `Retenção de fatos e snapshots do score executada`) e falhas de agendamento/execução interrompida (alarme `scoring-jobs-failures`, §6.7) |
 | `analytics.query.duration{report,outcome}` (p50/p95/p99), `analytics.queries.slow{report}` | latência das consultas dos painéis e consultas acima de `app.analytics.slow-query-threshold` (2 s; WARN no log técnico com relatório e agrupamento) |
 | `analytics.refresh.duration{dataset,outcome}`, `analytics.refresh.rows{dataset}`, `analytics.refresh.cycle.duration{trigger}`, `analytics.refresh.tenants{trigger,outcome}` | reconstrução dos snapshots dos painéis por conjunto e ciclo agendado (carimbo "dados até") |
-| `analytics.refresh.failures{trigger}` | falha ao atualizar os painéis de uma assessoria (alarme) |
+| `analytics.refresh.failures{trigger}` | falha ao atualizar os painéis de uma assessoria (alarmes `analytics-refresh-failures` e `analytics-refresh-failures-total`, §6.7) |
 | `analytics.exports{report,format}`, `analytics.export.rows{report}` | exportações de relatórios (cada uma também em `DATA_EXPORTED` no log de acesso) |
 | `costing.refresh.duration{trigger,outcome}` (p50/p95), `costing.refresh.rows{trigger}` | apuração dos custos por assessoria (`trigger`: `scheduled` = job diário `costing.refresh`, `manual` = reapuração pedida na tela, `rules_upgrade` = job diário que refaz uma vez os 6 meses da tendência depois de uma regra de apuração nova (decisão 1328); `commission_statement` = job `costing.commission_refresh`, que reapura só a comissão variável quando os extratos de um período mudam (evento `CommissionStatementsChanged`, decisão 1363; `rows` conta só linhas de comissão; log técnico INFO `Comissão variável reapurada pelos extratos` com período, linhas e duração); `outcome`: `ok`/`error`); log técnico INFO `Custos da assessoria apurados` com período, linhas e duração (nenhum valor de custo nem de pessoa). Desde a fase 2 (margem-por-carteira.md §13), `rows` inclui as linhas do ajuste pela fatura de canal (base `INVOICE_ADJUSTMENT`) refeitas nos meses tocados; o ajuste refeito ao informar ou excluir fatura não gera métrica própria (fica na auditoria `costing.invoice_*`) |
-| `costing.refresh.failures{trigger}` | falha ao apurar os custos de uma assessoria no job diário (alarme; log técnico ERROR `Falha ao apurar os custos da assessoria` com `tenantId`) |
+| `costing.refresh.failures{trigger}` | falha ao apurar os custos de uma assessoria no job diário (alarme `costing-refresh-failures`, §6.7; log técnico ERROR `Falha ao apurar os custos da assessoria` com `tenantId`) |
 | `costing.margin.query.duration{outcome}` (p50/p95/p99) | consulta do painel de margem por carteira |
 | `costing.margin.trend.duration{outcome}` (p50/p95/p99) | tendência de 6 meses do painel de margem (`GET /costing/margin/trend`, pedido à parte da consulta principal) |
 | `costing.exports{format}`, `costing.export.rows` | exportações do relatório de margem (cada uma também em `DATA_EXPORTED` no log de acesso, `resource=costing_margin`, com `basis` = `ESTIMATED` ou `RECONCILED` desde a fase 2) |
 | `pendingwork.request.duration{outcome}` (p50/p95/p99), `pendingwork.request.sources` | consulta de "Minhas pendências": `complete` × `partial` (alguma fonte indisponível) e fontes consultadas por requisição (depende das permissões) |
 | `pendingwork.source.duration{source,outcome}` (p50/p95/p99) | cada fonte: `ok`, `error`, `timeout` (acima de `app.pending-work.timeout`, também `statement_timeout`), `busy` (executor saturado) — alarme sugerido: `error`+`timeout` > 5% em 15 min |
 | `executor.*{name=pending_work}` | fila e ocupação do executor das fontes (bulkhead de 4 threads por instância) |
-| `pendingwork.observations{outcome}`, `pendingwork.retention.purged`, `pendingwork.jobs.failures{job}` | observações diárias (`recorded`, `already_recorded`, `failed`), retenção e falhas do agendamento (alarme) |
+| `pendingwork.observations{outcome}`, `pendingwork.retention.purged`, `pendingwork.jobs.failures{job}` | observações diárias (`recorded`, `already_recorded`, `failed`), retenção e falhas do agendamento (alarme `pendingwork-jobs-failures`, §6.7) |
 | `sandbox.seed.step{step}`, `sandbox.seed.duration{outcome}` | somente no sandbox de demonstração: duração de cada etapa da carga de dados fictícios e da carga inteira (`completed`/`failed`); avisos e falha também em `/actuator/health/readiness` (`sandboxSeed`) e no log técnico (`docs/tecnico/operacao/sandbox.md`) |
 | `ui.onboarding.tours{outcome}` | adoção do onboarding (tours concluídos × dispensados); o id do tour fica só no log técnico `ui.onboarding.tour_recorded` |
 | `errors.unexpected{type}`, `errors.optimistic_lock`, `errors.data_integrity` | qualidade |
@@ -1128,7 +1148,11 @@ visíveis, as métricas de base ocultas; os filtros do log com o período de cad
 | --- | --- | --- |
 | `creditor-home-sources-unavailable` | Falhas de fonte do Início (`creditor_portal.sources.unavailable`, soma das 5 fontes de `overview` e `awaiting`) acima de metade das aberturas do Início (`creditor_portal.overview.duration.count`, soma de `cache`), com mínimo de 3 aberturas, ou 3+ falhas, em 3 de 3 períodos de 5 min; uma fonte fora por 15 min dispara | Log técnico do `CreditorHomeService` (qual fonte, `TemporarilyUnavailableException`/`DataAccessException`); RDS (CPU, conexões) e o tempo limite das fontes (`app.creditor-portal.source-timeout`, 2 s) |
 | `creditor-daily-limit` | `creditor_requests.daily_limit.rejected` (soma dos 5 tetos: `dispute_messages`, `dispute_documents`, `conversation_documents`, `creditor_messages`, `creditor_bytes`) ≥ 5 em 1 h | Envio automatizado ou em laço nas mensagens do credor: no log de negócio, `creditor_request.daily_limit` (credor, contestação e `limit`); repetido, falar com o credor pela assessoria e, se for abuso, revogar a pessoa (SEG-20261205-77) |
-| `creditor-rate-limited` | `creditor_portal.reads.rejected` (`overview`, `awaiting`, `activity`, `dispute_messages`, `dispute_message_download`, `statement_movements`, `statement_download`) + `creditor_portal.document_uploads.rejected` (`payment_report`, `payment_title_search`, `dispute_response`, `dispute_message`, `dispute_return_report` — esta sem documento) > 50 em 5 min | Pela métrica (o log registra só a 1ª recusa da janela, decisão 1563): no log de acesso, `RATE_LIMITED` com `scope=creditor_read`/`creditor_upload` mostra a pessoa; tela em laço (defeito) ou uso automatizado (revogar a pessoa pela ficha do credor) |
+| `creditor-read-rate-limited` | Metrics Insights: `SUM(creditor_portal.reads.rejected.count)` de todas as operações com `reason = 'rate_limited'` (Início, atividade, mensagens, demonstrativos e consulta de títulos — `title_search`, `title_portfolios`, `title_detail`, `debtor_name`; operação nova entra sozinha) > 50 em 5 min (decisão 1925) | Pela métrica (o log registra só a 1ª recusa da janela, decisão 1563): no log de acesso, `RATE_LIMITED` com `scope=creditor_read` mostra a pessoa e a operação; tela em laço (defeito) ou uso automatizado (revogar a pessoa pela ficha do credor). Busca de títulos automatizada é tentativa de enumerar títulos: conferir também os `SCOPE_DENIED` da pessoa |
+| `creditor-upload-rate-limited` | Metrics Insights: `SUM(creditor_portal.document_uploads.rejected.count)` de todas as operações (`payment_report`, `payment_title_search`, `dispute_response`, `dispute_message`, `dispute_return_report` — esta sem documento; operação nova entra sozinha) > 50 em 5 min (decisão 1925) | No log de acesso, `RATE_LIMITED` com `scope=creditor_upload` mostra a pessoa; tela em laço (defeito) ou envio automatizado (revogar a pessoa pela ficha do credor) |
+| `creditor-title-sources-unavailable` | Falhas de fonte da consulta de títulos (`creditor_portal.title_sources.unavailable`, soma das 5 fontes) acima de metade das buscas e fichas (`creditor_portal.title_reads{operation=title_search\|title_detail}`), com mínimo de 3, ou 3+ falhas, em 3 de 3 períodos de 5 min (decisão 1923) | Log técnico do `CreditorTitlesService` ("Fonte da consulta de títulos do portal do credor indisponível", com `source` e a classe do erro); RDS (CPU, conexões) e o tempo limite das fontes (`app.creditor-portal.source-timeout`, 2 s) |
+| `creditor-debtor-name-quota` | `creditor_portal.quota.refused{quota=debtor_name}` ≥ 1 em 1 h (decisão 1913) | Alguém esgotou a cota diária de nomes do devedor: no log de acesso, `RATE_LIMITED` com `scope=creditor_quota` mostra a pessoa, e os `SENSITIVE_DATA_VIEWED` (`resource=debtor_name`) do dia, os títulos; listagem de devedores → falar com o credor pela assessoria e, se for abuso, revogar a pessoa |
+| `creditor-debtor-name-reads` | `creditor_portal.title_reads{operation=debtor_name}` acima da banda de anomalia (3 desvios, `creditor_debtor_name_anomaly_band`) em 2 de 3 períodos de 15 min | Consulta em massa espalhada entre pessoas (a cota é por pessoa, SEG-20261207-50): no log de acesso, `SENSITIVE_DATA_VIEWED` com `resource=debtor_name` por credor e pessoa — Logs Insights no grupo de acesso: ``filter eventType = 'SENSITIVE_DATA_VIEWED' and `detail.origin` = 'creditor_portal' and `detail.resource` = 'debtor_name' \| stats count(*) as nomes, count_distinct(actorId) as pessoas by tenantId, `detail.creditorId` \| sort nomes desc``; depois, por pessoa do credor em destaque (`by actorId`) |
 | `creditor-login-failure` | `LOGIN_FAILURE` ≥ 20 em 5 min | Tentativa de adivinhar senhas: `access.creditor_auth_failures` e o log de acesso por IP; o limite por IP já bloqueia; persistente, regra de taxa no WAF (#5, #18) |
 | `creditor-login-blocked` | `LOGIN_BLOCKED` ≥ 3 em 15 min (conta o bloqueio e cada nova tentativa de quem está bloqueado; não é o número de pessoas) | Entradas recusadas por bloqueio: confirmar com a assessoria; desbloqueio por "Refazer acesso" na ficha do credor |
 | `creditor-mfa-failure` | `MFA_FAILURE` ≥ 5 em 15 min | Senha conhecida e código errado (senha vazada?) ou relógio do celular errado: avisar a pessoa pela assessoria; repetido, "Refazer acesso" |
@@ -1294,3 +1318,48 @@ ligado (`company_registry_enabled`). A consulta do `debt` continua respondendo p
    ligado e rodando (`companyregistry.refresh.run` diário) e se a credencial do loader foi aceita
    (`companyregistry.loader.disabled` indica fonte ou senha ausente).
 
+### 6.7 `<modulo>-jobs-failures` — falhas dos agendamentos dos módulos (decisões 1926 e 1929)
+
+Alarmes Metrics Insights por métrica de falha de agendamento (`infra/terraform/modules/observability/alarms_jobs.tf`),
+período de **1 hora** (nunca 24 h), sem dado não alarma, no widget "Alarmes" do painel operacional:
+
+- **`<métrica>`** (16, ex.: `debt-jobs-failures`): **≥ 1** falha em 1 hora dos jobs que não são frequentes — diários,
+  mensais, de hora em hora, na subida e todo job novo ainda não classificado. Com poucas assessorias o job diário
+  quebrado falha 1 ou 2 vezes por dia, e um limiar maior nunca dispararia (retenções LGPD, prescrição, jurídico).
+- **`<métrica>-total`** (8, só onde há jobs frequentes, ex.: `collection-jobs-failures-total`): **≥ 3** em 1 hora,
+  somados todos os jobs. Frequente = roda a cada 15 min ou menos, ou uma vez por item de trabalho (envio de mensagem,
+  discagem, etapa de campanha): quebrado, passa de 3 em 1 hora em qualquer assessoria; a falha pontual (banco ou
+  provedor fora por um instante) não dispara.
+
+| Métrica (tag) | Jobs frequentes (limiar 3, no `-total`) |
+| --- | --- |
+| `analytics.refresh.failures` (`trigger`) | `scheduled` (a cada 15 min) |
+| `assistant.jobs.failures` (`job`) | `stale_turns` |
+| `campaign.jobs.failures` (`job`) | `sweep`, `resume`, `holdout`, `campaign.step`, `campaign.enroll` |
+| `collection.jobs.failures` (`job`) | `collection.auto_distribution`, `collection.callback_missed`, `collection.dispute_mail`, `collection.dispute_document_scan` |
+| `communication.jobs.failures` (`job`) | `sla_scan`, `communication.send` |
+| `incentive.jobs.failures` (`job`) | `incentive.posting_sweep` |
+| `payment.jobs.failures` (`job`) | `expiration`, `pix_sync` |
+| `telephony.jobs.failures` (`job`) | `dialer_heartbeat`, `agent_timeout`, `stale_calls`, `telephony.dial`, `telephony.bridge`, `telephony.recording_fetch` |
+| `costing.refresh.failures` (`trigger`), `creditor_portal`, `debt`, `helpdesk`, `legal`, `negotiation`, `pendingwork` e `scoring` `.jobs.failures` (`job`) | nenhum (só o alarme de limiar 1) |
+
+Metrics Insights só aceita `=`, `!=` e `AND` no `WHERE`: o alarme de limiar 1 tira os frequentes por `"job" != '…'`. O
+job novo entra sozinho no limiar 1; o job frequente novo esquecido na lista só faz barulho até ser classificado, nunca
+silêncio. A métrica de falha nova exige o alarme na mesma mudança: o `JobFailureAlarmContractTest` (backend) compara
+os nomes literais `"<modulo>.jobs.failures"` e `"<modulo>.refresh.failures"` do código com o mapa do Terraform, confere
+a tag de cada um e que todo job da lista de frequentes ainda existe no código. Cobertas por outro arquivo (lista
+explícita no teste): `portal.job.failures` → `debtor-job-failures` (≥ 1 em 15 min, §6.3) e
+`companyregistry.refresh.failures` → `company-registry-*` (§6.6).
+
+Custo por ambiente: US$ 0,10 por métrica analisada em cada alarme do Metrics Insights (como no §6.3). São ~64 séries
+de job (uma por valor da tag, criada na primeira falha desde a subida da instância); os alarmes de limiar 1 analisam as
+não frequentes (~42) e os `-total` todas as das 8 métricas mistas (~38): **até ~US$ 8/mês** se todos os jobs tiverem
+falhado; no uso normal, quase nada (série sem falha não existe). Sem serviço novo.
+
+1. **Qual job**: no CloudWatch, a métrica do alarme por `job` (Metrics Insights com `GROUP BY "job"`), e no log técnico
+   o ERROR do módulo, com `job` e `tenantId` (nunca dado pessoal).
+2. **Uma assessoria ou todas**: falha em todas = defeito ou dependência fora (banco, provedor, S3) — ver o erro no log
+   técnico e o `jobs-dead`, se o job for durável; falha em uma só = dado daquela assessoria (registro inconsistente,
+   configuração ausente).
+3. O agendamento roda de novo no horário seguinte; corrigida a causa, o alarme volta a OK sozinho. Persistindo sem causa
+   clara, abrir incidente com o job, as assessorias e o primeiro horário da falha.

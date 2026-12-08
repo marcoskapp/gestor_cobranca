@@ -123,13 +123,14 @@ public interface CreditorStatementUseCases {
      *                             (estorno do desconto)
      * @param reversesId           movimento estornado
      * @param reversedStatementId  demonstrativo em que o movimento estornado foi prestado (enviado ao credor)
+     * @param titleId              título (link para a ficha do título, Portal 2)
      * @param referenceMasked      titular anonimizado: a referência é a forma mascarada ("dados do titular eliminados")
      * @param components           nulo quando o pagamento não tem a divisão por componente
      * @param receivedBy           AGENCY (assessoria) ou CREDITOR (pago diretamente ao credor)
      * @param transferEffect       efeito no repasse; nulo em desconto
      */
     record Movement(UUID id, String kind, UUID reversesId, UUID reversedStatementId, Integer reversedStatementSequence,
-                    LocalDate occurredOn, LocalDate paidOn, String titleReference, boolean referenceMasked,
+                    LocalDate occurredOn, LocalDate paidOn, UUID titleId, String titleReference, boolean referenceMasked,
                     String contractReference, UUID agreementId, BigDecimal agreementAmount,
                     Integer agreementInstallmentCount, List<Integer> installmentNumbers, String method,
                     String receivedBy, Components components, BigDecimal total, BigDecimal agencyHonorarium,

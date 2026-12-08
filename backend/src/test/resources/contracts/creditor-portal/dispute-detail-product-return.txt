@@ -1,6 +1,7 @@
 # Contrato de GET /api/creditor/v1/disputes/{id} (portal do credor) numa contestação de produto que aguarda a devolução,
 # com a declaração de recebimento do credor (devolução de produto, fase C1, decisões 1876–1882). Campo novo só com
 # decisão (RS-26). A ficha sem a etapa da devolução está em dispute-detail.txt.
+# Portal 2 (consulta de títulos, decisão 1912): titles[].titleId (link para a ficha do título).
 dispute
 dispute.closedAt
 dispute.disputedAmount
@@ -61,3 +62,4 @@ titles[].dueDate
 titles[].externalId
 titles[].installmentNumber
 titles[].openBalance
+titles[].titleId

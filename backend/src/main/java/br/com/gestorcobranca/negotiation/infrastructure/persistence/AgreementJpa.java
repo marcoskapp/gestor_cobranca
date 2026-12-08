@@ -64,6 +64,14 @@ interface AgreementJpa extends JpaRepository<Agreement, UUID>, JpaSpecificationE
             """)
     List<Agreement> brokenNotReplacedCovering(@Param("titleIds") Collection<UUID> titleIds);
 
+    /** Índice {@code ix_agreement_title_title} (V0754): vínculos do título, inclusive os liberados. */
+    @Query("""
+            select distinct a from Agreement a join a.titles t
+            where t.titleId = :titleId
+            order by a.formalizedAt desc, a.id
+            """)
+    List<Agreement> allCovering(@Param("titleId") UUID titleId);
+
     List<Agreement> findByDebtorId(UUID debtorId);
 
     List<Agreement> findByCreditorIdAndDebtorIdAndStatusIn(UUID creditorId, UUID debtorId,
@@ -182,6 +190,11 @@ class JpaAgreementRepository implements AgreementRepository {
     @Override
     public List<Agreement> findBrokenNotReplacedCovering(Collection<UUID> titleIds) {
         return titleIds.isEmpty() ? List.of() : agreements.brokenNotReplacedCovering(titleIds);
+    }
+
+    @Override
+    public List<Agreement> findAllCovering(UUID titleId) {
+        return titleId == null ? List.of() : agreements.allCovering(titleId);
     }
 
     @Override

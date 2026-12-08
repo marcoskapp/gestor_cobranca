@@ -88,7 +88,7 @@ class CreditorStatementService implements CreditorStatementUseCases {
     private static Movement movement(CreditorMovement m) {
         CreditorComponents c = m.components();
         return new Movement(m.id(), m.kind(), m.reversesId(), m.reversedStatementId(), m.reversedStatementSequence(),
-                m.occurredOn(), m.paidOn(), m.titleReference(), m.referenceMasked(), m.contractReference(),
+                m.occurredOn(), m.paidOn(), m.titleId(), m.titleReference(), m.referenceMasked(), m.contractReference(),
                 m.agreementId(), m.agreementAmount(), m.agreementInstallmentCount(), m.installmentNumbers(), m.method(),
                 m.receivedBy(), c == null ? null : new Components(c.principal(), c.interest(), c.fine(), c.fees(),
                 c.honorarium()), m.total(), m.agencyHonorarium(), m.creditorHonorarium(), m.commission(),

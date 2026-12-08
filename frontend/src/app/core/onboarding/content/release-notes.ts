@@ -3,6 +3,15 @@ import { ReleaseNote } from '../onboarding.models';
 /** Central de novidades, da mais recente para a mais antiga. */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: 51,
+    date: '2026-12-07',
+    title: 'Consulta de títulos no portal do credor',
+    items: [
+      { text: 'No portal do credor, o menu "Títulos" busca um título pelo número do título ou do contrato e mostra a situação dele na cobrança (em cobrança, sem cobrança em andamento, em acordo com as parcelas pagas, suspenso e o motivo, no jurídico, quitado, cancelado ou devolvido). A ficha do título traz o acordo, os pagamentos e estornos com o link para o demonstrativo, os pagamentos informados e as contestações, e o atalho "Informar pagamento" com o título já na lista.', route: '/organizacao/credores' },
+      { text: 'Os perfis Gestão de recuperação, Financeiro e Jurídico do credor podem consultar o nome do devedor na ficha do título, com limite diário. Cada consulta fica registrada e aparece em "Minha atividade" do time do credor.', route: '/organizacao/credores' },
+    ],
+  },
+  {
     version: 50,
     date: '2026-12-04',
     title: 'CNPJ com letras',

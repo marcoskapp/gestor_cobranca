@@ -41,6 +41,7 @@ export const MANUAL: ModuleManual = {
       outputs: ['Atalhos para a ficha de cada pendência, para as listas e para "Minha atividade".'],
       related: [
         { screen: 'creditor.statements', why: 'Todos os demonstrativos e o período em aberto.' },
+        { screen: 'creditor.titles', why: 'A situação de um título na cobrança.' },
         { screen: 'creditor.disputes', why: 'Contestações por situação.' },
         { screen: 'creditor.payments', why: 'Pagamentos informados e o motivo da recusa.' },
         { screen: 'creditor.activity', why: 'O que você e o seu time fizeram no portal.' },
@@ -72,7 +73,7 @@ export const MANUAL: ModuleManual = {
       purpose: [
         'O download confere o código de integridade de cada arquivo. O aceite pede o código do autenticador e guarda o código de integridade dos arquivos vistos; a contestação pede o motivo.',
         'Enquanto aguarda a resposta, a ficha mostra o prazo para aceitar ou contestar e avisa quando venceu. Nos valores, o medidor mostra quanto do líquido já foi pago.',
-        '"O que entrou neste demonstrativo" lista cada pagamento, estorno e desconto por título: o acordo (valor, parcelas e as pagas), a data, o meio e quem recebeu, o valor, os honorários e a comissão (com o percentual e a regra do contrato) e o efeito no repasse. "Divisão e código" mostra a divisão em principal, juros, multa, encargos (com a correção monetária) e honorários — ou "Valor total (sem divisão)" — e o código do movimento, o mesmo do arquivo de baixas. Acima da lista, as somas por tipo conferem com o Recuperado. O estorno leva ao movimento estornado, nesta lista ou no demonstrativo em que foi incluído; o titular com dados eliminados aparece com o número mascarado. Tipo, página e linha em destaque ficam no endereço.',
+        '"O que entrou neste demonstrativo" lista cada pagamento, estorno e desconto por título: o acordo (valor, parcelas e as pagas), a data, o meio e quem recebeu, o valor, os honorários e a comissão (com o percentual e a regra do contrato) e o efeito no repasse. "Divisão e código" mostra a divisão em principal, juros, multa, encargos (com a correção monetária) e honorários — ou "Valor total (sem divisão)" — e o código do movimento, o mesmo do arquivo de baixas. Acima da lista, as somas por tipo conferem com o Recuperado. O número do título leva à ficha do título. O estorno leva ao movimento estornado, nesta lista ou no demonstrativo em que foi incluído; o titular com dados eliminados aparece com o número mascarado. Tipo, página e linha em destaque ficam no endereço.',
       ],
       profiles: ['CREDOR'],
       inputs: ['Demonstrativo enviado pela assessoria, com os arquivos e os pagamentos, estornos e descontos prestados nele.'],
@@ -114,8 +115,46 @@ export const MANUAL: ModuleManual = {
       related: [
         { screen: 'creditor.disputes', why: 'Voltar às contestações.' },
         { screen: 'collection.dispute', why: 'Onde a assessoria decide.' },
+        { screen: 'creditor.title', why: 'A situação de cada título contestado.' },
       ],
       terms: ['contestacao', 'codigo-de-integridade'],
+    },
+    {
+      id: 'creditor.titles',
+      title: 'Títulos (portal do credor)',
+      objective: 'Achar um título do credor pelo número e ver a situação dele na cobrança.',
+      purpose: [
+        'A busca é pelo número exato do título ou do contrato, como vem na carga do credor. Carteira e situação refinam o resultado e ficam no endereço da página; o número buscado não vai para o endereço e o portal o lembra só enquanto a aba estiver aberta, para o "voltar" da ficha refazer a mesma busca.',
+        'Cada linha mostra a situação na cobrança (em cobrança, sem cobrança em andamento — título que ainda não entrou na cobrança, com a cobrança encerrada ou de carteira fora da vigência; em dúvida, fale com a assessoria —, em acordo com as parcelas pagas, suspenso e o motivo, encaminhado ao jurídico, quitado, cancelado com o motivo ou devolvido a você), o vencimento, o saldo em aberto e a carteira. "Mostrar mais" traz os próximos títulos. Quando parte dos dados está fora do ar, um aviso diz o que faltou e a situação afetada aparece como "Indisponível agora". O titular com dados eliminados aparece com o número mascarado. Há um limite de buscas por minuto.',
+      ],
+      profiles: ['CREDOR'],
+      inputs: ['Títulos do credor da sessão, com a situação na cobrança.'],
+      outputs: ['Ficha do título.'],
+      related: [
+        { screen: 'creditor.title', why: 'A situação completa de um título.' },
+        { screen: 'creditor.payments', why: 'Informar um pagamento recebido direto.' },
+      ],
+      terms: ['portal-do-credor'],
+    },
+    {
+      id: 'creditor.title',
+      title: 'Ficha do título (portal do credor)',
+      objective: 'Ver o que acontece com um título na cobrança: situação, acordo, pagamentos e contestações.',
+      purpose: [
+        'O topo mostra a situação na cobrança e, quando há, "Pagamento informado em análise"; em "Sem cobrança em andamento", o resumo explica que a assessoria não está cobrando o título agora (em dúvida, fale com ela). O resumo traz o último contato da assessoria (só a data), o documento mascarado do devedor, o vencimento, o valor original e o saldo em aberto.',
+        '"Mostrar nome" (perfis Gestão de recuperação, Financeiro e Jurídico) mostra o nome do devedor só na tela, e "Ocultar nome" volta a escondê-lo; cada consulta fica registrada, conta no limite diário de consultas por pessoa e aparece em "Minha atividade", na aba do time. Se o titular teve os dados eliminados, o aviso diz que não há nome para mostrar e a consulta não conta no limite. Os acordos mostram o valor, as parcelas pagas e em atraso e a próxima parcela. Os pagamentos e estornos ficam separados entre recebidos pela assessoria, pagos a você, estornos e descontos; cada um leva à linha do demonstrativo em que entrou ou avisa que entra no próximo. Também aparecem os pagamentos que o seu time informou (em análise ou recusados) e as contestações do devedor, com o link para a ficha quando a assessoria pediu a sua posição.',
+        '"Informar pagamento" (perfis Gestão de recuperação e Financeiro, quando o título aceita) abre o informe já com este título. Se uma parte da ficha não puder ser carregada, só ela mostra o aviso; o resto continua valendo.',
+      ],
+      profiles: ['CREDOR'],
+      inputs: ['Título do credor com a situação na cobrança, os acordos, os pagamentos, os pagamentos informados e as contestações.'],
+      outputs: ['Atalhos para o demonstrativo, a contestação e o informe de pagamento.'],
+      related: [
+        { screen: 'creditor.titles', why: 'Voltar à busca.' },
+        { screen: 'creditor.statement', why: 'O demonstrativo em que o pagamento entrou.' },
+        { screen: 'creditor.dispute', why: 'A contestação com pedido da assessoria.' },
+        { screen: 'creditor.payments', why: 'Os pagamentos informados.' },
+      ],
+      terms: ['portal-do-credor', 'demonstrativo', 'contestacao'],
     },
     {
       id: 'creditor.payments',
@@ -124,6 +163,7 @@ export const MANUAL: ModuleManual = {
       purpose: [
         'O informe leva os títulos, o valor, a data, o comprovante e o código do autenticador. A assessoria confere e dá baixa ou recusa com o motivo, que aparece na lista.',
         'Quem chega pelo "Aguardando você" ou por "Minha atividade" encontra o pagamento citado em destaque na lista, com a tela já rolada até ele.',
+        'Na ficha de um título, "Informar pagamento" abre o mesmo informe já com o título na lista.',
       ],
       profiles: ['CREDOR'],
       inputs: ['Títulos do credor e o comprovante do pagamento.'],
@@ -140,11 +180,11 @@ export const MANUAL: ModuleManual = {
       objective: 'Conferir o que a pessoa (e, na Gestão de recuperação e no Compliance, o time do credor) fez no portal em 90 dias.',
       purpose: [
         'Mostra aceites e contestações de demonstrativos, respostas a contestações, pagamentos informados, downloads (inclusive do arquivo de baixas), entradas e saídas, troca de senha e ativação do autenticador, do mais recente ao mais antigo, com o link para o registro quando o portal abre a ficha. "Carregar mais" traz as ações mais antigas.',
-        'A aba "Do seu time" só aparece para quem tem a permissão de ver a atividade do time; consultar o time fica registrado. Ações da assessoria sobre o credor não aparecem aqui.',
+        'A aba "Do seu time" só aparece para quem tem a permissão de ver a atividade do time; consultar o time fica registrado. Nela também aparece cada consulta do nome de um devedor ("Consultou o nome do devedor"), com o link para o título. Ações da assessoria sobre o credor não aparecem aqui.',
       ],
       profiles: ['CREDOR'],
       inputs: ['Registro de auditoria e de acesso das pessoas do credor no portal.'],
-      outputs: ['Atalho para a ficha do demonstrativo, da contestação ou para o pagamento citado, em destaque na lista de pagamentos.'],
+      outputs: ['Atalho para a ficha do demonstrativo, da contestação, do título ou para o pagamento citado, em destaque na lista de pagamentos.'],
       related: [
         { screen: 'creditor.home', why: 'Voltar ao Início do portal.' },
         { screen: 'creditor.statements', why: 'Os demonstrativos aceitos ou contestados.' },

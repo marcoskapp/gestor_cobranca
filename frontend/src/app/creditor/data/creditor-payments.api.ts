@@ -1,4 +1,4 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { silentErrorContext } from '../../core/http/http-context';
@@ -15,10 +15,12 @@ export class CreditorPaymentsApi {
     return this.http.get<CreditorReportedPayment[]>(this.base, { context: silentErrorContext() });
   }
 
-  /** Título do próprio credor pelo número exato (vazio se não existe ou não aceita pagamento). */
+  /**
+   * Título do próprio credor pelo número exato (vazio se não existe ou não aceita pagamento). O número vai no corpo,
+   * nunca na URL (pode ser um CPF/CNPJ — SEG-20261205-67).
+   */
   findTitles(number: string): Observable<CreditorTitleMatch[]> {
-    return this.http.get<CreditorTitleMatch[]>(`${this.base}/titles`,
-      { params: new HttpParams().set('number', number), context: silentErrorContext() });
+    return this.http.post<CreditorTitleMatch[]>(`${this.base}/titles/search`, { number }, { context: silentErrorContext() });
   }
 
   /** Informe com comprovante e código do autenticador; a mesma chave repetida devolve o mesmo informe. */

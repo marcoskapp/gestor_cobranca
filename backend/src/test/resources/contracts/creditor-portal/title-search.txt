@@ -1,0 +1,23 @@
+# Contrato de POST /api/creditor/v1/titles/search (Portal 2, consulta de títulos; ADR 0017). Lista branca: sem nome do
+# devedor, contato, motivo interno, lote, responsável ou ids além do título e da carteira. Campo novo só com decisão.
+items
+items[].contractReference
+items[].documentMasked
+items[].dueDate
+items[].installmentNumber
+items[].masked
+items[].openBalance
+items[].portfolio
+items[].portfolio.id
+items[].portfolio.name
+items[].reference
+items[].situation
+items[].situation.cancellationReason
+items[].situation.code
+items[].situation.installmentCount
+items[].situation.paidInstallments
+items[].situation.reportedKind
+items[].titleId
+items[].underAgreement
+nextCursor
+unavailable

@@ -34,6 +34,7 @@ export const ACTIVITY_ACTION_LABELS: Record<CreditorActivityAction, string> = {
   FILE_EXPORTED: 'Baixou o arquivo de baixas',
   DISPUTE_RETURN_REPORTED: 'Informou sobre a devolução de um produto',
   DISPUTE_MESSAGE_SENT: 'Enviou mensagem à assessoria numa contestação',
+  DEBTOR_NAME_VIEWED: 'Consultou o nome do devedor',
 };
 
 export function activityText(item: CreditorActivityItem): string {
@@ -49,8 +50,8 @@ export function activityText(item: CreditorActivityItem): string {
 }
 
 /**
- * Link para o registro citado (só os que o portal abre: a ficha do demonstrativo, da contestação ou o pagamento em
- * destaque na lista de pagamentos).
+ * Link para o registro citado (só os que o portal abre: a ficha do demonstrativo, da contestação, do título ou o
+ * pagamento em destaque na lista de pagamentos).
  */
 export function activityLink(
   item: CreditorActivityItem,
@@ -66,6 +67,8 @@ export function activityLink(
       return { route: [...base, 'contestacoes', item.referenceId], query: null, label: 'Abrir a contestação' };
     case 'PAYMENT':
       return { route: [...base, 'pagamentos'], query: { [PAYMENT_PARAM]: item.referenceId }, label: 'Abrir o pagamento' };
+    case 'TITLE':
+      return { route: [...base, 'titulos', item.referenceId], query: null, label: 'Abrir o título' };
     default:
       return null;
   }

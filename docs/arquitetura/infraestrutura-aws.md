@@ -103,13 +103,14 @@ Retenção curta no CloudWatch e arquivamento no S3 reduzem o custo de armazenam
 | E-mail parado na fila (só com `enable_inbound_mail`) | mensagem mais antiga > 15 min (`…-inbound-mail-age`) |
 | Espaço livre no RDS | < 20% |
 | Jobs em DEAD (`jobs.dead`) | > 0 |
+| Falhas dos agendamentos (`<modulo>.jobs.failures`, `analytics.refresh.failures`, `costing.refresh.failures`; `alarms_jobs.tf`) | ≥ 1 em 1 h dos jobs não frequentes (diários, mensais, de hora em hora) e ≥ 3 em 1 h somados os jobs onde há jobs a cada 15 min ou menos (Metrics Insights; 24 alarmes; decisões 1926 e 1929, [logs-e-metricas.md §6.7](../tecnico/logs-e-metricas.md)); `portal.job.failures` fica no `debtor-job-failures` (≥ 1 em 15 min) |
 | Eventos pendentes (`events.publications.incomplete`) | crescimento contínuo por 15 min |
 | Falha ao gravar log de acesso (`access.log.write_failures`) | > 0 |
 | Falhas de selagem da auditoria (`audit.seal.failures`) | > 0 |
 | Picos de login negado (`access.events{type=LOGIN_FAILURE}`) | acima do padrão histórico |
 | SLA da caixa de entrada (`communication.inbox.sla.breaches`) | soma > `inbox_sla_breaches_threshold` (padrão 10) em 15 min |
 | Tempo real da caixa de entrada (`communication.realtime.listener.failures`) | > 3 em 5 min (ADR-0008) |
-| Portal do credor (`alarms_creditor_portal.tf`) | fontes do Início indisponíveis, recusas por limite (leituras, inclusive mensagens e demonstrativos, e envios) > 50 em 5 min, teto diário das mensagens do credor ≥ 5 em 1 h, falhas de autenticação e sondagem de escopo ([logs-e-metricas.md §6.2](../tecnico/logs-e-metricas.md)) |
+| Portal do credor (`alarms_creditor_portal.tf`) | fontes do Início e da consulta de títulos indisponíveis, recusas por limite > 50 em 5 min em dois alarmes Metrics Insights (leituras, inclusive a consulta de títulos, e envios; somam todas as operações da métrica, decisão 1925), teto diário das mensagens do credor ≥ 5 em 1 h, cota e volume de nomes do devedor, falhas de autenticação e sondagem de escopo ([logs-e-metricas.md §6.2](../tecnico/logs-e-metricas.md)) |
 | Conexão ao operador interrompida (`telephony.provider.commands{operation=bridge,outcome=interrupted}`) | > 0 em 5 min, todos os provedores (decisões 906 e 917; procedimento em [logs-e-metricas.md §6.1](../tecnico/logs-e-metricas.md)) |
 
 Tempo real da caixa de entrada (ADR-0008): conexões SSE atravessam o ALB sem configuração especial — o *heartbeat* de 20 s fica abaixo do `idle_timeout` (120 s); cada instância mantém uma conexão a mais com o RDS (fora do pool) para o `LISTEN`; nenhum serviço adicional.

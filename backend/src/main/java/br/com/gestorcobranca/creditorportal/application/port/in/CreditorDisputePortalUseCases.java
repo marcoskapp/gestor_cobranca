@@ -38,7 +38,7 @@ public interface CreditorDisputePortalUseCases {
                        Instant lastResponseAt, Instant closedAt) {
     }
 
-    record TitleItem(String externalId, Integer installmentNumber, LocalDate dueDate, BigDecimal openBalance) {
+    record TitleItem(UUID titleId, String externalId, Integer installmentNumber, LocalDate dueDate, BigDecimal openBalance) {
     }
 
     record DocumentItem(UUID id, String fileName, long size, String sha256) {

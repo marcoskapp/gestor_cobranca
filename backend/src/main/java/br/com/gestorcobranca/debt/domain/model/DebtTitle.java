@@ -141,6 +141,11 @@ public class DebtTitle extends TenantScopedEntity {
     @Column(name = "suspended_at")
     private Instant suspendedAt;
 
+    /** Quem pediu a suspensão (Portal 2, decisão 1904); só em {@code SUSPENDED}, limpa na saída. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "suspension_origin", length = 20)
+    private SuspensionOrigin suspensionOrigin;
+
     /**
      * Motivo do cancelamento informado pelo credor na carga (coluna {@code motivo_cancelamento}, devolução B2B fase B3):
      * só na suspensão por "credor informou cancelamento"; limpo com as demais colunas da suspensão.
@@ -263,6 +268,7 @@ public class DebtTitle extends TenantScopedEntity {
                 "title.reported_cancellation_reason_invalid",
                 "Motivo do cancelamento só vale quando o credor informou cancelamento");
         TitleStatus previous = manualTransition(TitleStatus.SUSPENDED, requiredReason(reason));
+        this.suspensionOrigin = SuspensionOrigin.CREDITOR_IMPORT;
         this.suspensionReasonCode = code;
         this.suspensionImportBatchId = importBatchId;
         this.suspendedAt = at;
@@ -384,9 +390,15 @@ public class DebtTitle extends TenantScopedEntity {
 
     // ---------------------------------------------------------------- ciclo de vida manual
 
-    /** @return status anterior */
-    public TitleStatus suspend(String reason) {
-        return manualTransition(TitleStatus.SUSPENDED, requiredReason(reason));
+    /**
+     * @param origin quem pediu a suspensão (do tipo do ator, decidido pelo caso de uso)
+     * @return status anterior
+     */
+    public TitleStatus suspend(String reason, SuspensionOrigin origin) {
+        Guard.require(origin != null, "title.suspension_origin_required", "Origem da suspensão obrigatória");
+        TitleStatus previous = manualTransition(TitleStatus.SUSPENDED, requiredReason(reason));
+        this.suspensionOrigin = origin;
+        return previous;
     }
 
     /** Retoma a cobrança de um título suspenso. @return status anterior */
@@ -446,6 +458,7 @@ public class DebtTitle extends TenantScopedEntity {
         this.suspensionImportBatchId = null;
         this.suspendedAt = null;
         this.reportedCancellationReasonCode = null;
+        this.suspensionOrigin = null;
     }
 
     private static String requiredReason(String reason) {
@@ -522,6 +535,11 @@ public class DebtTitle extends TenantScopedEntity {
     /** Identificador para exibição: a forma mascarada guardada quando trocado (decisão 1476), senão o gravado. */
     public String displayExternalId() {
         return externalIdDisplay != null ? externalIdDisplay : externalId;
+    }
+
+    /** O identificador exibido é a forma mascarada (titular anonimizado; decisão 1476). */
+    public boolean externalIdMasked() {
+        return externalIdDisplay != null;
     }
 
     /**
@@ -610,6 +628,11 @@ public class DebtTitle extends TenantScopedEntity {
 
     public TitleSuspensionReason getSuspensionReasonCode() {
         return suspensionReasonCode;
+    }
+
+    /** Quem pediu a suspensão; nulo fora de {@code SUSPENDED} (ou suspensão gravada antes da V0329 sem origem). */
+    public SuspensionOrigin getSuspensionOrigin() {
+        return status == TitleStatus.SUSPENDED ? suspensionOrigin : null;
     }
 
     public UUID getSuspensionImportBatchId() {

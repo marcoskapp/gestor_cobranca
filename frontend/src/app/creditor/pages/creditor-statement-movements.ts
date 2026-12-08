@@ -13,6 +13,7 @@ import { FORM_FIELD } from '../../shared/forms/field';
 import { DEFAULT_PAGE_SIZE, PageRequest, clampPageSize } from '../../shared/models/page';
 import { AppDatePipe } from '../../shared/pipes/date-time.pipe';
 import { describeStatus } from '../../shared/status/status';
+import { injectCreditorAddress } from '../data/creditor-address';
 import { CreditorSession } from '../data/creditor-session';
 import { CreditorStatementsApi } from '../data/creditor-statements.api';
 import {
@@ -159,7 +160,7 @@ function lineParam(params: ParamMap): string | null {
         [emptyHint]="kind() ? 'Escolha Todos no tipo para ver o resto.' : 'Os valores acima vêm só de ajustes, tarifas ou despesas do período.'"
       >
         <ng-template appCell="title" [appCellOf]="rows()" let-m>
-          <strong>{{ m.titleReference ?? '—' }}</strong>
+          <a class="fw-semibold" [routerLink]="address.path('titulos', m.titleId)">{{ m.titleReference ?? 'Abrir o título' }}</a>
           @if (m.referenceMasked) {
             <span class="app-subline fst-italic">Dados do titular eliminados</span>
           }
@@ -295,6 +296,7 @@ function lineParam(params: ParamMap): string | null {
 export class CreditorStatementMovements {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  protected readonly address = injectCreditorAddress(this.route);
   /** Demonstrativo aberto na ficha (o `:id` da rota; lido na criação, antes da primeira consulta). */
   protected readonly statementId = toSignal(this.route.paramMap.pipe(map((p) => p.get('id') ?? '')), {
     initialValue: this.route.snapshot.paramMap.get('id') ?? '',

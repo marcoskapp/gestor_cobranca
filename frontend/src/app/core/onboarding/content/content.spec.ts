@@ -97,6 +97,10 @@ describe('conteúdo do onboarding', () => {
     expect(anchors).toEqual(['creditor-home-period', 'creditor-home-kpis', 'info-hint', 'creditor-home-awaiting', 'creditor-home-charts',
       'creditor-home-account']);
     expect(findScreen('/credor/aurora/atividade?aba=time')?.key).toBe('creditor.activity');
+    expect(findScreen('/credor/aurora/titulos?situacao=SETTLED')?.tourId).toBe('creditor.titles');
+    expect(findScreen('/credor/aurora/titulos/t-1')?.tourId).toBe('creditor.title');
+    expect(findTour('creditor.titles')!.steps.map((s) => s.anchor)).toEqual(['creditor-titles-search', 'creditor-titles-list']);
+    expect(findTour('creditor.title')!.steps.map((s) => s.anchor)).toEqual(['creditor-title-summary', 'creditor-title-movements']);
   });
 
   it('estação de cobrança, gestão e negociação registradas com tour', () => {

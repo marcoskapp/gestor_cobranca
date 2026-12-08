@@ -146,7 +146,8 @@ class ArchitectureTest {
                 .map(p -> p.substring(ROOT.length() + 1, p.indexOf('.', ROOT.length() + 1)))
                 .collect(java.util.stream.Collectors.toSet());
         org.assertj.core.api.Assertions.assertThat(owners)
-                .containsExactlyInAnyOrder("identity", "settlement", "collection", "payment", "analytics", "creditorrequest");
+                .containsExactlyInAnyOrder("identity", "settlement", "collection", "payment", "analytics", "creditorrequest",
+                        "debt", "negotiation");
         for (String owner : owners) {
             noClasses().that().resideOutsideOfPackages(ROOT + ".creditorportal..", ROOT + "." + owner + "..")
                     .should().dependOnClassesThat().resideInAPackage(ROOT + "." + owner + ".application.port.in.creditor..")

@@ -49,6 +49,12 @@ public interface AgreementRepository {
     /** Acordos quebrados e ainda não renegociados que cobriam algum dos títulos (vínculos já liberados pela quebra). */
     List<Agreement> findBrokenNotReplacedCovering(Collection<UUID> titleIds);
 
+    /**
+     * Todos os acordos que cobrem ou cobriram o título (inclusive encerrados e com o vínculo liberado), do mais recente
+     * ao mais antigo (índice {@code ix_agreement_title_title}).
+     */
+    List<Agreement> findAllCovering(UUID titleId);
+
     List<Agreement> findByDebtorId(UUID debtorId);
 
     /** Acordos em vigor do devedor no credor (índice {@code ix_agreement_debtor}). */

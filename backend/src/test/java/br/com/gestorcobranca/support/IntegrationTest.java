@@ -63,6 +63,11 @@ public abstract class IntegrationTest {
         return OWNER_PASSWORD;
     }
 
+    /** Senha do {@code app_runtime_login} (o papel da aplicação), para conferir privilégios fora do contexto Spring. */
+    protected static String runtimePassword() {
+        return RUNTIME_PASSWORD;
+    }
+
     protected static String referenceLoaderPassword() {
         return REFERENCE_LOADER_PASSWORD;
     }

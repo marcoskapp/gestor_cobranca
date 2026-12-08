@@ -51,3 +51,8 @@ vários serviços tratavam "não é usuário" como processo confiável, dispensa
 - Sem custo nem serviço novo (o e-mail usa o SMTP existente; antivírus na issue #33).
 - Testes: `InternalApiAccessTest`, `PortalAudienceTest`, `ActorTest`, `DefaultRolesTest` e os ITs de isolamento de
   token, escopo e fluxos do portal do credor.
+
+**Nota (07/12/2026, Portal 2).** A consulta de títulos (ADR 0017) acrescenta as portas `debt :: creditor` e
+`negotiation :: creditor` ao portal e a primeira tabela própria do `creditorportal` (`usage_quota`, cota diária por
+pessoa no banco, V2600). A premissa desta ADR continua: o credor vem do ator, nunca do cliente, e o portal só lê os
+donos por métodos próprios do credor.

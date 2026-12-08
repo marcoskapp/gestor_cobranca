@@ -8,11 +8,14 @@
  * <p>
  * Respostas por lista de campos permitidos: os records desta porta e da web são próprios (nunca os de {@code port/in}
  * dos outros módulos — {@code ArchitectureTest}), para que um campo novo num módulo dono não chegue ao credor sem
- * decisão. Sem tabela própria no MVP (faixa V2600–V2699 reservada).
+ * decisão. Primeira tabela própria no Portal 2: a cota diária por pessoa ({@code creditorportal.usage_quota}, V2600;
+ * faixa V2600–V2699). A consulta de títulos (Portal 2, ADR 0017) compõe também {@code debt :: creditor} e
+ * {@code negotiation :: creditor}.
  */
 @ApplicationModule(displayName = "Creditor portal",
         allowedDependencies = {"shared", "identity :: creditor", "settlement :: creditor", "collection :: creditor",
-                "payment :: creditor", "analytics :: creditor", "creditorrequest :: creditor"})
+                "payment :: creditor", "analytics :: creditor", "creditorrequest :: creditor", "debt :: creditor",
+                "negotiation :: creditor"})
 package br.com.gestorcobranca.creditorportal;
 
 import org.springframework.modulith.ApplicationModule;

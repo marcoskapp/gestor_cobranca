@@ -213,6 +213,24 @@ class CreditorPaymentPortalIT extends PaymentTestSupport {
         assertThatThrownBy(() -> asCreditor(creditorA, REPORTER, () -> portal.report(command(List.of("T-30"), "2.50"),
                 pdf(BLANK), "chave-limite-final")))
                 .hasFieldOrPropertyWithValue("code", "payment.creditor_report_limit");
+
+        // Portal 2 (decisão 1920): o informe fica ligado por id aos títulos resolvidos (avulso e em acordo), e a ficha
+        // do título lista os dele (em análise e recusados; o confirmado não) — mesmo depois de muitos outros informes
+        assertThat(count("select count(*) from payment.creditor_report_title where title_id = ? and payment_id in (?, ?)",
+                title60, first.id(), underAgreement.id())).isEqualTo(2);
+        assertThat(count("select count(*) from payment.creditor_report_title where payment_id = ?", second.id()))
+                .isEqualTo(1);
+        String columns = system(() -> jdbcTemplate.queryForObject("""
+                select string_agg(column_name, ', ' order by ordinal_position) from information_schema.columns
+                 where table_schema = 'payment' and table_name = 'payment'
+                   and column_name not in ('id', 'informed_at')""", String.class));
+        system(() -> jdbcTemplate.update("insert into payment.payment (id, informed_at, " + columns + ") "
+                + "select gen_random_uuid(), p.informed_at + make_interval(secs => g), " + columns.replace(", ", ", p.")
+                .replaceFirst("^", "p.") + " from payment.payment p cross join generate_series(1, 210) g "
+                + "where p.id = ?", second.id()));
+        assertThat(asCreditor(creditorA, READ_ONLY, () -> creditorPayments.reportedFor(title60)))
+                .extracting(p -> p.id()).containsExactly(underAgreement.id(), first.id());
+        assertThat(asCreditor(creditorB, READ_ONLY, () -> creditorPayments.reportedFor(title60))).isEmpty();
     }
 
     /** O limite do serviço (20), repetido aqui para o laço do teste. */

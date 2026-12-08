@@ -24,6 +24,8 @@ export type StatusDomain =
   | 'creditorMovement'
   | 'creditorDispute'
   | 'creditorPayment'
+  | 'creditorTitle'
+  | 'creditorTitleDispute'
   | 'tenant'
   | 'contract'
   | 'portfolio'
@@ -139,6 +141,27 @@ const STATUS: Record<StatusDomain, Record<string, StatusDescriptor>> = {
     CONFIRMED: { label: 'Confirmado', tone: 'success' },
     REJECTED: { label: 'Recusado', tone: 'danger' },
     REVERSED: { label: 'Estornado', tone: 'neutral' },
+  },
+  // situação do título na consulta de títulos do portal do credor (o detalhe — motivo, parcelas — fica ao lado)
+  creditorTitle: {
+    IN_COLLECTION: { label: 'Em cobrança', tone: 'info' },
+    IN_AGREEMENT: { label: 'Em acordo', tone: 'info' },
+    NOT_IN_COLLECTION: { label: 'Sem cobrança em andamento', tone: 'neutral' },
+    SUSPENDED_BY_YOU: { label: 'Suspenso a seu pedido', tone: 'info' },
+    REPORTED_BY_YOU: { label: 'Suspenso pela sua carga', tone: 'info' },
+    DISPUTED: { label: 'Contestado', tone: 'info' },
+    CONFORMITY: { label: 'Suspenso por conformidade', tone: 'info' },
+    LEGAL: { label: 'No jurídico', tone: 'info' },
+    SUSPENDED_BY_AGENCY: { label: 'Suspenso pela assessoria', tone: 'info' },
+    SETTLED: { label: 'Quitado', tone: 'success' },
+    CANCELLED: { label: 'Cancelado', tone: 'neutral' },
+    RETURNED: { label: 'Devolvido', tone: 'neutral' },
+    UNAVAILABLE: { label: 'Indisponível agora', tone: 'neutral' },
+  },
+  // contestação de um título na ficha do título no portal do credor (existência e situação, D14)
+  creditorTitleDispute: {
+    IN_PROGRESS: { label: 'Em análise', tone: 'info' },
+    CLOSED: { label: 'Encerrada', tone: 'neutral' },
   },
   // contestação no portal do credor (só as com pedido da assessoria ao credor)
   creditorDispute: {

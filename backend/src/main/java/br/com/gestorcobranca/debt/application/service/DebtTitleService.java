@@ -12,6 +12,7 @@ import br.com.gestorcobranca.debt.domain.model.TitleLedgerEntry;
 import br.com.gestorcobranca.debt.domain.model.TitleOwnership;
 import br.com.gestorcobranca.debt.domain.model.TitleStatus;
 import br.com.gestorcobranca.debt.domain.model.TitleSuspensionReason;
+import br.com.gestorcobranca.debt.domain.model.SuspensionOrigin;
 import br.com.gestorcobranca.debt.domain.repository.DebtTitleRepository;
 import br.com.gestorcobranca.debt.domain.repository.TitleBalanceSnapshotRepository;
 import br.com.gestorcobranca.debt.domain.repository.TitleLedgerEntryRepository;
@@ -34,6 +35,7 @@ import br.com.gestorcobranca.shared.paging.PageQuery;
 import br.com.gestorcobranca.shared.paging.PageResponse;
 import br.com.gestorcobranca.shared.paging.SortableFields;
 import br.com.gestorcobranca.shared.security.AccessScope;
+import br.com.gestorcobranca.shared.security.Actor;
 import br.com.gestorcobranca.shared.security.CurrentActor;
 import br.com.gestorcobranca.shared.security.Permission;
 import org.springframework.data.domain.Sort;
@@ -100,6 +102,21 @@ class DebtTitleService implements DebtTitleUseCases {
     @Transactional(readOnly = true)
     public TitleView get(UUID titleId) {
         return view(loadVisible(titleId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TitleView> getAll(Collection<UUID> titleIds) {
+        if (titleIds == null || titleIds.isEmpty()) {
+            return List.of();
+        }
+        Guard.require(titleIds.size() <= MAX_GET_ALL, "title.batch_too_large",
+                "Informe no máximo %d títulos por consulta".formatted(MAX_GET_ALL));
+        LocalDate today = DebtViews.today(clock);
+        return titles.findAllByIdIn(titleIds).stream()
+                .filter(t -> accessScope.canAccessCreditor(t.getCreditorId()))
+                .sorted(java.util.Comparator.comparing(DebtTitle::getId))
+                .map(t -> DebtViews.title(t, today)).toList();
     }
 
     @Override
@@ -216,7 +233,42 @@ class DebtTitleService implements DebtTitleUseCases {
 
     @Override
     public TitleView suspend(UUID titleId, String reason, Long expectedVersion) {
-        return transition(titleId, expectedVersion, t -> t.suspend(reason), "debt_title.suspended");
+        return suspend(titleId, reason, expectedVersion, suspensionOrigin(currentActor.get().type()));
+    }
+
+    /**
+     * Suspensão pedida pelo credor na carga (situação "suspenso"/"contestado" na linha que grava; decisão 1919): a
+     * origem é explícita ({@code CREDITOR_IMPORT}), nunca deduzida do ator. Como a suspensão estruturada (decisão
+     * 1580), só o processamento da carga (ator {@code SYSTEM} com {@code IMPORT_EXECUTE}); chamada pelo
+     * {@code DebtIngestionPort}.
+     */
+    TitleView suspendAtCreditorImportRequest(UUID titleId, String reason) {
+        if (!currentActor.get().isSystem()) {
+            throw accessScope.denyActorType("debt_title");
+        }
+        accessScope.requirePermission(Permission.IMPORT_EXECUTE);
+        return suspend(titleId, reason, null, SuspensionOrigin.CREDITOR_IMPORT);
+    }
+
+    private TitleView suspend(UUID titleId, String reason, Long expectedVersion, SuspensionOrigin origin) {
+        return transition(titleId, expectedVersion, t -> t.suspend(reason, origin), "debt_title.suspended",
+                audit -> audit.created("suspensionOrigin", origin));
+    }
+
+    /**
+     * Origem da suspensão comum ({@link #suspend(UUID, String, Long)}) pelo tipo do ator (decisões 1904 e 1919): o
+     * token de integração é o credor pela API pública; a pessoa da assessoria (ou o assistente agindo por ela) e
+     * qualquer processo do sistema sem origem explícita, a assessoria — o sistema nunca afirma que o credor pediu sem
+     * saber (a carga do credor usa {@link #suspendAtCreditorImportRequest}). Ator sem canal de suspensão (pessoa do
+     * credor, devedor) é falha explícita: o portal do credor (Portal 3) terá caso de uso com origem própria.
+     */
+    static SuspensionOrigin suspensionOrigin(Actor.ActorType type) {
+        return switch (type) {
+            case INTEGRATION -> SuspensionOrigin.CREDITOR_API;
+            case USER, ASSISTANT, SYSTEM -> SuspensionOrigin.AGENCY;
+            case CREDITOR, DEBTOR -> throw new IllegalStateException(
+                    "Suspensão de título sem origem definida para o ator " + type);
+        };
     }
 
     @Override

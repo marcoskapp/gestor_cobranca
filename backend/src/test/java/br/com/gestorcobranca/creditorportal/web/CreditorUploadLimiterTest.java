@@ -50,6 +50,11 @@ class CreditorUploadLimiterTest {
                 .isInstanceOf(ResponseStatusException.class);
         assertThat(registry.counter("creditor_portal.document_uploads.rejected", "operation", "dispute_response").count())
                 .isEqualTo(2);
+        // contrato com o alarme creditor-upload-rate-limited (Metrics Insights, SCHEMA(application, env, operation)):
+        // outra tag tiraria a série da consulta sem aviso (decisão 1925)
+        assertThat(registry.find("creditor_portal.document_uploads.rejected").meters()).allSatisfy(m ->
+                assertThat(m.getId().getTags()).extracting(io.micrometer.core.instrument.Tag::getKey)
+                        .containsExactly("operation"));
         verify(accessLogger).log(any());
 
         clock.set(Instant.parse("2026-11-24T12:01:00Z"));

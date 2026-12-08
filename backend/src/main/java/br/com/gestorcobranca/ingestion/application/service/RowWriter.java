@@ -164,8 +164,8 @@ class RowWriter {
             boolean suspended = false;
             if (row.situation().holdsCollection()
                     && TitleSituationPolicy.suspendAfterWrite(row.situation(), debtTitles.get(title.id()).status())) {
-                debtTitles.suspend(title.id(), TitleSituationPolicy.suspensionReason(row.situation(), target.batchReference()),
-                        null);
+                debt.suspendAtCreditorRequest(title.id(),
+                        TitleSituationPolicy.suspensionReason(row.situation(), target.batchReference()));
                 suspended = true;
                 rowIssues.add(RowIssue.of(row.rowNumber(), IssueSeverity.WARNING,
                         CanonicalField.TITLE_SITUATION.column(), TitleSituationPolicy.suspensionWarning(row.situation()),

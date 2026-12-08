@@ -37,6 +37,13 @@ public interface ReconciliationMovements {
     /** Soma das linhas do demonstrativo por tipo (PAYMENT, REVERSAL, DISCOUNT, DISCOUNT_REVERSAL), sem filtro. */
     java.util.Map<String, BigDecimal> totalsInStatement(UUID statementId);
 
+    /**
+     * Movimentos do título no credor (Portal 2, ficha do título; índice {@code ix_receipt_line_title}): pagamentos,
+     * estornos, descontos e estornos de desconto, do mais recente ao mais antigo, no máximo {@code limit}. O
+     * demonstrativo só vem quando já enviado ao credor (como em {@link MovementRow#statementId()}).
+     */
+    List<MovementRow> ofTitle(UUID creditorId, UUID titleId, int limit);
+
     /** Linhas de pagamento e estorno dos recebimentos (para ratear honorários, comissão e efeito no repasse). */
     List<LineWeight> weights(Collection<UUID> receiptIds);
 

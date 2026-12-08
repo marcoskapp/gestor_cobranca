@@ -401,6 +401,19 @@ creditor_get() {
   BODY="${out%$'\n'*}"
 }
 
+# creditor_post_json <token> <caminho> <json> → BODY, HTTP_STATUS e CACHE_CONTROL (leituras por POST com o termo no
+# corpo, nunca na URL: busca do título do informe de pagamento, SEG-20261205-67)
+creditor_post_json() {
+  local out headers
+  headers="$(mktemp "${TMPDIR:-/tmp}/gc-verify-headers.XXXXXX")"
+  out="$(curl -sS --max-time 30 -D "${headers}" -w '\n%{http_code}' -H "Authorization: Bearer $1" \
+    -H 'Content-Type: application/json' -H "Origin: ${APP_URL}" -d "$3" "${APP_URL}$2")"
+  HTTP_STATUS="${out##*$'\n'}"
+  CACHE_CONTROL="$(tr -d '\r' < "${headers}" | awk -F': ' 'tolower($1) == "cache-control" {print $2}' | tail -1)"
+  rm -f "${headers}"
+  BODY="${out%$'\n'*}"
+}
+
 # creditor_post <caminho> <json> → BODY, HTTP_STATUS e RETRY_AFTER (rotas de autenticação: Origin obrigatório)
 creditor_post() {
   local out headers
@@ -582,9 +595,9 @@ else
       else
         fail "pagamento informado do Banco Horizonte aparece (ou a lista falhou) para o Varejo Estrela"
       fi
-      creditor_get "${CSR}" "/api/creditor/v1/payments/titles?number=${title}"
+      creditor_post_json "${CSR}" /api/creditor/v1/payments/titles/search "$(jq -nc --arg n "${title}" '{number: $n}')"
       other_title="${BODY}"
-      creditor_get "${CSR}" '/api/creditor/v1/payments/titles?number=SBX-INEXISTENTE-0'
+      creditor_post_json "${CSR}" /api/creditor/v1/payments/titles/search '{"number":"SBX-INEXISTENTE-0"}'
       ghost_title="${BODY}"
       if [[ "${other_title}" == "[]" && "${ghost_title}" == "[]" ]]; then
         ok "título do Banco Horizonte pela Coop Sertão: vazio, igual ao de número inexistente"

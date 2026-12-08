@@ -75,8 +75,8 @@ public interface CreditorDisputeUseCases {
                                   Instant closedAt) {
     }
 
-    /** @param externalId número do título no credor */
-    record CreditorDisputedTitle(String externalId, Integer installmentNumber, LocalDate dueDate,
+    /** @param titleId título (link para a ficha do título, Portal 2); @param externalId número do título no credor */
+    record CreditorDisputedTitle(UUID titleId, String externalId, Integer installmentNumber, LocalDate dueDate,
                                  BigDecimal openBalance) {
     }
 

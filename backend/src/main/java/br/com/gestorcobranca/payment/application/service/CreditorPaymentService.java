@@ -9,11 +9,13 @@ import br.com.gestorcobranca.payment.application.port.out.ExternalPaymentLocks;
 import br.com.gestorcobranca.payment.application.service.TargetResolver.AgreementTarget;
 import br.com.gestorcobranca.payment.application.service.TargetResolver.InstallmentInfo;
 import br.com.gestorcobranca.payment.application.service.TargetResolver.TitleInfo;
+import br.com.gestorcobranca.payment.domain.model.CreditorReportTitle;
 import br.com.gestorcobranca.payment.domain.model.Payment;
 import br.com.gestorcobranca.payment.domain.model.PaymentMethod;
 import br.com.gestorcobranca.payment.domain.model.PaymentStatus;
 import br.com.gestorcobranca.payment.domain.model.TargetKind;
 import br.com.gestorcobranca.payment.domain.model.TitleStrategy;
+import br.com.gestorcobranca.payment.domain.repository.CreditorReportTitleRepository;
 import br.com.gestorcobranca.payment.domain.repository.PaymentRepository;
 import br.com.gestorcobranca.shared.audit.AuditEntry;
 import br.com.gestorcobranca.shared.audit.AuditTrail;
@@ -89,13 +91,15 @@ class CreditorPaymentService implements CreditorPaymentUseCases {
     private final CurrentActor currentActor;
     private final Clock clock;
     private final CreditorPortalReadTimeout readTimeout;
+    private final CreditorReportTitleRepository reportTitles;
 
     CreditorPaymentService(DebtTitleUseCases titles, TargetResolver resolver, AgreementAllocationQueries agreements,
                            PaymentRepository payments, EvidenceStore evidenceStore, CreditorEvidenceScreening screening,
                            ExternalPaymentLocks locks, IdempotencyService idempotency, StepUpProofs stepUpProofs,
                            PaymentRecorder recorder, PaymentMetrics metrics, AuditTrail auditTrail, JsonCodec json,
                            AccessScope accessScope, CurrentActor currentActor, Clock clock,
-                           CreditorPortalReadTimeout readTimeout) {
+                           CreditorPortalReadTimeout readTimeout, CreditorReportTitleRepository reportTitles) {
+        this.reportTitles = reportTitles;
         this.titles = titles;
         this.resolver = resolver;
         this.agreements = agreements;
@@ -133,6 +137,45 @@ class CreditorPaymentService implements CreditorPaymentUseCases {
         }
         return List.of(new CreditorTitleMatch(info.externalId(), info.installmentNumber(), info.dueDate(),
                 info.openBalance().amount(), info.underAgreement()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<CreditorTitleMatch> titleForReport(UUID titleId) {
+        UUID creditorId = creditor(Permission.CREDITOR_PAYMENT_REPORT);
+        readTimeout.apply();
+        Optional<TitleView> found = ownTitle(creditorId, titleId);
+        if (found.isEmpty() || br.com.gestorcobranca.shared.crypto.ExternalIdDigest.isAnonymized(found.get().externalId())
+                || !NUMBER.matcher(found.get().externalId()).matches()) {
+            return Optional.empty();
+        }
+        TitleInfo info = resolver.titles(List.of(found.get().id())).getFirst();
+        if (!info.openForPayment()) {
+            return Optional.empty();
+        }
+        return Optional.of(new CreditorTitleMatch(info.externalId(), info.installmentNumber(), info.dueDate(),
+                info.openBalance().amount(), info.underAgreement()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ReportedPayment> reportedFor(UUID titleId) {
+        UUID creditorId = creditor(Permission.CREDITOR_PORTAL_OVERVIEW);
+        readTimeout.apply();
+        Optional<TitleView> found = ownTitle(creditorId, titleId);
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        return payments.findCreditorPortalReportsForTitle(creditorId, titleId, LIST_LIMIT).stream()
+                .map(CreditorPaymentService::item).toList();
+    }
+
+    /** Título do credor do ator pelo id; de outro credor (ou fora do escopo) → vazio, com o registro do escopo. */
+    private Optional<TitleView> ownTitle(UUID creditorId, UUID titleId) {
+        if (titleId == null) {
+            return Optional.empty();
+        }
+        return titles.getAll(List.of(titleId)).stream().filter(t -> t.creditorId().equals(creditorId)).findFirst();
     }
 
     @Override
@@ -197,6 +240,9 @@ class CreditorPaymentService implements CreditorPaymentUseCases {
                             creditorId, resolved.debtorId(), amount, paidAt, command.reference(), command.note(),
                             resolved.target(), stored, resolved.numbers(), evidence.verdict(), evidence.engine(),
                             evidence.scannedAt(), actor.id(), now));
+                    // ligação por id aos títulos resolvidos aqui (decisão 1920): a ficha do título lista os informes dele
+                    reportTitles.saveAll(resolved.titleIds().stream()
+                            .map(titleId -> CreditorReportTitle.of(p.getId(), titleId)).toList());
                     recorder.informed(p, Payment.REVIEW_REASON_CREDITOR_PORTAL);
                     auditTrail.record(AuditEntry.of("payment.creditor_portal_reported", RESOURCE, p.getId())
                             .creditor(creditorId)
@@ -278,7 +324,11 @@ class CreditorPaymentService implements CreditorPaymentUseCases {
                 "Observação até 1000 caracteres");
     }
 
-    private record Resolved(UUID debtorId, Payment.Target target, String numbers, int titleCount) {
+    private record Resolved(UUID debtorId, Payment.Target target, String numbers, List<UUID> titleIds) {
+
+        int titleCount() {
+            return titleIds.size();
+        }
     }
 
     /**
@@ -315,7 +365,7 @@ class CreditorPaymentService implements CreditorPaymentUseCases {
             Money open = infos.stream().map(TitleInfo::openBalance).reduce(Money.ZERO, Money::plus);
             requireWithin(amount, open);
             return new Resolved(debtorId, new Payment.Target(TargetKind.TITLES, null, json.toJson(ids),
-                    TitleStrategy.OLDEST_FIRST), joined, ids.size());
+                    TitleStrategy.OLDEST_FIRST), joined, List.copyOf(ids));
         }
         Guard.require(underAgreement == infos.size(), "payment.creditor_titles_mixed",
                 "Parte dos títulos está num acordo e parte não. Informe os pagamentos separadamente.");
@@ -330,7 +380,7 @@ class CreditorPaymentService implements CreditorPaymentUseCases {
                 "As parcelas do acordo desses títulos já estão pagas ou em análise");
         requireWithin(amount, agreement.remaining());
         return new Resolved(debtorId, new Payment.Target(TargetKind.AGREEMENT, agreement.agreementId(),
-                json.toJson(installments), null), joined, ids.size());
+                json.toJson(installments), null), joined, List.copyOf(ids));
     }
 
     private static void requireWithin(Money amount, Money open) {
