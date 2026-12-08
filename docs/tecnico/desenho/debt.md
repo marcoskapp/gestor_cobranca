@@ -544,12 +544,17 @@ Regra de produto em [qualificacao-devedor-pj.md](../../negocio/qualificacao-deve
   `source_snapshot` (primeiro dia do mês da base, igual a `verified_on`), `status_date`, `special_status` (lista
   fechada), `special_status_date`, `legal_nature`, `natural_person`, `opened_on` e `main_cnae`. `check`s: a automática é
   sempre situação cadastral da Receita, sem observação e nunca "não encontrado"; a manual não tem campo da Receita;
-  pessoa natural leva só situação, data e natureza. Índice único parcial `(tenant_id, debtor_id, source_snapshot) where
-  origin = 'AUTOMATIC'`. `CompanyVerification.automatic(...)` monta a linha a partir de `RegistryFacts` (o que a Receita
-  disse, no vocabulário do `debt`).
+  pessoa natural leva só situação, data e natureza. A automática guarda também a carga da base de onde veio
+  (`source_load_id`, V0332; decisão 1967): o mês republicado pela Receita depois de descartado é carga nova. Índice
+  único parcial `(tenant_id, debtor_id, source_load_id) where origin = 'AUTOMATIC'` (era por mês até a V0332).
+  `CompanyVerification.automatic(...)` monta a linha a partir de `RegistryFacts` (o que a Receita disse, no
+  vocabulário do `debt`, com o mês e a carga).
 - **Precedência** (decisão 1772): vale a mais recente pela data do fato (automática = dia 1º do mês da base); no
-  empate, a manual. Automática de mês posterior ao ativo (a base voltou ao mês anterior) não conta no resumo e aparece
-  no histórico como "base descartada" (decisão 1837). Se a manual que vale difere da automática do mês ativo, o resumo
+  empate, a manual. Automática fora do `RegistryScope` — de mês posterior ao ativo (decisão 1837) ou de carga
+  descartada pela plataforma, mesmo com o mês de volta (decisão 1967) — não conta no resumo, na idempotência nem na
+  retenção, e aparece no histórico como "base descartada". As cargas descartadas vêm do `companyregistry` a cada
+  leitura (`CompanyRegistryLookup#discardedLoads`, lista curta; `CompanyRegistryVerifier#currentScope`); nada é
+  marcado nas linhas do `debt`. Se a manual que vale difere da automática do mês ativo, o resumo
   marca `divergent`, as duas contam e a situação da Receita entra no alerta (decisão 1840; SEG-20261204-59).
 - **Pessoa natural** (MEI, empresário individual, natureza desconhecida; decisão 1834): com a automática mais recente
   indicando pessoa natural, o resumo só considera a situação cadastral (no máximo `PARTIAL`), a ficha e o histórico só
@@ -624,10 +629,12 @@ Decisões 1772, 1837, 1838, 1840, 1847–1849, 1884 e 1902; avaliação preventi
   os credores do devedor, trava e releitura do devedor, recusa de anonimizado; SEG-20261204-52); e na varredura diária
   (`CompanyRegistryJobs.sweepAlerts`, no agendamento das 07:30, em transação própria — uma falha não desfaz o pedido do
   job do dia — com falha em `debt.jobs.failures{job=debt.company_registry_alert_sweep}`): mês posterior ao ativo
-  (`MONTH_DISCARDED`), devedor sem título em cobrança (`NO_ACTIVE_TITLES`) e insolvência já no marcador
+  (`MONTH_DISCARDED`; também o alerta aberto por automática de carga descartada, pelo `source_load_id` do alerta,
+  V0332), devedor sem título em cobrança (`NO_ACTIVE_TITLES`) e insolvência já no marcador
   (`INSOLVENCY_REGISTERED`). Os devedores do mês descartado — os de alerta aberto e os que tiveram o alerta fechado por
   "situação mudou" por esse mês — são reavaliados pela automática que voltou a valer, em lotes de 500 com transação
-  própria (decisão 1837). Até a varredura, a lista, a contagem e a ficha (mesmo critério, `findReviewableByDebtorId`)
+  própria (decisão 1837). Por carga descartada, cada fechamento é reavaliado uma vez (nenhum alerta do tipo criado
+  depois dele) e só com título em cobrança (decisão 1981). Até a varredura, a lista, a contagem e a ficha (mesmo critério, `findReviewableByDebtorId`)
   já escondem o alerta de devedor sem título e o de insolvência no marcador (decisão 1848). Não há tela de devolução de títulos: o
   alerta orienta pedir a devolução ao credor e fecha sozinho quando não resta título em cobrança (decisão 1848).
 - **Lista** (`GET /company-registry-alerts`, `DEBTOR_QUALIFY_VIEW` e `DEBTOR_VIEW`, porque traz a razão social; tela
@@ -644,11 +651,11 @@ Decisões 1772, 1837, 1838, 1840, 1847–1849, 1884 e 1902; avaliação preventi
   alertas abertos do devedor a cada automática gravada; a consulta de insolvência por raiz usa `OR` sobre os processos
   ativos (poucos por assessoria). Juntar as matrizes por lote e separar o `OR` em dois `exists` ficam para quando a
   carteira PJ pedir (pareceres RC-06/RC-07 e AQ-02).
-- **Limite conhecido** (decisão 1849): se o mesmo mês da base voltar a ser ativado depois de descartado, as automáticas
-  daquele mês gravadas antes do descarte voltam a valer (a idempotência é por devedor e mês); a ação de voltar ao mês
-  anterior da F2.3 trata disso.
+- **Mês descartado e republicado** (decisão 1967, supera a 1849): a idempotência é por devedor e carga, e o que veio de
+  carga descartada nunca volta a valer. O alerta aberto por carga descartada fica na lista até a varredura diária do
+  dia seguinte (o mesmo prazo da decisão 1837; nada é suspenso por alerta, decisão 1761).
 - **Testes**: `CompanyRegistryAlertsTest` (abertura, mesma situação, dispensa lembrada, filial, insolvência com e sem
-  marcador, informativas, varredura), `CnpjUnitsTest` e `CompanyRegistryAlertIT` (job abrindo alertas, filial com matriz
+  marcador, informativas, varredura por mês e por carga descartada), `CompanyRegistryCheckIT#aRepublishedMonthIsANewLoadAndTheDiscardedLoadNeverCountsAgain`, `CnpjUnitsTest` e `CompanyRegistryAlertIT` (job abrindo alertas, filial com matriz
   ativa, escopo por credor na lista e na dispensa, dispensa com escopo parcial recusada e lembrada no mês seguinte, mês
   descartado, devolução dos títulos, troca de situação entre meses, alerta restaurado depois do descarte, contagem da
   pendência fora do escopo, retenção do motivo sem reabrir o fato e anonimização).

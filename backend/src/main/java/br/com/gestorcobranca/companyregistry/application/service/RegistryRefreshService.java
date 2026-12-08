@@ -15,6 +15,9 @@ import br.com.gestorcobranca.companyregistry.application.port.out.ReferenceDatab
 import br.com.gestorcobranca.companyregistry.domain.model.CompanyRecord;
 import br.com.gestorcobranca.companyregistry.domain.model.EstablishmentRecord;
 import br.com.gestorcobranca.companyregistry.domain.model.LoadCounts;
+import br.com.gestorcobranca.companyregistry.domain.model.OperationAction;
+import br.com.gestorcobranca.companyregistry.domain.model.OperationRequest;
+import br.com.gestorcobranca.companyregistry.domain.model.OperationResult;
 import br.com.gestorcobranca.companyregistry.domain.model.RefreshFailure;
 import br.com.gestorcobranca.companyregistry.domain.model.RejectionReason;
 import br.com.gestorcobranca.companyregistry.domain.model.Snapshot;
@@ -109,17 +112,37 @@ public class RegistryRefreshService {
         DISABLED, BUSY, UP_TO_DATE, PAUSED, ACTIVATED, REJECTED, STEP_FAILED, FAILED, STAGING_LOST, SOURCE_CHANGED
     }
 
+    /**
+     * Modo da execução, decidido pelo executor pelo relógio (AQ-03): {@code FULL} na janela da noite (decisão 1831);
+     * {@code LIGHT} fora dela — só aplica o pedido da plataforma: não consulta a Receita, não baixa nem carrega; o que
+     * o pedido deixou pronto (tentar de novo) anda na próxima janela (decisão 1968, ADR 0019 §2).
+     */
+    public enum Mode {
+        FULL, LIGHT
+    }
+
     /** Executa os passos pendentes até o prazo; o que faltar continua na próxima execução. */
     public Outcome runOnce(Instant deadline) {
+        return runOnce(deadline, Mode.FULL);
+    }
+
+    /** Executa, no modo dado, o pedido da plataforma pendente e os passos pendentes até o prazo. */
+    public Outcome runOnce(Instant deadline, Mode mode) {
         if (properties.source().provider() == CompanyRegistryProperties.Provider.NONE || !database.configured()) {
             LOG.atInfo().addKeyValue("event", "companyregistry.loader.disabled")
                     .log("Base do CNPJ: fonte ou credencial do job não configurada; carga desligada");
             return Outcome.DISABLED;
         }
-        return database.inSession(session -> run(session, deadline)).orElse(Outcome.BUSY);
+        return database.inSession(session -> {
+            applyPending(session);
+            if (mode == Mode.LIGHT) {
+                return Outcome.PAUSED;
+            }
+            return run(session, deadline, mode);
+        }).orElse(Outcome.BUSY);
     }
 
-    private Outcome run(Session session, Instant deadline) {
+    private Outcome run(Session session, Instant deadline, Mode mode) {
         Optional<Snapshot> pending = session.inProgress();
         Snapshot snapshot;
         if (pending.isPresent()) {
@@ -176,6 +199,11 @@ public class RegistryRefreshService {
         if (attempted.isPresent() && !latest.get().isAfter(attempted.get())) {
             return Optional.empty();
         }
+        // mês descartado pela plataforma: só volta como carga nova se a Receita o republicou (manifesto diferente; AQ-01)
+        List<FileEntry> discarded = session.lastDiscardedFiles(latest.get());
+        if (!discarded.isEmpty() && sameManifest(discarded, source.files(latest.get()))) {
+            return Optional.empty();
+        }
         TargetTable target = session.active().map(a -> a.target().other()).orElse(TargetTable.A);
         Snapshot snapshot = Snapshot.discovered(Ids.newId(), latest.get(), target, clock.instant());
         session.insert(snapshot, clock.instant());
@@ -183,6 +211,106 @@ public class RegistryRefreshService {
                 .addKeyValue("month", snapshot.referenceMonth().toString())
                 .log("Base do CNPJ: novo mês da Receita encontrado");
         return Optional.of(snapshot);
+    }
+
+    private static boolean sameManifest(List<FileEntry> discarded, Map<String, RemoteFile> remote) {
+        if (discarded.size() != remote.size()) {
+            return false;
+        }
+        for (FileEntry entry : discarded) {
+            RemoteFile file = remote.get(entry.name());
+            if (file == null || file.size() != entry.size() || !file.etag().equals(entry.etag())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------------ pedidos da plataforma
+
+    /**
+     * Aplica o pedido da plataforma pendente sob a trava de sessão do job (nenhuma carga anda ao mesmo tempo), com tudo
+     * conferido de novo: validade, estado e versão do mês, mês mais recente, tabela intacta e limites duros
+     * (SEG-20261207-11/-14). O resultado vai para o pedido, a métrica e o log técnico (só códigos e o mês).
+     */
+    private void applyPending(Session session) {
+        Optional<OperationRequest> pending = session.pendingRequest();
+        if (pending.isEmpty()) {
+            return;
+        }
+        OperationRequest request = pending.get();
+        Instant now = clock.instant();
+        Optional<Snapshot> target = session.snapshot(request.snapshotId());
+        OperationResult result;
+        try {
+            if (request.expired(now)) {
+                result = OperationResult.EXPIRED;
+                session.refuse(request, result, now);
+            } else {
+                result = switch (request.action()) {
+                    case ROLLBACK -> session.rollback(request, now);
+                    case RETRY -> target.map(s -> session.retry(request, resumeFrom(s), now))
+                            .orElseGet(() -> refuse(session, request, OperationResult.STALE, now));
+                    case RELEASE -> release(session, request, target.orElse(null), now);
+                };
+            }
+        } catch (DatabaseException e) {
+            meterRegistry.counter("companyregistry.operation", "action", request.action().name().toLowerCase(java.util.Locale.ROOT),
+                    "outcome", "error").increment();
+            LOG.atError().addKeyValue("event", "companyregistry.operation.failed")
+                    .addKeyValue("action", request.action().name()).addKeyValue("code", e.failure().name())
+                    .addKeyValue("sqlState", e.sqlState()).addKeyValue("requestId", request.id())
+                    .log("Base do CNPJ: falha ao aplicar o pedido da plataforma; ele continua pendente");
+            return;
+        }
+        meterRegistry.counter("companyregistry.operation", "action", request.action().name().toLowerCase(java.util.Locale.ROOT),
+                "outcome", result.name().toLowerCase(java.util.Locale.ROOT)).increment();
+        LOG.atInfo().addKeyValue("event", "companyregistry.operation.applied")
+                .addKeyValue("action", request.action().name()).addKeyValue("result", result.name())
+                .addKeyValue("requestId", request.id())
+                .addKeyValue("month", target.map(s -> s.referenceMonth().toString()).orElse(null))
+                .addKeyValue("securityAlert", result.applied() && request.action() != OperationAction.RETRY)
+                .log("Base do CNPJ: pedido da plataforma tratado");
+    }
+
+    private OperationResult release(Session session, OperationRequest request, Snapshot target, Instant now) {
+        if (target == null || target.status() != SnapshotStatus.REJECTED || target.loadedRows() == null) {
+            return refuse(session, request, OperationResult.STALE, now);
+        }
+        Optional<Long> previous = session.active().map(Snapshot::loadedRows);
+        if (PlausibilityRules.releaseLimit(countsOf(target), previous, properties.limits().firstLoadMinimum())
+                .isPresent()) {
+            return refuse(session, request, OperationResult.LIMIT_EXCEEDED, now);
+        }
+        // tabela intacta: conferida sob a trava pelo histórico das cargas na tabela (session.release, TABLE_REUSED)
+        return session.release(request, now);
+    }
+
+    private static OperationResult refuse(Session session, OperationRequest request, OperationResult result,
+                                          Instant now) {
+        session.refuse(request, result, now);
+        return result;
+    }
+
+    /** Onde o mês volta a andar: do passo que falhou; o recusado é refeito desde o download (só baixa o que mudou). */
+    static SnapshotStatus resumeFrom(Snapshot snapshot) {
+        if (snapshot.status() != SnapshotStatus.FAILED || snapshot.failureStep() == null) {
+            return SnapshotStatus.DISCOVERED;
+        }
+        return switch (snapshot.failureStep()) {
+            case "staging" -> SnapshotStatus.DOWNLOADED;
+            case "load" -> SnapshotStatus.STAGED;
+            case "validation" -> SnapshotStatus.LOADED;
+            case "activation" -> SnapshotStatus.VALIDATED;
+            default -> SnapshotStatus.DISCOVERED;
+        };
+    }
+
+    /** Contagens da carga gravadas no mês (as mesmas da validação). */
+    static LoadCounts countsOf(Snapshot snapshot) {
+        long rejected = snapshot.stat("establishments_rejected") + snapshot.stat("establishments_duplicate");
+        return new LoadCounts(snapshot.stat("establishments_read"), rejected, snapshot.stat("loaded"),
+                snapshot.stat("loaded_active"), snapshot.stat("loaded_without_nature"));
     }
 
     // ------------------------------------------------------------------ download
@@ -365,9 +493,7 @@ public class RegistryRefreshService {
     // ------------------------------------------------------------------ validação e troca
 
     private Outcome validate(Session session, Snapshot snapshot) {
-        long rejected = snapshot.stat("establishments_rejected") + snapshot.stat("establishments_duplicate");
-        LoadCounts counts = new LoadCounts(snapshot.stat("establishments_read"), rejected, snapshot.stat("loaded"),
-                snapshot.stat("loaded_active"), snapshot.stat("loaded_without_nature"));
+        LoadCounts counts = countsOf(snapshot);
         Optional<Long> previous = session.active().map(Snapshot::loadedRows);
         Optional<PlausibilityRules.Failure> failure = PlausibilityRules.check(counts, previous,
                 properties.limits().firstLoadMinimum());

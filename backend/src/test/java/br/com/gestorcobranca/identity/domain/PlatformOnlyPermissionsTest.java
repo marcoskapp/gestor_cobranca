@@ -19,7 +19,8 @@ class PlatformOnlyPermissionsTest {
     void platformBillingPermissionsArePlatformOnly() {
         assertThat(Permission.PLATFORM_ONLY).containsExactlyInAnyOrder(Permission.TENANT_MANAGE,
                 Permission.PLATFORM_BILLING_VIEW, Permission.PLATFORM_BILLING_MANAGE,
-                Permission.PLATFORM_API_TOKENS_MANAGE);
+                Permission.PLATFORM_API_TOKENS_MANAGE, Permission.PLATFORM_COMPANY_REGISTRY_VIEW,
+                Permission.PLATFORM_COMPANY_REGISTRY_MANAGE);
         assertThat(Permission.TENANT_BILLING_VIEW.isPlatformOnly()).isFalse();
         assertThat(DefaultRoles.platformAdmin().permissions()).containsAll(Permission.PLATFORM_ONLY);
         DefaultRoles.forTenant().forEach(d -> assertThat(d.permissions()).doesNotContainAnyElementsOf(Permission.PLATFORM_ONLY));

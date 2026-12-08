@@ -314,7 +314,9 @@ class CompanyRegistryIT extends IntegrationTest {
                     granted.add(rs.getString(1) + ":" + rs.getString(2));
                 }
             }
-            assertThat(granted).containsExactly("establishment_current:SELECT", "snapshot:SELECT");
+            // pedido da plataforma: a aplicação só grava e lê; quem muda o estado é o job (ADR 0019, SEG-20261207-11)
+            assertThat(granted).containsExactly("establishment_current:SELECT", "operation_request:INSERT",
+                    "operation_request:SELECT", "snapshot:SELECT");
             assertThatThrownBy(() -> st.executeQuery("select * from companyregistry.establishment_a"))
                     .isInstanceOf(SQLException.class).extracting("SQLState").isEqualTo("42501");
 
@@ -353,7 +355,26 @@ class CompanyRegistryIT extends IntegrationTest {
             for (String t : List.of("establishment_a", "establishment_b", "stg_company", "stg_establishment")) {
                 expected.addAll(List.of(t + ":INSERT", t + ":SELECT", t + ":TRUNCATE"));
             }
+            expected.add("operation_request:SELECT");
             assertThat(loaderGrants).containsExactlyInAnyOrderElementsOf(expected);
+            // o job só muda o desfecho do pedido: nunca a ação, o mês, quem pediu ou a verificação do MFA
+            try (ResultSet rs = st.executeQuery("""
+                    select a.attname from pg_attribute a
+                    where a.attrelid = 'companyregistry.operation_request'::regclass and a.attnum > 0
+                      and not a.attisdropped
+                      and has_column_privilege('app_reference_loader_login', a.attrelid, a.attnum, 'UPDATE')
+                    order by 1""")) {
+                List<String> columns = new ArrayList<>();
+                while (rs.next()) {
+                    columns.add(rs.getString(1));
+                }
+                assertThat(columns).containsExactly("applied_at", "result_code", "status");
+            }
+            try (ResultSet rs = st.executeQuery("""
+                    select has_any_column_privilege('app_runtime', 'companyregistry.operation_request', 'UPDATE')""")) {
+                rs.next();
+                assertThat(rs.getBoolean(1)).isFalse();
+            }
             for (String role : List.of("pg_read_server_files", "pg_write_server_files", "pg_execute_server_program",
                     "app_runtime", "app_owner")) {
                 try (ResultSet rs = st.executeQuery("select pg_has_role('app_reference_loader_login', '" + role + "', 'MEMBER')")) {

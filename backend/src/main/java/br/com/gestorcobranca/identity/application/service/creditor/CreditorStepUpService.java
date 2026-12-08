@@ -55,7 +55,8 @@ class CreditorStepUpService implements CreditorStepUp {
     public String verify(String code, StepUpPurpose stepUpPurpose, String subjectRef) {
         String purpose = stepUpPurpose.code();
         Actor actor = currentActor.get();
-        if (!actor.isCreditor() || actor.sessionId() == null) {
+        if (!actor.isCreditor() || actor.sessionId() == null
+                || stepUpPurpose.audience() != StepUpPurpose.Audience.CREDITOR) {
             throw new ScopeAccessDeniedException();
         }
         Instant now = Instant.now(clock);

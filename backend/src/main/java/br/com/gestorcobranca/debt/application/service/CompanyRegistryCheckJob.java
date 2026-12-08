@@ -5,6 +5,7 @@ import br.com.gestorcobranca.companyregistry.application.port.in.CompanyRegistry
 import br.com.gestorcobranca.companyregistry.application.port.in.RegistrySnapshot;
 import br.com.gestorcobranca.debt.domain.model.CompanyQualificationSettings;
 import br.com.gestorcobranca.debt.domain.model.CompanyRegistryWatermark;
+import br.com.gestorcobranca.debt.domain.model.RegistryScope;
 import br.com.gestorcobranca.debt.domain.model.VerificationResult;
 import br.com.gestorcobranca.debt.domain.repository.CompanyQualificationSettingsRepository;
 import br.com.gestorcobranca.debt.domain.repository.CompanyRegistryWatermarkRepository;
@@ -137,7 +138,8 @@ class CompanyRegistryCheckJob implements JobHandler<CompanyRegistryCheckJob.Payl
         if (month.isEmpty()) {
             return 0;
         }
-        int purged = verifications.deleteRepeatedAutomaticBefore(month.get().minusMonths(1).atDay(1));
+        int purged = verifications.deleteRepeatedAutomaticBefore(month.get().minusMonths(1).atDay(1),
+                verifier.currentScope().discardedLoads());
         if (purged > 0) {
             auditTrail.record(AuditEntry.of("company_verification.retention_purged", "company_registry_watermark",
                             watermarks.findCurrent().map(CompanyRegistryWatermark::getId).orElse(null))
@@ -153,9 +155,9 @@ class CompanyRegistryCheckJob implements JobHandler<CompanyRegistryCheckJob.Payl
      * que voltou a valer, os devedores cujo alerta caiu com o mês descartado (decisão 1837).
      */
     Set<UUID> sweepAlerts() {
-        LocalDate active = registry.currentSnapshot().map(sn -> sn.referenceMonth().atDay(1)).orElse(null);
-        Set<UUID> discarded = alerts.sweep(active);
-        return active == null ? Set.of() : discarded;
+        RegistryScope scope = verifier.currentScope();
+        Set<UUID> discarded = alerts.sweep(scope);
+        return scope.activeSnapshot() == null ? Set.of() : discarded;
     }
 
     /**
@@ -163,24 +165,25 @@ class CompanyRegistryCheckJob implements JobHandler<CompanyRegistryCheckJob.Payl
      * descartado (na transação de quem chama, com a trava compartilhada e a releitura do documento).
      */
     void reevaluateDiscarded(java.util.Collection<UUID> debtorIds) {
-        LocalDate active = registry.currentSnapshot().map(sn -> sn.referenceMonth().atDay(1)).orElse(null);
-        if (active == null || debtorIds.isEmpty()) {
+        RegistryScope scope = verifier.currentScope();
+        if (scope.activeSnapshot() == null || debtorIds.isEmpty()) {
             return;
         }
         for (RegistryDocument row : debtors.lockRegistryDocuments(debtorIds)) {
-            verifications.findLatestAutomatic(row.debtorId(), active)
+            verifications.findLatestAutomatic(row.debtorId(), scope)
                     .ifPresent(v -> verifier.reevaluate(v, Document.parse(row.document())));
         }
     }
 
     @Override
     public void handle(JobContext context, Payload payload) {
-        Optional<YearMonth> month = tx.execute(s -> enabled()
-                ? registry.currentSnapshot().map(RegistrySnapshot::referenceMonth) : Optional.<YearMonth>empty());
-        if (month == null || month.isEmpty()) {
+        Optional<RegistrySnapshot> current = tx.execute(s -> enabled()
+                ? registry.currentSnapshot() : Optional.<RegistrySnapshot>empty());
+        if (current == null || current.isEmpty()) {
             return;
         }
-        LocalDate snapshot = month.get().atDay(1);
+        Optional<YearMonth> month = current.map(RegistrySnapshot::referenceMonth);
+        UUID snapshot = current.get().loadId();
         Counts counts = new Counts();
         // tentados sem gravação (não encontrados, não CNPJ, não travados): não voltam nas passadas de conferência
         Set<UUID> attempted = new HashSet<>();
@@ -201,7 +204,7 @@ class CompanyRegistryCheckJob implements JobHandler<CompanyRegistryCheckJob.Payl
     private enum Outcome { DONE, STOPPED }
 
     /** Uma passada completa por cursor de id; os já tentados sem gravação ficam de fora. */
-    private Outcome pass(YearMonth month, LocalDate snapshot, Set<UUID> attempted, Counts counts) {
+    private Outcome pass(YearMonth month, UUID snapshot, Set<UUID> attempted, Counts counts) {
         UUID after = null;
         while (true) {
             UUID cursor = after;
@@ -224,10 +227,10 @@ class CompanyRegistryCheckJob implements JobHandler<CompanyRegistryCheckJob.Payl
     private record BatchResult(int size, UUID last, boolean stopped) {
     }
 
-    private BatchResult batch(YearMonth month, LocalDate snapshot, Set<UUID> attempted, Set<UUID> newlyAttempted,
+    private BatchResult batch(YearMonth month, UUID snapshot, Set<UUID> attempted, Set<UUID> newlyAttempted,
                               UUID afterId, Counts counts) {
-        // base legal retirada ou base trocada de mês no meio: para sem gravar nem avançar a marca d'água
-        if (!enabled() || !registry.currentSnapshot().map(RegistrySnapshot::referenceMonth).filter(month::equals)
+        // base legal retirada ou base trocada de carga no meio: para sem gravar nem avançar a marca d'água
+        if (!enabled() || !registry.currentSnapshot().map(RegistrySnapshot::loadId).filter(snapshot::equals)
                 .isPresent()) {
             return new BatchResult(0, null, true);
         }
@@ -265,7 +268,7 @@ class CompanyRegistryCheckJob implements JobHandler<CompanyRegistryCheckJob.Payl
         LocalDate today = DebtViews.today(clock);
         for (Map.Entry<UUID, Document> e : documents.entrySet()) {
             CompanyRegistration registration = found.get(e.getValue());
-            if (registration == null || !registration.referenceMonth().equals(month)) {
+            if (registration == null || !registration.loadId().equals(snapshot)) {
                 counts.notFound++;
                 newlyAttempted.add(e.getKey());
                 continue;

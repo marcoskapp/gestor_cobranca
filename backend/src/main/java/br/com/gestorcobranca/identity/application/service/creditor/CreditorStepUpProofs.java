@@ -43,6 +43,9 @@ class CreditorStepUpProofs implements StepUpProofs {
     /** Emite o comprovante na transação corrente (chamado pela verificação do código, já conferido). */
     String issue(Actor actor, StepUpPurpose purpose, String subjectRef, Instant verifiedAt) {
         requireActiveTransaction();
+        if (purpose.audience() != StepUpPurpose.Audience.CREDITOR) {
+            throw new IllegalArgumentException("Finalidade de outra audiência: " + purpose);
+        }
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         String proof = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -52,7 +55,8 @@ class CreditorStepUpProofs implements StepUpProofs {
 
     @Override
     public Instant consume(String proof, StepUpPurpose purpose, String subjectRef) {
-        if (proof == null || purpose == null || !TransactionSynchronizationManager.isActualTransactionActive()
+        if (proof == null || purpose == null || purpose.audience() != StepUpPurpose.Audience.CREDITOR
+                || !TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive() || markedForRollback()) {
             throw invalid();
         }

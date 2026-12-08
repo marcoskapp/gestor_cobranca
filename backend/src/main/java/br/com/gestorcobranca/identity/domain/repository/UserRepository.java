@@ -17,6 +17,9 @@ public interface UserRepository {
 
     Optional<User> findById(UUID id);
 
+    /** Recarrega o usuário já lido travando a linha (acerto da nova verificação do MFA, para gravar o passo usado). */
+    User lockAndRefresh(User user);
+
     /** Leitura com lock pessimista: serializa tentativas de login concorrentes da mesma conta. */
     Optional<User> findByEmailForUpdate(String email);
 

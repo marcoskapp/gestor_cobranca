@@ -443,6 +443,22 @@ class ArchitectureTest {
                 .check(classes);
     }
 
+    @Test
+    void onlyIdentityImplementsStaffStepUp() {
+        classes().that().implement(ROOT + ".shared.security.StaffStepUp")
+                .should().resideInAPackage(ROOT + ".identity..")
+                .because("a nova verificação do MFA do usuário interno confere o autenticador guardado no identity (ADR 0019)")
+                .check(classes);
+    }
+
+    @Test
+    void onlyOrganizationImplementsPlatformActorGuard() {
+        classes().that().implement(ROOT + ".shared.security.PlatformActorGuard")
+                .should().resideInAPackage(ROOT + ".organization..")
+                .because("o organization é o dono de tenant.platform (ADR 0019)")
+                .check(classes);
+    }
+
     /** A leitura de acordos para a alocação (sem {@code AGREEMENT_VIEW} para a pessoa do credor) é só do payment. */
     @Test
     void onlyPaymentUsesAgreementAllocationQueries() {
@@ -692,6 +708,17 @@ class ArchitectureTest {
         noClasses().that().resideOutsideOfPackages(ROOT + ".companyregistry..", ROOT + ".debt..")
                 .should().dependOnClassesThat().resideInAPackage(ROOT + ".companyregistry.application.port.in..")
                 .because("só o debt consulta a base do CNPJ (ADR 0014 §4)")
+                .check(classes);
+    }
+
+    /** A operação da plataforma sobre a base do CNPJ só entra pela tela, com guarda e MFA (ADR 0019). */
+    @Test
+    void onlyTheCompanyRegistryWebRequestsPlatformOperations() {
+        noClasses().that().resideOutsideOfPackages(ROOT + ".companyregistry.web..",
+                        ROOT + ".companyregistry.application..")
+                .should().dependOnClassesThat().haveFullyQualifiedName(
+                        ROOT + ".companyregistry.application.port.in.CompanyRegistryOperations")
+                .because("liberar, voltar e tentar de novo só pela tela da plataforma (ADR 0019)")
                 .check(classes);
     }
 

@@ -6,6 +6,9 @@ arquivos (decisões 1769–1773); parecer do `arquiteto`, avaliação preventiva
 `analista-negocio` da F2 da qualificação do devedor PJ ([qualificacao-devedor-pj.md](../../negocio/qualificacao-devedor-pj.md)
 §5; F1 em [debt.md](../../tecnico/desenho/debt.md) §17). Pré-requisito: o sistema aceitar o CNPJ alfanumérico (issue
 #41, decisão 1771).
+Ampliada pela [ADR 0019](0019-operacao-da-plataforma-sobre-a-base-do-cnpj.md) (08/12/2026): tabela global
+`operation_request` e ações da plataforma (liberar, voltar, tentar de novo) aplicadas pelo executor do job; mês
+descartado terminal e id da carga na visão.
 
 **Contexto.** A F2 verifica automaticamente a situação cadastral do devedor PJ e reconhece MEI e empresário individual
 pela natureza jurídica. A Receita publica a base uma vez por mês (pasta `AAAA-MM/` com zips de Empresas,

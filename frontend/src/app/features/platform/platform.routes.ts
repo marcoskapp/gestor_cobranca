@@ -25,4 +25,11 @@ export const PLATFORM_ROUTES: Routes = [
     data: { permissions: [Permission.PLATFORM_BILLING_VIEW] },
     loadComponent: () => import('./billing/platform-tenant-billing').then((m) => m.PlatformTenantBilling),
   },
+  {
+    path: 'base-do-cnpj',
+    title: 'Base do CNPJ',
+    canActivate: [permissionGuard],
+    data: { permissions: [Permission.PLATFORM_COMPANY_REGISTRY_VIEW] },
+    loadComponent: () => import('./company-registry/platform-company-registry').then((m) => m.PlatformCompanyRegistry),
+  },
 ];

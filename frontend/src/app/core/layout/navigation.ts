@@ -399,6 +399,7 @@ export const NAVIGATION: readonly NavSection[] = [
     items: [
       { label: 'Assessorias', icon: 'globe', route: '/plataforma/assessorias', permissions: [P.TENANT_MANAGE] },
       { label: 'Faturamento da plataforma', icon: 'cash-coin', route: '/plataforma/faturamento', permissions: [P.PLATFORM_BILLING_VIEW] },
+      { label: 'Base do CNPJ', icon: 'archive', route: '/plataforma/base-do-cnpj', permissions: [P.PLATFORM_COMPANY_REGISTRY_VIEW] },
     ],
   },
 ];

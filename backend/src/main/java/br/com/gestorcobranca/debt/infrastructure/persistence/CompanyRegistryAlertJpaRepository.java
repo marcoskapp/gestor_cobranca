@@ -89,6 +89,32 @@ interface CompanyRegistryAlertJpaRepository extends Repository<CompanyRegistryAl
     @Query("""
             select a from CompanyRegistryAlert a
              where a.status = br.com.gestorcobranca.debt.domain.model.CompanyRegistryAlert.Status.OPEN
+               and a.sourceLoadId in :loadIds
+            """)
+    List<CompanyRegistryAlert> findOpenFromLoads(java.util.Collection<UUID> loadIds);
+
+    @Override
+    @Query("""
+            select distinct a.debtorId from CompanyRegistryAlert a
+             where a.closedReason = br.com.gestorcobranca.debt.domain.model.CompanyRegistryAlert.CloseReason.SITUATION_CHANGED
+               and exists (select 1 from CompanyVerification v
+                            where v.debtorId = a.debtorId
+                              and v.origin = br.com.gestorcobranca.debt.domain.model.VerificationOrigin.AUTOMATIC
+                              and v.sourceLoadId in :loadIds
+                              and v.createdAt <= a.closedAt)
+               and not exists (select 1 from CompanyRegistryAlert o
+                                where o.debtorId = a.debtorId and o.kind = a.kind
+                                  and o.createdAt > a.closedAt)
+               and exists (select 1 from DebtTitle t where t.debtorId = a.debtorId
+                              and t.status in (br.com.gestorcobranca.debt.domain.model.TitleStatus.OPEN,
+                                               br.com.gestorcobranca.debt.domain.model.TitleStatus.SUSPENDED))
+            """)
+    List<UUID> findDebtorsClosedByLoads(java.util.Collection<UUID> loadIds);
+
+    @Override
+    @Query("""
+            select a from CompanyRegistryAlert a
+             where a.status = br.com.gestorcobranca.debt.domain.model.CompanyRegistryAlert.Status.OPEN
                and not exists (select 1 from DebtTitle t where t.debtorId = a.debtorId
                                   and t.status in (br.com.gestorcobranca.debt.domain.model.TitleStatus.OPEN,
                                                    br.com.gestorcobranca.debt.domain.model.TitleStatus.SUSPENDED))

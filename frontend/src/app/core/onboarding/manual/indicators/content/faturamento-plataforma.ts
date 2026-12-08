@@ -167,4 +167,12 @@ export const INDICATORS: readonly IndicatorHelp[] = [
     use: 'Antes de pausar ou revogar, confira se o token está mesmo gerando o tráfego suspeito e se há chamadas legítimas que serão interrompidas.',
     screens: ['platform.billing-tenant'],
   },
+  {
+    id: 'platform.company-registry.counts',
+    title: 'Estabelecimentos do mês',
+    what: 'Quantos estabelecimentos da publicação da Receita foram lidos, carregados e estão ativos no mês da base do CNPJ.',
+    how: 'Lidos são as linhas dos arquivos; carregados, as que passaram no padrão da Receita sem repetição; ativos, os carregados com situação cadastral ativa. O percentual é ativos sobre carregados.',
+    use: 'Compare com o mês em uso: queda forte de carregados ou percentual de ativos fora do habitual indica publicação incompleta ou fora do padrão, e o mês é recusado.',
+    screens: ['platform.company-registry'],
+  },
 ];

@@ -41,4 +41,27 @@ class PlausibilityRulesTest {
         assertThat(PlausibilityRules.check(counts(70_000_000, 0, 25_000_000, 80_000), Optional.of(70_000_000L), PlausibilityRules.FIRST_LOAD_MINIMUM))
                 .contains(WITHOUT_NATURE);
     }
+
+    @Test
+    void releaseHasHardLimitsThatEvenThePlatformCannotPass() {
+        Optional<Long> previous = Optional.of(70_000_000L);
+        long min = PlausibilityRules.FIRST_LOAD_MINIMUM;
+        // recusado pela validação (97%), mas dentro do limite duro: liberável
+        assertThat(PlausibilityRules.check(counts(65_000_000, 0, 25_000_000, 0), previous, min)).contains(TOO_FEW_ROWS);
+        assertThat(PlausibilityRules.releaseLimit(counts(65_000_000, 0, 25_000_000, 0), previous, min)).isEmpty();
+        assertThat(PlausibilityRules.releaseLimit(counts(70_000_000, 0, 50_000_000, 0), previous, min)).isEmpty();
+        // fora do limite duro: nem a liberação passa
+        assertThat(PlausibilityRules.releaseLimit(counts(59_000_000, 0, 25_000_000, 0), previous, min)).contains(TOO_FEW_ROWS);
+        assertThat(PlausibilityRules.releaseLimit(counts(81_000_000, 0, 25_000_000, 0), previous, min)).contains(TOO_MANY_ROWS);
+        assertThat(PlausibilityRules.releaseLimit(counts(70_000_000, 0, 9_000_000, 0), previous, min)).contains(ACTIVE_SHARE);
+        assertThat(PlausibilityRules.releaseLimit(counts(70_000_000, 0, 56_000_000, 0), previous, min)).contains(ACTIVE_SHARE);
+        assertThat(PlausibilityRules.releaseLimit(counts(70_000_000, 800_000, 25_000_000, 0), previous, min))
+                .contains(TOO_MANY_REJECTED);
+        assertThat(PlausibilityRules.releaseLimit(counts(70_000_000, 0, 25_000_000, 800_000), previous, min))
+                .contains(WITHOUT_NATURE);
+        // primeira carga: ao menos 85% do mínimo absoluto
+        assertThat(PlausibilityRules.releaseLimit(counts(35_000_000, 0, 12_000_000, 0), Optional.empty(), min)).isEmpty();
+        assertThat(PlausibilityRules.releaseLimit(counts(30_000_000, 0, 12_000_000, 0), Optional.empty(), min))
+                .contains(TOO_FEW_ROWS);
+    }
 }

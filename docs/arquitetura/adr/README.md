@@ -22,3 +22,4 @@ Cada decisão estrutural fica registrada com contexto, decisão e consequências
 | [0016](0016-modulo-creditorrequest-para-mensagens-do-credor.md) | Módulo `creditorrequest` para as mensagens do credor (fase C2), com o collection exposto só por `collection :: requests` | Aceita |
 | [0017](0017-consulta-de-titulos-no-portal-do-credor.md) | Consulta de títulos no portal do credor: composição por portas `:: creditor` com minimização no dono e cotas diárias no banco | Aceita |
 | [0018](0018-instrucoes-do-credor-e-acao-imediata-no-portal.md) | Instruções do credor no `creditorrequest` e ação imediata (suspensão) orquestrada pelo `creditorportal` com comandos `:: creditor` nos donos | Aceita |
+| [0019](0019-operacao-da-plataforma-sobre-a-base-do-cnpj.md) | Operação da plataforma sobre a base do CNPJ: pedido em tabela própria aplicado pelo executor do job, guarda da plataforma e nova verificação do MFA | Aceita |

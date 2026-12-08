@@ -25,7 +25,7 @@ public record CompanyRegistryProperties(Refresh refresh, Source source, Limits l
     private static final Pattern HOST = Pattern.compile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$");
 
     public CompanyRegistryProperties {
-        refresh = refresh == null ? new Refresh(false, null, null, null) : refresh;
+        refresh = refresh == null ? new Refresh(false, null, null, null, null) : refresh;
         source = source == null ? new Source(null, null, null, null, null, null, null, null) : source;
         limits = limits == null ? new Limits(null, null, null, null, null) : limits;
         loader = loader == null ? new Loader(null, null, null) : loader;
@@ -47,9 +47,13 @@ public record CompanyRegistryProperties(Refresh refresh, Source source, Limits l
      * @param runDeadline prazo máximo de cada execução; o que faltar continua no dia seguinte
      * @param windowEnd   fim da janela livre (padrão 00:05 de Brasília, antes da janela noturna 00:10–06:10 dos outros
      *                    jobs e do backup do RDS): nenhuma execução passa dele
+     * @param windowStart início da janela livre (padrão 20:30): pedido da plataforma fora dela só faz a execução leve
+     *                    (decisão 1968)
      */
-    public record Refresh(boolean enabled, String cron, Duration runDeadline, java.time.LocalTime windowEnd) {
+    public record Refresh(boolean enabled, String cron, Duration runDeadline, java.time.LocalTime windowEnd,
+                          java.time.LocalTime windowStart) {
         public Refresh {
+            windowStart = windowStart == null ? java.time.LocalTime.of(20, 30) : windowStart;
             cron = cron == null || cron.isBlank() ? "0 30 20 * * *" : cron;
             runDeadline = runDeadline == null ? Duration.ofHours(7) : runDeadline;
             windowEnd = windowEnd == null ? java.time.LocalTime.of(0, 5) : windowEnd;

@@ -1094,12 +1094,31 @@ Só números e códigos fechados: nenhuma métrica ou log traz CNPJ, linha do ar
 | `companyregistry.download.bytes` | contador | — | bytes baixados da Receita |
 | `companyregistry.lookup` | contador | `outcome` (found, not_found) | CNPJs consultados pelo `debt` |
 | `companyregistry.source.refused` | contador | `reason` (invalid, host_not_allowed, internal_address) | chamada à Receita recusada pela guarda de saída (`securityAlert`) |
+| `companyregistry.operation.requested` | contador | `action` (release, rollback, retry) | pedido da plataforma registrado pela tela "Base do CNPJ" (F2.3a, §7 do desenho) |
+| `companyregistry.operation` | contador (alarme `company-registry-operation-error`, §6.6) | `action`, `outcome` (`OperationResult` em minúsculas: released, rolled_back, retry_armed, stale, expired, not_latest, table_reused, in_progress, no_previous, limit_exceeded; `error` = falha do banco, pedido continua pendente) | pedido aplicado ou recusado pelo executor do job |
+| `identity.company_registry_operation_notices` | contador | `action` | e-mails de aviso do pedido aos outros administradores da plataforma (`PLATFORM_COMPANY_REGISTRY_MANAGE`) |
 
 Logs técnicos (sem CNPJ): `companyregistry.refresh.step` (passo, mês, duração, contagens), `companyregistry.refresh.failed`
 (passo, `code`, `SQLState`, classe da exceção, tentativa), `companyregistry.refresh.rejected` (critério, carregadas,
 rejeitadas; `securityAlert`), `companyregistry.refresh.activated`, `companyregistry.refresh.source_changed`,
 `companyregistry.refresh.staging_lost`, `companyregistry.refresh.run` (resultado de cada execução),
-`companyregistry.loader.disabled` e `companyregistry.source.refused`.
+`companyregistry.loader.disabled` e `companyregistry.source.refused`. O `companyregistry.refresh.run` traz o `mode`
+(`FULL` na janela da noite, `LIGHT` = só aplica o pedido da plataforma, sem consultar a Receita, fora dela). Pedidos da plataforma:
+`companyregistry.operation.requested` (ação, `requestId`, mês; `securityAlert` em liberar e voltar),
+`companyregistry.operation.applied` (ação, resultado, `requestId`, mês; `securityAlert` quando liberar ou voltar foi
+aplicado), `companyregistry.operation.failed` (ação, `code`, `SQLState`) e, no `identity`,
+`companyregistry.operation.unwitnessed` (WARN, `securityAlert`: pedido sem outro administrador para avisar;
+SEG-20261207-23).
+
+Auditoria e acesso da tela "Base do CNPJ" (tenant da plataforma): `company_registry.operation_requested` (entidade
+`company_registry_operation` = id do pedido; motivo = justificativa; ação, `snapshotId`, mês, situação, versão
+esperada, instante da nova verificação do MFA, validade). Log de acesso `PLATFORM_TENANT_DATA_VIEWED`
+(`resource=company_registry`) ao abrir a tela; nova verificação do MFA: `MFA_SUCCESS`/`MFA_FAILURE` com
+`stepUp=true`, `purpose` e `subject` (ação, mês e id da carga; `reason` = `mfa_not_enabled`, `invalid_code`,
+`code_reused` ou `state_changed` — bloqueio ou segredo mudou entre a leitura e a trava) e `LOGIN_BLOCKED` no
+bloqueio (sessões revogadas e e-mail `mail.sent{type=security_alert}`). Aviso: evento de integração
+`CompanyRegistryOperationRequested` → e-mail `mail.sent{type=security_alert}` aos outros usuários com
+`PLATFORM_COMPANY_REGISTRY_MANAGE`. Sem evento de negócio (operação de plataforma, sem dado de assessoria).
 
 ## 6. Alarmes com procedimento de resposta
 
@@ -1312,7 +1331,7 @@ bloqueio ao original). Uma varredura rearma a reconferência todo dia e na subid
    controlador (a assessoria ou o credor); peça a quem baixou que apague a cópia local e registre a confirmação.
 6. **Registre** a ocorrência (lote, causa, resultado e downloads) no acompanhamento da operação.
 
-### 6.6 Base aberta do CNPJ: `company-registry-stale`, `company-registry-refresh-failed`, `company-registry-month-rejected`
+### 6.6 Base aberta do CNPJ: `company-registry-stale`, `company-registry-refresh-failed`, `company-registry-month-rejected`, `company-registry-operation-error`
 
 Alarmes do módulo `companyregistry` (ADR 0014; [companyregistry.md](desenho/companyregistry.md) §6 e §9), só com o job
 ligado (`company_registry_enabled`). A consulta do `debt` continua respondendo pela base ativa enquanto o alarme durar.
@@ -1333,12 +1352,19 @@ ligado (`company_registry_enabled`). A consulta do `debt` continua respondendo p
      banco recusou; confira quem trocou o mês.
    * `DATABASE_ERROR`, `UNEXPECTED`: veja o `SQLState` e o RDS (alarmes `rds-*`, disco livre).
 
-   Com 3 falhas seguidas no mesmo passo, o mês fica `FAILED` e não é retomado sozinho; até a tela da plataforma
-   (F2.3), o próximo mês da Receita é tentado normalmente.
+   Com 3 falhas seguidas no mesmo passo, o mês fica `FAILED` e não é retomado sozinho: "Tentar de novo" na tela "Base
+   do CNPJ" da plataforma (F2.3a) o retoma do passo que falhou, na janela seguinte; o próximo mês da Receita é tentado
+   normalmente.
 3. **`month-rejected`**: a validação de plausibilidade recusou o mês (código do critério em `failure_code`:
    `TOO_FEW_ROWS`, `TOO_MANY_ROWS`, `TOO_MANY_REJECTED`, `ACTIVE_SHARE`, `WITHOUT_NATURE`). A base anterior continua.
    Compare as contagens com o mês ativo antes de qualquer ação; o mês recusado não é repetido automaticamente.
-4. **`stale`**: a base tem mais de 50 dias. Normalmente vem depois de um dos dois acima; sem eles, confira se o job está
+4. **`operation-error`** (≥ 3 em 1 hora): o executor não conseguiu aplicar um pedido da plataforma por erro do banco
+   (`companyregistry.operation.failed`, com `code` e `SQLState`). O pedido segue pendente e bloqueia os seguintes, inclusive
+   um "voltar" urgente. Confira os grants do loader em `companyregistry.operation_request` (só `update` de `status`,
+   `result_code` e `applied_at`), as travas (`SESSION_LOCK`/`BASE_LOCK` presas por uma carga longa) e o RDS. Um pedido
+   vencido só é marcado `EXPIRED` pelo executor: com o job desligado, nenhuma ação é oferecida (409
+   `company_registry.job_disabled`).
+5. **`stale`**: a base tem mais de 50 dias. Normalmente vem depois de um dos dois acima; sem eles, confira se o job está
    ligado e rodando (`companyregistry.refresh.run` diário) e se a credencial do loader foi aceita
    (`companyregistry.loader.disabled` indica fonte ou senha ausente).
 

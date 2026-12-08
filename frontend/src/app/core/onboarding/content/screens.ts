@@ -1388,6 +1388,7 @@ export const SCREENS: readonly ScreenGuide[] = [
     tourId: 'platform.billing-tenant',
     changes: [{ version: 2, items: ['Tráfego da API por credor e token: cobrável, não cobrável e recusado (com o motivo).', 'Controle dos tokens: pausar (com retomada automática opcional), retomar e revogar, um a um ou todos.', 'Assessoria suspensa: selo, valores zerados e sem extrato.'] }],
   },
+  { key: 'platform.company-registry', version: 1, path: '/plataforma/base-do-cnpj', tourId: 'platform.company-registry' },
   { key: 'publicapi.platform-charges', version: 1, path: '/integracoes/cobranca-plataforma', tourId: 'publicapi.platform-charges' },
   { key: 'app.pending-work', version: 1, path: '/pendencias' },
   // portal do credor (moldura própria, fora do shell): o Início tem tour leve, iniciado pelo botão da tela e sem

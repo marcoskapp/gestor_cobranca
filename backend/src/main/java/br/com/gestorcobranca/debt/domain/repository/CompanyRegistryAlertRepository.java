@@ -36,6 +36,15 @@ public interface CompanyRegistryAlertRepository {
     /** Abertos de mês posterior ao ativo (a base voltou ao mês anterior). */
     List<CompanyRegistryAlert> findOpenAfter(LocalDate activeSnapshot);
 
+    /** Abertos que vieram de carga descartada (o mês pode ter sido republicado e voltado a valer; decisão 1967). */
+    List<CompanyRegistryAlert> findOpenFromLoads(java.util.Collection<UUID> loadIds);
+
+    /**
+     * Como {@link #findDebtorsClosedByDiscardedMonth}, pela carga: fechados por "situação mudou" por uma automática de
+     * carga descartada, sem alerta aberto do tipo.
+     */
+    List<UUID> findDebtorsClosedByLoads(java.util.Collection<UUID> loadIds);
+
     /** Abertos de devedores sem título em cobrança (devolvidos, quitados ou cancelados). */
     List<CompanyRegistryAlert> findOpenWithoutActiveTitles();
 

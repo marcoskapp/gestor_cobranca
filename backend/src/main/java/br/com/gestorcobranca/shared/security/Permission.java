@@ -15,6 +15,8 @@ public enum Permission {
     PLATFORM_BILLING_VIEW("Consultar o faturamento da plataforma de todas as assessorias (consumo da API, posição e extratos)"),
     PLATFORM_BILLING_MANAGE("Manter a política de cobrança da plataforma por assessoria e fechar e revisar os extratos da plataforma"),
     PLATFORM_API_TOKENS_MANAGE("Pausar, retomar e revogar tokens de integração de qualquer assessoria (plataforma)"),
+    PLATFORM_COMPANY_REGISTRY_VIEW("Consultar o andamento da base aberta do CNPJ (plataforma)"),
+    PLATFORM_COMPANY_REGISTRY_MANAGE("Liberar mês recusado, voltar ao mês anterior e tentar de novo a carga da base aberta do CNPJ (plataforma)"),
 
     // Administração da assessoria
     ORG_SETTINGS_MANAGE("Configurar assessoria e unidades"),
@@ -191,7 +193,7 @@ public enum Permission {
      */
     public static final java.util.Set<Permission> PLATFORM_ONLY = java.util.Collections.unmodifiableSet(
             java.util.EnumSet.of(TENANT_MANAGE, PLATFORM_BILLING_VIEW, PLATFORM_BILLING_MANAGE,
-                    PLATFORM_API_TOKENS_MANAGE));
+                    PLATFORM_API_TOKENS_MANAGE, PLATFORM_COMPANY_REGISTRY_VIEW, PLATFORM_COMPANY_REGISTRY_MANAGE));
 
     /**
      * Permissões exclusivas da pessoa do credor no portal do credor ({@code Actor.ActorType.CREDITOR}): nenhum perfil de

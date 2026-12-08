@@ -2,9 +2,11 @@ package br.com.gestorcobranca.debt.application.service;
 
 import br.com.gestorcobranca.companyregistry.application.port.in.CompanyRegistration;
 import br.com.gestorcobranca.companyregistry.application.port.in.CompanyRegistryLookup;
+import br.com.gestorcobranca.companyregistry.application.port.in.DiscardedLoad;
 import br.com.gestorcobranca.debt.domain.model.CompanySpecialStatus;
 import br.com.gestorcobranca.debt.domain.model.CompanyVerification;
 import br.com.gestorcobranca.debt.domain.model.RegistryFacts;
+import br.com.gestorcobranca.debt.domain.model.RegistryScope;
 import br.com.gestorcobranca.debt.domain.model.VerificationResult;
 import br.com.gestorcobranca.debt.domain.repository.CompanyVerificationRepository;
 import br.com.gestorcobranca.debt.domain.service.CnpjUnits;
@@ -17,6 +19,7 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Grava a verificação automática da situação cadastral a partir da base aberta do CNPJ (qualificação F2.2), para a
@@ -70,6 +73,15 @@ class CompanyRegistryVerifier {
         return new Recorded(v, erased);
     }
 
+    /**
+     * O que conta da base agora: mês ativo e cargas descartadas, lidos do companyregistry na hora (decisão 1967; a lista
+     * é curta e nunca fica guardada no debt).
+     */
+    RegistryScope currentScope() {
+        return new RegistryScope(registry.currentSnapshot().map(sn -> sn.referenceMonth().atDay(1)).orElse(null),
+                registry.discardedLoads().stream().map(DiscardedLoad::loadId).collect(Collectors.toSet()));
+    }
+
     /** Reavalia os alertas pela automática que voltou a valer (a base voltou ao mês anterior, decisão 1837). */
     void reevaluate(CompanyVerification v, Document cnpj) {
         alerts.evaluate(v, headquartersActive(cnpj, v));
@@ -82,7 +94,7 @@ class CompanyRegistryVerifier {
         }
         return CnpjUnits.headquartersOf(cnpj).map(hq -> registry.find(List.of(hq)).get(hq))
                 .filter(r -> r.status() == CompanyRegistration.Status.ACTIVE
-                        && r.referenceMonth().atDay(1).equals(v.getSourceSnapshot()))
+                        && r.loadId().equals(v.getSourceLoadId()))
                 .isPresent();
     }
 
@@ -90,7 +102,7 @@ class CompanyRegistryVerifier {
         return new RegistryFacts(status(r.status()), r.statusDate(),
                 r.specialStatus() == null ? null : CompanySpecialStatus.valueOf(r.specialStatus().name()),
                 r.specialStatusDate(), r.legalNature(), r.naturalPerson(), r.openedOn(), r.mainCnae(),
-                r.referenceMonth());
+                r.referenceMonth(), r.loadId());
     }
 
     /** Mesmos nomes nos dois catálogos (situação cadastral da Receita). */

@@ -6,6 +6,9 @@ import br.com.gestorcobranca.companyregistry.application.port.out.ReferenceArchi
 import br.com.gestorcobranca.companyregistry.application.port.out.ReferenceDatabase;
 import br.com.gestorcobranca.companyregistry.domain.model.CompanyRecord;
 import br.com.gestorcobranca.companyregistry.domain.model.EstablishmentRecord;
+import br.com.gestorcobranca.companyregistry.domain.model.OperationAction;
+import br.com.gestorcobranca.companyregistry.domain.model.OperationRequest;
+import br.com.gestorcobranca.companyregistry.domain.model.OperationResult;
 import br.com.gestorcobranca.companyregistry.domain.model.RefreshFailure;
 import br.com.gestorcobranca.companyregistry.domain.model.Snapshot;
 import br.com.gestorcobranca.companyregistry.domain.model.SnapshotStatus;
@@ -139,6 +142,108 @@ class RegistryRefreshServiceTest {
         assertThat(service.runOnce(NOW.plusSeconds(3600))).isEqualTo(RegistryRefreshService.Outcome.ACTIVATED);
     }
 
+    @Test
+    void lightModeNeverTouchesTheReceitaOutsideTheWindow() {
+        RegistryRefreshService service = service(1);
+        assertThat(service.runOnce(NOW.plusSeconds(3600), RegistryRefreshService.Mode.LIGHT))
+                .isEqualTo(RegistryRefreshService.Outcome.PAUSED);
+        assertThat(database.snapshots).isEmpty();
+        assertThat(source.releaseCalls).isZero();
+        assertThat(database.stagingTruncations).isZero();
+        assertThat(database.activated).isEmpty();
+        assertThat(service.runOnce(NOW.plusSeconds(3600))).isEqualTo(RegistryRefreshService.Outcome.ACTIVATED);
+    }
+
+    @Test
+    void discardedMonthComesBackOnlyIfTheReceitaRepublishedIt() {
+        RegistryRefreshService service = service(1);
+        Map<String, CompanyRegistrySource.RemoteFile> remote = source.files(MONTH);
+        database.discardedFiles.put(MONTH, remote.values().stream()
+                .map(f -> new ReferenceDatabase.FileEntry(f.name(), f.size(), f.etag(), null, null, false, null)).toList());
+        assertThat(service.runOnce(NOW.plusSeconds(3600))).isEqualTo(RegistryRefreshService.Outcome.UP_TO_DATE);
+        assertThat(database.snapshots).isEmpty();
+
+        source.changeEtagAfterListings = 0; // republicado: outro ETag
+        assertThat(service.runOnce(NOW.minusSeconds(1))).isEqualTo(RegistryRefreshService.Outcome.PAUSED);
+        assertThat(database.snapshots).singleElement().satisfies(s -> assertThat(s.referenceMonth()).isEqualTo(MONTH));
+    }
+
+    @Test
+    void retryResumesFromTheStepThatFailed() {
+        assertThat(RegistryRefreshService.resumeFrom(failedAt("staging"))).isEqualTo(SnapshotStatus.DOWNLOADED);
+        assertThat(RegistryRefreshService.resumeFrom(failedAt("load"))).isEqualTo(SnapshotStatus.STAGED);
+        assertThat(RegistryRefreshService.resumeFrom(failedAt("validation"))).isEqualTo(SnapshotStatus.LOADED);
+        assertThat(RegistryRefreshService.resumeFrom(failedAt("activation"))).isEqualTo(SnapshotStatus.VALIDATED);
+        assertThat(RegistryRefreshService.resumeFrom(failedAt("download"))).isEqualTo(SnapshotStatus.DISCOVERED);
+        Snapshot rejected = Snapshot.discovered(UUID.randomUUID(), MONTH, TargetTable.A, NOW);
+        rejected.rejected("TOO_FEW_ROWS", NOW);
+        assertThat(RegistryRefreshService.resumeFrom(rejected)).isEqualTo(SnapshotStatus.DISCOVERED);
+    }
+
+    @Test
+    void retryRequestIsAppliedBeforeTheStepsAndTheMonthWalksAgain() {
+        RegistryRefreshService service = service(1);
+        Snapshot failed = failedAt("load");
+        database.snapshots.add(failed);
+        OperationRequest request = database.request(OperationAction.RETRY, failed, NOW.minusSeconds(60));
+        assertThat(service.runOnce(NOW.minusSeconds(1))).isEqualTo(RegistryRefreshService.Outcome.PAUSED);
+        assertThat(database.results).containsEntry(request.id(), OperationResult.RETRY_ARMED);
+        assertThat(failed.status()).isEqualTo(SnapshotStatus.STAGED);
+        assertThat(meters.counter("companyregistry.operation", "action", "retry", "outcome", "retry_armed").count())
+                .isEqualTo(1);
+    }
+
+    @Test
+    void expiredRequestIsRefusedWithoutTouchingTheMonth() {
+        RegistryRefreshService service = service(1);
+        Snapshot failed = failedAt("load");
+        database.snapshots.add(failed);
+        OperationRequest request = database.request(OperationAction.RETRY, failed,
+                NOW.minus(OperationRequest.VALIDITY).minusSeconds(1));
+        service.runOnce(NOW.minusSeconds(1));
+        assertThat(database.results).containsEntry(request.id(), OperationResult.EXPIRED);
+        assertThat(failed.status()).isEqualTo(SnapshotStatus.FAILED);
+    }
+
+    @Test
+    void releaseRespectsTheHardLimits() {
+        RegistryRefreshService service = service(1_000);
+        Snapshot tooSmall = rejectedWith(10, 5);
+        database.snapshots.add(tooSmall);
+        OperationRequest refused = database.request(OperationAction.RELEASE, tooSmall, NOW.minusSeconds(60));
+        service.runOnce(NOW.minusSeconds(1));
+        assertThat(database.results).containsEntry(refused.id(), OperationResult.LIMIT_EXCEEDED);
+        assertThat(tooSmall.status()).isEqualTo(SnapshotStatus.REJECTED);
+
+        database.snapshots.clear();
+        Snapshot plausible = rejectedWith(1_000, 500);
+        database.snapshots.add(plausible);
+        // a tabela reaproveitada é conferida sob a trava pelo banco (CompanyRegistryOperationIT)
+        OperationRequest released = database.request(OperationAction.RELEASE, plausible, NOW.minusSeconds(60));
+        service.runOnce(NOW.minusSeconds(1));
+        assertThat(database.results).containsEntry(released.id(), OperationResult.RELEASED);
+        assertThat(meters.counter("companyregistry.operation", "action", "release", "outcome", "released").count())
+                .isEqualTo(1);
+    }
+
+    private static Snapshot failedAt(String step) {
+        Snapshot snapshot = Snapshot.discovered(UUID.randomUUID(), MONTH, TargetTable.A, NOW);
+        for (int i = 0; i < Snapshot.MAX_STEP_FAILURES; i++) {
+            snapshot.failed(step, RefreshFailure.UNEXPECTED, NOW);
+        }
+        return snapshot;
+    }
+
+    private static Snapshot rejectedWith(long loaded, long active) {
+        Snapshot snapshot = Snapshot.discovered(UUID.randomUUID(), MONTH, TargetTable.A, NOW);
+        snapshot.recordStat("establishments_read", loaded);
+        snapshot.recordStat("loaded", loaded);
+        snapshot.recordStat("loaded_active", active);
+        snapshot.loadedRows(loaded);
+        snapshot.rejected("TOO_FEW_ROWS", NOW);
+        return snapshot;
+    }
+
     // ------------------------------------------------------------------ dublês
 
     private static byte[] zip(List<String> lines) {
@@ -185,6 +290,7 @@ class RegistryRefreshServiceTest {
     private static final class FakeSource implements CompanyRegistrySource {
         final Map<String, byte[]> files = new LinkedHashMap<>();
         int listings;
+        int releaseCalls;
         int changeEtagAfterListings = -1;
         boolean failOpen;
         String openEtag = "\"v1\"";
@@ -200,6 +306,7 @@ class RegistryRefreshServiceTest {
 
         @Override
         public List<YearMonth> releases() {
+            releaseCalls++;
             return List.of(MONTH, YearMonth.of(2099, 1));
         }
 
@@ -258,6 +365,16 @@ class RegistryRefreshServiceTest {
         long stagedEstablishments;
         int stagingTruncations;
         boolean loseStagingOnce;
+        final Map<YearMonth, List<FileEntry>> discardedFiles = new LinkedHashMap<>();
+        final List<OperationRequest> requests = new ArrayList<>();
+        final Map<UUID, OperationResult> results = new LinkedHashMap<>();
+
+        OperationRequest request(OperationAction action, Snapshot target, Instant requestedAt) {
+            OperationRequest request = new OperationRequest(UUID.randomUUID(), action, target.id(), requestedAt,
+                    UUID.randomUUID(), requestedAt, requestedAt, requestedAt.plus(OperationRequest.VALIDITY));
+            requests.add(request);
+            return request;
+        }
 
         @Override
         public boolean configured() {
@@ -281,7 +398,8 @@ class RegistryRefreshServiceTest {
 
         @Override
         public Optional<YearMonth> latestAttemptedMonth() {
-            return snapshots.stream().map(Snapshot::referenceMonth).max(YearMonth::compareTo);
+            return snapshots.stream().filter(s -> s.status() != SnapshotStatus.DISCARDED).map(Snapshot::referenceMonth)
+                    .max(YearMonth::compareTo);
         }
 
         @Override
@@ -365,6 +483,48 @@ class RegistryRefreshServiceTest {
         @Override
         public void activate(Snapshot snapshot, Instant now) {
             activated.add(snapshot.id());
+        }
+
+        @Override
+        public Optional<Snapshot> snapshot(UUID id) {
+            return snapshots.stream().filter(s -> s.id().equals(id)).findFirst();
+        }
+
+        @Override
+        public List<FileEntry> lastDiscardedFiles(YearMonth month) {
+            return discardedFiles.getOrDefault(month, List.of());
+        }
+
+        @Override
+        public Optional<OperationRequest> pendingRequest() {
+            return requests.stream().filter(r -> !results.containsKey(r.id())).findFirst();
+        }
+
+        @Override
+        public void refuse(OperationRequest request, OperationResult result, Instant now) {
+            results.put(request.id(), result);
+        }
+
+        @Override
+        public OperationResult rollback(OperationRequest request, Instant now) {
+            results.put(request.id(), OperationResult.NO_PREVIOUS);
+            return OperationResult.NO_PREVIOUS;
+        }
+
+        @Override
+        public OperationResult release(OperationRequest request, Instant now) {
+            Snapshot target = snapshot(request.snapshotId()).orElseThrow();
+            target.reached(SnapshotStatus.ACTIVE, now);
+            activated.add(target.id());
+            results.put(request.id(), OperationResult.RELEASED);
+            return OperationResult.RELEASED;
+        }
+
+        @Override
+        public OperationResult retry(OperationRequest request, SnapshotStatus resumeFrom, Instant now) {
+            snapshot(request.snapshotId()).orElseThrow().reached(resumeFrom, now);
+            results.put(request.id(), OperationResult.RETRY_ARMED);
+            return OperationResult.RETRY_ARMED;
         }
     }
 }

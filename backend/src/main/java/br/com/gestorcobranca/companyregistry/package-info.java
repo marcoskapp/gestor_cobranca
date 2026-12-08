@@ -6,7 +6,9 @@
  * <p>
  * Não conhece devedor, credor nem assessoria e não guarda quem consultou: as tabelas não têm {@code tenant_id} (exceção
  * explícita à ADR 0002) e só são escritas pelo job, com o papel de banco próprio {@code app_reference_loader}. Só o
- * {@code debt} usa a consulta ({@code application.port.in}).
+ * {@code debt} usa a consulta ({@code application.port.in}). A equipe da plataforma opera os meses pela tela "Base do
+ * CNPJ" (ADR 0019): o pedido é gravado em {@code operation_request} e aplicado pelo job; o aviso aos outros
+ * administradores sai pelo evento {@code shared.events.companyregistry.CompanyRegistryOperationRequested}.
  */
 @ApplicationModule(displayName = "Company registry", allowedDependencies = {"shared"})
 package br.com.gestorcobranca.companyregistry;

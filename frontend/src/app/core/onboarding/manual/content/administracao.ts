@@ -219,6 +219,24 @@ export const MANUAL: ModuleManual = {
       terms: ['assessoria'],
     },
     {
+      id: 'platform.company-registry',
+      title: 'Base do CNPJ',
+      objective: 'Andamento da cópia mensal da base pública do CNPJ da Receita e os pedidos da plataforma sobre cada mês.',
+      purpose: [
+        'Tela da equipe da plataforma. A base vem dos Dados Abertos do CNPJ da Receita, é carregada uma vez por mês e só entra em uso depois de passar na conferência automática; até lá, o mês anterior continua valendo para as consultas das assessorias.',
+        'Para um mês recusado ou com falha, peça "Tentar de novo" (o mês volta a andar do passo que parou) ou "Liberar" (o mês recusado passa a valer, dentro dos limites que nem a plataforma ultrapassa). "Voltar ao mês anterior" descarta de vez o mês em uso, e as verificações das assessorias que vieram dele deixam de valer.',
+        'Todo pedido exige justificativa e o código do autenticador, fica na auditoria da plataforma e avisa por e-mail os outros administradores. A carga aplica em até 1 minuto; carregar de novo só acontece dentro da janela da carga, mostrada no topo da tela. Um pedido por vez, válido por 24 horas.',
+      ],
+      profiles: ['PLATAFORMA'],
+      inputs: ['Publicação mensal dos Dados Abertos do CNPJ da Receita Federal e a conferência automática de cada mês.'],
+      outputs: ['Mês em uso nas consultas das assessorias e pedidos registrados na auditoria da plataforma.'],
+      related: [
+        { screen: 'compliance.company-qualification', why: 'Base legal que libera as consultas das assessorias à base.' },
+        { screen: 'platform.tenants', why: 'Assessorias da plataforma.' },
+      ],
+      terms: ['situacao-da-empresa', 'trilha-de-auditoria'],
+    },
+    {
       id: 'publicapi.tokens',
       title: 'Tokens de integração',
       objective: 'Credenciais que os sistemas dos credores usam para enviar carteiras e acompanhar a cobrança de forma automática.',

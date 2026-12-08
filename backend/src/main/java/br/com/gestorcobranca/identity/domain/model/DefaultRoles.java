@@ -224,8 +224,10 @@ public final class DefaultRoles {
 
     public static Definition platformAdmin() {
         return new Definition(PLATFORM_ADMIN, "Administrador da plataforma",
-                "Provisionamento de assessorias, faturamento da plataforma e controle dos tokens de integração",
+                "Provisionamento de assessorias, faturamento da plataforma, controle dos tokens de integração e operação "
+                        + "da base do CNPJ",
                 EnumSet.of(TENANT_MANAGE, PLATFORM_BILLING_VIEW, PLATFORM_BILLING_MANAGE, PLATFORM_API_TOKENS_MANAGE,
+                        PLATFORM_COMPANY_REGISTRY_VIEW, PLATFORM_COMPANY_REGISTRY_MANAGE,
                         USER_VIEW, USER_MANAGE,
                         ROLE_MANAGE, ACCESS_LOG_VIEW, AUDIT_VIEW));
     }

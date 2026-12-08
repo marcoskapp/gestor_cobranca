@@ -30,6 +30,7 @@ class CompanyQualificationCalculatorTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 2);
     private static final UUID DEBTOR = UUID.randomUUID();
+    private static final UUID LOAD = UUID.randomUUID();
 
     private static CompanyVerification v(VerificationKind kind, VerificationSource source, VerificationResult result,
                                          LocalDate on) {
@@ -130,7 +131,7 @@ class CompanyQualificationCalculatorTest {
 
     private static CompanyVerification auto(VerificationResult result, YearMonth month, boolean naturalPerson) {
         return CompanyVerification.automatic(DEBTOR, new RegistryFacts(result, null, null, null,
-                naturalPerson ? 2135 : 2062, naturalPerson, null, null, month), TODAY);
+                naturalPerson ? 2135 : 2062, naturalPerson, null, null, month, LOAD), TODAY);
     }
 
     @Test
@@ -191,9 +192,9 @@ class CompanyQualificationCalculatorTest {
     void theAutomaticCarriesOnlyTheMinimumForNaturalPerson() {
         assertThatThrownBy(() -> CompanyVerification.automatic(DEBTOR, new RegistryFacts(ACTIVE, null,
                 CompanySpecialStatus.JUDICIAL_RECOVERY, LocalDate.of(2026, 1, 1), 2135, true, null, null,
-                YearMonth.of(2026, 12)), TODAY)).isInstanceOf(BusinessRuleException.class);
+                YearMonth.of(2026, 12), LOAD), TODAY)).isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(() -> CompanyVerification.automatic(DEBTOR, new RegistryFacts(NOT_FOUND, null, null, null,
-                2062, false, null, null, YearMonth.of(2026, 12)), TODAY)).isInstanceOf(BusinessRuleException.class);
+                2062, false, null, null, YearMonth.of(2026, 12), LOAD), TODAY)).isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(() -> auto(ACTIVE, YearMonth.of(2027, 1), false)).isInstanceOf(BusinessRuleException.class);
     }
 }

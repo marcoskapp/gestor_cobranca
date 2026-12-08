@@ -3,6 +3,7 @@ package br.com.gestorcobranca.companyregistry.application.port.in;
 import br.com.gestorcobranca.shared.domain.Document;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -25,4 +26,7 @@ public interface CompanyRegistryLookup {
 
     /** Mês da Receita em uso, se já houve carga ativada. */
     Optional<RegistrySnapshot> currentSnapshot();
+
+    /** Cargas descartadas pela plataforma (poucas: uma por volta ao mês anterior), mais recente primeiro. */
+    List<DiscardedLoad> discardedLoads();
 }

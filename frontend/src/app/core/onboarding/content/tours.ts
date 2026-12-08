@@ -1937,6 +1937,19 @@ export const TOURS: readonly TourDefinition[] = [
     ],
   },
   {
+    id: 'platform.company-registry',
+    version: 1,
+    title: 'Base do CNPJ',
+    summary: 'Andamento da cópia mensal da base da Receita e os pedidos da plataforma sobre ela.',
+    steps: [
+      { anchor: 'registry-window', title: 'Quando os pedidos valem', body: 'A carga aplica os pedidos em até 1 minuto. Carregar de novo só acontece dentro da janela da carga, mostrada no topo da tela.' },
+      { anchor: 'registry-pending', title: 'Pedido pendente', body: 'Um pedido por vez. Enquanto a carga não o aplica, as ações ficam ocultas; a tela atualiza sozinha e ele expira em 24 horas.' },
+      { anchor: 'data-table', title: 'Meses carregados', body: 'Situação de cada mês, contagens, motivo da recusa ou da falha e as datas. Só um mês fica em uso.', placement: 'above' },
+      { anchor: 'registry-action', title: 'Ações do mês', body: 'Liberar um mês recusado, voltar ao mês anterior ou tentar de novo. Pedem justificativa e o código do autenticador.' },
+      { anchor: 'registry-requests', title: 'Pedidos recentes', body: 'Quem pediu fica na auditoria. Aqui aparece o resultado de cada pedido, inclusive os não aplicados e o motivo.' },
+    ],
+  },
+  {
     id: 'publicapi.platform-charges',
     version: 1,
     title: 'Cobrança da plataforma',

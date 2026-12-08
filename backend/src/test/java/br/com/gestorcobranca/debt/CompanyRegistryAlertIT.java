@@ -107,7 +107,7 @@ class CompanyRegistryAlertIT extends CommunicationTestSupport {
                     insert into companyregistry.snapshot (id, reference_month, target_table, status, created_at,
                                                           updated_at, discovered_at)
                     values (?, ?, ?, 'LOADED', now(), now(), now())
-                    on conflict (reference_month) do update set target_table = excluded.target_table, status = 'LOADED'
+                    on conflict (reference_month) where status <> 'DISCARDED' do update set target_table = excluded.target_table, status = 'LOADED'
                     """)) {
                 ps.setObject(1, UUID.randomUUID());
                 ps.setObject(2, reference.atDay(1));
@@ -129,7 +129,7 @@ class CompanyRegistryAlertIT extends CommunicationTestSupport {
             }
             try (Statement st = owner.createStatement()) {
                 st.execute("update companyregistry.snapshot set status = 'ACTIVE', activated_at = now() "
-                        + "where reference_month = '" + reference.atDay(1) + "'");
+                        + "where reference_month = '" + reference.atDay(1) + "' and status <> 'DISCARDED'");
             }
             owner.commit();
         }

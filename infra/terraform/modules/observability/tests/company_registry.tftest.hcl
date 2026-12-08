@@ -38,6 +38,11 @@ run "alarmes_da_base_do_cnpj" {
     error_message = "falha de passo e mes recusado em alarmes separados"
   }
   assert {
+    condition = (strcontains(one(aws_cloudwatch_metric_alarm.company_registry_operation_error.metric_query).expression, "\"outcome\" = 'error'")
+    && aws_cloudwatch_metric_alarm.company_registry_operation_error.threshold == 3)
+    error_message = "pedido da plataforma com erro do banco: 3 em 1 hora"
+  }
+  assert {
     condition     = alltrue([for a in aws_cloudwatch_metric_alarm.company_registry : !strcontains(one(a.metric_query).expression, "cnpj")])
     error_message = "nenhuma dimensao com CNPJ"
   }

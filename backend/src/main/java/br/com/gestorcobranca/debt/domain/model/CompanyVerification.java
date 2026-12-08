@@ -61,6 +61,10 @@ public class CompanyVerification extends TenantScopedEntity {
     @Column(name = "source_snapshot", updatable = false)
     private LocalDate sourceSnapshot;
 
+    /** Carga da base de onde veio, só na automática (decisão 1967). */
+    @Column(name = "source_load_id", updatable = false)
+    private UUID sourceLoadId;
+
     @Column(name = "status_date", updatable = false)
     private LocalDate statusDate;
 
@@ -123,7 +127,7 @@ public class CompanyVerification extends TenantScopedEntity {
      */
     public static CompanyVerification automatic(UUID debtorId, RegistryFacts facts, LocalDate today) {
         Guard.require(debtorId != null, "company_qualification.debtor_required", "Devedor obrigatório");
-        Guard.require(facts != null && facts.referenceMonth() != null && facts.status() != null
+        Guard.require(facts != null && facts.referenceMonth() != null && facts.loadId() != null && facts.status() != null
                         && CompanyVerificationRules.results(VerificationKind.REGISTRATION_STATUS).contains(facts.status()),
                 "company_qualification.registry_invalid", "Situação da base do CNPJ inválida");
         Guard.require(!facts.factDate().isAfter(today), "company_qualification.registry_invalid",
@@ -139,6 +143,7 @@ public class CompanyVerification extends TenantScopedEntity {
         v.verifiedOn = facts.factDate();
         v.origin = VerificationOrigin.AUTOMATIC;
         v.sourceSnapshot = facts.factDate();
+        v.sourceLoadId = facts.loadId();
         v.statusDate = facts.statusDate();
         v.specialStatus = facts.specialStatus();
         v.specialStatusDate = facts.specialStatus() == null ? null : facts.specialStatusDate();
@@ -191,6 +196,10 @@ public class CompanyVerification extends TenantScopedEntity {
 
     public LocalDate getSourceSnapshot() {
         return sourceSnapshot;
+    }
+
+    public UUID getSourceLoadId() {
+        return sourceLoadId;
     }
 
     public LocalDate getStatusDate() {

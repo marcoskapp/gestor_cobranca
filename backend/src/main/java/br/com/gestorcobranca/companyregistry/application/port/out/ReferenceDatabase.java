@@ -2,8 +2,11 @@ package br.com.gestorcobranca.companyregistry.application.port.out;
 
 import br.com.gestorcobranca.companyregistry.domain.model.CompanyRecord;
 import br.com.gestorcobranca.companyregistry.domain.model.EstablishmentRecord;
+import br.com.gestorcobranca.companyregistry.domain.model.OperationRequest;
+import br.com.gestorcobranca.companyregistry.domain.model.OperationResult;
 import br.com.gestorcobranca.companyregistry.domain.model.RefreshFailure;
 import br.com.gestorcobranca.companyregistry.domain.model.Snapshot;
+import br.com.gestorcobranca.companyregistry.domain.model.SnapshotStatus;
 import br.com.gestorcobranca.companyregistry.domain.model.TargetTable;
 
 import java.time.Instant;
@@ -36,7 +39,7 @@ public interface ReferenceDatabase {
         /** Mês com passo pendente (no máximo um). */
         Optional<Snapshot> inProgress();
 
-        /** Maior mês já tentado, em qualquer estado. */
+        /** Maior mês já tentado, em qualquer estado menos descartado (o descartado é tratado à parte, AQ-01). */
         Optional<YearMonth> latestAttemptedMonth();
 
         void insert(Snapshot snapshot, Instant now);
@@ -74,6 +77,37 @@ public interface ReferenceDatabase {
 
         /** Troca o mês ativo sob a trava consultiva da base, numa transação. */
         void activate(Snapshot snapshot, Instant now);
+
+        /** Um mês pelo id, em qualquer estado. */
+        Optional<Snapshot> snapshot(UUID id);
+
+        /** Arquivos do descarte mais recente do mês (para saber se a Receita republicou; vazio se nunca descartado). */
+        List<FileEntry> lastDiscardedFiles(YearMonth month);
+
+        /** O pedido da plataforma pendente (no máximo um). */
+        Optional<OperationRequest> pendingRequest();
+
+        /** Recusa o pedido sem mudar a base. */
+        void refuse(OperationRequest request, OperationResult result, Instant now);
+
+        /**
+         * Volta ao mês anterior numa transação, sob a trava da base: o ativo (o do pedido, na versão vista) vira
+         * {@code DISCARDED} e o aposentado mais recente volta a ativo, se nenhum mês em andamento usa a tabela dele.
+         * Grava o resultado no pedido na mesma transação.
+         */
+        OperationResult rollback(OperationRequest request, Instant now);
+
+        /**
+         * Ativa o mês recusado do pedido (na versão vista, o mais recente e com a tabela intacta — conferida antes pelo
+         * serviço sob a trava de sessão), aposentando o ativo, numa transação sob a trava da base.
+         */
+        OperationResult release(OperationRequest request, Instant now);
+
+        /**
+         * Rearma o mês do pedido (falho ou recusado, na versão vista e o mais recente) no passo {@code resumeFrom}, com as
+         * falhas zeradas e a tabela alvo a esvaziar de novo.
+         */
+        OperationResult retry(OperationRequest request, SnapshotStatus resumeFrom, Instant now);
     }
 
     record FileEntry(String name, long size, String etag, String sha256, String storageKey, boolean downloaded,

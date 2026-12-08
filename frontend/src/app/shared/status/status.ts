@@ -113,7 +113,9 @@ export type StatusDomain =
   | 'assistantReview'
   | 'assistantTurn'
   | 'portalSession'
-  | 'portalRequest';
+  | 'portalRequest'
+  | 'companyRegistryMonth'
+  | 'companyRegistryRequest';
 
 const STATUS: Record<StatusDomain, Record<string, StatusDescriptor>> = {
   user: {
@@ -202,6 +204,26 @@ const STATUS: Record<StatusDomain, Record<string, StatusDescriptor>> = {
   tenant: {
     ACTIVE: { label: 'Ativa', tone: 'success' },
     SUSPENDED: { label: 'Suspensa', tone: 'danger' },
+  },
+  // mês da base do CNPJ (área da plataforma): os cinco primeiros são passos da carga em andamento
+  companyRegistryMonth: {
+    DISCOVERED: { label: 'Em andamento: encontrado', tone: 'info' },
+    DOWNLOADED: { label: 'Em andamento: baixado', tone: 'info' },
+    STAGED: { label: 'Em andamento: lido', tone: 'info' },
+    LOADED: { label: 'Em andamento: carregado', tone: 'info' },
+    VALIDATED: { label: 'Em andamento: conferido', tone: 'info' },
+    ACTIVE: { label: 'Em uso', tone: 'success' },
+    RETIRED: { label: 'Anterior', tone: 'neutral' },
+    PURGED: { label: 'Removido', tone: 'neutral' },
+    REJECTED: { label: 'Recusado', tone: 'warning' },
+    FAILED: { label: 'Falhou', tone: 'danger' },
+    DISCARDED: { label: 'Descartado', tone: 'neutral' },
+  },
+  // pedido da plataforma sobre a base do CNPJ, aplicado pela carga
+  companyRegistryRequest: {
+    PENDING: { label: 'Aguardando a carga', tone: 'info' },
+    APPLIED: { label: 'Aplicado', tone: 'success' },
+    REFUSED: { label: 'Não aplicado', tone: 'warning' },
   },
   contract: {
     ACTIVE: { label: 'Vigente', tone: 'success' },

@@ -19,7 +19,7 @@ import br.com.gestorcobranca.shared.security.AccessScope;
 import br.com.gestorcobranca.shared.security.Actor;
 import br.com.gestorcobranca.shared.security.CurrentActor;
 import br.com.gestorcobranca.shared.security.Permission;
-import br.com.gestorcobranca.shared.security.ScopeAccessDeniedException;
+import br.com.gestorcobranca.shared.security.PlatformActorGuard;
 import br.com.gestorcobranca.shared.tenancy.TenantSwitch;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,10 +55,13 @@ class TenantAdministrationService implements TenantAdministration {
     private final AccessLogger accessLogger;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final PlatformActorGuard platformGuard;
 
     TenantAdministrationService(TenantRepository tenants, CurrentActor currentActor, AccessScope accessScope,
                                 AuditTrail auditTrail, TenantSwitch tenantSwitch, TenantUsage tenantUsage,
-                                AccessLogger accessLogger, ApplicationEventPublisher events, Clock clock) {
+                                AccessLogger accessLogger, ApplicationEventPublisher events, Clock clock,
+                                PlatformActorGuard platformGuard) {
+        this.platformGuard = platformGuard;
         this.tenants = tenants;
         this.currentActor = currentActor;
         this.accessScope = accessScope;
@@ -271,21 +274,9 @@ class TenantAdministrationService implements TenantAdministration {
         return entry;
     }
 
-    /**
-     * Operação da plataforma: permissão {@code TENANT_MANAGE} <strong>e</strong> ator do tenant da plataforma (defesa em
-     * profundidade: a permissão só existe no perfil da plataforma; fora dele → 403 e {@code ACCESS_DENIED
-     * reason=platform_tenant_required}).
-     */
+    /** Operação da plataforma: permissão {@code TENANT_MANAGE} e ator do tenant da plataforma (ADR 0019). */
     private Actor requirePlatformActor() {
-        accessScope.requirePermission(Permission.TENANT_MANAGE);
-        Actor actor = currentActor.get();
-        boolean platform = tenants.findById(actor.tenantId()).map(Tenant::isPlatform).orElse(false);
-        if (!platform) {
-            accessLogger.log(AccessEvent.of(AccessEventType.ACCESS_DENIED, actor, Map.of(
-                    "permission", Permission.TENANT_MANAGE.name(), "reason", "platform_tenant_required")));
-            throw new ScopeAccessDeniedException();
-        }
-        return actor;
+        return platformGuard.requirePlatform(Permission.TENANT_MANAGE);
     }
 
     /** Assessoria alvo: existente e diferente da plataforma (404 nos dois casos). */

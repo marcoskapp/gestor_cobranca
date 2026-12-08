@@ -183,11 +183,12 @@ Razão social, nome fantasia, endereço, contatos, capital social e CNAEs secund
 
 | Tabela | Conteúdo |
 | --- | --- |
-| `snapshot` | uma linha por mês da Receita (`PURGED`: mês que já foi ativo e cuja tabela foi reaproveitada por uma carga posterior): `reference_month` (único), `target_table` (`A`/`B`), `status`, passo e faixa em andamento, contagens (lidas, rejeitadas por motivo, duplicadas, carregadas, por situação, por categoria de situação especial, sem natureza), datas de cada passo, `failure_code` (código fechado, nunca mensagem). No máximo uma `ACTIVE` (índice único parcial). |
+| `snapshot` | uma linha por carga de um mês da Receita (`PURGED`: mês que já foi ativo e cuja tabela foi reaproveitada por uma carga posterior; `DISCARDED`: mês que saiu pela volta ao anterior, terminal, com `discarded_at`): `reference_month` (único entre os não descartados: o mês republicado pela Receita depois do descarte entra como carga nova, com id novo; decisão 1967), `target_table` (`A`/`B`), `status`, passo e faixa em andamento, contagens (lidas, rejeitadas por motivo, duplicadas, carregadas, por situação, por categoria de situação especial, sem natureza), datas de cada passo, `failure_code` (código fechado, nunca mensagem). No máximo uma `ACTIVE` (índice único parcial). |
 | `snapshot_file` | manifesto: arquivo, tamanho, ETag de origem, SHA-256, chave no S3, estado. |
 | `establishment_a`, `establishment_b` | `cnpj varchar(14) collate "C"` (chave primária, ordem de bytes para a carga por faixa; `check (cnpj ~ '^[0-9A-Z]{12}[0-9]{2}$')`), `registration_status smallint` (`check in (1,2,3,4,8)`), `status_date`, `status_reason smallint`, `special_status` (`check` na lista fechada), `special_status_date`, `legal_nature smallint`, `opened_on`, `main_cnae integer`. `check`: natureza nula, `2135` ou `4000–4999` ⇒ motivo, situação especial, data dela, abertura e CNAE nulos. |
-| `establishment_current` | visão `union all` das duas tabelas. Cada braço filtra por `(select target_table from snapshot where status = 'ACTIVE') = 'A'` (subconsulta escalar, `InitPlan` com `One-Time Filter`; nunca `join`), e a visão traz o `reference_month` do mesmo snapshot. Trocar de mês é um `UPDATE` em `snapshot`, sem DDL. **Sem** `security_invoker`: o `app_runtime` só tem grant na visão. |
+| `establishment_current` | visão `union all` das duas tabelas. Cada braço filtra por `(select target_table from snapshot where status = 'ACTIVE') = 'A'` (subconsulta escalar, `InitPlan` com `One-Time Filter`; nunca `join`), e a visão traz o `reference_month` e o id da carga (`load_id`) do mesmo snapshot (V2701). Trocar de mês é um `UPDATE` em `snapshot`, sem DDL. **Sem** `security_invoker`: o `app_runtime` só tem grant na visão. |
 | `stg_company`, `stg_establishment` | staging `UNLOGGED` com as colunas mínimas já tipadas e índice pela chave de junção. |
+| `operation_request` | pedido da plataforma (§7; V2701): ação (`RELEASE`, `ROLLBACK`, `RETRY`), carga alvo, versão do mês vista na tela (`expected_updated_at`), quem pediu, quando, quando o MFA foi conferido, validade (24 h), estado (`PENDING`, `APPLIED`, `REFUSED`), código do resultado e quando foi tratado. Um pendente por vez (índice único parcial). Só ids, códigos e instantes: a justificativa fica na auditoria do tenant da plataforma. |
 
 **Sem `tenant_id` e sem RLS** (exceção explícita à ADR 0002; ADR 0014 §3).
 
@@ -198,11 +199,13 @@ mesma trava antes do `UPDATE`.
 
 **Grants explícitos por objeto, nunca `on all tables`** (SEG-20261204-48). O schema não entra nos privilégios padrão
 da V0001.
-- `app_runtime`: só `select` em `establishment_current` e `snapshot`.
+- `app_runtime`: só `select` em `establishment_current` e `snapshot`; `select, insert` em `operation_request` (a
+  aplicação grava o pedido, nunca o estado dele).
 - `app_reference_loader`:
   - `usage` no schema;
   - `select, insert, truncate` nas tabelas físicas e no staging;
   - `select, insert, update` em `snapshot` e `snapshot_file`;
+  - `select` em `operation_request` e `update` só das colunas `status`, `result_code` e `applied_at`;
   - nenhum `create` e nada fora do schema.
 
 **Papéis de banco** (AQ-07):
@@ -240,12 +243,19 @@ com `app.companyregistry.refresh.enabled=true` e o agendamento da aplicação li
   automática (`KeepAliveLockProvider`). Se a instância cair, outra retoma em minutos.
 - A conexão do loader também segura `pg_try_advisory_lock` de sessão enquanto roda.
 - O prazo é conferido entre passos e entre arquivos e faixas; o que faltar continua no dia seguinte.
+- **Pedido da plataforma** (§7; decisões 1968 e 1970): a cada minuto (`request-poll`, padrão `PT1M`) a instância lê,
+  pelo papel da aplicação, se há pedido pendente e, havendo, entrega uma execução ao mesmo executor. Dentro da janela
+  livre (`window-start` 20:30 até `window-end` 00:05) a execução é completa; fora dela é **leve**: só aplica o
+  pedido, sem consultar a Receita, baixar nem carregar (`PAUSED`); o que o pedido deixou pronto (tentar de novo) anda
+  na janela seguinte. Uma execução leve que atravessa o início da janela emenda uma completa. O agendamento das 20:30
+  (no sandbox, a cada 10 minutos) é sempre completo. `window-start` e o `cron` andam juntos: ao mudar o horário da
+  conferência diária, mude os dois.
 
 **Passos**, retomáveis pelo estado em `snapshot`:
 
 | Passo | Estado ao fim | O que faz |
 | --- | --- | --- |
-| descoberta | `DISCOVERED` | `PROPFIND`; mês maior que o último tentado e ≤ corrente → cria a linha com a tabela inativa como alvo |
+| descoberta | `DISCOVERED` | `PROPFIND`; mês maior que o último tentado (meses descartados não contam) e ≤ corrente → cria a linha com a tabela inativa como alvo. Mês descartado só volta como carga nova se a Receita o republicou: algum arquivo com tamanho ou ETag diferente do manifesto descartado (decisão 1967) |
 | download | `DOWNLOADED` | arquivo por arquivo, em partes, para o S3, com manifesto; o que já foi baixado é conferido (tamanho, SHA-256) e reaproveitado |
 | staging | `STAGED` | novo `PROPFIND` de conferência; `TRUNCATE` do staging; `COPY` das colunas mínimas de Empresas e Estabelecimentos; contagens no manifesto |
 | carga | `LOADED` | (faixa e progresso na mesma transação: a retomada nunca repete uma faixa) confere o staging contra o manifesto (staging `UNLOGGED` vazio depois de queda do banco → volta a `DOWNLOADED`); `TRUNCATE` do alvo em transação **própria e curta** com `lock_timeout` de 5 s (estourou → `LOCK_TIMEOUT`, nova tentativa com espera); `insert … select` **por faixa** de CNPJ (os dois primeiros caracteres), cada faixa em transação própria, com natureza pelo CNPJ básico, regra de pessoa natural e duplicados excluídos; progresso por faixa no `snapshot`; ao fim, `TRUNCATE` do staging |
@@ -266,9 +276,11 @@ natural. A carga nunca falha por dado e nunca escolhe "o último".
 Fora disso, o mês fica `REJECTED` com o código do critério e não é ativado. A base anterior continua, e o staging é
 esvaziado.
 
-**Volta ao mês anterior.** Enquanto a próxima carga não começa, a tabela do mês `RETIRED` mais recente continua
-inteira, e voltar é a mesma troca ao contrário. O gatilho impede que uma carga em andamento escreva na tabela que
-voltou a ser ativa: a carga falha com código fechado.
+**Volta ao mês anterior** (pedido da plataforma, §7). Enquanto nenhuma carga posterior passou pela tabela do mês
+`RETIRED` mais recente (o carregamento esvazia a tabela de destino), ela continua inteira, e voltar é a mesma troca ao
+contrário: o ativo vira `DISCARDED` (terminal) e o anterior volta a `ACTIVE`. O executor recusa com mês em andamento
+na tabela do anterior (`IN_PROGRESS`) e com a tabela já reaproveitada (`TABLE_REUSED`). O gatilho impede que uma
+carga em andamento escreva na tabela que voltou a ser ativa: a carga falha com código fechado.
 
 **Falha** em qualquer passo:
 - registra `failure_code` fechado, passo e `SQLState`, nunca a mensagem da exceção;
@@ -283,27 +295,59 @@ RDS só aumenta disco (nunca reduz), sem parada, e o limiar do alarme de espaço
 **Duração esperada.** Cerca de 7 GB de download e 70 milhões de linhas, entre 1 e 2 horas. A medir na primeira carga
 real e registrar aqui.
 
-## 7. Operação pela plataforma (F2.3)
+## 7. Operação pela plataforma (F2.3a)
 
-Tela "Base do CNPJ" da plataforma (`Permission.PLATFORM_ONLY`).
-- **Mostra:** o mês ativo e o anterior, o estado de cada passo e as contagens agregadas do manifesto.
-- **Ações:**
-  - liberar mês recusado;
-  - voltar ao anterior;
-  - tentar de novo agora.
+Tela "Base do CNPJ" da área da plataforma (`/plataforma/base-do-cnpj`; ADR 0019). Ver exige
+`PLATFORM_COMPANY_REGISTRY_VIEW`; pedir exige `PLATFORM_COMPANY_REGISTRY_MANAGE`. As duas estão em
+`Permission.PLATFORM_ONLY`, só no perfil `PLATFORM_ADMIN`, e o serviço confere de novo que o ator é do tenant da
+plataforma (`PlatformActorGuard`).
+- **Mostra:** os 12 meses mais recentes com estado, passo e código da falha, contagens da carga (lidas, recusadas,
+  carregadas, ativas, sem natureza), as ações que cabem em cada mês e, no mês recusado, o limite duro que impede
+  liberar; o pedido pendente e os 10 últimos pedidos com o resultado.
+- **Ações** (decisão do responsável de 08/12/2026, "Descartado de vez, com rastro" e "Limites duros + MFA"):
+  - **liberar** o mês recusado mais recente: só dentro dos limites duros que nem a plataforma ultrapassa
+    (`PlausibilityRules.releaseLimit`: carregadas entre 85% e 115% do mês ativo — sem mês ativo, 85% do mínimo da
+    primeira carga —, ativas entre 15% e 75%, recusadas e sem natureza até 1%; decisão 1969) e com a tabela intacta
+    (nenhuma outra carga, em qualquer estado — inclusive descartada —, chegou ao staging na tabela dele depois dele;
+    decisão 1978);
+  - **voltar ao mês anterior**: o ativo vira `DISCARDED` e nunca volta; o anterior inteiro volta a valer (§6);
+  - **tentar de novo** o mês mais recente que falhou ou foi recusado: volta a andar do passo que falhou (recusado,
+    desde o download, reaproveitando os arquivos já baixados), na próxima janela; se a tabela do mês voltou a ser a
+    ativa (volta ao anterior) ou outra carga passou por ela depois, refaz desde o download na outra tabela
+    (decisão 1978). Com a carga desligada, nenhuma ação é oferecida nem aceita (409 `company_registry.job_disabled`).
 
-Todas as ações exigem justificativa e reautenticação e geram `AuditEntry` com o critério recusado
-(SEG-20261204-49). Até a F2.3 essas ações não existem, e recusa ou falha aparece só no alarme.
+**Pedido e aplicação** (SEG-20261207-10/-11/-13/-14):
+1. A requisição (papel da aplicação) confere permissão e tenant da plataforma, justificativa de 20 a 500 caracteres,
+   a versão do mês que a pessoa viu (`updated_at`; mudou → 409 `company_registry.stale`), se a ação cabe no mês (as
+   mesmas conferências do executor) e se já há pedido pendente (409 `company_registry.busy`). Por último, a nova
+   verificação do MFA (`StaffStepUp`, código atual do autenticador no corpo, na mesma transação; finalidades
+   `COMPANY_REGISTRY_RELEASE`/`_ROLLBACK`/`_RETRY` de audiência `STAFF`).
+2. Grava o pedido em `operation_request` (um pendente por vez no banco), a `AuditEntry`
+   `company_registry.operation_requested` no tenant da plataforma (justificativa no motivo; ação, carga, mês, versão
+   e instante do MFA nos metadados) e publica `CompanyRegistryOperationRequested`: o `identity` avisa por e-mail os
+   outros administradores com a permissão (`CompanyRegistryOperationNoticeListener`).
+3. O executor do job (papel do loader, §6) aplica sob a trava de sessão do job e a `BASE_LOCK`, com o pedido travado
+   (`for update`) e tudo conferido de novo: validade de 24 h (`EXPIRED`), estado e versão do mês (`STALE`), mês mais
+   recente (`NOT_LATEST`), tabela intacta pelo histórico das cargas na tabela (`TABLE_REUSED`), mês em andamento (`IN_PROGRESS`), anterior inteiro
+   (`NO_PREVIOUS`) e limites duros (`LIMIT_EXCEEDED`). A mudança e o resultado no pedido vão na mesma transação.
+
+**Mês descartado** (decisão 1967; supera a 1849). As cargas descartadas são expostas pela porta
+(`CompanyRegistryLookup#discardedLoads`), e cada verificação automática e cada alerta do `debt` guardam a carga de
+onde vieram (`source_load_id`). O que veio de carga descartada nunca mais conta, nem se o mesmo mês voltar
+republicado; fica no histórico como "base descartada" ([debt.md §17](debt.md)).
 
 ## 8. Consulta (`companyregistry :: usecases`)
 
 `CompanyRegistryLookup#find(Collection<Document>)` → `Map<Document, CompanyRegistration>`:
 - até 1.000 CNPJs por chamada; documento que não é CNPJ é recusado;
 - parâmetro `cast(? as varchar[])` com `= any(?)`, que usa o índice da tabela ativa (IT com `EXPLAIN`);
-- devolve as colunas mínimas, `naturalPerson` (natureza nula, `2135` ou grupo 4) e o `referenceMonth` da base, lido
-  da mesma visão.
+- devolve as colunas mínimas, `naturalPerson` (natureza nula, `2135` ou grupo 4), o `referenceMonth` e o `loadId` da
+  base, lidos da mesma visão.
 
-`CompanyRegistryLookup#currentSnapshot()` → mês ativo e data da ativação.
+`CompanyRegistryLookup#currentSnapshot()` → mês ativo, data da ativação e carga (`loadId`).
+
+`CompanyRegistryLookup#discardedLoads()` → cargas descartadas pela plataforma (id, mês e quando), mais recente
+primeiro (§7).
 
 **Transação e rastro:**
 - `@Transactional(readOnly = true)` com propagação padrão: entra na transação de quem chama, sem segunda conexão
@@ -321,21 +365,26 @@ Todas as ações exigem justificativa e reautenticação e geram `AuditEntry` co
 **Sem evento de integração** (decisão 1830; AQ-03). Todo evento do projeto tem tenant, e a troca roda na conexão do
 loader, fora da transação que registraria o evento. Na F2.2, o `debt` funciona assim:
 - um job diário lê `currentSnapshot()`;
-- compara o mês com uma marca d'água por assessoria (tabela do `debt`, com RLS);
-- quando o mês mudou, enfileira um `processing_job` por assessoria (`dedup_key` = mês).
+- enfileira um `processing_job` por assessoria com base legal (`dedup_key` = tipo do job: um por vez);
+- o job verifica os devedores candidatos que ainda não têm automática **da carga ativa** (o mês republicado é carga
+  nova; decisão 1967) e, ao terminar a passada, avança a marca d'água por assessoria (tabela do `debt`, com RLS).
 
-Isso cobre assessoria criada depois, falhas e a volta ao mês anterior.
+Isso cobre assessoria criada depois, falhas, a volta ao mês anterior e o mês republicado.
 
 **Logs técnicos:**
 - `companyregistry.refresh.step`: passo, mês, duração e contagens;
-- `companyregistry.refresh.failed`: passo, código e `SQLState`.
+- `companyregistry.refresh.failed`: passo, código e `SQLState`;
+- `companyregistry.refresh.run`: fim da execução (modo `FULL`/`LIGHT`, resultado);
+- `companyregistry.operation.requested` (alerta de segurança, menos "tentar de novo"), `.applied`, `.failed` e
+  `.poll_failed`: pedido da plataforma (ação, resultado, id do pedido e mês; §7).
 
 **Métricas:**
 - `companyregistry.snapshot.age_days` (gauge, dias desde a referência do mês ativo);
 - `companyregistry.refresh.duration{step}`;
 - `companyregistry.refresh.failures{step,code}`;
 - `companyregistry.download.bytes`;
-- `companyregistry.lookup{outcome}`.
+- `companyregistry.lookup{outcome}`;
+- `companyregistry.operation.requested{action}` e `companyregistry.operation{action,outcome}` (§7).
 
 **Alarmes** (módulo Terraform `observability`):
 - base com mais de 50 dias (estatística `Maximum`; falta de dado conta como alarme);
@@ -366,9 +415,12 @@ layout da Receita, em `companyregistry/infrastructure/provider/fixture`.
   configuração;
 - serviço do job (`RegistryRefreshServiceTest`): ativação, mês recusado e não repetido, republicação no meio do mês, GET
   com ETag diferente da listagem,
-  três falhas seguidas, staging perdido e prazo;
-- plausibilidade;
-- despacho do `@Scheduled` para o executor (`CompanyRegistryRefreshJobTest`).
+  três falhas seguidas, staging perdido e prazo; modo leve; mês descartado redescoberto só com manifesto diferente;
+  pedidos da plataforma (tentar de novo do passo que falhou, pedido vencido, liberar com limites duros);
+- plausibilidade, inclusive os limites duros da liberação;
+- despacho do `@Scheduled` para o executor, conferência de pedido e modo pela janela (`CompanyRegistryRefreshJobTest`);
+- conferências da tela e do pedido da plataforma (`CompanyRegistryOperationsServiceTest`) e aviso por e-mail
+  (`CompanyRegistryOperationNoticeListenerTest`, no `identity`).
 
 **Testes de integração:**
 - `CompanyRegistryIT` (carga e privilégios na mesma classe, para um contexto só):
@@ -378,19 +430,26 @@ layout da Receita, em `companyregistry/infrastructure/provider/fixture`.
   - staging vazio depois da carga;
   - consulta concorrente durante a carga, que responde sem esperar;
   - `TRUNCATE` que estoura o `lock_timeout` com leitura aberta;
-  - escrita do loader na tabela ativa recusada pelo banco (a corrida com a volta ao anterior é testada na F2.3, que traz
-    a ação);
+  - escrita do loader na tabela ativa recusada pelo banco;
   - progresso da faixa gravado na mesma transação dela;
   - `EXPLAIN` da consulta;
   - nenhum CNPJ em log.
 - privilégios, no mesmo IT:
-  - percorre todo objeto do schema: `app_runtime` só lê a visão e `snapshot`;
+  - percorre todo objeto do schema: `app_runtime` só lê a visão e `snapshot` e só lê e insere em `operation_request`;
+  - o loader só muda o desfecho do pedido (`status`, `result_code`, `applied_at`);
   - o loader tem exatamente os grants do §5 em todo o banco, sem `usage` em outro schema, `create` nem os papéis
     `pg_*_server_*`;
   - `COPY` de arquivo do servidor ou de programa é recusado;
   - escrita na ativa é recusada;
   - o `check` de pessoa natural vale;
   - as tabelas não têm `tenant_id`.
+- `CompanyRegistryOperationChecksIT`: conferências SQL do executor — voltar com a tabela do anterior reaproveitada
+  (`TABLE_REUSED`) ou com mês em andamento nela (`IN_PROGRESS`); liberar com a tabela reaproveitada por carga
+  descartada e liberar de fato (a consulta passa a responder pela carga liberada); tentar de novo com a tabela do mês
+  de volta à ativa (refaz desde o download na outra tabela).
+- `CompanyRegistryOperationIT`: pedido de versão vencida e pedido velho recusados sem mudar nada; voltar descarta o mês
+  (terminal), reativa o anterior inteiro e a consulta responde por ele; o mesmo manifesto não é carregado de novo.
+- `StaffStepUpIT` (no `identity`): nova verificação do MFA da plataforma, código repetido e bloqueio.
 
 **`ArchitectureTest`:**
 - só o `debt` usa `companyregistry :: usecases`;
@@ -420,4 +479,4 @@ layout da Receita, em `companyregistry/infrastructure/provider/fixture`.
    - critério de fila e segmento;
    - indicadores;
    - agregado no portal do credor com piso de 10;
-   - tela "Base do CNPJ" da plataforma.
+   - tela "Base do CNPJ" da plataforma (F2.3a, construída em 08/12/2026: §7, V2701 e V0332, ADR 0019).

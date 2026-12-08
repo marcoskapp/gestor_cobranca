@@ -5,6 +5,9 @@ import br.com.gestorcobranca.companyregistry.application.port.out.ReferenceDatab
 import br.com.gestorcobranca.companyregistry.domain.model.CompanyRecord;
 import br.com.gestorcobranca.companyregistry.domain.model.EstablishmentRecord;
 import br.com.gestorcobranca.companyregistry.domain.model.RefreshFailure;
+import br.com.gestorcobranca.companyregistry.domain.model.OperationAction;
+import br.com.gestorcobranca.companyregistry.domain.model.OperationRequest;
+import br.com.gestorcobranca.companyregistry.domain.model.OperationResult;
 import br.com.gestorcobranca.companyregistry.domain.model.Snapshot;
 import br.com.gestorcobranca.companyregistry.domain.model.SnapshotStatus;
 import br.com.gestorcobranca.companyregistry.domain.model.TargetTable;
@@ -170,7 +173,8 @@ class JdbcReferenceDatabase implements ReferenceDatabase {
         public Optional<YearMonth> latestAttemptedMonth() {
             return tx(c -> {
                 try (Statement st = c.createStatement();
-                     ResultSet rs = st.executeQuery("select max(reference_month) from companyregistry.snapshot")) {
+                     ResultSet rs = st.executeQuery(
+                             "select max(reference_month) from companyregistry.snapshot where status <> 'DISCARDED'")) {
                     rs.next();
                     Date value = rs.getDate(1);
                     return value == null ? Optional.<YearMonth>empty() : Optional.of(YearMonth.from(value.toLocalDate()));
@@ -181,7 +185,8 @@ class JdbcReferenceDatabase implements ReferenceDatabase {
         private Optional<Snapshot> querySnapshot(String clause) {
             return tx(c -> {
                 try (Statement st = c.createStatement();
-                     ResultSet rs = st.executeQuery("select " + SNAPSHOT_COLUMNS + " from companyregistry.snapshot " + clause)) {
+                     ResultSet rs = st.executeQuery("select " + SNAPSHOT_COLUMNS
+                             + ", discarded_at from companyregistry.snapshot " + clause)) {
                     return rs.next() ? Optional.of(snapshot(rs)) : Optional.<Snapshot>empty();
                 }
             });
@@ -453,6 +458,341 @@ class JdbcReferenceDatabase implements ReferenceDatabase {
             });
         }
 
+        @Override
+        public Optional<Snapshot> snapshot(UUID id) {
+            return tx(c -> {
+                try (PreparedStatement ps = c.prepareStatement("select " + SNAPSHOT_COLUMNS
+                        + ", discarded_at from companyregistry.snapshot where id = ?")) {
+                    ps.setObject(1, id);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        return rs.next() ? Optional.of(snapshot(rs)) : Optional.<Snapshot>empty();
+                    }
+                }
+            });
+        }
+
+        @Override
+        public List<FileEntry> lastDiscardedFiles(YearMonth month) {
+            return tx(c -> {
+                try (PreparedStatement ps = c.prepareStatement("""
+                        select f.name, f.size_bytes, f.source_etag, f.sha256, f.storage_key, f.status, f.downloaded_at
+                        from companyregistry.snapshot_file f
+                        where f.snapshot_id = (select s.id from companyregistry.snapshot s
+                                                where s.reference_month = ? and s.status = 'DISCARDED'
+                                                order by s.discarded_at desc limit 1)
+                        order by f.name""")) {
+                    ps.setDate(1, Date.valueOf(month.atDay(1)));
+                    List<FileEntry> entries = new ArrayList<>();
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            Timestamp downloadedAt = rs.getTimestamp("downloaded_at");
+                            entries.add(new FileEntry(rs.getString("name"), rs.getLong("size_bytes"),
+                                    rs.getString("source_etag"), rs.getString("sha256"), rs.getString("storage_key"),
+                                    "DOWNLOADED".equals(rs.getString("status")),
+                                    downloadedAt == null ? null : downloadedAt.toInstant()));
+                        }
+                    }
+                    return entries;
+                }
+            });
+        }
+
+        @Override
+        public Optional<OperationRequest> pendingRequest() {
+            return tx(c -> {
+                try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("""
+                        select id, action, snapshot_id, expected_updated_at, requested_by, requested_at, mfa_verified_at,
+                               expires_at
+                        from companyregistry.operation_request where status = 'PENDING'""")) {
+                    return rs.next() ? Optional.of(new OperationRequest((UUID) rs.getObject("id"),
+                            OperationAction.valueOf(rs.getString("action")), (UUID) rs.getObject("snapshot_id"),
+                            rs.getTimestamp("expected_updated_at").toInstant(), (UUID) rs.getObject("requested_by"),
+                            rs.getTimestamp("requested_at").toInstant(), rs.getTimestamp("mfa_verified_at").toInstant(),
+                            rs.getTimestamp("expires_at").toInstant())) : Optional.<OperationRequest>empty();
+                }
+            });
+        }
+
+        @Override
+        public void refuse(OperationRequest request, OperationResult result, Instant now) {
+            tx(c -> {
+                finish(c, request, result, now);
+                return null;
+            });
+        }
+
+        @Override
+        public OperationResult rollback(OperationRequest request, Instant now) {
+            return operation(request, now, c -> {
+                SnapshotRef active = lockSnapshot(c, "status = 'ACTIVE'", null);
+                if (active == null || !active.id().equals(request.snapshotId())
+                        || !active.updatedAt().equals(request.expectedUpdatedAt())) {
+                    return OperationResult.STALE;
+                }
+                SnapshotRef previous = lockSnapshot(c, "status = 'RETIRED' and reference_month < ? "
+                        + "order by reference_month desc limit 1", active.month());
+                if (previous == null) {
+                    return OperationResult.NO_PREVIOUS;
+                }
+                if (inProgressOn(c, previous.table(), null)) {
+                    return OperationResult.IN_PROGRESS;
+                }
+                if (reusedAfter(c, previous)) {
+                    return OperationResult.TABLE_REUSED;
+                }
+                update(c, """
+                        update companyregistry.snapshot set status = 'DISCARDED', discarded_at = ?, updated_at = ?
+                        where id = ?""", now, active.id());
+                update(c, """
+                        update companyregistry.snapshot set status = 'ACTIVE', activated_at = ?, retired_at = null,
+                            updated_at = ?
+                        where id = ?""", now, previous.id());
+                return OperationResult.ROLLED_BACK;
+            });
+        }
+
+        @Override
+        public OperationResult release(OperationRequest request, Instant now) {
+            return operation(request, now, c -> {
+                SnapshotRef target = lockSnapshot(c, "id = ?", request.snapshotId());
+                if (target == null || !"REJECTED".equals(target.status())
+                        || !target.updatedAt().equals(request.expectedUpdatedAt())) {
+                    return OperationResult.STALE;
+                }
+                if (newerExists(c, target) || activeNotOlder(c, target)) {
+                    return OperationResult.NOT_LATEST;
+                }
+                if (inProgressOn(c, target.table(), target.id()) || reusedSince(c, target)) {
+                    return OperationResult.TABLE_REUSED;
+                }
+                update(c, """
+                        update companyregistry.snapshot set status = 'RETIRED', retired_at = ?, updated_at = ?
+                        where status = 'ACTIVE' and id <> ?""", now, target.id());
+                update(c, """
+                        update companyregistry.snapshot set status = 'ACTIVE', activated_at = ?, updated_at = ?,
+                            step_failures = 0, failure_step = null,
+                            stats = stats || '{"released": 1}'::jsonb, failure_code = null
+                        where id = ?""", now, target.id());
+                return OperationResult.RELEASED;
+            });
+        }
+
+        @Override
+        public OperationResult retry(OperationRequest request, SnapshotStatus resumeFrom, Instant now) {
+            return operation(request, now, c -> {
+                SnapshotRef target = lockSnapshot(c, "id = ?", request.snapshotId());
+                if (target == null || !("FAILED".equals(target.status()) || "REJECTED".equals(target.status()))
+                        || !target.updatedAt().equals(request.expectedUpdatedAt())) {
+                    return OperationResult.STALE;
+                }
+                if (newerExists(c, target)) {
+                    return OperationResult.NOT_LATEST;
+                }
+                if (inProgressOn(c, null, target.id())) {
+                    return OperationResult.IN_PROGRESS;
+                }
+                // a tabela do mês voltou a ser a ativa (volta ao anterior): refaz na outra; a tabela ou o staging (um
+                // só para as duas tabelas) usados por outra carga depois dele, mesmo descartada: refaz desde o
+                // download (decisão 1978)
+                boolean tableActive = activeOn(c, target.table());
+                boolean pastStaging = resumeFrom.compareTo(SnapshotStatus.DOWNLOADED) > 0;
+                SnapshotStatus from = pastStaging && (tableActive || reusedSince(c, target) || stagedSince(c, target))
+                        ? SnapshotStatus.DISCOVERED : resumeFrom;
+                TargetTable table = tableActive ? target.table().other() : target.table();
+                try (PreparedStatement ps = c.prepareStatement("""
+                        update companyregistry.snapshot set status = ?, target_table = ?, step_failures = 0,
+                            failure_step = null, failure_code = null, load_cursor = null,
+                            stats = stats || '{"target_truncated": 0}'::jsonb, updated_at = ?
+                        where id = ?""")) {
+                    ps.setString(1, from.name());
+                    ps.setString(2, table.name());
+                    ps.setTimestamp(3, Timestamp.from(now));
+                    ps.setObject(4, target.id());
+                    ps.executeUpdate();
+                }
+                return OperationResult.RETRY_ARMED;
+            });
+        }
+
+        /** Mês travado para a operação (estado e versão relidos sob a trava). */
+        private record SnapshotRef(UUID id, String status, Instant updatedAt, LocalDate month, TargetTable table) {
+        }
+
+        @FunctionalInterface
+        private interface Operation {
+            OperationResult run(Connection connection) throws SQLException;
+        }
+
+        /**
+         * Uma operação da plataforma: trava da base, pedido ainda pendente travado, decisão e resultado gravado no
+         * pedido — tudo na mesma transação (a mudança e o resultado nunca se separam).
+         */
+        private OperationResult operation(OperationRequest request, Instant now, Operation operation) {
+            return tx(c -> {
+                try (Statement st = c.createStatement()) {
+                    st.execute("set local lock_timeout = '10s'");
+                }
+                try (PreparedStatement lock = c.prepareStatement("select pg_advisory_xact_lock(?)")) {
+                    lock.setLong(1, BASE_LOCK);
+                    lock.execute();
+                }
+                try (PreparedStatement ps = c.prepareStatement("""
+                        select 1 from companyregistry.operation_request where id = ? and status = 'PENDING'
+                        for update""")) {
+                    ps.setObject(1, request.id());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next()) {
+                            throw new SQLException("pedido já tratado", "55000");
+                        }
+                    }
+                }
+                OperationResult result = operation.run(c);
+                finish(c, request, result, now);
+                return result;
+            });
+        }
+
+        private static void finish(Connection c, OperationRequest request, OperationResult result, Instant now)
+                throws SQLException {
+            try (PreparedStatement ps = c.prepareStatement("""
+                    update companyregistry.operation_request set status = ?, result_code = ?, applied_at = ?
+                    where id = ? and status = 'PENDING'""")) {
+                ps.setString(1, result.applied() ? "APPLIED" : "REFUSED");
+                ps.setString(2, result.name());
+                ps.setTimestamp(3, Timestamp.from(now));
+                ps.setObject(4, request.id());
+                ps.executeUpdate();
+            }
+        }
+
+        private static SnapshotRef lockSnapshot(Connection c, String where, Object param) throws SQLException {
+            try (PreparedStatement ps = c.prepareStatement("""
+                    select id, status, updated_at, reference_month, target_table from companyregistry.snapshot
+                    where %s for update""".formatted(where))) {
+                if (param instanceof UUID id) {
+                    ps.setObject(1, id);
+                } else if (param instanceof LocalDate date) {
+                    ps.setDate(1, Date.valueOf(date));
+                }
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? new SnapshotRef((UUID) rs.getObject("id"), rs.getString("status"),
+                            rs.getTimestamp("updated_at").toInstant(), rs.getDate("reference_month").toLocalDate(),
+                            TargetTable.valueOf(rs.getString("target_table"))) : null;
+                }
+            }
+        }
+
+        /** Há mês não descartado mais recente que o alvo. */
+        private static boolean newerExists(Connection c, SnapshotRef target) throws SQLException {
+            return exists(c, """
+                    select 1 from companyregistry.snapshot
+                    where status <> 'DISCARDED' and reference_month > ? and id <> ?""", target.month(), target.id());
+        }
+
+        /**
+         * Outra carga passou pela tabela do mês depois dele: o carregamento esvazia a tabela de destino, então o mês
+         * não está mais inteiro nela (ex.: mês seguinte recusado depois de carregado na tabela do anterior).
+         */
+        private static boolean reusedAfter(Connection c, SnapshotRef snapshot) throws SQLException {
+            try (PreparedStatement ps = c.prepareStatement("""
+                    select 1 from companyregistry.snapshot
+                    where target_table = ? and id <> ? and reference_month > ? and staged_at is not null""")) {
+                ps.setString(1, snapshot.table().name());
+                ps.setObject(2, snapshot.id());
+                ps.setDate(3, Date.valueOf(snapshot.month()));
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next();
+                }
+            }
+        }
+
+        /**
+         * Outra carga, em qualquer estado (inclusive descartada, recusada ou com falha), chegou ao staging na tabela do
+         * mês depois dele: staging e carga esvaziam o destino, então o conteúdo já não é o do mês (RC-01).
+         */
+        private static boolean reusedSince(Connection c, SnapshotRef target) throws SQLException {
+            try (PreparedStatement ps = c.prepareStatement("""
+                    select 1 from companyregistry.snapshot o
+                    join companyregistry.snapshot t on t.id = ?
+                    where o.id <> t.id and o.target_table = t.target_table and o.staged_at is not null
+                      and (t.staged_at is null or o.staged_at >= t.staged_at)""")) {
+                ps.setObject(1, target.id());
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next();
+                }
+            }
+        }
+
+        /** Outra carga, de qualquer tabela e em qualquer estado, passou pelo staging (compartilhado) depois do mês. */
+        private static boolean stagedSince(Connection c, SnapshotRef target) throws SQLException {
+            try (PreparedStatement ps = c.prepareStatement("""
+                    select 1 from companyregistry.snapshot o
+                    join companyregistry.snapshot t on t.id = ?
+                    where o.id <> t.id and o.staged_at is not null
+                      and (t.staged_at is null or o.staged_at >= t.staged_at)""")) {
+                ps.setObject(1, target.id());
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next();
+                }
+            }
+        }
+
+        /** O mês ativo é do mesmo mês ou mais recente que o alvo (liberar seria voltar no tempo). */
+        private static boolean activeNotOlder(Connection c, SnapshotRef target) throws SQLException {
+            return exists(c, """
+                    select 1 from companyregistry.snapshot
+                    where status = 'ACTIVE' and reference_month >= ? and id <> ?""", target.month(), target.id());
+        }
+
+        /** Mês em andamento (com passo pendente) na tabela dada, ou em qualquer tabela se nula. */
+        private static boolean inProgressOn(Connection c, TargetTable table, UUID except) throws SQLException {
+            try (PreparedStatement ps = c.prepareStatement("""
+                    select 1 from companyregistry.snapshot
+                    where status in ('DISCOVERED', 'DOWNLOADED', 'STAGED', 'LOADED', 'VALIDATED')
+                      and (cast(? as varchar) is null or target_table = cast(? as varchar))
+                      and (cast(? as uuid) is null or id <> cast(? as uuid))""")) {
+                String name = table == null ? null : table.name();
+                ps.setString(1, name);
+                ps.setString(2, name);
+                ps.setObject(3, except);
+                ps.setObject(4, except);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next();
+                }
+            }
+        }
+
+        private static boolean activeOn(Connection c, TargetTable table) throws SQLException {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "select 1 from companyregistry.snapshot where status = 'ACTIVE' and target_table = ?")) {
+                ps.setString(1, table.name());
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next();
+                }
+            }
+        }
+
+        private static boolean exists(Connection c, String sql, LocalDate month, UUID id) throws SQLException {
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                ps.setDate(1, Date.valueOf(month));
+                ps.setObject(2, id);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next();
+                }
+            }
+        }
+
+        private static void update(Connection c, String sql, Instant now, UUID id) throws SQLException {
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                int params = (int) sql.chars().filter(ch -> ch == '?').count();
+                for (int i = 1; i < params; i++) {
+                    ps.setTimestamp(i, Timestamp.from(now));
+                }
+                ps.setObject(params, id);
+                ps.executeUpdate();
+            }
+        }
+
         private static int bindSnapshot(PreparedStatement ps, Snapshot s) throws SQLException {
             Map<SnapshotStatus, Instant> at = s.reachedAt();
             int i = 1;
@@ -485,6 +825,7 @@ class JdbcReferenceDatabase implements ReferenceDatabase {
             put(at, SnapshotStatus.VALIDATED, rs.getTimestamp("validated_at"));
             put(at, SnapshotStatus.ACTIVE, rs.getTimestamp("activated_at"));
             put(at, SnapshotStatus.RETIRED, rs.getTimestamp("retired_at"));
+            put(at, SnapshotStatus.DISCARDED, rs.getTimestamp("discarded_at"));
             long loaded = rs.getLong("loaded_rows");
             Long loadedRows = rs.wasNull() ? null : loaded;
             return new Snapshot((UUID) rs.getObject("id"), YearMonth.from(rs.getDate("reference_month").toLocalDate()),

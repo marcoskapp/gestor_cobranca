@@ -51,8 +51,8 @@ interface DebtorJpaRepository extends JpaRepository<Debtor, UUID>, JpaSpecificat
     }
 
     @Override
-    default List<UUID> findRegistryCandidates(LocalDate snapshot, UUID afterId, int limit) {
-        return findRegistryCandidateIds(snapshot, afterId == null ? FIRST_ID : afterId, Limit.of(limit));
+    default List<UUID> findRegistryCandidates(UUID loadId, UUID afterId, int limit) {
+        return findRegistryCandidateIds(loadId, afterId == null ? FIRST_ID : afterId, Limit.of(limit));
     }
 
     @Query("""
@@ -66,10 +66,10 @@ interface DebtorJpaRepository extends JpaRepository<Debtor, UUID>, JpaSpecificat
                                                br.com.gestorcobranca.debt.domain.model.TitleStatus.SUSPENDED))
                and not exists (select 1 from CompanyVerification v where v.debtorId = d.id
                                   and v.origin = br.com.gestorcobranca.debt.domain.model.VerificationOrigin.AUTOMATIC
-                                  and v.sourceSnapshot = :snapshot)
+                                  and v.sourceLoadId = :loadId)
              order by d.id
             """)
-    List<UUID> findRegistryCandidateIds(LocalDate snapshot, UUID afterId, Limit limit);
+    List<UUID> findRegistryCandidateIds(UUID loadId, UUID afterId, Limit limit);
 
     @Override
     @Lock(LockModeType.PESSIMISTIC_READ)

@@ -91,11 +91,11 @@ public interface DebtorRepository {
     /**
      * Candidatos à verificação automática pela base do CNPJ (qualificação F2.2): pessoa jurídica não anonimizada, com
      * documento e ao menos um título em cobrança (OPEN ou SUSPENDED: "carteira ativa", decisão 1773a), sem verificação
-     * automática do mês da base; em ordem de id, depois de {@code afterId}.
+     * automática da carga da base; em ordem de id, depois de {@code afterId}.
      *
-     * @param snapshot primeiro dia do mês da base
+     * @param loadId carga ativa da base (o mês republicado é outra carga; decisão 1967)
      */
-    List<UUID> findRegistryCandidates(LocalDate snapshot, UUID afterId, int limit);
+    List<UUID> findRegistryCandidates(UUID loadId, UUID afterId, int limit);
 
     /**
      * Trava compartilhada ({@code for share}) dos devedores e releitura do documento, na transação que grava a

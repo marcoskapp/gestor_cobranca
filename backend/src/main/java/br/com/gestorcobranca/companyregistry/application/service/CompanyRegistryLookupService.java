@@ -2,6 +2,7 @@ package br.com.gestorcobranca.companyregistry.application.service;
 
 import br.com.gestorcobranca.companyregistry.application.port.in.CompanyRegistration;
 import br.com.gestorcobranca.companyregistry.application.port.in.CompanyRegistryLookup;
+import br.com.gestorcobranca.companyregistry.application.port.in.DiscardedLoad;
 import br.com.gestorcobranca.companyregistry.application.port.in.RegistrySnapshot;
 import br.com.gestorcobranca.companyregistry.application.port.out.RegistryReader;
 import br.com.gestorcobranca.companyregistry.domain.model.LegalNatures;
@@ -14,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -64,7 +66,14 @@ class CompanyRegistryLookupService implements CompanyRegistryLookup {
     @Override
     @Transactional(readOnly = true)
     public Optional<RegistrySnapshot> currentSnapshot() {
-        return reader.active().map(a -> new RegistrySnapshot(a.referenceMonth(), a.activatedAt()));
+        return reader.active().map(a -> new RegistrySnapshot(a.referenceMonth(), a.activatedAt(), a.loadId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DiscardedLoad> discardedLoads() {
+        return reader.discarded().stream()
+                .map(d -> new DiscardedLoad(d.loadId(), d.referenceMonth(), d.discardedAt())).toList();
     }
 
     static CompanyRegistration toRegistration(Document document, RegistryReader.Row row) {
@@ -82,6 +91,7 @@ class CompanyRegistryLookupService implements CompanyRegistryLookup {
                 naturalPerson ? null : row.statusReason(),
                 naturalPerson || row.specialStatus() == null ? null : CompanyRegistration.SpecialStatus.valueOf(row.specialStatus()),
                 naturalPerson ? null : row.specialStatusDate(), row.legalNature(), naturalPerson,
-                naturalPerson ? null : row.openedOn(), naturalPerson ? null : row.mainCnae(), row.referenceMonth());
+                naturalPerson ? null : row.openedOn(), naturalPerson ? null : row.mainCnae(), row.referenceMonth(),
+                row.loadId());
     }
 }

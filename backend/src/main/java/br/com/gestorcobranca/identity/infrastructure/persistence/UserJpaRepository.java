@@ -21,7 +21,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-interface UserJpaRepository extends JpaRepository<User, UUID>, JpaSpecificationExecutor<User>, UserRepository {
+interface UserJpaRepository extends JpaRepository<User, UUID>, JpaSpecificationExecutor<User>, UserRepository,
+        UserLocking {
 
     @Override
     @Lock(LockModeType.PESSIMISTIC_WRITE)

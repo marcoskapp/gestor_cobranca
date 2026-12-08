@@ -1,6 +1,7 @@
 package br.com.gestorcobranca.debt.domain.repository;
 
 import br.com.gestorcobranca.debt.domain.model.CompanyVerification;
+import br.com.gestorcobranca.debt.domain.model.RegistryScope;
 import br.com.gestorcobranca.debt.domain.model.VerificationKind;
 
 import java.time.Instant;
@@ -28,25 +29,20 @@ public interface CompanyVerificationRepository {
     /** Anonimização do devedor: apaga as verificações. @return quantas foram apagadas */
     long deleteByDebtorId(UUID debtorId);
 
-    /** Data máxima: sem base ativa, toda automática conta. */
-    LocalDate NO_ACTIVE_SNAPSHOT = LocalDate.of(9999, 12, 1);
-
     /**
      * A que vale para o tipo (decisão 1772): a mais recente pela data do fato, a manual no empate e o registro mais
-     * recente depois; automática de mês posterior ao ativo (base que voltou ao mês anterior) não conta.
-     *
-     * @param activeSnapshot primeiro dia do mês ativo da base, ou {@link #NO_ACTIVE_SNAPSHOT}
+     * recente depois; automática fora do {@link RegistryScope} (mês posterior ao ativo ou carga descartada) não conta.
      */
-    Optional<CompanyVerification> findEffective(UUID debtorId, VerificationKind kind, LocalDate activeSnapshot);
+    Optional<CompanyVerification> findEffective(UUID debtorId, VerificationKind kind, RegistryScope scope);
 
-    /** A automática mais recente até o mês ativo (pessoa natural e divergência). */
-    Optional<CompanyVerification> findLatestAutomatic(UUID debtorId, LocalDate activeSnapshot);
+    /** A automática mais recente dentro do {@link RegistryScope} (pessoa natural e divergência). */
+    Optional<CompanyVerification> findLatestAutomatic(UUID debtorId, RegistryScope scope);
 
-    /** A automática do devedor no mês da base (uma no máximo). */
-    Optional<CompanyVerification> findAutomatic(UUID debtorId, LocalDate snapshot);
+    /** A automática do devedor na carga da base (uma no máximo; o mês republicado é outra carga). */
+    Optional<CompanyVerification> findAutomatic(UUID debtorId, UUID loadId);
 
-    /** Quais devedores já têm a automática do mês (releitura sob trava no lote). */
-    Set<UUID> findDebtorIdsWithAutomatic(Collection<UUID> debtorIds, LocalDate snapshot);
+    /** Quais devedores já têm a automática da carga (releitura sob trava no lote). */
+    Set<UUID> findDebtorIdsWithAutomatic(Collection<UUID> debtorIds, UUID loadId);
 
     /**
      * Pessoa natural confirmada pela Receita: apaga as verificações manuais de endereço, telefone, presença e
@@ -57,9 +53,10 @@ public interface CompanyVerificationRepository {
     /**
      * Retenção das automáticas (decisão 1846): apaga, de meses anteriores a {@code keepFrom}, as automáticas que só
      * repetem a anterior do mesmo devedor (mesma situação, situação especial, natureza e pessoa natural). Ficam a
-     * primeira de cada mudança e as dos meses a partir de {@code keepFrom}. @return quantas foram apagadas
+     * primeira de cada mudança e as dos meses a partir de {@code keepFrom}. As de carga descartada ficam fora da
+     * comparação e não são apagadas (rastro do mês descartado, decisão 1967). @return quantas foram apagadas
      */
-    int deleteRepeatedAutomaticBefore(LocalDate keepFrom);
+    int deleteRepeatedAutomaticBefore(LocalDate keepFrom, Collection<UUID> discardedLoads);
 
     /** Todas do devedor (pedido de acesso do titular), a mais recente primeiro. */
     List<CompanyVerification> findAllByDebtorIdOrderByVerifiedOnDescCreatedAtDesc(UUID debtorId);

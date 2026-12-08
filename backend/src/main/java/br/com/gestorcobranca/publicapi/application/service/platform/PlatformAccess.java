@@ -8,11 +8,9 @@ import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
 import br.com.gestorcobranca.shared.logging.access.AccessEvent;
 import br.com.gestorcobranca.shared.logging.access.AccessEventType;
 import br.com.gestorcobranca.shared.logging.access.AccessLogger;
-import br.com.gestorcobranca.shared.security.AccessScope;
 import br.com.gestorcobranca.shared.security.Actor;
-import br.com.gestorcobranca.shared.security.CurrentActor;
 import br.com.gestorcobranca.shared.security.Permission;
-import br.com.gestorcobranca.shared.security.ScopeAccessDeniedException;
+import br.com.gestorcobranca.shared.security.PlatformActorGuard;
 import br.com.gestorcobranca.shared.tenancy.TenantSwitch;
 import org.springframework.stereotype.Component;
 
@@ -39,31 +37,21 @@ class PlatformAccess {
 
     private final TenantSwitch tenantSwitch;
     private final TenantAdministration tenantAdministration;
-    private final AccessScope accessScope;
-    private final CurrentActor currentActor;
+    private final PlatformActorGuard platformGuard;
     private final AuditTrail auditTrail;
     private final AccessLogger accessLogger;
 
-    PlatformAccess(TenantSwitch tenantSwitch, TenantAdministration tenantAdministration, AccessScope accessScope,
-                   CurrentActor currentActor, AuditTrail auditTrail, AccessLogger accessLogger) {
+    PlatformAccess(TenantSwitch tenantSwitch, TenantAdministration tenantAdministration, PlatformActorGuard platformGuard,
+                   AuditTrail auditTrail, AccessLogger accessLogger) {
+        this.platformGuard = platformGuard;
         this.tenantSwitch = tenantSwitch;
         this.tenantAdministration = tenantAdministration;
-        this.accessScope = accessScope;
-        this.currentActor = currentActor;
         this.auditTrail = auditTrail;
         this.accessLogger = accessLogger;
     }
 
     Actor requirePlatform(Permission permission) {
-        accessScope.requirePermission(permission);
-        Actor actor = currentActor.get();
-        boolean platform = tenantAdministration.findById(actor.tenantId()).map(TenantView::platform).orElse(false);
-        if (!platform) {
-            accessLogger.log(AccessEvent.of(AccessEventType.ACCESS_DENIED, actor, Map.of(
-                    "permission", permission.name(), "reason", "platform_tenant_required")));
-            throw new ScopeAccessDeniedException();
-        }
-        return actor;
+        return platformGuard.requirePlatform(permission);
     }
 
     /** Assessoria alvo: existente e diferente do tenant da plataforma (404 nos dois casos). Ativa ou suspensa. */

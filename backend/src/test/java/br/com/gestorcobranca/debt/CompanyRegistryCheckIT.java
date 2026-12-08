@@ -108,7 +108,7 @@ class CompanyRegistryCheckIT extends CommunicationTestSupport {
                     insert into companyregistry.snapshot (id, reference_month, target_table, status, created_at,
                                                           updated_at, discovered_at)
                     values (?, ?, ?, 'LOADED', now(), now(), now())
-                    on conflict (reference_month) do update set target_table = excluded.target_table, status = 'LOADED'
+                    on conflict (reference_month) where status <> 'DISCARDED' do update set target_table = excluded.target_table, status = 'LOADED'
                     """)) {
                 ps.setObject(1, UUID.randomUUID());
                 ps.setObject(2, reference.atDay(1));
@@ -134,7 +134,7 @@ class CompanyRegistryCheckIT extends CommunicationTestSupport {
             }
             try (Statement st = owner.createStatement()) {
                 st.execute("update companyregistry.snapshot set status = 'ACTIVE', activated_at = now() "
-                        + "where reference_month = '" + reference.atDay(1) + "'");
+                        + "where reference_month = '" + reference.atDay(1) + "' and status <> 'DISCARDED'");
             }
             owner.commit();
         }
@@ -272,6 +272,47 @@ class CompanyRegistryCheckIT extends CommunicationTestSupport {
     }
 
     @Test
+    void aRepublishedMonthIsANewLoadAndTheDiscardedLoadNeverCountsAgain() throws SQLException {
+        // decisão 1967 (SEG-20261207-12): o mês descartado pela plataforma volta como carga nova se a Receita o
+        // republicar; o que veio da carga descartada não vale mais, nem com o mesmo mês ativo de novo
+        String cnpj = TestCnpj.next();
+        UUID debtorId = company(cnpj);
+        loadCase(creditorA, portfolioA, debtorId, "500.00");
+        asCompliance(() -> qualification.registerLegalBasis("CREDIT_PROTECTION", null));
+        YearMonth previous = month.minusMonths(1);
+        activate(previous, "B", new Row(cnpj, 2, 2062, null));
+        runJob();
+        activate(month, "A", new Row(cnpj, 4, 2062, null));
+        runJob();
+        assertThat(asOperator(operatorX, () -> qualification.ofDebtor(debtorId)).summary().reasons())
+                .containsExactly("REGISTRATION_UNFIT");
+
+        // a plataforma voltou ao mês anterior (o executor do job faz o mesmo sob as travas)
+        try (Connection owner = DriverManager.getConnection(url, "app_owner", ownerPassword());
+             Statement st = owner.createStatement()) {
+            st.execute("update companyregistry.snapshot set status = 'DISCARDED', discarded_at = now() "
+                    + "where reference_month = '" + month.atDay(1) + "' and status = 'ACTIVE'");
+            st.execute("update companyregistry.snapshot set status = 'ACTIVE', retired_at = null "
+                    + "where reference_month = '" + previous.atDay(1) + "'");
+        }
+        QualificationView back = asOperator(operatorX, () -> qualification.ofDebtor(debtorId));
+        assertThat(back.summary().reasons()).containsExactly("REGISTRATION_ACTIVE");
+
+        // a Receita republicou o mês: carga nova, empresa ativa; a verificação da carga descartada não volta a valer
+        activate(month, "A", new Row(cnpj, 2, 2062, null));
+        runJob();
+        assertThat(automatic(debtorId)).isEqualTo(3);
+        QualificationView republished = asOperator(operatorX, () -> qualification.ofDebtor(debtorId));
+        assertThat(republished.registryMonth()).isEqualTo(month.toString());
+        assertThat(republished.summary().reasons()).containsExactly("REGISTRATION_ACTIVE");
+        assertThat(republished.registryCheck()).isNotNull();
+        assertThat(republished.history()).filteredOn(h -> h.registry() != null
+                        && h.registry().referenceMonth().equals(month.toString()))
+                .extracting(h -> h.registry().discarded()).containsExactlyInAnyOrder(true, false);
+        assertThat(republished.alerts()).isEmpty();
+    }
+
+    @Test
     void withoutTheLegalBasisTheJobDoesNothingAndRegisteringItVerifiesThePortfolioRightAway() throws SQLException {
         String cnpj = TestCnpj.next();
         UUID debtorId = company(cnpj);
@@ -301,7 +342,8 @@ class CompanyRegistryCheckIT extends CommunicationTestSupport {
         }
         assertThat(automatic(debtorId)).isEqualTo(4);
 
-        int purged = system(() -> verificationRepository.deleteRepeatedAutomaticBefore(month.minusMonths(1).atDay(1)));
+        int purged = system(() -> verificationRepository.deleteRepeatedAutomaticBefore(month.minusMonths(1).atDay(1),
+                java.util.List.of()));
         assertThat(purged).isEqualTo(1);
         assertThat(count("select count(*) from debt.company_verification where debtor_id = ? and origin = 'AUTOMATIC' "
                 + "and source_snapshot = ?", debtorId, month.minusMonths(2).atDay(1))).isZero();

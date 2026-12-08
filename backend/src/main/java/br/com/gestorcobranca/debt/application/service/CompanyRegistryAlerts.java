@@ -5,6 +5,7 @@ import br.com.gestorcobranca.debt.domain.model.CompanyRegistryAlert;
 import br.com.gestorcobranca.debt.domain.model.CompanyRegistryAlert.CloseReason;
 import br.com.gestorcobranca.debt.domain.model.CompanyRegistryAlert.Kind;
 import br.com.gestorcobranca.debt.domain.model.CompanyVerification;
+import br.com.gestorcobranca.debt.domain.model.RegistryScope;
 import br.com.gestorcobranca.debt.domain.model.VerificationResult;
 import br.com.gestorcobranca.debt.domain.repository.CompanyRegistryAlertRepository;
 import br.com.gestorcobranca.shared.audit.AuditEntry;
@@ -67,7 +68,7 @@ class CompanyRegistryAlerts {
         List<CompanyRegistryAlert> open = alerts.findOpenByDebtorId(debtorId);
         String registration = v.getResult() == VerificationResult.ACTIVE ? null : v.getResult().name();
         apply(debtorId, Kind.REGISTRATION, registration, v.getStatusDate(), registration != null && headquartersActive,
-                v.getSourceSnapshot(), open);
+                v, open);
         String special = v.getSpecialStatus() != null && v.getSpecialStatus().insolvency()
                 ? v.getSpecialStatus().name() : null;
         if (special != null && insolvency.isUnderInsolvency(debtorId)) {
@@ -76,11 +77,12 @@ class CompanyRegistryAlerts {
                     .forEach(a -> close(a, CloseReason.INSOLVENCY_REGISTERED));
             return;
         }
-        apply(debtorId, Kind.INSOLVENCY, special, v.getSpecialStatusDate(), false, v.getSourceSnapshot(), open);
+        apply(debtorId, Kind.INSOLVENCY, special, v.getSpecialStatusDate(), false, v, open);
     }
 
     private void apply(UUID debtorId, Kind kind, String situation, LocalDate date, boolean branchOnly,
-                       LocalDate snapshot, List<CompanyRegistryAlert> open) {
+                       CompanyVerification source, List<CompanyRegistryAlert> open) {
+        LocalDate snapshot = source.getSourceSnapshot();
         Optional<CompanyRegistryAlert> current = open.stream().filter(a -> a.getKind() == kind).findFirst();
         if (situation == null) {
             current.ifPresent(a -> close(a, CloseReason.SITUATION_CHANGED));
@@ -98,7 +100,7 @@ class CompanyRegistryAlerts {
             return;
         }
         CompanyRegistryAlert a = alerts.save(new CompanyRegistryAlert(debtorId, kind, situation, date, branchOnly,
-                snapshot));
+                snapshot, source.getSourceLoadId()));
         auditTrail.record(AuditEntry.of("company_registry_alert.opened", "company_registry_alert", a.getId())
                 .created("debtorId", debtorId)
                 .created("kind", kind)
@@ -115,20 +117,29 @@ class CompanyRegistryAlerts {
     }
 
     /**
-     * Varredura diária: fecha os alertas de mês posterior ao ativo (a base voltou ao mês anterior, decisão 1837), de
-     * devedor sem título em cobrança e de insolvência já no marcador.
+     * Varredura diária: fecha os alertas de mês posterior ao ativo ou de carga descartada (a base voltou ao mês
+     * anterior; decisões 1837 e 1967), de devedor sem título em cobrança e de insolvência já no marcador.
      *
      * @return devedores cujos alertas caíram com o mês descartado (o job reavalia a automática que voltou a valer)
      */
-    Set<UUID> sweep(LocalDate activeSnapshot) {
+    Set<UUID> sweep(RegistryScope scope) {
         Set<UUID> discarded = new LinkedHashSet<>();
-        if (activeSnapshot != null) {
-            for (CompanyRegistryAlert a : alerts.findOpenAfter(activeSnapshot)) {
-                close(a, CloseReason.MONTH_DISCARDED);
-                discarded.add(a.getDebtorId());
+        if (scope.activeSnapshot() != null) {
+            List<CompanyRegistryAlert> stale = new java.util.ArrayList<>(alerts.findOpenAfter(scope.activeSnapshot()));
+            if (!scope.discardedLoads().isEmpty()) {
+                stale.addAll(alerts.findOpenFromLoads(scope.discardedLoads()));
+            }
+            for (CompanyRegistryAlert a : stale) {
+                if (a.isOpen()) {
+                    close(a, CloseReason.MONTH_DISCARDED);
+                    discarded.add(a.getDebtorId());
+                }
             }
             // o mês descartado também pode ter fechado o alerta que a automática de volta sustenta
-            discarded.addAll(alerts.findDebtorsClosedByDiscardedMonth(activeSnapshot));
+            discarded.addAll(alerts.findDebtorsClosedByDiscardedMonth(scope.activeSnapshot()));
+            if (!scope.discardedLoads().isEmpty()) {
+                discarded.addAll(alerts.findDebtorsClosedByLoads(scope.discardedLoads()));
+            }
         }
         alerts.findOpenWithoutActiveTitles().forEach(a -> close(a, CloseReason.NO_ACTIVE_TITLES));
         alerts.findOpenInsolvencyUnderMarker().forEach(a -> close(a, CloseReason.INSOLVENCY_REGISTERED));

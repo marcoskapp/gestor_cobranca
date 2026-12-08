@@ -51,6 +51,10 @@ public class CompanyRegistryAlert extends TenantScopedEntity {
     @Column(name = "source_snapshot", nullable = false, updatable = false)
     private LocalDate sourceSnapshot;
 
+    /** Carga da base de onde veio (decisão 1967): carga descartada fecha o alerta. */
+    @Column(name = "source_load_id", nullable = false, updatable = false)
+    private UUID sourceLoadId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 10)
     private Status status;
@@ -79,8 +83,9 @@ public class CompanyRegistryAlert extends TenantScopedEntity {
      * @param branchOnly filial com a matriz ativa na base: só conferência, sem sugerir devolução (decisão 1838)
      */
     public CompanyRegistryAlert(UUID debtorId, Kind kind, String situation, LocalDate situationDate, boolean branchOnly,
-                                LocalDate sourceSnapshot) {
-        Guard.require(debtorId != null && kind != null && situation != null && sourceSnapshot != null,
+                                LocalDate sourceSnapshot, UUID sourceLoadId) {
+        Guard.require(debtorId != null && kind != null && situation != null && sourceSnapshot != null
+                        && sourceLoadId != null,
                 "company_registry_alert.invalid", "Alerta da Receita incompleto");
         Guard.require(kind == Kind.REGISTRATION || !branchOnly, "company_registry_alert.invalid",
                 "Recuperação judicial e falência valem para a empresa inteira");
@@ -90,6 +95,7 @@ public class CompanyRegistryAlert extends TenantScopedEntity {
         this.situationDate = situationDate;
         this.branchOnly = branchOnly;
         this.sourceSnapshot = sourceSnapshot;
+        this.sourceLoadId = sourceLoadId;
         this.status = Status.OPEN;
     }
 
@@ -149,6 +155,10 @@ public class CompanyRegistryAlert extends TenantScopedEntity {
 
     public LocalDate getSourceSnapshot() {
         return sourceSnapshot;
+    }
+
+    public UUID getSourceLoadId() {
+        return sourceLoadId;
     }
 
     public Status getStatus() {

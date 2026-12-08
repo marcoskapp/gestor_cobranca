@@ -82,6 +82,7 @@ class CompanyQualificationServiceTest {
                     mock(CompanyRegistryAlerts.class)), usage, mock(CompanyRegistryAlertRepository.class), registryChecks);
     private static final Document CNPJ = Document.parse("11222333000181");
     private static final YearMonth MONTH = YearMonth.of(2026, 11);
+    private static final UUID LOAD = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
@@ -133,7 +134,7 @@ class CompanyQualificationServiceTest {
     // ------------------------------------------------------------------ consulta à base do CNPJ (F2.2)
 
     private void baseActive() {
-        when(registry.currentSnapshot()).thenReturn(Optional.of(new RegistrySnapshot(MONTH, NOW)));
+        when(registry.currentSnapshot()).thenReturn(Optional.of(new RegistrySnapshot(MONTH, NOW, LOAD)));
         when(debtor.document()).thenReturn(Optional.of(CNPJ));
         when(usage.increment(any(), any(), any())).thenReturn(new RegistryCheckUsage.Usage(1, 1, 1));
     }
@@ -141,7 +142,7 @@ class CompanyQualificationServiceTest {
     private static CompanyRegistration registration(CompanyRegistration.Status status, boolean naturalPerson) {
         return new CompanyRegistration(CNPJ, status, LocalDate.of(2020, 1, 15), null, null, null,
                 naturalPerson ? 2135 : 2062, naturalPerson, naturalPerson ? null : LocalDate.of(2010, 3, 1),
-                naturalPerson ? null : 4711302, MONTH);
+                naturalPerson ? null : 4711302, MONTH, LOAD);
     }
 
     @Test
@@ -167,8 +168,8 @@ class CompanyQualificationServiceTest {
     void aSecondCheckInTheSameMonthReturnsTheExistingOneWithoutLookingUp() {
         baseActive();
         CompanyVerification existing = CompanyVerification.automatic(debtorId, new RegistryFacts(
-                VerificationResult.ACTIVE, null, null, null, 2062, false, null, null, MONTH), LocalDate.of(2026, 12, 2));
-        when(verifications.findAutomatic(debtorId, MONTH.atDay(1))).thenReturn(Optional.of(existing));
+                VerificationResult.ACTIVE, null, null, null, 2062, false, null, null, MONTH, LOAD), LocalDate.of(2026, 12, 2));
+        when(verifications.findAutomatic(debtorId, LOAD)).thenReturn(Optional.of(existing));
 
         assertThat(service.checkRegistry(debtorId).outcome()).isEqualTo("ALREADY_VERIFIED");
         // a resposta mostra a situação: acesso registrado mesmo sem consulta nova (SEG-20261205-03)
@@ -231,7 +232,7 @@ class CompanyQualificationServiceTest {
         verify(verifications).deleteManualNonRegistration(debtorId);
 
         CompanyVerification natural = CompanyVerification.automatic(debtorId, new RegistryFacts(
-                VerificationResult.ACTIVE, null, null, null, 2135, true, null, null, MONTH), LocalDate.of(2026, 12, 2));
+                VerificationResult.ACTIVE, null, null, null, 2135, true, null, null, MONTH, LOAD), LocalDate.of(2026, 12, 2));
         when(verifications.findLatestAutomatic(eq(debtorId), any())).thenReturn(Optional.of(natural));
         assertThatThrownBy(() -> service.record(command())).isInstanceOf(BusinessRuleException.class)
                 .extracting("code").isEqualTo("company_qualification.natural_person");

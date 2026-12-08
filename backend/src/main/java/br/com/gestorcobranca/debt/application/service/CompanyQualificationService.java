@@ -11,6 +11,7 @@ import br.com.gestorcobranca.debt.domain.model.CompanyVerification;
 import br.com.gestorcobranca.debt.domain.model.Debtor;
 import br.com.gestorcobranca.debt.domain.model.PersonType;
 import br.com.gestorcobranca.debt.domain.model.VerificationKind;
+import br.com.gestorcobranca.debt.domain.model.RegistryScope;
 import br.com.gestorcobranca.debt.domain.model.VerificationResult;
 import br.com.gestorcobranca.debt.domain.model.VerificationSource;
 import br.com.gestorcobranca.debt.domain.repository.CompanyQualificationSettingsRepository;
@@ -135,8 +136,8 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
         LocalDate today = today();
         boolean freeText = currentActor.get().has(Permission.DEBTOR_VIEW);
         Optional<RegistrySnapshot> snapshot = registry.currentSnapshot();
-        LocalDate active = snapshot.map(sn -> sn.referenceMonth().atDay(1)).orElse(null);
-        LocalDate bound = bound(active);
+        RegistryScope bound = verifier.currentScope();
+        LocalDate active = bound.activeSnapshot();
         RegistryContext context = new RegistryContext(
                 verifications.findLatestAutomatic(debtorId, bound).orElse(null), active);
         boolean naturalPerson = context.latestAutomatic() != null && context.latestAutomatic().isNaturalPerson();
@@ -150,8 +151,9 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
                 .toList();
         Summary summary = CompanyQualificationCalculator.summarize(effectiveList, insolvencyActive, context, today);
         boolean canRecord = enabled && currentActor.get().has(Permission.DEBTOR_QUALIFY);
-        CompanyVerification ofMonth = context.latestAutomatic() != null
-                && context.latestAutomatic().getSourceSnapshot().equals(active) ? context.latestAutomatic() : null;
+        CompanyVerification ofMonth = context.latestAutomatic() != null && snapshot.isPresent()
+                && context.latestAutomatic().getSourceLoadId().equals(snapshot.get().loadId())
+                ? context.latestAutomatic() : null;
         List<VerificationView> history = verifications.findTop50ByDebtorIdOrderByVerifiedOnDescCreatedAtDesc(debtorId)
                 .stream()
                 .filter(v -> !naturalPerson || v.getKind() == VerificationKind.REGISTRATION_STATUS)
@@ -186,7 +188,7 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
                     "A assessoria ainda não registrou a base legal da verificação de empresas");
         }
         VerificationKind kind = parse(VerificationKind.class, command.kind());
-        LocalDate bound = bound(activeSnapshot());
+        RegistryScope bound = verifier.currentScope();
         CompanyVerification latestAutomatic = verifications.findLatestAutomatic(debtor.getId(), bound).orElse(null);
         // pessoa natural confirmada pela Receita: só a situação cadastral (decisão do responsável de 05/12/2026; §2)
         if (kind != VerificationKind.REGISTRATION_STATUS && latestAutomatic != null && latestAutomatic.isNaturalPerson()) {
@@ -206,7 +208,7 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
         List<CompanyVerification> forSummary = new ArrayList<>(effective(debtor.getId(), bound));
         forSummary.add(v);
         Summary summary = CompanyQualificationCalculator.summarize(forSummary,
-                insolvency.isUnderInsolvency(debtor.getId()), new RegistryContext(latestAutomatic, activeSnapshot()),
+                insolvency.isUnderInsolvency(debtor.getId()), new RegistryContext(latestAutomatic, bound.activeSnapshot()),
                 today);
         auditTrail.record(AuditEntry.of("company_verification.recorded", "company_verification", v.getId())
                 .created("debtorId", v.getDebtorId())
@@ -249,9 +251,9 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
         RegistrySnapshot snapshot = registry.currentSnapshot().orElseThrow(() -> new ConflictException(
                 "company_qualification.registry_unavailable", "A base da Receita ainda não está disponível"));
         LocalDate today = today();
-        LocalDate bound = snapshot.referenceMonth().atDay(1);
+        RegistryScope bound = verifier.currentScope();
         String month = snapshot.referenceMonth().toString();
-        Optional<CompanyVerification> existing = verifications.findAutomatic(debtor.getId(), bound);
+        Optional<CompanyVerification> existing = verifications.findAutomatic(debtor.getId(), snapshot.loadId());
         if (existing.isPresent()) {
             // idempotente no mês, sem consultar de novo (SEG-20261204-49/-54)
             registryCheckMetric("already_verified");
@@ -261,7 +263,7 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
         Document document = debtor.document().orElseThrow(() -> new ConflictException(
                 "company_qualification.debtor_anonymized", "Devedor anonimizado"));
         CompanyRegistration found = registry.find(List.of(document)).get(document);
-        if (found == null || !found.referenceMonth().equals(snapshot.referenceMonth())) {
+        if (found == null || !found.loadId().equals(snapshot.loadId())) {
             // "não encontrado" não vira situação: nada é gravado, mas a consulta fica auditada (§10)
             auditTrail.record(AuditEntry.of("company_verification.registry_checked", "debtor", debtor.getId())
                     .meta("outcome", "NOT_FOUND")
@@ -271,7 +273,7 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
         }
         CompanyRegistryVerifier.Recorded recorded = verifier.record(debtor.getId(), found, today);
         CompanyVerification v = recorded.verification();
-        RegistryContext context = new RegistryContext(v, bound);
+        RegistryContext context = new RegistryContext(v, bound.activeSnapshot());
         Summary summary = CompanyQualificationCalculator.summarize(effective(debtor.getId(), bound),
                 insolvency.isUnderInsolvency(debtor.getId()), context, today);
         auditTrail.record(AuditEntry.of("company_verification.recorded", "company_verification", v.getId())
@@ -303,7 +305,7 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
         Guard.require(debtorId != null, "company_qualification.debtor_required", "Devedor obrigatório");
         visibility.requireVisible(debtorId);
         LocalDate today = today();
-        LocalDate bound = bound(activeSnapshot());
+        RegistryScope bound = verifier.currentScope();
         return verifications.findAllByDebtorIdOrderByVerifiedOnDescCreatedAtDesc(debtorId).stream()
                 .map(v -> view(v, today, true, bound)).toList();
     }
@@ -365,18 +367,10 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
      * A que vale de cada tipo (no máximo cinco linhas): o que o resumo precisa. Automática de mês posterior ao ativo
      * (a base voltou ao mês anterior) não conta (decisão do responsável de 05/12/2026).
      */
-    private List<CompanyVerification> effective(UUID debtorId, LocalDate bound) {
+    private List<CompanyVerification> effective(UUID debtorId, RegistryScope bound) {
         return Arrays.stream(VerificationKind.values())
                 .map(k -> verifications.findEffective(debtorId, k, bound))
                 .flatMap(Optional::stream).toList();
-    }
-
-    private LocalDate activeSnapshot() {
-        return registry.currentSnapshot().map(sn -> sn.referenceMonth().atDay(1)).orElse(null);
-    }
-
-    private static LocalDate bound(LocalDate activeSnapshot) {
-        return activeSnapshot == null ? CompanyVerificationRepository.NO_ACTIVE_SNAPSHOT : activeSnapshot;
     }
 
     /** Conta a consulta e recusa acima do limite (a recusa desfaz a contagem com a transação). */
@@ -408,12 +402,12 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
         return DebtViews.today(clock);
     }
 
-    private static VerificationView view(CompanyVerification v, LocalDate today, boolean freeText, LocalDate bound) {
+    private static VerificationView view(CompanyVerification v, LocalDate today, boolean freeText, RegistryScope bound) {
         RegistryDetails registry = !v.isAutomatic() ? null : new RegistryDetails(
                 YearMonth.from(v.getSourceSnapshot()).toString(), v.getStatusDate(),
                 v.getSpecialStatus() == null ? null : v.getSpecialStatus().name(), v.getSpecialStatusDate(),
                 v.getLegalNature(), v.isNaturalPerson(), v.getOpenedOn(), v.getMainCnae(),
-                v.getSourceSnapshot().isAfter(bound));
+                !bound.counts(v));
         return new VerificationView(v.getId(), v.getKind().name(), v.getSource().name(), v.getResult().name(),
                 v.getVerifiedOn(), CompanyQualificationCalculator.isStale(v, today), freeText ? v.getNote() : null,
                 v.getReputationScore(), v.getComplaintCount(), v.getCreatedAt(), v.getOrigin().name(), registry);
