@@ -196,7 +196,7 @@ export const MANUAL: ModuleManual = {
       title: 'Nova instrução (portal do credor)',
       objective: 'Escrever à assessoria sobre um título, um devedor, uma carteira ou todas, com até 5 documentos.',
       purpose: [
-        'Escolha o assunto (o efeito aparece ao lado): retomar cobrança, informação, situação do devedor (vai só à equipe de conformidade da assessoria), outro assunto ou suspender a carteira ou o credor inteiro (pedido que a assessoria analisa). A suspensão na hora do título ou do devedor fica na ficha do título.',
+        'Escolha o assunto (o efeito aparece ao lado): retomar cobrança, informação, situação do devedor (vai só à equipe de conformidade da assessoria), outro assunto ou suspender a carteira ou o credor inteiro (pedido que a assessoria analisa). A suspensão na hora do título ou do devedor fica na ficha do título e é só do perfil Gestão de recuperação; os outros perfis pedem a ela ou avisam a assessoria em "Informação" (ou em "Situação do devedor", quando o motivo é falecimento, recuperação judicial, superendividamento ou vulnerabilidade). Ao escolher suspender a partir de um título, "Vale para" fica em branco: escolha de propósito "Carteira inteira" ou "Todas as carteiras".',
         '"Vale para" mostra só os locais permitidos para o assunto. Quem chega pela ficha do título já encontra o título e o devedor como opções. Se já houver pedido em aberto com o mesmo assunto e local, a tela avisa com o link. Nos pedidos de carteira ou credor, não escreva dados de devedores.',
       ],
       profiles: ['CREDOR'],

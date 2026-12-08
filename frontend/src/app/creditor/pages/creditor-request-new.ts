@@ -21,7 +21,10 @@ import {
   CreditorRequestTheme,
 } from '../data/creditor-requests.models';
 import { CreditorRequestListMemory } from '../data/creditor-request-list-memory';
+import { CreditorSession } from '../data/creditor-session';
 import { CreditorTitlesApi } from '../data/creditor-titles.api';
+import { CreditorPermission } from '../data/creditor.models';
+import { suspendableNow } from '../data/title-situation';
 import { requestSendMessage } from './creditor-request-detail';
 import { pickRequestFiles, REQUEST_FILES_ACCEPT } from './creditor-request-files';
 
@@ -38,6 +41,11 @@ export function locationsFor(theme: CreditorRequestTheme, withTitle: boolean): C
     default:
       return [...onTitle, 'PORTFOLIO', 'CREDITOR'];
   }
+}
+
+/** Pedido de suspensão aberto a partir de um título: o alcance (carteira ou credor) não vem pré-escolhido. */
+export function suspendFromTitle(theme: CreditorRequestTheme, withTitle: boolean): boolean {
+  return theme === 'SUSPEND' && withTitle;
 }
 
 /**
@@ -72,18 +80,40 @@ export function locationsFor(theme: CreditorRequestTheme, withTitle: boolean): C
         }
       </fieldset>
 
-      @if (theme() === 'SUSPEND' && titleId()) {
-        <p class="alert alert-info d-flex align-items-start gap-2" role="note">
-          <app-icon name="info-circle" />
-          <span>Para suspender na hora a cobrança deste título ou do devedor, use "Suspender cobrança" na
-            <a [routerLink]="address.path('titulos', titleId()!)">ficha do título</a>.</span>
-        </p>
-      }
+      <div aria-live="polite">
+        @if (theme() === 'SUSPEND' && titleId()) {
+          <div class="alert alert-info d-flex align-items-start gap-2" role="note" data-testid="crn-suspend-note">
+            <app-icon name="info-circle" />
+            <span>
+              @switch (suspendGuidance()) {
+                @case ('HERE') {
+                  Para suspender na hora a cobrança deste título ou do devedor, use "Suspender cobrança" na
+                  <a [routerLink]="address.path('titulos', titleId()!)">ficha do título</a>.
+                }
+                @case ('NOT_NOW') {
+                  A cobrança deste título não pode ser suspensa na hora agora (veja a situação na
+                  <a [routerLink]="address.path('titulos', titleId()!)">ficha do título</a>).
+                }
+                @default {
+                  Quem suspende na hora a cobrança de um título ou do devedor é a Gestão de recuperação do seu time:
+                  peça a ela.
+                }
+              }
+              Para avisar a assessoria sobre este título, use
+              <button type="button" class="btn btn-link p-0 align-baseline" (click)="switchTheme('INFORMATION')">Informação</button>
+              ou, se for falecimento, recuperação judicial, superendividamento ou vulnerabilidade,
+              <button type="button" class="btn btn-link p-0 align-baseline" (click)="switchTheme('DEBTOR_SITUATION')">Situação do devedor</button>,
+              que vai só para a equipe de conformidade. Aqui, o pedido de suspensão vale só para uma carteira inteira
+              ou para todas as carteiras.
+            </span>
+          </div>
+        }
+      </div>
 
       @if (locations().length) {
-        <app-field label="Vale para" error="Escolha para o que a instrução vale."
-                   hint="Um título, o devedor do título nesta carteira, uma carteira inteira ou todos os seus títulos.">
+        <app-field label="Vale para" error="Escolha para o que a instrução vale." [hint]="locationHint()">
           <select appInput formControlName="location" required>
+            <option value="" disabled>Escolha…</option>
             @for (l of locations(); track l) {
               <option [value]="l">{{ locationText(l) }}</option>
             }
@@ -184,6 +214,7 @@ export class CreditorRequestNew {
   protected readonly accept = REQUEST_FILES_ACCEPT;
   /** Volta à lista "Meus pedidos" na mesma aba, filtro e página. */
   protected readonly backParams = inject(CreditorRequestListMemory).backParams();
+  private readonly session = inject(CreditorSession);
   /** Título de origem (a ficha do título); o servidor confere que é do credor. */
   protected readonly titleId = signal<string | null>(this.route.snapshot.queryParamMap.get('titulo'));
   protected readonly title = rxResource({
@@ -201,6 +232,20 @@ export class CreditorRequestNew {
   protected readonly theme = toSignal(this.form.controls.theme.valueChanges, { initialValue: this.form.controls.theme.value });
   protected readonly location = toSignal(this.form.controls.location.valueChanges, { initialValue: this.form.controls.location.value });
   protected readonly locations = computed(() => locationsFor(this.theme(), !!this.titleId()));
+  protected readonly locationHint = computed(() => this.theme() === 'SUSPEND'
+    ? 'Uma carteira inteira ou todas as carteiras. A suspensão de um título ou do devedor fica na ficha do título.'
+    : 'Um título, o devedor do título nesta carteira, uma carteira inteira ou todas as carteiras.');
+  /**
+   * Orientação da suspensão vinda de um título, pela mesma regra da ficha (decisão 2001): só a Gestão de recuperação
+   * suspende na hora (decisão 1936) e só quando a situação do título permite; o servidor decide de novo.
+   */
+  protected readonly suspendGuidance = computed<'HERE' | 'NOT_NOW' | 'ASK_MANAGEMENT'>(() => {
+    if (!this.session.has(CreditorPermission.TITLE_SUSPEND)) {
+      return 'ASK_MANAGEMENT';
+    }
+    const t = this.title.value();
+    return t && !suspendableNow(t) ? 'NOT_NOW' : 'HERE';
+  });
   protected readonly files = signal<File[]>([]);
   protected readonly fileError = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
@@ -213,7 +258,9 @@ export class CreditorRequestNew {
     this.form.controls.theme.valueChanges.pipe(startWith(this.form.controls.theme.value), takeUntilDestroyed()).subscribe((t) => {
       const options = locationsFor(t, !!this.titleId());
       if (!options.includes(this.form.controls.location.value as CreditorRequestLocation)) {
-        this.form.controls.location.setValue(options[0] ?? '');
+        // vindo da ficha do título, suspender só vale para a carteira inteira ou o credor: nunca escolhe por conta própria
+        // um alcance maior do que o título (a pessoa escolhe de propósito)
+        this.form.controls.location.setValue(suspendFromTitle(t, !!this.titleId()) ? '' : options[0] ?? '');
       }
     });
     this.form.controls.location.valueChanges.pipe(startWith(this.form.controls.location.value), takeUntilDestroyed()).subscribe((l) => {
@@ -238,6 +285,12 @@ export class CreditorRequestNew {
           v.location === 'PORTFOLIO' ? v.portfolioId : null).pipe(catchError(() => of(null)))),
       takeUntilDestroyed(),
     ).subscribe((s) => this.similar.set(s));
+  }
+
+  /** Troca o assunto pela orientação da suspensão; o foco vai ao assunto escolhido (a nota some). */
+  protected switchTheme(theme: CreditorRequestTheme): void {
+    this.form.controls.theme.setValue(theme);
+    queueMicrotask(() => document.getElementById('crn-theme-' + theme)?.focus());
   }
 
   private initialTheme(): CreditorRequestTheme {

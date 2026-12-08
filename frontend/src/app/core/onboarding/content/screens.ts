@@ -1487,9 +1487,12 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'creditor.payments', version: 1, path: '/credor/:slug/pagamentos' },
   {
     key: 'creditor.request-new',
-    version: 2,
+    version: 3,
     path: '/credor/:slug/pedidos/novo',
-    changes: [{ version: 2, items: ['"Vale para" mostra só os locais permitidos para o assunto; se as carteiras não carregarem, "Tentar novamente".'] }],
+    changes: [
+      { version: 3, items: ['Suspender a partir de um título: a orientação diz quem suspende na hora (Gestão de recuperação), leva num clique a "Informação" ou "Situação do devedor", e "Vale para" fica em branco até você escolher "Carteira inteira" ou "Todas as carteiras".'] },
+      { version: 2, items: ['"Vale para" mostra só os locais permitidos para o assunto; se as carteiras não carregarem, "Tentar novamente".'] },
+    ],
   },
   {
     key: 'creditor.request',

@@ -1,6 +1,6 @@
 import { CancellationReason } from '../../features/debt/data/debt.models';
 import { describeStatus } from '../../shared/status/status';
-import { CreditorTitleSituation, CreditorTitleSituationCode, CreditorTitleSource } from './creditor.models';
+import { CreditorTitleDetail, CreditorTitleSituation, CreditorTitleSituationCode, CreditorTitleSource } from './creditor.models';
 
 const CODES: readonly CreditorTitleSituationCode[] = [
   'IN_COLLECTION', 'IN_AGREEMENT', 'NOT_IN_COLLECTION', 'SUSPENDED_BY_YOU', 'REPORTED_BY_YOU', 'DISPUTED', 'CONFORMITY',
@@ -95,4 +95,17 @@ const SOURCE_LABELS: Record<CreditorTitleSource, string> = {
 export function titleSourcesText(sources: readonly CreditorTitleSource[]): string {
   const names = sources.map((s) => SOURCE_LABELS[s] ?? 'parte dos dados');
   return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`;
+}
+
+/** Situações em que a ficha oferece "Suspender cobrança" (já suspenso a seu pedido, encerrado ou indisponível, não). */
+const SUSPENDABLE: readonly CreditorTitleSituationCode[] = [
+  'IN_COLLECTION', 'IN_AGREEMENT', 'NOT_IN_COLLECTION', 'DISPUTED', 'CONFORMITY', 'LEGAL', 'SUSPENDED_BY_AGENCY',
+];
+
+/**
+ * O título admite a suspensão na hora agora (fonte única da ficha e da "Nova instrução"; a permissão é conferida à
+ * parte e o servidor decide de novo).
+ */
+export function suspendableNow(d: Pick<CreditorTitleDetail, 'masked' | 'situation'>): boolean {
+  return !d.masked && SUSPENDABLE.includes(d.situation.code);
 }

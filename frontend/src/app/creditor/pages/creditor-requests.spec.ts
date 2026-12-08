@@ -11,7 +11,7 @@ import { CreditorRequestDetail, CreditorRequestItem, creditorSystemText } from '
 import { CreditorSession } from '../data/creditor-session';
 import { CreditorMe } from '../data/creditor.models';
 import { CreditorRequestDetailPage } from './creditor-request-detail';
-import { CreditorRequestNew, locationsFor } from './creditor-request-new';
+import { CreditorRequestNew, locationsFor, suspendFromTitle } from './creditor-request-new';
 import { CreditorRequests, defaultRequestTab } from './creditor-requests';
 
 function me(permissions: string[]): CreditorMe {
@@ -134,6 +134,53 @@ describe('pedidos do credor no portal', () => {
     expect(locationsFor('DEBTOR_SITUATION', false)).toEqual([]);
     expect(locationsFor('DEBTOR_SITUATION', true)).toEqual(['TITLE', 'CASE']);
   });
+
+  it('pedido de suspensão a partir do título nunca pré-escolhe o alcance', () => {
+    expect(suspendFromTitle('SUSPEND', true)).toBe(true);
+    expect(suspendFromTitle('SUSPEND', false)).toBe(false);
+    expect(suspendFromTitle('INFORMATION', true)).toBe(false);
+  });
+
+  const SUSPEND_PERMS = ['CREDITOR_PORTAL_OVERVIEW', 'CREDITOR_REQUEST_SEND', 'CREDITOR_TITLE_SUSPEND'];
+  for (const [profile, permissions, situation, expected, absent] of [
+    ['Gestão de recuperação', SUSPEND_PERMS, 'IN_COLLECTION', 'use "Suspender cobrança" na', 'peça a ela'],
+    ['Gestão de recuperação, título já suspenso a seu pedido', SUSPEND_PERMS, 'SUSPENDED_BY_YOU',
+      'não pode ser suspensa na hora agora', '"Suspender cobrança" na'],
+    ['Financeiro', ['CREDITOR_PORTAL_OVERVIEW', 'CREDITOR_REQUEST_SEND'], 'IN_COLLECTION',
+      'é a Gestão de recuperação do seu time', '"Suspender cobrança" na'],
+  ] as const) {
+    it(`suspender a partir do título (${profile}): orientação pela permissão e pela situação; alcance escolhido de propósito`,
+      async () => {
+        login([...permissions]);
+        const harness = await RouterTestingHarness.create('/credor/aurora/pedidos/novo?titulo=t1&tema=SUSPEND');
+        (await expectOne(harness, (r) => r.url === '/api/creditor/v1/titles/t1'))
+          .flush({ titleId: 't1', reference: 'T-60', masked: false, situation: { code: situation } });
+        http.match(() => true).forEach((r) => r.flush([]));
+        await harness.fixture.whenStable();
+        harness.detectChanges();
+        const root = harness.routeNativeElement!;
+        const note = root.querySelector('[data-testid="crn-suspend-note"]')!;
+        expect(note.textContent).toContain(expected);
+        expect(note.textContent).not.toContain(absent);
+        expect(note.textContent).toContain('Situação do devedor');
+        const select = () => root.querySelector<HTMLSelectElement>('select[formControlName="location"]')!;
+        expect(select().value).toBe('');
+
+        // sem escolher "Vale para", nada é enviado
+        root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+        harness.detectChanges();
+        http.expectNone((r) => r.method === 'POST');
+
+        // "Informação" na própria nota troca o assunto e volta o título como local
+        const info = Array.from(note.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === 'Informação')!;
+        info.click();
+        harness.detectChanges();
+        expect(root.querySelector<HTMLInputElement>('#crn-theme-INFORMATION')!.checked).toBe(true);
+        expect(select().value).toBe('TITLE');
+        expect(root.querySelector('[data-testid="crn-suspend-note"]')).toBeNull();
+        http.match(() => true).forEach((r) => r.flush(null));
+      });
+  }
 
   it('registros do sistema na voz do credor, nunca o código', () => {
     expect(creditorSystemText('TITLE_SUSPENDED:DIRECT_NEGOTIATION')).toBe(

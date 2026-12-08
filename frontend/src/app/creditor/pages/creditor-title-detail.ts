@@ -26,15 +26,9 @@ import {
   CreditorTitleDetail,
   CreditorTitleMatch,
   CreditorTitleMovement,
-  CreditorTitleSituationCode,
   CreditorTitleSource,
 } from '../data/creditor.models';
-import { titleSituationText } from '../data/title-situation';
-
-/** Situações em que a ficha oferece "Suspender cobrança" (já suspenso a seu pedido, encerrado ou indisponível, não). */
-const SUSPENDABLE: readonly CreditorTitleSituationCode[] = [
-  'IN_COLLECTION', 'IN_AGREEMENT', 'NOT_IN_COLLECTION', 'DISPUTED', 'CONFORMITY', 'LEGAL', 'SUSPENDED_BY_AGENCY',
-];
+import { suspendableNow, titleSituationText } from '../data/title-situation';
 
 const UNAVAILABLE_TEXT = 'Não foi possível carregar agora. Tente de novo.';
 const NAME_QUOTA = 'creditor_portal.debtor_name_quota';
@@ -436,7 +430,7 @@ export class CreditorTitleDetailPage {
 
   /** Pode suspender na hora (o servidor confere de novo a permissão, o título e o caso). */
   protected canSuspend(d: CreditorTitleDetail): boolean {
-    return this.can(CreditorPermission.TITLE_SUSPEND) && !d.masked && SUSPENDABLE.includes(d.situation.code);
+    return this.can(CreditorPermission.TITLE_SUSPEND) && suspendableNow(d);
   }
 
   protected readonly canSend = () => this.can(CreditorPermission.REQUEST_SEND);
