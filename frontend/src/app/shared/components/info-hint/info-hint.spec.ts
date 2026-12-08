@@ -140,7 +140,13 @@ describe('InfoHint (informação contextual de indicador)', () => {
     await settle(fixture);
     button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
     await settle(fixture);
-    const link = popover()!.querySelector<HTMLAnchorElement>('a')!;
+    // o link só existe depois que o catálogo (carregado sob demanda) chega: esperar a condição, não um número de ciclos
+    const link = await vi.waitFor(() => {
+      fixture.detectChanges();
+      const a = popover()?.querySelector<HTMLAnchorElement>('a');
+      expect(a).toBeTruthy();
+      return a!;
+    });
     link.focus();
     link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     await settle(fixture);
@@ -206,13 +212,13 @@ describe('InfoHint fora do app interno (portal do credor)', () => {
     const fixture = TestBed.createComponent(PortalHost);
     fixture.detectChanges();
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button')!.click();
-    for (let i = 0; i < 5; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+    // o texto vem do catálogo carregado sob demanda: esperar a condição, não um número de ciclos
+    const pop = await vi.waitFor(() => {
       fixture.detectChanges();
-      await fixture.whenStable();
-    }
-    const pop = document.querySelector<HTMLElement>('.app-info-popover')!;
-    expect(pop.textContent).toContain('Como é calculado');
+      const p = document.querySelector<HTMLElement>('.app-info-popover');
+      expect(p?.textContent).toContain('Como é calculado');
+      return p!;
+    });
     expect(pop.querySelector('a')).toBeNull();
     fixture.destroy();
   });
