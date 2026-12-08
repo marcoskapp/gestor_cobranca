@@ -58,6 +58,8 @@ Escopo: M08, F11 (painel operacional básico) e F18 (relatórios de recuperaçã
 | `src_worked_case` | `incentive.worked_case_day` | `fact_date`, `user_id`, `case_id`, `creditor_id`, `portfolio_id`, `channel` |
 | `src_logged_time` | `incentive.logged_time_daily` | `fact_date`, `user_id`, `seconds` |
 | `src_case_snapshot` | `incentive.case_snapshot` | `case_id`, `effective_at`, `creditor_id`, `portfolio_id`, `assignee_id`, `team_id`, `eligible_balance` |
+| `src_company_registry_alert` | `debt.company_registry_alert` (+ `debtor`, títulos e coobrigações para o credor; insolvência para `reviewable`) | `alert_id`, `creditor_id`, `portfolio_id`, `kind`, `situation`, `branch_only`, `status`, `closed_reason`, `created_at`, `closed_at`, `reviewable` — uma linha por alerta e credor/carteira; nunca devedor, motivo da dispensa nem quem dispensou (painel "Alertas da Receita", §12) |
+| `src_company_attempt` | `collection.interaction` (saída) + `debt.debtor` (PJ) + alertas | `interaction_id`, `creditor_id`, `portfolio_id`, `started_at`, `alert_open` |
 | `src_commission_statement` | `incentive.commission_statement` | `period_start`, `beneficiary_id`, `status`, `payable_amount` |
 
 Nenhuma view expõe nome, documento ou contato do devedor (conferido em teste).
@@ -65,7 +67,7 @@ Nenhuma view expõe nome, documento ou contato do devedor (conferido em teste).
 ### 3.2 Como o contrato protege a produção
 
 - **Colunas**: o PostgreSQL recusa `DROP COLUMN`/`ALTER TYPE` de coluna usada por view. A migration do produtor falha e a suíte inteira com ela (`AnalyticsIsolationAndExportIT#contractViewsRunAsInvokerAndProtectSourceColumns` demonstra com `settlement.receipt.competence_date`). Para mudar uma coluna do contrato, a migration do produtor faz `drop view analytics.src_x` e o **mesmo pull request** altera `R__analytics_contract.sql` — a mudança de checksum reexecuta o arquivo, que recria tudo.
-- **Domínios de valores** de que as fórmulas dependem (status de recebimento, título, caso, acordo, parcela, proposta, instrução, divergência, extrato, mensagem, chamada, lote, job, extrato de comissão e **todas as origens de acordo** mapeadas em `analytics.origin_group`) são conferidos por `producerDomainsStillContainTheValuesTheFormulasUse`, lendo os `check` do catálogo. Origem nova sem mapeamento cai em `OTHER` e quebra o teste.
+- **Domínios de valores** de que as fórmulas dependem (status de recebimento, título, caso, acordo, parcela, proposta, instrução, divergência, extrato, mensagem, chamada, lote, job, extrato de comissão, motivo, situação e tipo dos alertas da Receita, tipo e situação do devedor, situação do processo de insolvência, direção da interação e **todas as origens de acordo** mapeadas em `analytics.origin_group`) são conferidos por `producerDomainsStillContainTheValuesTheFormulasUse`, lendo os `check` do catálogo. Origem nova sem mapeamento cai em `OTHER` e quebra o teste.
 - **Views e invocador**: o teste exige `security_invoker=true` em toda view do schema, a lista exata de views e nenhuma materialized view.
 
 ### 3.3 Por que migration repetível
@@ -98,6 +100,7 @@ Job: `AnalyticsJobs#refreshAll` — `@Scheduled(fixedDelay = app.analytics.refre
 | `GET /analytics/recovery`, `/conversion` | `REPORT_VIEW` | agrupar/filtrar por operador ou equipe exige escopo de pessoas |
 | `GET /analytics/productivity` | `PERFORMANCE_VIEW_OWN/TEAM/ALL` ou gestão/aprovação de extratos de comissão (só `REPORT_VIEW` não basta: dados por pessoa) | sempre por pessoa |
 | `GET /analytics/reliability` | `DASHBOARD_VIEW` ou `REPORT_VIEW` | processamentos (sem credor) só com todos os credores |
+| `GET /analytics/company-alerts` | `DEBTOR_QUALIFY_VIEW` **e** `DASHBOARD_VIEW` ou `REPORT_VIEW` (conferidos também no serviço, por causa da exportação) | escopo de credores no SQL; nunca por pessoa; `SENSITIVE_DATA_VIEWED` (`resource=analytics_company_qualification`) |
 | `GET /analytics/freshness`, `POST /analytics/refresh` | leitura de qualquer painel | — |
 | `GET /analytics/{report}/export?format=CSV|XLSX` | `REPORT_EXPORT` + leitura do relatório | `DATA_EXPORTED` com relatório, filtros, linhas e SHA-256 |
 
@@ -115,6 +118,7 @@ Filtros comuns por query string (listas repetidas): `from`, `to` (ISO, obrigató
 | conversion | os mesmos, exceto `DELAY_BUCKET` |
 | productivity | `OPERATOR`, `TEAM` |
 | disputes | — (cortes fixos por motivo, origem, credor e fila por responsável; `channel` não se aplica) |
+| company-alerts | — (cortes fixos por situação, idade e motivo de fechamento; operador, equipe e `channel` não se aplicam) |
 
 Exportação: formato longo (`secao;chave;rotulo;indicador;valor;numerador;denominador;observacao`), CSV UTF-8 com BOM e `;`, XLSX com números em célula numérica; texto iniciado por `= + - @`, tabulação ou retorno de carro recebe apóstrofo (`SpreadsheetSafety`); célula de texto nunca é fórmula. O arquivo é gerado na hora e **não é guardado** (reproduzível pelos filtros e pelo "dados até"); limite `app.analytics.export-max-rows` (100 mil linhas); cabeçalhos `Cache-Control: no-store` e `X-Content-SHA256`.
 
@@ -149,6 +153,7 @@ que as listas já leem (ux.md §16). Peças: `analytics/data/drill-down.ts` (des
 | Operacional e início | Casos em aberto; Fila pendente; Casos por estado (linha, casos, elegíveis); Fila pendente por fila | `/cobranca/casos` com `credor`, `carteira`, `situacao`, `elegivel=true`, `atendimento=QUEUE`, `fila` |
 | Operacional e início | Recuperado no período / em 30 dias | `/prestacao-de-contas/razao` com `credor`, `carteira`, `pago-de`, `pago-ate` |
 | Recuperação | Recuperado líquido, Estornos; "Detalhe por" credor, carteira, mês, semana e dia (linha, recebido, estornado, recuperado, recebimentos) e as barras/colunas | Razão com o período (da linha, recortado pelo do painel), `credor`/`carteira` da linha e `tipo=PAYMENT`/`REVERSAL` |
+| Alertas da Receita | Em aberto agora (só sem credor nem carteira, período até hoje, com `DEBTOR_VIEW` e `DEBTOR_QUALIFY_VIEW`) | `/devedores/alertas-receita` (lista fora do menu; permissão conferida por `registryAlertsAccess`) |
 | Contestações | Em aberto agora; "Em aberto" por credor; fila sem responsável (já existia) | `/cobranca/contestacoes` (situação padrão: abertas e em análise) com `credor`; `responsavel=supervisao` |
 | Confiabilidade | Divergências em aberto; abertas no período e por tipo | `/pagamentos/divergencias` com `credor`, `situacao=todas`, `aberta-de`, `aberta-ate`, `tipo` |
 
@@ -191,6 +196,9 @@ Sem eventos de negócio novos (o módulo só lê). Log técnico: ciclo de atuali
 - Mensagens duplicadas do provedor só existem como métrica técnica.
 - Origens `portal` e `assistant` dependem dos módulos em desenvolvimento paralelo: entram automaticamente pela origem do acordo; se criarem novas origens, o teste de domínios aponta.
 - Reconstrução incremental quando o volume exigir (§4).
+- Alertas da Receita (§12): corte PF/PJ dos painéis de carteira, recuperação e conversão e dias até a saída da cobrança
+  ficam para a F2.3b-2; distribuição e cumprimento por resumo da situação, para depois do estado guardado da
+  qualificação (decisão 1983).
 - Indicadores do credor (§11): a configuração do prazo e dos limites por assessoria e o recorte por carteira no portal
   ficam para quando o portal tiver filtro de carteira (fase 3 do portal).
 
@@ -233,3 +241,26 @@ Interface `analytics :: creditor` (`application/port/in/creditor`, `@NamedInterf
 
 Nada por operador, equipe, canal ou origem; nada de comissão variável, custo ou motivo de suspensão. Sem evento de
 negócio novo; métricas e logs no `creditorportal` ([logs-e-metricas.md](../logs-e-metricas.md) §3.16).
+
+## 12. Alertas da Receita (qualificação do devedor PJ, F2.3b-1)
+
+Painel `/paineis/alertas-receita` (`AnalyticsQueryService#companyAlerts`; definições em
+[indicadores.md](../../negocio/indicadores.md) §11; decisões 1983–1990; SEG-20261207-17 e -26).
+
+- **Leitura ao vivo**, sem snapshot nem cache, sobre `src_company_registry_alert` e `src_company_attempt`. Cada consulta
+  aplica o escopo de credores e a carteira na view e só depois faz o `distinct` por alerta: o alerta de um devedor com
+  títulos em dois credores conta uma vez.
+- **Credor do alerta** como na lista de alertas (`JdbcCompanyRegistryAlertQueries.scope`): título do devedor no credor, em
+  qualquer situação, ou coobrigação vigente (sem carteira). "Em aberto agora" = `reviewable` (mesmo critério da lista);
+  `CompanyQualificationIndicatorsIT` confere que o número bate com o total da lista em cada escopo.
+- **Fluxo no período** sem a conferência de filial (que aparece só em aberto e abertos no período, à parte): abertos (sem
+  os do mês descartado), tratados (`DISMISSED`, `INSOLVENCY_REGISTERED`, `NO_ACTIVE_TITLES`), dispensados, dias até
+  tratar (média, mediana e p90), fechados sem tratamento (`SITUATION_CHANGED`, `MONTH_DISCARDED`) e por motivo.
+- **Tentativas com alerta aberto**: interações de saída com devedor PJ (`person_type = COMPANY`, inclui MEI) no período e,
+  entre elas, as feitas com alerta que não é só de filial nem de mês descartado aberto no instante; escopo pelo credor da
+  interação.
+- **Isolamento da base do CNPJ**: nenhuma view do analytics depende do `companyregistry` nem de
+  `debt.company_verification` (teste de catálogo com `pg_depend`); o `scoring` não usa a qualificação (regras de
+  arquitetura e de texto em `ArchitectureTest`).
+- Exportação `company-alerts` (só contagens). Métricas: as de consulta (`report=company_alerts`).
+

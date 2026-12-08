@@ -45,7 +45,7 @@ class AnalyticsIsolationAndExportIT extends AnalyticsTestSupport {
             "src_statement_import", "src_statement_line", "src_message", "src_call", "src_import_batch",
             "src_processing_job", "src_business_event", "src_performance_fact", "src_worked_case", "src_logged_time",
             "src_case_snapshot", "src_commission_statement", "src_policy_agreement", "src_portal_simulation",
-            "src_portal_service_request", "src_break_suspension");
+            "src_portal_service_request", "src_break_suspension", "src_company_registry_alert", "src_company_attempt");
     static final List<String> SNAPSHOTS = List.of("recovery_daily", "agreement_cohort", "portfolio_position",
             "case_position", "refresh_state");
 
@@ -169,6 +169,16 @@ class AnalyticsIsolationAndExportIT extends AnalyticsTestSupport {
         Map<String, List<String>> required = Map.ofEntries(
                 Map.entry("settlement.receipt:ck_receipt_kind", List.of("PAYMENT", "REVERSAL")),
                 Map.entry("debt.debt_title:ck_debt_title_status", List.of("OPEN", "SUSPENDED")),
+                // alertas da Receita (src_company_registry_alert, src_company_attempt; indicadores.md §11)
+                Map.entry("debt.company_registry_alert:ck_company_registry_alert_reason", List.of("DISMISSED",
+                        "INSOLVENCY_REGISTERED", "NO_ACTIVE_TITLES", "SITUATION_CHANGED", "MONTH_DISCARDED")),
+                Map.entry("debt.company_registry_alert:ck_company_registry_alert_status", List.of("OPEN")),
+                Map.entry("debt.company_registry_alert:ck_company_registry_alert_kind", List.of("REGISTRATION",
+                        "INSOLVENCY")),
+                Map.entry("debt.debtor:ck_debtor_person_type", List.of("COMPANY")),
+                Map.entry("debt.debtor:ck_debtor_status", List.of("ACTIVE")),
+                Map.entry("debt.insolvency_proceeding:ck_insolvency_status", List.of("ACTIVE")),
+                Map.entry("collection.interaction:ck_interaction_direction", List.of("OUTBOUND")),
                 Map.entry("collection.collection_case:ck_case_status", List.of("OPEN", "IN_NEGOTIATION", "PROMISE",
                         "AGREEMENT", "DISPUTED", "SUSPENDED", "LEGAL", "CLOSED")),
                 Map.entry("collection.collection_case:ck_case_owner_type", List.of("QUEUE", "USER")),

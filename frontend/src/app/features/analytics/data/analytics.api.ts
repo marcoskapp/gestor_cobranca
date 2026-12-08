@@ -7,6 +7,7 @@ import {
   AnalyticsFilter,
   ConversionReport,
   DatasetFreshness,
+  CompanyAlertReport,
   DisputeReport,
   PortfolioReport,
   ProductivityReport,
@@ -66,6 +67,10 @@ export class AnalyticsApi {
 
   disputes(filter: AnalyticsFilter): Observable<DisputeReport> {
     return this.http.get<DisputeReport>(`${BASE}/disputes`, { params: analyticsParams(filter, false) });
+  }
+
+  companyAlerts(filter: AnalyticsFilter): Observable<CompanyAlertReport> {
+    return this.http.get<CompanyAlertReport>(`${BASE}/company-alerts`, { params: analyticsParams(filter, false) });
   }
 
   freshness(): Observable<DatasetFreshness[]> {

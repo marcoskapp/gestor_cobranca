@@ -3,6 +3,7 @@ package br.com.gestorcobranca.analytics.web;
 import br.com.gestorcobranca.analytics.application.port.in.AnalyticsExportUseCases;
 import br.com.gestorcobranca.analytics.application.port.in.AnalyticsExportUseCases.ExportFile;
 import br.com.gestorcobranca.analytics.application.port.in.AnalyticsQueries;
+import br.com.gestorcobranca.analytics.application.port.in.AnalyticsQueries.CompanyAlertReport;
 import br.com.gestorcobranca.analytics.application.port.in.AnalyticsQueries.ConversionReport;
 import br.com.gestorcobranca.analytics.application.port.in.AnalyticsQueries.DatasetFreshness;
 import br.com.gestorcobranca.analytics.application.port.in.AnalyticsQueries.PortfolioReport;
@@ -92,6 +93,13 @@ class AnalyticsController {
     @Operation(summary = "Contestações: volume, prazos, procedência, canal com o credor e backlog por responsável")
     DisputeReport disputes(FilterParams params) {
         return queries.disputes(params.toFilter());
+    }
+
+    @GetMapping("/company-alerts")
+    @PreAuthorize("hasAuthority('DEBTOR_QUALIFY_VIEW') and hasAnyAuthority('DASHBOARD_VIEW', 'REPORT_VIEW')")
+    @Operation(summary = "Alertas da Receita: em aberto, tratados, dispensa, tempo até tratar e tentativas com alerta")
+    CompanyAlertReport companyAlerts(FilterParams params) {
+        return queries.companyAlerts(params.toFilter());
     }
 
     @GetMapping("/reliability")

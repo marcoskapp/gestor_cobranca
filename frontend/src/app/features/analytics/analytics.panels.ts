@@ -15,4 +15,7 @@ export const ANALYTICS_PERMISSIONS = {
   ],
   reliability: [Permission.DASHBOARD_VIEW, Permission.REPORT_VIEW],
   disputes: [Permission.DASHBOARD_VIEW, Permission.REPORT_VIEW, Permission.DISPUTE_MANAGE],
+  // alertas da Receita: um dos painéis e, sempre, a consulta da qualificação do devedor PJ (SEG-20261207-17)
+  companyAlerts: [Permission.DASHBOARD_VIEW, Permission.REPORT_VIEW],
+  companyAlertsAll: [Permission.DEBTOR_QUALIFY_VIEW],
 } as const;

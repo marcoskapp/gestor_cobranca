@@ -295,4 +295,43 @@ export interface DisputeReport {
   backlog: DisputeBacklogRow[];
 }
 
-export type ReportName = 'portfolio' | 'recovery' | 'conversion' | 'productivity' | 'reliability' | 'disputes';
+export interface CompanyAlertTotals {
+  openNow: number;
+  openBranchOnly: number;
+  openedInPeriod: number;
+  openedBranchOnly: number;
+  treated: number;
+  dismissed: number;
+  dismissRate: Ratio;
+  averageDaysToTreat: Money | null;
+  medianDaysToTreat: Money | null;
+  p90DaysToTreat: Money | null;
+  closedOtherwise: number;
+}
+
+export interface CompanyAlertSituationRow {
+  kind: 'REGISTRATION' | 'INSOLVENCY';
+  situation: string;
+  open: number;
+  openBranchOnly: number;
+}
+
+export interface CompanyAttempts {
+  attempts: number;
+  withOpenAlert: number;
+  share: Ratio;
+}
+
+/** Alertas da Receita (qualificação do devedor PJ; indicadores.md §11). */
+export interface CompanyAlertReport {
+  meta: ReportMeta;
+  referenceDate: string;
+  totals: CompanyAlertTotals;
+  openBySituation: CompanyAlertSituationRow[];
+  /** `UP_TO_7`, `D8_30`, `OVER_30`. */
+  openByAge: CountRow[];
+  closedByReason: CountRow[];
+  attempts: CompanyAttempts;
+}
+
+export type ReportName = 'portfolio' | 'recovery' | 'conversion' | 'productivity' | 'reliability' | 'disputes' | 'company-alerts';

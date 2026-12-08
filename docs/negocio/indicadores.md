@@ -159,3 +159,32 @@ resposta. Nunca por operador, equipe, canal ou origem; nada de comissão variáv
 | Saldo em cobrança | saldo em aberto dos títulos do credor em cobrança (em aberto ou suspensos, com saldo), na data de referência | — |
 | Repasse estimado | líquido do período em aberto da prestação de contas, calculado agora e sujeito ao fechamento; a direção diz quem paga quem (a assessoria repassa ou o credor paga) | — |
 | Aguardando você | contestações com pedido ao credor sem resposta, demonstrativos enviados sem aceite nem contestação (prazo de 10 dias corridos do envio, só lembrete) e pagamentos informados no portal recusados nos últimos 30 dias (aviso); "vence logo" = prazo de hoje até 2 dias; contados pelos mesmos filtros das listas de destino, sem cache | — |
+
+## 11. Alertas da Receita (qualificação do devedor PJ)
+
+Painel `/paineis/alertas-receita` (`DEBTOR_QUALIFY_VIEW` **e** `DASHBOARD_VIEW` ou `REPORT_VIEW`; decisão 1984), filtros
+de período, credor e carteira (operador, equipe e canal não se aplicam). Nunca por pessoa nem por devedor. Regras dos
+alertas em [qualificacao-devedor-pj.md](qualificacao-devedor-pj.md) e [debt.md](../tecnico/desenho/debt.md) §17.2;
+desenho em [analytics.md](../tecnico/desenho/analytics.md) §12. Contagens por **alerta distinto**: o alerta de uma
+empresa que deve a dois credores conta uma vez no total e uma vez em cada credor. O alerta liga-se ao credor pelo título
+do devedor (em qualquer situação) ou pela coobrigação vigente; coobrigação não tem carteira. **Filial com a matriz
+ativa** (só conferência, decisão 1838) aparece à parte e fica fora dos demais números.
+
+| Indicador | Fórmula | Denominador |
+| --- | --- | --- |
+| Em aberto agora | alertas em aberto que a lista de revisão mostra (devedor ativo com título em cobrança; insolvência fora do marcador); à parte, os de filial | — |
+| Em aberto por tempo | os em aberto agora por idade na hora da consulta: até 7, de 8 a 30 e mais de 30 dias (faixas informativas, sem meta; decisão 1985) | — |
+| Em aberto por situação | os em aberto agora por situação na Receita (CNPJ baixado, inapto, suspenso, nulo; recuperação judicial; falência), com a coluna de filial | — |
+| Abertos no período | alertas criados no período, fora os fechados por mês da base descartado; à parte, os de filial | — |
+| Tratados no período | fechados no período por dispensa com motivo, registro da recuperação judicial ou da falência, ou devedor sem título em cobrança | — |
+| Dispensa | dispensados no período | tratados no período |
+| Tempo até tratar | média, mediana e p90 dos dias corridos da abertura ao fechamento | tratados no período |
+| Fechados sem tratamento | fechados no período porque a situação mudou na Receita ou o mês da base foi descartado | — |
+| Fechados por motivo | fechados no período por motivo (os cinco) | — |
+| Tentativas com alerta aberto | interações de saída (de qualquer ator) com devedor pessoa jurídica (CNPJ, inclui MEI; decisão 1987) no período feitas enquanto havia alerta aberto que não é só de filial nem de mês descartado | interações de saída com devedor pessoa jurídica no período |
+
+"Em aberto agora" leva à lista de alertas quando o painel não tem credor nem carteira e o período chega a hoje.
+Exportação: relatório `company-alerts`. Ainda fora (F2.3b-2 e depois do estado guardado da qualificação, decisão 1983):
+corte PF/PJ dos painéis de carteira, recuperação e conversão; dias até a saída da cobrança; CPC antes e depois da
+verificação; cumprimento de acordos e distribuição por resumo da situação.
+

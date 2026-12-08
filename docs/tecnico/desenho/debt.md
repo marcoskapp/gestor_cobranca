@@ -610,6 +610,10 @@ Regra de produto em [qualificacao-devedor-pj.md](../../negocio/qualificacao-deve
 
 Decisões 1772, 1837, 1838, 1840, 1847–1849, 1884 e 1902; avaliação preventiva SEG-20261204-51/-52.
 
+O critério de "aberto que pede revisão" (`JdbcCompanyRegistryAlertQueries.OPEN`) e o escopo por credor (`scope`) estão
+repetidos na view `analytics.src_company_registry_alert` do painel "Alertas da Receita" (decisão 1988): mudar um exige
+mudar o outro no mesmo commit; `CompanyQualificationIndicatorsIT` compara o painel com a lista em cada escopo.
+
 - **Modelo** (`debt.company_registry_alert`, RLS): um alerta aberto por devedor e tipo — `REGISTRATION` (situação
   `CLOSED`, `UNFIT`, `SUSPENDED` ou `NULL_REGISTRATION`) ou `INSOLVENCY` (`JUDICIAL_RECOVERY` ou `BANKRUPTCY` na situação
   especial; `LIQUIDATION`, `INTERVENTION` e `OTHER` ficam só na ficha, decisão 1834). Guarda a situação e a data dela, o

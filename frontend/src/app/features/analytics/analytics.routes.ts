@@ -42,6 +42,13 @@ export const ANALYTICS_ROUTES: Routes = [
     loadComponent: () => import('./pages/disputes-panel').then((m) => m.DisputesPanel),
   },
   {
+    path: 'alertas-receita',
+    title: 'Alertas da Receita',
+    canActivate: [permissionGuard],
+    data: { permissions: ANALYTICS_PERMISSIONS.companyAlerts, allPermissions: ANALYTICS_PERMISSIONS.companyAlertsAll },
+    loadComponent: () => import('./pages/company-alerts-panel').then((m) => m.CompanyAlertsPanel),
+  },
+  {
     path: 'confiabilidade',
     title: 'Confiabilidade',
     canActivate: [permissionGuard],

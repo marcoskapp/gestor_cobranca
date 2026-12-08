@@ -273,6 +273,38 @@ final class ReportTable {
                 .value(section, d.key(), d.label(), "media_horas_resposta_credor", d.averageCreditorResponseHours()));
     }
 
+    /** Alertas da Receita (qualificação PJ): só contagens, nada do devedor (SEG-20261207-17). */
+    static ReportTable of(AnalyticsQueries.CompanyAlertReport r) {
+        ReportTable t = new ReportTable();
+        t.meta(r.meta());
+        var x = r.totals();
+        String s = "alertas";
+        t.value(s, "ALL", "Total", "em_aberto", x.openNow())
+                .value(s, "ALL", "Total", "em_aberto_conferencia_filial", x.openBranchOnly())
+                .value(s, "ALL", "Total", "abertos_no_periodo", x.openedInPeriod())
+                .value(s, "ALL", "Total", "abertos_no_periodo_conferencia_filial", x.openedBranchOnly())
+                .value(s, "ALL", "Total", "tratados_no_periodo", x.treated())
+                .value(s, "ALL", "Total", "dispensados_no_periodo", x.dismissed())
+                .ratio(s, "ALL", "Total", "taxa_dispensa", x.dismissRate())
+                .value(s, "ALL", "Total", "media_dias_ate_tratar", x.averageDaysToTreat())
+                .value(s, "ALL", "Total", "mediana_dias_ate_tratar", x.medianDaysToTreat())
+                .value(s, "ALL", "Total", "p90_dias_ate_tratar", x.p90DaysToTreat())
+                .value(s, "ALL", "Total", "fechados_sem_tratamento", x.closedOtherwise());
+        r.openBySituation().forEach(o -> {
+            String key = o.kind() + ":" + o.situation();
+            String label = AnalyticsQueryService.ALERT_LABELS.getOrDefault(key, "Outra situação");
+            t.value("em_aberto_por_situacao", key, label, "em_aberto", o.open())
+                    .value("em_aberto_por_situacao", key, label, "conferencia_filial", o.openBranchOnly());
+        });
+        counts(t, "em_aberto_por_idade", r.openByAge());
+        counts(t, "fechados_por_motivo", r.closedByReason());
+        var a = r.attempts();
+        t.value("tentativas_pj", "ALL", "Total", "tentativas", a.attempts())
+                .value("tentativas_pj", "ALL", "Total", "com_alerta_aberto", a.withOpenAlert())
+                .ratio("tentativas_pj", "ALL", "Total", "participacao_com_alerta_aberto", a.share());
+        return t;
+    }
+
     private static void counts(ReportTable t, String section, List<CountRow> rows) {
         rows.forEach(c -> t.value(section, c.key(), c.label(), "quantidade", c.count()));
     }

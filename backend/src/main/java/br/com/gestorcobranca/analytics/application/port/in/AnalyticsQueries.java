@@ -37,6 +37,14 @@ public interface AnalyticsQueries {
      */
     DisputeReport disputes(ReportFilter filter);
 
+    /**
+     * Alertas da Receita (qualificação do devedor PJ, docs/negocio/indicadores.md §11): em aberto agora, abertos e
+     * tratados no período, dispensa, tempo até tratar e tentativas de contato com alerta aberto. Exige
+     * {@code DEBTOR_QUALIFY_VIEW} e {@code DASHBOARD_VIEW} ou {@code REPORT_VIEW} (403 com {@code ACCESS_DENIED});
+     * nunca por pessoa.
+     */
+    CompanyAlertReport companyAlerts(ReportFilter filter);
+
     /** Carimbo "dados até" de cada conjunto materializado da assessoria. */
     List<DatasetFreshness> freshness();
 
@@ -236,5 +244,45 @@ public interface AnalyticsQueries {
 
     record DisputeReport(ReportMeta meta, LocalDate referenceDate, DisputeTotals totals, List<DisputeRow> byType,
                          List<DisputeRow> byOrigin, List<DisputeRow> byCreditor, List<DisputeBacklogRow> backlog) {
+    }
+
+    // ------------------------------------------------------- alertas da Receita
+
+    /**
+     * Totais dos alertas (alertas distintos; filial de matriz ativa só em {@code openBranchOnly} e
+     * {@code openedBranchOnly}).
+     *
+     * @param openNow            em aberto agora que pedem revisão (mesmo critério da lista de alertas)
+     * @param openedInPeriod     criados no período (fora os fechados por mês da base descartado)
+     * @param treated            fechados no período por tratamento: dispensa, marcador de insolvência ou devedor sem
+     *                           título em cobrança
+     * @param dismissed          dispensados no período
+     * @param dismissRate        dispensados ÷ tratados
+     * @param averageDaysToTreat média de dias da criação ao fechamento dos tratados no período
+     * @param closedOtherwise    fechados no período porque a situação mudou na Receita ou o mês da base foi descartado
+     */
+    record CompanyAlertTotals(long openNow, long openBranchOnly, long openedInPeriod, long openedBranchOnly,
+                              long treated, long dismissed, Ratio dismissRate, BigDecimal averageDaysToTreat,
+                              BigDecimal medianDaysToTreat, BigDecimal p90DaysToTreat, long closedOtherwise) {
+    }
+
+    /** Em aberto agora por tipo e situação (fora as de filial, em {@code openBranchOnly}). */
+    record CompanyAlertSituationRow(String kind, String situation, long open, long openBranchOnly) {
+    }
+
+    /**
+     * Tentativas de contato (interações de saída) com devedor pessoa jurídica no período e, entre elas, as feitas com
+     * alerta da Receita aberto (fora a conferência de filial).
+     */
+    record CompanyAttempts(long attempts, long withOpenAlert, Ratio share) {
+    }
+
+    /**
+     * @param openByAge      em aberto agora por idade ({@code UP_TO_7}, {@code D8_30}, {@code OVER_30} dias), sem meta
+     * @param closedByReason fechados no período por motivo
+     */
+    record CompanyAlertReport(ReportMeta meta, LocalDate referenceDate, CompanyAlertTotals totals,
+                              List<CompanyAlertSituationRow> openBySituation, List<CountRow> openByAge,
+                              List<CountRow> closedByReason, CompanyAttempts attempts) {
     }
 }

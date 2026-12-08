@@ -9,8 +9,9 @@ import { fakeUser } from '../../../../testing/auth-fixtures';
 import { flushAll, page, tick } from '../../../../testing/campaign-fixtures';
 import { AuthService } from '../../../core/auth/auth.service';
 import { provideAppLocale } from '../../../core/config/app-locale';
-import { DisputeReport, ProductivityReport, Ratio, RecoveryReport, ReportMeta } from '../data/analytics.models';
+import { CompanyAlertReport, DisputeReport, ProductivityReport, Ratio, RecoveryReport, ReportMeta } from '../data/analytics.models';
 import { todayIso } from '../data/drill-down';
+import { CompanyAlertsPanel } from './company-alerts-panel';
 import { DisputesPanel } from './disputes-panel';
 import { ProductivityPanel } from './productivity-panel';
 import { RecoveryPanel } from './recovery-panel';
@@ -253,6 +254,73 @@ describe('painéis de analytics', () => {
     const fixture = await render(DisputesPanel, { '/api/v1/analytics/disputes': report });
     const hrefs = [...el(fixture).querySelectorAll('a.app-drill-link')].map((a) => a.getAttribute('href'));
     expect(hrefs).toEqual(['/cobranca/contestacoes', '/cobranca/contestacoes?credor=c-1']);
+  });
+
+  const alerts = (o: Partial<CompanyAlertReport['totals']> = {}): CompanyAlertReport => ({
+    meta: meta({ groupBy: 'NONE' }),
+    referenceDate: '2026-06-30',
+    totals: {
+      openNow: 3,
+      openBranchOnly: 1,
+      openedInPeriod: 5,
+      openedBranchOnly: 1,
+      treated: 4,
+      dismissed: 1,
+      dismissRate: ratio(0.25, 1, 4),
+      averageDaysToTreat: 12.5,
+      medianDaysToTreat: 10,
+      p90DaysToTreat: 30,
+      closedOtherwise: 2,
+      ...o,
+    },
+    openBySituation: [
+      { kind: 'REGISTRATION', situation: 'UNFIT', open: 2, openBranchOnly: 1 },
+      { kind: 'INSOLVENCY', situation: 'JUDICIAL_RECOVERY', open: 1, openBranchOnly: 0 },
+    ],
+    openByAge: [
+      { key: 'UP_TO_7', label: 'UP_TO_7', count: 1 },
+      { key: 'D8_30', label: 'D8_30', count: 1 },
+      { key: 'OVER_30', label: 'OVER_30', count: 1 },
+    ],
+    closedByReason: [{ key: 'NO_ACTIVE_TITLES', label: 'NO_ACTIVE_TITLES', count: 3 }],
+    attempts: { attempts: 10, withOpenAlert: 4, share: ratio(0.4, 4, 10) },
+  });
+
+  it('alertas da Receita: números com a base, situações sem códigos e lista só sem credor e até hoje', async () => {
+    permissions.set(['DASHBOARD_VIEW', 'DEBTOR_QUALIFY_VIEW', 'DEBTOR_VIEW']);
+    const fixture = await render(CompanyAlertsPanel, { '/api/v1/analytics/company-alerts': alerts() });
+    const kpis = text(el(fixture).querySelector('[data-tour="analytics-kpis"]'));
+    expect(kpis).toContain('25,0%');
+    expect(kpis).toContain('1 de 4 tratados');
+    expect(kpis).toContain('4 de 10 tentativas com empresas');
+    expect(kpis).toContain('mais 1 de filial, só conferência (também na lista)');
+    expect(kpis).toContain('sobre 4 tratados');
+    const all = text(el(fixture));
+    expect(all).toContain('CNPJ inapto');
+    expect(all).toContain('Recuperação judicial');
+    expect(all).not.toMatch(/UNFIT|JUDICIAL_RECOVERY|NO_ACTIVE_TITLES|OVER_30/);
+    // período que não chega a hoje: sem link para a lista (ela é a situação atual)
+    expect(el(fixture).querySelectorAll('a.app-drill-link')).toHaveLength(0);
+  });
+
+  it('alertas da Receita: até hoje e sem credor leva à lista; sem a ficha do devedor, não', async () => {
+    query.next(convertToParamMap({ de: '2026-06-01', ate: todayIso() }));
+    permissions.set(['DASHBOARD_VIEW', 'DEBTOR_QUALIFY_VIEW', 'DEBTOR_VIEW']);
+    let fixture = await render(CompanyAlertsPanel, { '/api/v1/analytics/company-alerts': alerts() });
+    expect([...el(fixture).querySelectorAll('a.app-drill-link')].map((a) => a.getAttribute('href'))).toEqual(['/devedores/alertas-receita']);
+    fixture.destroy();
+
+    permissions.set(['DASHBOARD_VIEW', 'DEBTOR_QUALIFY_VIEW']);
+    fixture = await render(CompanyAlertsPanel, { '/api/v1/analytics/company-alerts': alerts() });
+    expect(el(fixture).querySelectorAll('a.app-drill-link')).toHaveLength(0);
+  });
+
+  it('alertas da Receita: sem alertas mostra o próximo passo, com atalho só para quem configura', async () => {
+    permissions.set(['DASHBOARD_VIEW', 'DEBTOR_QUALIFY_VIEW', 'DEBTOR_QUALIFY_MANAGE']);
+    const none = alerts({ openNow: 0, openBranchOnly: 0, openedInPeriod: 0, openedBranchOnly: 0, treated: 0, closedOtherwise: 0 });
+    const fixture = await render(CompanyAlertsPanel, { '/api/v1/analytics/company-alerts': none });
+    expect(text(el(fixture))).toContain('Nenhum alerta da Receita neste recorte');
+    expect(el(fixture).querySelector('app-config-link a')?.getAttribute('href')).toBe('/compliance/verificacao-de-empresas');
   });
 
   it('painel aberto pelo menu (sem filtro na URL) herda o período do último painel', async () => {

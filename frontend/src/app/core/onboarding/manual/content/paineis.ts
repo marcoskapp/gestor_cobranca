@@ -97,6 +97,24 @@ export const MANUAL: ModuleManual = {
       terms: ['contestacao', 'prazo-interno', 'base-do-indicador'],
     },
     {
+      id: 'analytics.company-alerts',
+      title: 'Alertas da Receita',
+      objective: 'Acompanhar os alertas de empresas devedoras com situação irregular na Receita: em aberto, tratados, tempo até tratar e esforço de contato.',
+      purpose: [
+        'Mostra só números da assessoria, por credor e carteira: nunca por pessoa nem por devedor. Para revisar cada empresa, use a lista de alertas (o número "Em aberto agora" leva a ela quando o painel não tem filtro de credor nem de carteira e o período chega a hoje; a lista mostra também as filiais só para conferência).',
+        'Tratado é o alerta dispensado com motivo, encerrado pelo registro da recuperação judicial ou da falência, ou porque o devedor ficou sem título em cobrança. Situação que mudou na Receita e mês da base descartado aparecem à parte.',
+        'Filial com a matriz ativa é só conferência: aparece separada e fica fora dos demais números. Precisa da permissão de consultar a verificação de empresas, além dos painéis.',
+      ],
+      profiles: ['GESTOR', 'SUPERVISOR', 'JURIDICO', 'COMPLIANCE', 'QUALIDADE', 'ANALISTA_CARTEIRA', 'FINANCEIRO', 'AUDITOR'],
+      inputs: ['Alertas da Receita abertos pela verificação automática e tentativas de contato com empresas devedoras.'],
+      outputs: ['Rodada de revisão dos alertas antigos e conversa com o credor sobre a devolução de títulos.'],
+      related: [
+        { screen: 'debt.registry-alerts', why: 'Lista dos alertas para revisão.' },
+        { screen: 'compliance.company-qualification', why: 'Base legal que libera a verificação.' },
+      ],
+      terms: ['situacao-da-empresa', 'base-do-indicador'],
+    },
+    {
       id: 'analytics.reliability',
       title: 'Confiabilidade',
       objective: 'Falhas que afetam a operação: Pix, chamadas, mensagens, extratos, importações e divergências.',

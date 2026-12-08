@@ -446,6 +446,98 @@ class JdbcAnalyticsReader implements AnalyticsReader {
                         rs.getLong(5), rs.getLong(6)));
     }
 
+    // ======================================================== alertas da Receita
+
+    /** Tratamento: dispensa, marcador de insolvência ou devedor sem título em cobrança (decisão 1983). */
+    private static final String TREATED = "a.closed_reason in ('DISMISSED', 'INSOLVENCY_REGISTERED', 'NO_ACTIVE_TITLES')";
+    private static final String CLOSED_IN = "a.closed_at >= :fromTs and a.closed_at < :toTs";
+    /** Só os alertas criados ou fechados no período entram no fluxo (o histórico inteiro não é varrido). */
+    private static final String PERIOD_ROWS = "((v.created_at >= :fromTs and v.created_at < :toTs)"
+            + " or (v.closed_at >= :fromTs and v.closed_at < :toTs))";
+
+    /**
+     * Alertas distintos do recorte: a view tem uma linha por credor e carteira do alerta; o escopo por credor e carteira
+     * vale antes do {@code distinct}, para o total ser o dos alertas ligados a algum credor do recorte.
+     */
+    private static String distinctAlerts(Slice slice, MapSqlParameterSource p, String condition, boolean reviewable) {
+        String where = new SqlWhere(p).raw(condition).creditors("v.creditor_id", slice)
+                .in("v.portfolio_id", slice.portfolios()).toString();
+        return """
+                (select distinct v.alert_id, v.kind, v.situation, v.branch_only, v.status, v.closed_reason,
+                        v.created_at, v.closed_at%s
+                   from analytics.src_company_registry_alert v where %s) a""".formatted(reviewable ? ", v.reviewable" : "",
+                where);
+    }
+
+    @Override
+    public CompanyAlertFlowRaw companyAlertFlow(Slice slice) {
+        MapSqlParameterSource p = SqlWhere.params(slice);
+        String days = "extract(epoch from a.closed_at - a.created_at) / 86400";
+        return jdbc.queryForObject("""
+                select count(*) filter (where not a.branch_only and %1$s),
+                       count(*) filter (where a.branch_only and %1$s),
+                       count(*) filter (where not a.branch_only and %2$s and %3$s),
+                       count(*) filter (where not a.branch_only and %2$s and a.closed_reason = 'DISMISSED'),
+                       avg(%4$s) filter (where not a.branch_only and %2$s and %3$s),
+                       percentile_cont(0.5) within group (order by %4$s) filter (where not a.branch_only and %2$s and %3$s),
+                       percentile_cont(0.9) within group (order by %4$s) filter (where not a.branch_only and %2$s and %3$s),
+                       count(*) filter (where not a.branch_only and %2$s
+                                        and a.closed_reason in ('SITUATION_CHANGED', 'MONTH_DISCARDED'))
+                  from %5$s
+                """.formatted("a.created_at >= :fromTs and a.created_at < :toTs"
+                        + " and a.closed_reason is distinct from 'MONTH_DISCARDED'", CLOSED_IN, TREATED, days,
+                distinctAlerts(slice, p, PERIOD_ROWS, false)), p,
+                (rs, i) -> new CompanyAlertFlowRaw(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4),
+                        days(rs.getBigDecimal(5)), days(rs.getBigDecimal(6)), days(rs.getBigDecimal(7)), rs.getLong(8)));
+    }
+
+    private static BigDecimal days(BigDecimal value) {
+        return value == null ? null : value.setScale(2, RoundingMode.HALF_EVEN);
+    }
+
+    @Override
+    public List<CompanyAlertOpenRaw> companyAlertsOpen(Slice slice, Instant now) {
+        MapSqlParameterSource p = SqlWhere.params(slice).addValue("now", SqlWhere.ts(now), Types.TIMESTAMP_WITH_TIMEZONE);
+        return jdbc.query("""
+                select a.kind, a.situation, a.branch_only,
+                       case when a.created_at >= cast(:now as timestamptz) - interval '7 days' then 'UP_TO_7'
+                            when a.created_at >= cast(:now as timestamptz) - interval '30 days' then 'D8_30'
+                            else 'OVER_30' end,
+                       count(*)
+                  from %s
+                 where a.reviewable
+                 group by 1, 2, 3, 4
+                """.formatted(distinctAlerts(slice, p, "v.status = 'OPEN'", true)), p,
+                (rs, i) -> new CompanyAlertOpenRaw(rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getString(4),
+                        rs.getLong(5)));
+    }
+
+    @Override
+    public Map<String, Long> companyAlertsClosed(Slice slice) {
+        MapSqlParameterSource p = SqlWhere.params(slice);
+        Map<String, Long> out = new LinkedHashMap<>();
+        jdbc.query("""
+                select a.closed_reason, count(*) from %s
+                 where not a.branch_only and %s
+                 group by 1
+                """.formatted(distinctAlerts(slice, p, "v.closed_at >= :fromTs and v.closed_at < :toTs", false), CLOSED_IN), p,
+                rs -> {
+                    out.put(rs.getString(1), rs.getLong(2));
+                });
+        return out;
+    }
+
+    @Override
+    public CompanyAttemptsRaw companyAttempts(Slice slice) {
+        MapSqlParameterSource p = SqlWhere.params(slice);
+        String where = new SqlWhere(p).instantIn("i.started_at").creditors("i.creditor_id", slice)
+                .in("i.portfolio_id", slice.portfolios()).toString();
+        return jdbc.queryForObject("""
+                select count(*), count(*) filter (where i.alert_open)
+                  from analytics.src_company_attempt i where %s
+                """.formatted(where), p, (rs, i) -> new CompanyAttemptsRaw(rs.getLong(1), rs.getLong(2)));
+    }
+
     @Override
     public List<DisputeBacklogRaw> disputeBacklog(Slice slice, LocalDate today) {
         MapSqlParameterSource p = SqlWhere.params(slice).addValue("today", today, Types.DATE);

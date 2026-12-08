@@ -558,6 +558,90 @@ class AnalyticsQueryService implements AnalyticsQueries {
         return sum.divide(BigDecimal.valueOf(count), 2, java.math.RoundingMode.HALF_EVEN);
     }
 
+    // ====================================================== alertas da Receita
+
+    static final List<String> AGE_BANDS = List.of("UP_TO_7", "D8_30", "OVER_30");
+    static final List<String> CLOSED_REASONS = List.of("DISMISSED", "INSOLVENCY_REGISTERED", "NO_ACTIVE_TITLES",
+            "SITUATION_CHANGED", "MONTH_DISCARDED");
+    /** Rótulos para a exportação (a tela tem os seus): texto sem códigos internos. */
+    static final Map<String, String> ALERT_LABELS = Map.ofEntries(
+            Map.entry("UP_TO_7", "Até 7 dias"), Map.entry("D8_30", "De 8 a 30 dias"),
+            Map.entry("OVER_30", "Mais de 30 dias"), Map.entry("DISMISSED", "Dispensado com motivo"),
+            Map.entry("INSOLVENCY_REGISTERED", "Recuperação judicial ou falência registrada"),
+            Map.entry("NO_ACTIVE_TITLES", "Devedor sem título em cobrança"),
+            Map.entry("SITUATION_CHANGED", "Situação mudou na Receita"),
+            Map.entry("MONTH_DISCARDED", "Mês da base descartado"),
+            Map.entry("REGISTRATION:CLOSED", "CNPJ baixado"), Map.entry("REGISTRATION:UNFIT", "CNPJ inapto"),
+            Map.entry("REGISTRATION:SUSPENDED", "CNPJ suspenso"),
+            Map.entry("REGISTRATION:NULL_REGISTRATION", "CNPJ nulo"),
+            Map.entry("INSOLVENCY:JUDICIAL_RECOVERY", "Recuperação judicial"),
+            Map.entry("INSOLVENCY:BANKRUPTCY", "Falência"));
+    static final List<String> ALERT_SITUATIONS = List.of("REGISTRATION:CLOSED", "REGISTRATION:UNFIT",
+            "REGISTRATION:SUSPENDED", "REGISTRATION:NULL_REGISTRATION", "INSOLVENCY:JUDICIAL_RECOVERY",
+            "INSOLVENCY:BANKRUPTCY");
+
+    /**
+     * Qualificação do devedor PJ (SEG-20261207-17): exige a consulta da qualificação além do painel, checada aqui
+     * porque a exportação chama a consulta direto. Nunca por pessoa; escopo por credor no SQL; leitura ao vivo.
+     */
+    @Override
+    public CompanyAlertReport companyAlerts(ReportFilter filter) {
+        access.requireAny("analytics_company_qualification", Permission.DEBTOR_QUALIFY_VIEW);
+        access.requireAny("analytics_company_qualification", Permission.DASHBOARD_VIEW, Permission.REPORT_VIEW);
+        return metrics.query("company_alerts", "NONE", () -> {
+            Context ctx = context(filter, false);
+            Slice s = ctx.slice();
+            Instant now = Instant.now(clock);
+            List<String> notApplicable = new ArrayList<>();
+            notApplicableIfSet(notApplicable, filter);
+            if (!filter.channels().isEmpty()) {
+                notApplicable.add("channels");
+            }
+            AnalyticsReader.CompanyAlertFlowRaw flow = reader.companyAlertFlow(s);
+            List<AnalyticsReader.CompanyAlertOpenRaw> open = reader.companyAlertsOpen(s, now);
+            Map<String, Long> closed = reader.companyAlertsClosed(s);
+            AnalyticsReader.CompanyAttemptsRaw attempts = reader.companyAttempts(s);
+
+            long openNow = open.stream().filter(o -> !o.branchOnly()).mapToLong(AnalyticsReader.CompanyAlertOpenRaw::alerts)
+                    .sum();
+            long openBranch = open.stream().filter(AnalyticsReader.CompanyAlertOpenRaw::branchOnly)
+                    .mapToLong(AnalyticsReader.CompanyAlertOpenRaw::alerts).sum();
+            Map<String, long[]> bySituation = new LinkedHashMap<>();
+            Map<String, Long> byAge = new LinkedHashMap<>();
+            AGE_BANDS.forEach(b -> byAge.put(b, 0L));
+            for (AnalyticsReader.CompanyAlertOpenRaw o : open) {
+                long[] n = bySituation.computeIfAbsent(o.kind() + ":" + o.situation(), k -> new long[2]);
+                n[o.branchOnly() ? 1 : 0] += o.alerts();
+                if (!o.branchOnly()) {
+                    byAge.merge(o.ageBand(), o.alerts(), Long::sum);
+                }
+            }
+            List<CompanyAlertSituationRow> situations = bySituation.entrySet().stream()
+                    .sorted(Comparator.comparingInt(e -> ALERT_SITUATIONS.indexOf(e.getKey())))
+                    .map(e -> {
+                        String[] k = e.getKey().split(":", 2);
+                        return new CompanyAlertSituationRow(k[0], k[1], e.getValue()[0], e.getValue()[1]);
+                    }).toList();
+            List<CountRow> ages = AGE_BANDS.stream().map(b -> new CountRow(b, ALERT_LABELS.get(b), byAge.get(b)))
+                    .toList();
+            List<CountRow> reasons = CLOSED_REASONS.stream().filter(closed::containsKey)
+                    .map(r -> new CountRow(r, ALERT_LABELS.get(r), closed.get(r))).toList();
+            CompanyAlertTotals totals = new CompanyAlertTotals(openNow, openBranch, flow.opened(),
+                    flow.openedBranchOnly(), flow.treated(), flow.dismissed(), ratio(flow.dismissed(), flow.treated()),
+                    flow.averageDays(), flow.medianDays(), flow.p90Days(), flow.closedOtherwise());
+            CompanyAttempts companyAttempts = new CompanyAttempts(attempts.attempts(), attempts.withOpenAlert(),
+                    ratio(attempts.withOpenAlert(), attempts.attempts()));
+            access.sensitiveViewed("analytics_company_qualification", Map.of("report", "company_alerts",
+                    "from", filter.from().toString(), "to", filter.to().toString(),
+                    "creditors", String.valueOf(filter.creditorIds().size()),
+                    "portfolios", String.valueOf(filter.portfolioIds().size()),
+                    "effectiveCreditors", s.creditors() == null ? "ALL" : String.valueOf(s.creditors().size())));
+            ReportMeta meta = meta(filter, "NONE", now, notApplicable, false, List.of());
+            return new CompanyAlertReport(meta, LocalDate.now(clock.withZone(TimeConfig.BUSINESS_ZONE)), totals,
+                    situations, ages, reasons, companyAttempts);
+        });
+    }
+
     @Override
     public List<DatasetFreshness> freshness() {
         access.requireAny("analytics_freshness", Permission.DASHBOARD_VIEW, Permission.REPORT_VIEW,

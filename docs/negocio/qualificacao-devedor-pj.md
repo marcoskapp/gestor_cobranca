@@ -127,6 +127,12 @@ revele a situação de cada uma.
 
 ## 9. Indicadores (a incluir em [indicadores.md](indicadores.md) com a F2)
 
+Construídos na F2.3b-1 (08/12/2026; [indicadores.md](indicadores.md) §11): painel "Alertas da Receita" (em aberto,
+abertos, tratados, dispensa, tempo até tratar) e tentativas de contato com alerta aberto. Os demais seguem a ordem da
+decisão 1983: corte PF/PJ e dias até a saída da cobrança (F2.3b-2; "devolução" exige a data da devolução do título,
+ainda não registrada); cumprimento por resumo depois do estado guardado; ações judiciais sem patrimônio dependem de um
+campo que não existe.
+
 | Indicador | Para quem |
 | --- | --- |
 | Dias até a devolução de título de empresa baixada ou inapta | Credor e assessoria |

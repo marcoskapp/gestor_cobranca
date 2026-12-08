@@ -36,6 +36,8 @@ export const APP_ICONS = [
   'broadcast-pin',
   'building',
   'building-add',
+  'building-check',
+  'building-exclamation',
   'buildings',
   'calculator',
   'calendar-check',

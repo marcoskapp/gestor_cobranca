@@ -283,6 +283,7 @@ export const MANUAL: ModuleManual = {
       related: [
         { screen: 'debt.debtor-detail', why: 'Bloco "Situação da empresa" com o alerta e as ações.' },
         { screen: 'compliance.company-qualification', why: 'Base legal que libera a consulta à Receita.' },
+        { screen: 'analytics.company-alerts', why: 'Indicadores dos alertas.' },
       ],
       terms: ['situacao-da-empresa', 'recuperacao-judicial'],
     },

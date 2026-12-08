@@ -229,6 +229,47 @@ from portal.service_request r
 where not exists (select 1 from compliance.vulnerability_marker m
                   where m.debtor_id = r.debtor_id and m.status = 'ACTIVE');
 
+-- --------------------------------------------- alertas da Receita (qualificação PJ, F2.3b; indicadores.md §11)
+-- Um alerta por credor (e carteira) a que ele se liga, pelo mesmo critério do escopo da lista de alertas
+-- (JdbcCompanyRegistryAlertQueries): título do devedor no credor, em qualquer situação, ou coobrigação vigente (sem
+-- carteira). Alerta sem título nem coobrigação fica com credor nulo (só entra sem restrição de credores). Os totais
+-- contam alertas distintos. reviewable = aberto que a lista mostra (devedor ativo com título em cobrança e insolvência
+-- fora do marcador). Nada do devedor (id, nome, documento), da dispensa (motivo, quem) nem da base do CNPJ: só ids do
+-- alerta e do credor, enums e datas (SEG-20261207-17/-26). Nenhuma view do analytics lê o companyregistry nem as
+-- verificações (debt.company_verification): o resumo da situação vem só do CompanyQualificationCalculator.
+create view analytics.src_company_registry_alert with (security_invoker = true) as
+select a.tenant_id, a.id as alert_id, s.creditor_id, s.portfolio_id, a.kind, a.situation, a.branch_only, a.status,
+       a.closed_reason, a.created_at, a.closed_at,
+       (a.status = 'OPEN' and d.status = 'ACTIVE'
+        and exists (select 1 from debt.debt_title t
+                     where t.debtor_id = a.debtor_id and t.status in ('OPEN', 'SUSPENDED'))
+        and not (a.kind = 'INSOLVENCY' and exists (
+                 select 1 from debt.insolvency_proceeding p
+                   join debt.debtor u on u.id = p.debtor_id
+                  where p.status = 'ACTIVE'
+                    and (u.id = d.id or (d.document_root_hash is not null
+                                         and u.document_root_hash = d.document_root_hash))))) as reviewable
+from debt.company_registry_alert a
+join debt.debtor d on d.id = a.debtor_id
+left join lateral (
+    select t.creditor_id, t.portfolio_id from debt.debt_title t where t.debtor_id = a.debtor_id
+    union
+    select o.creditor_id, null::uuid from debt.obligation_party o where o.debtor_id = a.debtor_id and o.ended_on is null
+) s on true;
+
+-- Tentativas de contato (interações de saída, de qualquer ator) com devedor pessoa jurídica; alert_open = havia, no
+-- momento da tentativa, alerta da Receita do devedor que não é só conferência de filial (mês descartado não conta).
+-- Escopo pelo credor da própria interação.
+create view analytics.src_company_attempt with (security_invoker = true) as
+select i.tenant_id, i.id as interaction_id, i.creditor_id, i.portfolio_id, i.started_at,
+       exists (select 1 from debt.company_registry_alert a
+                where a.debtor_id = i.debtor_id and not a.branch_only
+                  and a.closed_reason is distinct from 'MONTH_DISCARDED'
+                  and a.created_at <= i.started_at and (a.closed_at is null or a.closed_at > i.started_at)) as alert_open
+from collection.interaction i
+join debt.debtor d on d.id = i.debtor_id
+where i.direction = 'OUTBOUND' and d.person_type = 'COMPANY';
+
 grant select on all tables in schema analytics to app_runtime;
 
 -- =============================================================================

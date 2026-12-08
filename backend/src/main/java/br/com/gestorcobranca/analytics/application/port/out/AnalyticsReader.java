@@ -68,6 +68,19 @@ public interface AnalyticsReader {
     /** Contestações abertas por responsável (chave nula = sem responsável). */
     List<DisputeBacklogRaw> disputeBacklog(Slice slice, LocalDate today);
 
+    // alertas da Receita (alertas distintos, filial de matriz ativa à parte)
+    /** Fluxo no período: criados (com e sem filial), tratados, dispensados e dias até tratar. */
+    CompanyAlertFlowRaw companyAlertFlow(Slice slice);
+
+    /** Em aberto agora que pedem revisão, por tipo, situação, filial e faixa de idade em {@code now}. */
+    List<CompanyAlertOpenRaw> companyAlertsOpen(Slice slice, Instant now);
+
+    /** Fechados no período por motivo (fora a conferência de filial). */
+    Map<String, Long> companyAlertsClosed(Slice slice);
+
+    /** Tentativas com devedor PJ no período e as feitas com alerta aberto. */
+    CompanyAttemptsRaw companyAttempts(Slice slice);
+
     // apoio
     List<TeamRaw> teams();
 
@@ -141,5 +154,16 @@ public interface AnalyticsReader {
     }
 
     record FreshnessRaw(String dataset, Instant dataUntil, Instant refreshedAt, long durationMs, long rowCount) {
+    }
+
+    record CompanyAlertFlowRaw(long opened, long openedBranchOnly, long treated, long dismissed, BigDecimal averageDays,
+                               BigDecimal medianDays, BigDecimal p90Days, long closedOtherwise) {
+    }
+
+    /** @param ageBand {@code UP_TO_7}, {@code D8_30} ou {@code OVER_30} */
+    record CompanyAlertOpenRaw(String kind, String situation, boolean branchOnly, String ageBand, long alerts) {
+    }
+
+    record CompanyAttemptsRaw(long attempts, long withOpenAlert) {
     }
 }

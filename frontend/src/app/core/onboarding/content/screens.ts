@@ -79,6 +79,7 @@ export const SCREENS: readonly ScreenGuide[] = [
       { version: 3, items: ['Com o período até hoje, "Em aberto agora" e o número em aberto de cada credor levam à fila de contestações filtrada.'] },
     ],
   },
+  { key: 'analytics.company-alerts', version: 1, path: '/paineis/alertas-receita', tourId: 'analytics.company-alerts' },
   {
     key: 'analytics.reliability',
     version: 5,

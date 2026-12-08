@@ -90,6 +90,13 @@ export const NAVIGATION: readonly NavSection[] = [
         route: '/paineis/contestacoes',
         permissions: [P.DASHBOARD_VIEW, P.REPORT_VIEW, P.DISPUTE_MANAGE],
       },
+      {
+        label: 'Alertas da Receita',
+        icon: 'building-exclamation',
+        route: '/paineis/alertas-receita',
+        permissions: [P.DASHBOARD_VIEW, P.REPORT_VIEW],
+        alsoRequires: [P.DEBTOR_QUALIFY_VIEW],
+      },
       { label: 'Confiabilidade', icon: 'activity', route: '/paineis/confiabilidade', permissions: [P.DASHBOARD_VIEW, P.REPORT_VIEW] },
       { label: 'Margem por carteira', icon: 'pie-chart', route: '/paineis/margem', permissions: [P.COST_VIEW] },
     ],

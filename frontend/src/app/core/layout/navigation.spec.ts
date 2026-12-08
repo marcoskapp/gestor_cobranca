@@ -50,22 +50,23 @@ const DEFAULT_ROLES: Record<string, readonly string[]> = {
 /**
  * Itens do menu por perfil padrão (margem por carteira, 12/11/2026: +1 painel para quem tem COST_VIEW e +1 configuração
  * para quem tem COST_MANAGE ou COST_RATE_MANAGE; classificação de desempenho, 12/11/2026: +1 para TIER_REVIEW ou
- * TIER_MANAGE). Antes da D6: operador 31, supervisor 56, qualidade 27; os demais não mudaram
+ * TIER_MANAGE; alertas da Receita, 08/12/2026: +1 painel para quem tem DEBTOR_QUALIFY_VIEW e DASHBOARD_VIEW ou
+ * REPORT_VIEW). Antes da D6: operador 31, supervisor 56, qualidade 27; os demais não mudaram
  * (quem tem a tarefa da área continua com ela). As seções recolhíveis cuidam dos perfis amplos (gestor, administrador).
  */
 const MENU_COUNTS: Record<string, number> = {
-  ADMIN: 103,
-  GESTOR: 84,
-  SUPERVISOR: 54,
+  ADMIN: 104,
+  GESTOR: 85,
+  SUPERVISOR: 55,
   OPERADOR: 18,
-  FINANCEIRO: 45,
-  AUDITOR: 53,
-  JURIDICO: 19,
+  FINANCEIRO: 46,
+  AUDITOR: 54,
+  JURIDICO: 20,
   ADVOGADO_PARCEIRO: 4,
-  ANALISTA_CARTEIRA: 18, // Portal 3: "Pedidos dos credores" (pedidos de retomada de título, DEBT_TITLE_MANAGE)
+  ANALISTA_CARTEIRA: 19, // Portal 3: "Pedidos dos credores" (pedidos de retomada de título, DEBT_TITLE_MANAGE)
   ESTRATEGIA: 36,
-  QUALIDADE: 26,
-  COMPLIANCE: 29,
+  QUALIDADE: 27,
+  COMPLIANCE: 30,
   INTEGRACAO: 11,
 };
 

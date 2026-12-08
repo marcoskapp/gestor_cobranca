@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { Params } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
+import { Permission } from '../../../core/auth/permission';
 import { NAVIGATION, canOpen } from '../../../core/layout/navigation';
 import { zonedNow } from '../../collection/data/collection.rules';
 import { AnalyticsFilter } from './analytics.models';
@@ -145,6 +146,25 @@ export function withRow(filter: AnalyticsFilter, groupBy: string, key: string): 
     return { ...filter, portfolioIds: [key] };
   }
   return filter;
+}
+
+/**
+ * Lista de alertas da Receita (situação atual, sem filtro de credor nem carteira): só com o painel sem credor e sem
+ * carteira e com o período chegando a hoje. A lista não está no menu (abre pela pendência e por aqui): a permissão é a
+ * da rota (`DEBTOR_VIEW` e `DEBTOR_QUALIFY_VIEW`), conferida em {@link registryAlertsAccess}.
+ */
+export function registryAlertsTarget(filter: AnalyticsFilter, today: string, label: string): DrillTarget | null {
+  if (filter.creditorIds.length || filter.portfolioIds.length || hasPeopleOrChannel(filter) || !reachesToday(filter, today)) {
+    return null;
+  }
+  return { route: '/devedores/alertas-receita', queryParams: {}, label };
+}
+
+/** Permissão da lista de alertas (rota fora do menu): a ficha de cada linha exige `DEBTOR_VIEW`. Contexto de injeção. */
+export function registryAlertsAccess(): (target: DrillTarget | null) => DrillTarget | null {
+  const auth = inject(AuthService);
+  return (target) =>
+    target && auth.hasPermission(Permission.DEBTOR_VIEW) && auth.hasPermission(Permission.DEBTOR_QUALIFY_VIEW) ? target : null;
 }
 
 /**

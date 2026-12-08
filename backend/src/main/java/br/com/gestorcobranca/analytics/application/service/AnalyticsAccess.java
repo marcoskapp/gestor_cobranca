@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -125,5 +126,12 @@ class AnalyticsAccess {
                     "permission", Arrays.stream(permissions).map(Enum::name).collect(Collectors.joining("|")))));
             throw new ScopeAccessDeniedException();
         }
+    }
+
+    /** Registra no log de acesso a leitura de um agregado sensível (só contagens e o recorte, nada do titular). */
+    void sensitiveViewed(String resource, Map<String, String> details) {
+        Map<String, String> all = new LinkedHashMap<>(details);
+        all.put("resource", resource);
+        accessLogger.log(AccessEvent.of(AccessEventType.SENSITIVE_DATA_VIEWED, actor(), all));
     }
 }

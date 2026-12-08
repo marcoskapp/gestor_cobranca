@@ -18,7 +18,11 @@ import java.util.UUID;
 @Component
 class JdbcCompanyRegistryAlertQueries implements CompanyRegistryAlertQueries {
 
-    /** Abertos que ainda pedem revisão: devedor ativo com título em cobrança e insolvência fora do marcador. */
+    /**
+     * Abertos que ainda pedem revisão: devedor ativo com título em cobrança e insolvência fora do marcador. Critério e
+     * escopo ({@link #scope}) repetidos em {@code analytics.src_company_registry_alert} (R__analytics_contract.sql,
+     * decisão 1988): mudar aqui exige mudar lá no mesmo commit ({@code CompanyQualificationIndicatorsIT} compara).
+     */
     private static final String OPEN = """
               from debt.company_registry_alert a
               join debt.debtor d on d.id = a.debtor_id

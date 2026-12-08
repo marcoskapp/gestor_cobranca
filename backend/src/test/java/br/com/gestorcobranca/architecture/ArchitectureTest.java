@@ -9,9 +9,14 @@ import com.tngtech.archunit.lang.ArchRule;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static org.assertj.core.api.Assertions.assertThat;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
@@ -145,7 +150,7 @@ class ArchitectureTest {
                 .filter(p -> p.matches(java.util.regex.Pattern.quote(ROOT) + "\\.[a-z]+\\.application\\.port\\.in\\.creditor"))
                 .map(p -> p.substring(ROOT.length() + 1, p.indexOf('.', ROOT.length() + 1)))
                 .collect(java.util.stream.Collectors.toSet());
-        org.assertj.core.api.Assertions.assertThat(owners)
+        assertThat(owners)
                 .containsExactlyInAnyOrder("identity", "settlement", "collection", "payment", "analytics", "creditorrequest",
                         "debt", "negotiation");
         for (String owner : owners) {
@@ -214,7 +219,7 @@ class ArchitectureTest {
      */
     @Test
     void creditorRequestNeverServesTheCreditorApi() {
-        java.util.List<String> offenders = new java.util.ArrayList<>();
+        java.util.List<String> offenders = new ArrayList<>();
         for (JavaClass c : classes) {
             if (!c.getPackageName().startsWith(ROOT + ".creditorrequest")) {
                 continue;
@@ -240,7 +245,7 @@ class ArchitectureTest {
                 }
             }
         }
-        org.assertj.core.api.Assertions.assertThat(offenders)
+        assertThat(offenders)
                 .as("o creditorrequest nunca expõe /api/creditor (ADR 0016)").isEmpty();
     }
 
@@ -277,7 +282,7 @@ class ArchitectureTest {
      */
     @Test
     void creditorPortalEndpointsNeverTakeACreditorId() {
-        java.util.List<String> offenders = new java.util.ArrayList<>();
+        java.util.List<String> offenders = new ArrayList<>();
         classes.stream().filter(c -> c.getPackageName().startsWith(ROOT + ".creditorportal.web")).forEach(c -> {
             for (java.lang.reflect.Method m : c.reflect().getDeclaredMethods()) {
                 if (!isMapped(m)) {
@@ -298,7 +303,7 @@ class ArchitectureTest {
                 }
             }
         });
-        org.assertj.core.api.Assertions.assertThat(offenders)
+        assertThat(offenders)
                 .as("o credor vem do ator, nunca do cliente (RS-06)").isEmpty();
     }
 
@@ -309,7 +314,7 @@ class ArchitectureTest {
     }
 
     private static java.util.List<String> bindingNames(java.lang.annotation.Annotation a) {
-        java.util.List<String> names = new java.util.ArrayList<>();
+        java.util.List<String> names = new ArrayList<>();
         for (String attribute : new String[]{"value", "name"}) {
             try {
                 Object v = a.annotationType().getMethod(attribute).invoke(a);
@@ -348,7 +353,7 @@ class ArchitectureTest {
         // a rota interna da marca fica sob /api/v1 (nunca sob o prefixo do portal do credor nem da API pública)
         String[] mapping = classes.get(ROOT + ".identity.web.CreditorPortalSiteController").reflect()
                 .getAnnotation(org.springframework.web.bind.annotation.RequestMapping.class).value();
-        org.assertj.core.api.Assertions.assertThat(mapping).singleElement().asString()
+        assertThat(mapping).singleElement().asString()
                 .startsWith(br.com.gestorcobranca.shared.web.ApiPaths.V1 + "/creditors/");
     }
 
@@ -380,7 +385,7 @@ class ArchitectureTest {
      */
     @Test
     void creditorIdentityPortsNeverTakeASecret() {
-        java.util.List<String> offenders = new java.util.ArrayList<>();
+        java.util.List<String> offenders = new ArrayList<>();
         classes.stream().filter(c -> c.getPackageName().equals(ROOT + ".identity.application.port.in.creditor"))
                 .filter(JavaClass::isInterface).forEach(c -> {
                     for (java.lang.reflect.Method m : c.reflect().getDeclaredMethods()) {
@@ -396,7 +401,7 @@ class ArchitectureTest {
                         }
                     }
                 });
-        org.assertj.core.api.Assertions.assertThat(offenders)
+        assertThat(offenders)
                 .as("o segredo do autenticador nunca vem de fora (opção D)").isEmpty();
     }
 
@@ -709,6 +714,40 @@ class ArchitectureTest {
                 .should().dependOnClassesThat().resideInAPackage(ROOT + ".companyregistry.application.port.in..")
                 .because("só o debt consulta a base do CNPJ (ADR 0014 §4)")
                 .check(classes);
+    }
+
+    /**
+     * O score não usa a qualificação do devedor PJ nem a base do CNPJ (decisão 1761; SEG-20261207-17 R8): situação da
+     * empresa é insumo de revisão humana, não variável de modelo. Pelas classes aqui e pelo texto das consultas e
+     * migrations do scoring em {@link #scoringSourcesNeverCiteTheCompanyQualification()}.
+     */
+    @Test
+    void scoringNeverReadsTheCompanyQualification() {
+        noClasses().that().resideInAPackage(ROOT + ".scoring..")
+                .should().dependOnClassesThat().resideInAPackage(ROOT + ".companyregistry..")
+                .orShould().dependOnClassesThat().haveSimpleNameContaining("CompanyQualification")
+                .orShould().dependOnClassesThat().haveSimpleNameContaining("CompanyRegistry")
+                .because("situação da empresa não entra no score (decisão 1761)")
+                .check(classes);
+    }
+
+    @Test
+    void scoringSourcesNeverCiteTheCompanyQualification() throws IOException {
+        List<String> forbidden = List.of("company_registry_alert", "company_verification", "companyregistry.",
+                "src_company_registry_alert", "src_company_attempt");
+        List<Path> roots = List.of(Path.of("src/main/java/br/com/gestorcobranca/scoring"),
+                Path.of("src/main/resources/db/migration/scoring"));
+        List<String> hits = new ArrayList<>();
+        for (Path root : roots) {
+            assertThat(root).isDirectory();
+            try (var files = Files.walk(root)) {
+                for (Path file : files.filter(Files::isRegularFile).toList()) {
+                    String text = Files.readString(file);
+                    forbidden.stream().filter(text::contains).forEach(f -> hits.add(file + " cita " + f));
+                }
+            }
+        }
+        assertThat(hits).isEmpty();
     }
 
     /** A operação da plataforma sobre a base do CNPJ só entra pela tela, com guarda e MFA (ADR 0019). */
