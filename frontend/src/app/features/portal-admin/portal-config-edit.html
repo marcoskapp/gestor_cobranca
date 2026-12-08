@@ -1,4 +1,4 @@
-<app-page-header [title]="isNew() ? 'Configurar portal' : (current()?.displayName ?? 'Portal')" subtitle="O devedor só vê as carteiras habilitadas e só recebe condições do perfil de alçada PORTAL.">
+<app-page-header [title]="isNew() ? 'Configurar portal' : (current()?.displayName ?? 'Portal')" subtitle="O devedor só vê as carteiras habilitadas e só recebe condições do perfil de alçada do portal.">
   @if (current(); as c) {
     <a class="btn btn-outline-secondary" [href]="'/portal/' + c.slug" target="_blank" rel="noopener"><app-icon name="box-arrow-up-right" /> Abrir portal</a>
   }
@@ -27,7 +27,16 @@
         <app-entity-picker [control]="portfolioControl" [source]="portfolioSource" label="Carteiras habilitadas"
                            hint="Só estas carteiras aparecem para o devedor" />
       </div>
-      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="portal-enabled" formControlName="enabled"  /><label class="form-check-label" for="portal-enabled">Portal ativo para os devedores</label></div>
+      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="portal-enabled" formControlName="enabled" [attr.aria-describedby]="activeWithoutPortfolios() ? 'no-portfolio-warning' : null" /><label class="form-check-label" for="portal-enabled">Portal ativo para os devedores</label></div>
+    </div>
+    <!-- região sempre presente para o leitor de tela anunciar o aviso quando ele aparece -->
+    <div role="status">
+      @if (activeWithoutPortfolios()) {
+        <div class="alert alert-warning d-flex align-items-start gap-2 mt-3 mb-0" id="no-portfolio-warning" data-testid="no-portfolio-warning">
+          <app-icon name="exclamation-triangle" />
+          <span>Sem carteira habilitada, nenhum devedor consegue entrar: quem pedir o código de acesso não recebe nada. Escolha ao menos uma carteira em "Carteiras habilitadas".</span>
+        </div>
+      }
     </div>
 
     <h2 class="app-card__title mt-4">Marca do credor</h2>

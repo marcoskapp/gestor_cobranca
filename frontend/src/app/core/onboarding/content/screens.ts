@@ -1096,11 +1096,12 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'portal.config',
-    version: 3,
+    version: 4,
     path: '/autonegociacao/:id',
     changes: [
       { version: 2, items: ['A prévia da marca deixa claro que é só a prévia das cores (não clicável); para navegar no portal, use "Abrir portal".'] },
       { version: 3, items: ['Com "Data de nascimento", empresas (CNPJ) confirmam o acesso com os 4 últimos números do contrato; no aceite, informam quem está negociando e, sem representante confirmado, um atendente conclui o acordo.'] },
+      { version: 4, items: ['Com o portal ativo e nenhuma carteira habilitada, a tela avisa que nenhum devedor consegue entrar.'] },
     ],
   },
   {

@@ -98,6 +98,12 @@ export class PortalConfigEdit {
     { initialValue: null },
   );
   protected readonly portfolioSource = this.portfolioLookup.source(() => this.creditorId() ?? this.current()?.creditorId ?? null);
+  private readonly portfolioIds = toSignal(
+    this.portfolioControl.valueChanges.pipe(startWith(this.portfolioControl.value)),
+    { requireSync: true },
+  );
+  /** Portal ativo sem carteira: ninguém entra e o pedido de código não envia nada (anti-enumeração). */
+  protected readonly activeWithoutPortfolios = computed(() => this.formValue().enabled && this.portfolioIds().length === 0);
   protected readonly primaryContrast = computed(() => contrastWithWhite(this.formValue().primaryColor));
   protected readonly accentContrast = computed(() => contrastWithWhite(this.formValue().accentColor));
 
