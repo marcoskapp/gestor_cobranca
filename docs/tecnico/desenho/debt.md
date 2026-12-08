@@ -376,7 +376,7 @@ Decisões 1576–1581 e 1632–1633. Resposta 2 do responsável (25/11/2026): a 
   suspensão grava também o motivo do cancelamento informado pelo credor, quando a linha o traz (§18, `V0326`).
 - **Expand/contract**: a `V0314` (expand) só acrescenta colunas anuláveis e `check`s que a versão anterior não viola; a
   coerência com o status (lote só em `SETTLED`, motivo só em `SUSPENDED`) fica para a migration de **contract** (pendência
-  registrada). A leitura sempre filtra pelo status.
+  na issue [#42](https://github.com/marcoskapp/gestor_cobranca/issues/42), junto com a do §22). A leitura sempre filtra pelo status.
   - **Gatilho**: só depois que todas as instâncias rodarem a versão com a `V0314` (troca concluída, nenhuma instância
     antiga no balanceador). Antes disso, uma instância antiga que muda o status do título não limpa as colunas e teria a
     transação recusada pelo `check` novo.
@@ -792,6 +792,8 @@ exclusivo).
   exclusiva da tabela duraria o `UPDATE` inteiro; na `V0334` o `UPDATE` só trava linhas em status final e o `VALIDATE`
   não bloqueia leituras nem gravações. A leitura sempre usa `coalesce(returned_at, updated_at)` /
   `coalesce(cancelled_at, updated_at)`.
+  - **Acompanhamento**: issue [#42](https://github.com/marcoskapp/gestor_cobranca/issues/42), junto com a coerência de
+    lote e motivo do §14 (uma só migration de contract na tabela).
   - **Gatilho**: só depois que todas as instâncias rodarem a versão com a `V0333` (troca concluída, nenhuma instância
     antiga no balanceador). Antes disso, uma instância antiga que devolve ou cancela não grava a data e teria a
     transação recusada pelo `check` de igualdade.
