@@ -67,7 +67,7 @@ Quem não vê todos os credores vê a margem só dos próprios credores, sem os 
 | `DEBTOR_QUALIFY_VIEW` | ver a situação da empresa e as verificações na ficha do devedor (acesso registrado) | todos os perfis que consultam devedores |
 | `DEBTOR_QUALIFY_MANAGE` | registrar ou retirar a base legal da qualificação de empresas | Compliance, Administrador |
 
-A consulta em lote (`DEBTOR_QUALIFY_BATCH`) chega com a consulta automática do CNPJ (F2). Regras em
+A consulta em lote (`DEBTOR_QUALIFY_BATCH`) fica para a F3/F4, quando houver provedor pago (decisão 1966). Regras em
 [qualificacao-devedor-pj.md](qualificacao-devedor-pj.md).
 
 ## Como os perfis se mantêm atualizados

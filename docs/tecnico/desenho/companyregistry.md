@@ -415,7 +415,8 @@ layout da Receita, em `companyregistry/infrastructure/provider/fixture`.
    - MEI e empresário individual reconhecidos pela natureza;
    - pendência prioritária, com sugestão recusada lembrada até a situação mudar.
 3. **F2.3, uso e operação:**
-   - qualificação em lote (`DEBTOR_QUALIFY_BATCH`);
+   - qualificação em lote (`DEBTOR_QUALIFY_BATCH`): adiada para a F3/F4 (decisão 1966); no lugar, a verificação da
+     carteira dispara ao registrar a base legal;
    - critério de fila e segmento;
    - indicadores;
    - agregado no portal do credor com piso de 10;

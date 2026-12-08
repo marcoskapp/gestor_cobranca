@@ -86,6 +86,7 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
     private final CompanyRegistryVerifier verifier;
     private final RegistryCheckUsage registryUsage;
     private final CompanyRegistryAlertRepository alerts;
+    private final CompanyRegistryCheckJob registryChecks;
 
     CompanyQualificationService(CompanyVerificationRepository verifications,
                                 CompanyQualificationSettingsRepository settingsRepository, DebtorRepository debtors,
@@ -94,8 +95,9 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
                                 AccessLogger accessLogger, BusinessEventLogger businessEvents,
                                 MeterRegistry meterRegistry, Clock clock, CompanyRegistryLookup registry,
                                 CompanyRegistryVerifier verifier, RegistryCheckUsage registryUsage,
-                                CompanyRegistryAlertRepository alerts) {
+                                CompanyRegistryAlertRepository alerts, CompanyRegistryCheckJob registryChecks) {
         this.alerts = alerts;
+        this.registryChecks = registryChecks;
         this.registry = registry;
         this.verifier = verifier;
         this.registryUsage = registryUsage;
@@ -325,6 +327,8 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
                 .change("legalBasis", previous, s.getLegalBasis())
                 .change("legalBasisReference", previousReference, s.getLegalBasisReference()));
         legalBasisEvent("registered", s.getLegalBasis());
+        // a carteira ativa é verificada logo, sem esperar o agendamento do dia seguinte (F2.3; o lote ficou adiado)
+        registryChecks.request("legal_basis_registered");
         return settingsView(s);
     }
 

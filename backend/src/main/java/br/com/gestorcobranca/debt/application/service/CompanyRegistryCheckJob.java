@@ -63,7 +63,7 @@ class CompanyRegistryCheckJob implements JobHandler<CompanyRegistryCheckJob.Payl
     static final String METRIC_RUN = "debt.company_registry.requalification";
     private static final Logger LOG = LoggerFactory.getLogger(CompanyRegistryCheckJob.class);
 
-    /** @param trigger {@code portfolio_loaded} ou {@code daily} */
+    /** @param trigger {@code portfolio_loaded}, {@code legal_basis_registered} ou {@code daily} */
     record Payload(String trigger) {
     }
 

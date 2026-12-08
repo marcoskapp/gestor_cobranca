@@ -74,11 +74,12 @@ class CompanyQualificationServiceTest {
     private final AccessLogger accessLogger = mock(AccessLogger.class);
     private final CurrentActor currentActor = mock(CurrentActor.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final CompanyRegistryCheckJob registryChecks = mock(CompanyRegistryCheckJob.class);
     private final CompanyQualificationService service = new CompanyQualificationService(verifications, settings,
             debtors, mock(InsolvencyUseCases.class), visibility, currentActor, auditTrail,
             accessLogger, mock(BusinessEventLogger.class), meters, Clock.fixed(NOW, ZoneOffset.UTC),
             registry, new CompanyRegistryVerifier(verifications, auditTrail, meters, registry,
-                    mock(CompanyRegistryAlerts.class)), usage, mock(CompanyRegistryAlertRepository.class));
+                    mock(CompanyRegistryAlerts.class)), usage, mock(CompanyRegistryAlertRepository.class), registryChecks);
     private static final Document CNPJ = Document.parse("11222333000181");
     private static final YearMonth MONTH = YearMonth.of(2026, 11);
 
@@ -234,5 +235,21 @@ class CompanyQualificationServiceTest {
         when(verifications.findLatestAutomatic(eq(debtorId), any())).thenReturn(Optional.of(natural));
         assertThatThrownBy(() -> service.record(command())).isInstanceOf(BusinessRuleException.class)
                 .extracting("code").isEqualTo("company_qualification.natural_person");
+    }
+
+    @Test
+    void registeringTheLegalBasisRequestsThePortfolioCheck() {
+        when(settings.findCurrent()).thenReturn(Optional.empty());
+
+        service.registerLegalBasis(CompanyQualificationSettings.CREDIT_PROTECTION, null);
+
+        verify(registryChecks).request("legal_basis_registered");
+    }
+
+    @Test
+    void clearingTheLegalBasisDoesNotRequestThePortfolioCheck() {
+        service.clearLegalBasis();
+
+        verify(registryChecks, never()).request(any());
     }
 }

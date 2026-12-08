@@ -565,7 +565,8 @@ Regra de produto em [qualificacao-devedor-pj.md](../../negocio/qualificacao-deve
   e 3.000 por dia por assessoria (`debt.company_registry_check_usage`, no banco, a recusa desfaz a contagem; linhas com
   mais de 7 dias apagadas pelo agendamento diário; decisão 1841; SEG-20261204-54).
 - **Job da carteira** (`CompanyRegistryCheckJob`, `debt.company-registry-check`, um por assessoria com `dedup_key`
-  fixa): disparado no fim de cada carga (`completeImport`, junto com o `PortfolioLoaded`) e pelo agendamento diário
+  fixa): disparado no fim de cada carga (`completeImport`, junto com o `PortfolioLoaded`), ao registrar a base legal
+  (F2.3, decisão 1966) e pelo agendamento diário
   (`CompanyRegistryJobs`, `app.debt.company-registry.daily-cron`, padrão 07:30, depois da troca de mês da base e fora
   da janela noturna), só com base legal registrada. Candidatos: PJ não anonimizada, com documento e título `OPEN` ou
   `SUSPENDED` (carteira ativa, decisão 1844), sem automática do mês, pelo índice parcial `ix_debtor_registry_candidate`
@@ -597,7 +598,7 @@ Regra de produto em [qualificacao-devedor-pj.md](../../negocio/qualificacao-deve
 - **Testes**: `CompanyQualificationCalculatorTest` (precedência, divergência, pessoa natural, mínimo da automática),
   `CompanyQualificationServiceTest` (ordem trava → limite → consulta → gravação, idempotência sem consulta, não
   encontrado auditado, limite, anonimização sob a trava, pessoa natural) e `CompanyRegistryCheckIT` (sob demanda com
-  escopo, job da carteira com marca d'água e idempotência, pessoa natural, volta ao mês anterior, sem base legal,
+  escopo, job da carteira com marca d'água e idempotência, pessoa natural, volta ao mês anterior, sem base legal e verificação da carteira ao registrá-la,
   retenção, limite contado no banco com a recusa que não conta, e a trava `for share` que bloqueia `for update` de outra
   conexão).
 ### 17.2 Alertas da Receita como pendência prioritária — F2.2b (`V0322`)

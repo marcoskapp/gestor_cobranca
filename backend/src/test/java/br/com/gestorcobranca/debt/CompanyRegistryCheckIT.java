@@ -272,7 +272,7 @@ class CompanyRegistryCheckIT extends CommunicationTestSupport {
     }
 
     @Test
-    void withoutTheLegalBasisTheJobDoesNothing() throws SQLException {
+    void withoutTheLegalBasisTheJobDoesNothingAndRegisteringItVerifiesThePortfolioRightAway() throws SQLException {
         String cnpj = TestCnpj.next();
         UUID debtorId = company(cnpj);
         loadCase(creditorA, portfolioA, debtorId, "500.00");
@@ -280,6 +280,11 @@ class CompanyRegistryCheckIT extends CommunicationTestSupport {
         runJob();
         assertThat(automatic(debtorId)).isZero();
         assertThat(count("select count(*) from debt.company_registry_watermark")).isZero();
+
+        // F2.3: registrar a base legal enfileira o job da carteira (sem esperar o agendamento do dia seguinte)
+        asCompliance(() -> qualification.registerLegalBasis("CREDIT_PROTECTION", null));
+        JobDrain.drain(applicationContext, jdbcTemplate, JOB);
+        assertThat(automatic(debtorId)).isEqualTo(1);
     }
 
     @Test
