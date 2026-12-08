@@ -107,7 +107,9 @@ describe('conteúdo do onboarding', () => {
     expect(findScreen('/credor/aurora/pedidos?aba=DONE')?.tourId).toBe('creditor.requests');
     expect(findScreen('/credor/aurora/pedidos/novo?titulo=t-1')?.key).toBe('creditor.request-new');
     expect(findScreen('/credor/aurora/pedidos/r-1')?.key).toBe('creditor.request');
-    expect(SCREENS.find((s) => s.key === 'creditor.title')!.version).toBe(3);
+    expect(SCREENS.find((s) => s.key === 'creditor.title')!.version).toBe(4);
+    // situação do acordo com os nomes do portal ("Acordo em andamento"…) no demonstrativo e na ficha do título
+    expect(SCREENS.find((s) => s.key === 'creditor.statement')!.version).toBe(4);
   });
 
   it('Portal 3: central "Pedidos dos credores" e a ficha do pedido registradas com tour e novidade', () => {

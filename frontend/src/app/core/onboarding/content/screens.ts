@@ -1411,7 +1411,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'creditor.statement',
-    version: 3,
+    version: 4,
     path: '/credor/:slug/prestacao-de-contas/:id',
     tourId: 'creditor.statement',
     changes: [
@@ -1424,6 +1424,12 @@ export const SCREENS: readonly ScreenGuide[] = [
       {
         version: 3,
         items: ['O número do título em "O que entrou neste demonstrativo" leva à ficha do título, com a situação na cobrança, o acordo e os outros pagamentos.'],
+      },
+      {
+        version: 4,
+        items: [
+          'O demonstrativo lista todo valor recebido no período, inclusive parcelas de acordos que seguem em andamento. A coluna "Situação logo depois" mostra o acordo ("Acordo em andamento", "Acordo quitado"…) e as parcelas daquela linha, como "parcela 4 de 6".',
+        ],
       },
     ],
   },
@@ -1464,7 +1470,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'creditor.titles', version: 1, path: '/credor/:slug/titulos', tourId: 'creditor.titles' },
   {
     key: 'creditor.title',
-    version: 3,
+    version: 4,
     path: '/credor/:slug/titulos/:titleId',
     tourId: 'creditor.title',
     changes: [
@@ -1481,6 +1487,10 @@ export const SCREENS: readonly ScreenGuide[] = [
           'Depois de suspender, o aviso leva ao pedido da suspensão; no título suspenso por você, "Ver o pedido da suspensão" e "Pedir a retomada".',
           'Título já suspenso pela assessoria: só a suspensão do devedor fica disponível. Com o motivo "Situação do devedor", os detalhes vão numa instrução própria, que só a equipe de conformidade lê.',
         ],
+      },
+      {
+        version: 4,
+        items: ['A situação do acordo usa os mesmos nomes do demonstrativo: "Acordo em andamento", "Acordo quitado", "Acordo quebrado"…'],
       },
     ],
   },

@@ -8,7 +8,7 @@ export const INDICATORS: readonly IndicatorHelp[] = [
   {
     id: 'creditor.home.agreements',
     title: 'Acordos em dia',
-    what: 'A parte dos acordos em vigor (formalizados ou em pagamento) que não tem nenhuma parcela vencida e não paga na data de corte. É o número principal do Início.',
+    what: 'A parte dos acordos em vigor (formalizados ou em andamento) que não tem nenhuma parcela vencida e não paga na data de corte. É o número principal do Início.',
     how: 'Acordos em vigor sem parcela vencida e não paga, divididos por todos os acordos em vigor do credor, na data de corte. Parcela paga só em parte conta como vencida; acordo com pagamento informado ainda em conferência pela assessoria conta como em dia. Abaixo de 80% o cartão fica em alerta.',
     use: 'Mostra se os acordos feitos estão sendo cumpridos, que é o que traz o dinheiro. Em alerta, converse com a assessoria sobre os acordos com parcela vencida e as condições oferecidas.',
     screens: ['creditor.home'],

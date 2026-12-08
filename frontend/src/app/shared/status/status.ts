@@ -22,6 +22,7 @@ export type StatusDomain =
   | 'creditorStatement'
   | 'creditorFileCheck'
   | 'creditorMovement'
+  | 'creditorAgreement'
   | 'creditorDispute'
   | 'creditorPayment'
   | 'creditorTitle'
@@ -193,6 +194,16 @@ const STATUS: Record<StatusDomain, Record<string, StatusDescriptor>> = {
   creditorFileCheck: {
     OK: { label: 'Conferido no download', tone: 'success' },
     MISMATCH: { label: 'Não confere', tone: 'danger' },
+  },
+  // acordo no portal do credor (demonstrativo e ficha do título): o rótulo diz que é o acordo ("Em pagamento" sozinho
+  // confundia com o tipo Pagamento das linhas do demonstrativo); o arquivo de baixas mantém os códigos (EM_PAGAMENTO…)
+  creditorAgreement: {
+    FORMALIZED: { label: 'Acordo formalizado', tone: 'info' },
+    IN_PAYMENT: { label: 'Acordo em andamento', tone: 'info' },
+    SETTLED: { label: 'Acordo quitado', tone: 'success' },
+    BROKEN: { label: 'Acordo quebrado', tone: 'danger' },
+    CANCELLED: { label: 'Acordo cancelado', tone: 'neutral' },
+    RENEGOTIATED: { label: 'Acordo renegociado', tone: 'neutral' },
   },
   // movimento que entrou no demonstrativo do credor (o estorno em destaque)
   creditorMovement: {

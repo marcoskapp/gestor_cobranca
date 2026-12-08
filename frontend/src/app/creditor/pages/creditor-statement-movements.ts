@@ -53,7 +53,7 @@ const COMPONENT_LABELS: readonly [keyof CreditorMovementComponents, string][] = 
   ['honorarium', 'Honorários'],
 ];
 
-/** "Acordo de R$ 1.200,00 em 6 parcelas · parcelas 3 e 4" (sem acordo: nulo). */
+/** "Acordo de R$ 1.200,00 em 6 parcelas" (sem acordo: nulo); as parcelas pagas ficam na coluna de situação. */
 export function agreementText(m: CreditorMovement): string | null {
   if (!m.agreementId) {
     return null;
@@ -65,12 +65,23 @@ export function agreementText(m: CreditorMovement): string | null {
   if (m.agreementInstallmentCount) {
     parts.push(`em ${m.agreementInstallmentCount} ${m.agreementInstallmentCount === 1 ? 'parcela' : 'parcelas'}`);
   }
+  return parts.join(' ');
+}
+
+/**
+ * Parcelas do acordo desta linha, sobre o total quando conhecido: "parcela 4 de 6", "parcelas 3 e 4 de 6", "parcela 2"
+ * (sem acordo ou sem parcelas: nulo). Vale também no estorno e no desconto, que não trazem a situação do acordo. Não diz
+ * quantas faltam: um pagamento pode quitar uma parcela fora de ordem, e a situação do acordo ao lado já diz se ele
+ * segue em andamento.
+ */
+export function installmentProgressText(m: CreditorMovement): string | null {
   const numbers = [...m.installmentNumbers].sort((a, b) => a - b);
-  if (!numbers.length) {
-    return parts.join(' ');
+  if (!m.agreementId || !numbers.length) {
+    return null;
   }
   const list = numbers.length === 1 ? String(numbers[0]) : `${numbers.slice(0, -1).join(', ')} e ${numbers.at(-1)}`;
-  return `${parts.join(' ')} · ${numbers.length === 1 ? 'parcela' : 'parcelas'} ${list}`;
+  const total = m.agreementInstallmentCount ? ` de ${m.agreementInstallmentCount}` : '';
+  return `${numbers.length === 1 ? 'parcela' : 'parcelas'} ${list}${total}`;
 }
 
 /** "10% · regra do contrato «PADRAO»" (percentual com até 2 casas). */
@@ -125,7 +136,7 @@ function lineParam(params: ParamMap): string | null {
       <h2 class="app-section-title" id="csm-titulo">O que entrou neste demonstrativo</h2>
       <p class="app-muted">
         Cada pagamento, estorno e desconto do período, por título, com a divisão do valor, os honorários, a comissão e o
-        efeito no repasse.@if (canExport()) { As mesmas linhas saem no arquivo de baixas.}
+        efeito no repasse. Inclui as parcelas pagas de acordos que ainda estão em andamento.@if (canExport()) { As mesmas linhas saem no arquivo de baixas.}
       </p>
       <form class="app-filters" [formGroup]="filters" role="search" aria-label="Filtrar o que entrou no demonstrativo">
         <app-field label="Tipo">
@@ -246,11 +257,14 @@ function lineParam(params: ParamMap): string | null {
         </ng-template>
         <ng-template appCell="situation" [appCellOf]="rows()" let-m>
           @if (m.agreementStatusAfter) {
-            <app-status-chip domain="agreement" [status]="m.agreementStatusAfter" />
-            <span class="app-subline">Acordo, logo depois</span>
+            <app-status-chip domain="creditorAgreement" [status]="m.agreementStatusAfter" />
           } @else if (m.titleStatusAfter) {
             <app-status-chip domain="title" [status]="m.titleStatusAfter" />
-            <span class="app-subline">Título, logo depois</span>
+            <span class="app-subline">Situação do título</span>
+          }
+          <!-- também no estorno, que não traz a situação do acordo: quais parcelas a linha desfaz -->
+          @if (installmentProgress(m); as progress) {
+            <span class="app-subline">{{ progress }}</span>
           }
           @if (m.currentTitleStatus) {
             <span class="app-subline">Título hoje: {{ titleStatus(m.currentTitleStatus) }}</span>
@@ -371,7 +385,7 @@ export class CreditorStatementMovements {
     { key: 'total', header: 'Valor', align: 'end', mobile: 'meta' },
     { key: 'transfer', header: 'Efeito no repasse', align: 'end', mobile: 'meta' },
     { key: 'fees', header: 'Honorários e comissão', align: 'end' },
-    { key: 'situation', header: 'Situação' },
+    { key: 'situation', header: 'Situação logo depois' },
   ];
 
   constructor() {
@@ -423,6 +437,7 @@ export class CreditorStatementMovements {
   }
 
   protected readonly agreement = agreementText;
+  protected readonly installmentProgress = installmentProgressText;
   protected readonly commission = commissionText;
   protected readonly totalsLine = totalsText;
   protected readonly isDiscount = isDiscount;

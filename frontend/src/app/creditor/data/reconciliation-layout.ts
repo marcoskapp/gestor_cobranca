@@ -46,7 +46,7 @@ export const RECONCILIATION_COLUMNS: readonly ReconciliationColumn[] = [
   { name: 'situacao_titulo_apos', description: 'Título fora de acordo, logo depois do movimento: ABERTO (na tela, "Em cobrança"), QUITADO, SUSPENSO, CANCELADO ou DEVOLVIDO.' },
   {
     name: 'situacao_acordo_apos',
-    description: 'Acordo, logo depois do movimento: FORMALIZADO, EM_PAGAMENTO, QUITADO, QUEBRADO, CANCELADO ou RENEGOCIADO.',
+    description: 'Acordo, logo depois do movimento: FORMALIZADO, EM_PAGAMENTO (na tela, "Acordo em andamento"), QUITADO, QUEBRADO, CANCELADO ou RENEGOCIADO.',
   },
   { name: 'situacao_titulo_atual', description: 'Situação do título na geração do arquivo (mesmos códigos de situacao_titulo_apos).' },
   { name: 'demonstrativo_numero', description: 'Número do demonstrativo em que o valor foi incluído. Vazio: ainda vai entrar no próximo demonstrativo.' },

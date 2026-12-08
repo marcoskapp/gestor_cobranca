@@ -1993,7 +1993,7 @@ export const TOURS: readonly TourDefinition[] = [
     summary: 'Valores, o que entrou no demonstrativo, os arquivos e a resposta: aceitar ou contestar.',
     steps: [
       { anchor: 'creditor-statement-respond', title: 'Responder', body: 'Confira os valores e os arquivos e aceite, com o código do autenticador, ou conteste com o motivo.' },
-      { anchor: 'creditor-statement-movements', title: 'O que entrou', body: 'Cada pagamento, estorno e desconto por título, com a divisão do valor, honorários, comissão e efeito no repasse. Filtre pelo tipo.' },
+      { anchor: 'creditor-statement-movements', title: 'O que entrou', body: 'Todo valor recebido no período, por título, inclusive parcelas de acordos em andamento, com comissão, efeito no repasse e situação. Filtre pelo tipo.' },
     ],
   },
   {

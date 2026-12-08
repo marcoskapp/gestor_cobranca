@@ -1,6 +1,6 @@
 {
  "generatedBy": "frontend/scripts/export-knowledge-base.mjs",
- "contentVersion": "fafc8bea87494177",
+ "contentVersion": "33c90ab0b0829dcf",
  "schemaVersion": 2,
  "profiles": {
   "TODOS": "Todos os usuários",
@@ -7100,7 +7100,7 @@
    "purpose": [
     "O download confere o código de integridade de cada arquivo. O aceite pede o código do autenticador e guarda o código de integridade dos arquivos vistos; a contestação pede o motivo.",
     "Enquanto aguarda a resposta, a ficha mostra o prazo para aceitar ou contestar e avisa quando venceu. Nos valores, o medidor mostra quanto do líquido já foi pago.",
-    "\"O que entrou neste demonstrativo\" lista cada pagamento, estorno e desconto por título: o acordo (valor, parcelas e as pagas), a data, o meio e quem recebeu, o valor, os honorários e a comissão (com o percentual e a regra do contrato) e o efeito no repasse. \"Divisão e código\" mostra a divisão em principal, juros, multa, encargos (com a correção monetária) e honorários — ou \"Valor total (sem divisão)\" — e o código do movimento, o mesmo do arquivo de baixas. Acima da lista, as somas por tipo conferem com o Recuperado. O número do título leva à ficha do título. O estorno leva ao movimento estornado, nesta lista ou no demonstrativo em que foi incluído; o titular com dados eliminados aparece com o número mascarado. Tipo, página e linha em destaque ficam no endereço."
+    "\"O que entrou neste demonstrativo\" lista cada pagamento, estorno e desconto por título: o acordo (valor e parcelas), a data, o meio e quem recebeu, o valor, os honorários e a comissão (com o percentual e a regra do contrato), o efeito no repasse e a situação logo depois do movimento. O demonstrativo presta contas de todo valor recebido no período, inclusive parcelas de acordos que continuam em andamento: cada parcela paga entra no demonstrativo do período em que foi recebida, sem esperar a quitação do acordo. Por isso uma linha do tipo Pagamento pode vir com \"Acordo em andamento\" (com as parcelas daquela linha sobre o total, como \"parcela 4 de 6\"; no estorno, as parcelas desfeitas); a linha do pagamento que quita o acordo vem com \"Acordo quitado\". Título fora de acordo mostra a situação do título, e \"Título hoje\" mostra como ele está agora. \"Divisão e código\" mostra a divisão em principal, juros, multa, encargos (com a correção monetária) e honorários — ou \"Valor total (sem divisão)\" — e o código do movimento, o mesmo do arquivo de baixas. Acima da lista, as somas por tipo conferem com o Recuperado. O número do título leva à ficha do título. O estorno leva ao movimento estornado, nesta lista ou no demonstrativo em que foi incluído; o titular com dados eliminados aparece com o número mascarado. Tipo, página e linha em destaque ficam no endereço."
    ],
    "profiles": [
     "CREDOR"
@@ -11752,7 +11752,7 @@
    "id": "creditor.home.agreements",
    "module": "portal-credor",
    "title": "Acordos em dia",
-   "what": "A parte dos acordos em vigor (formalizados ou em pagamento) que não tem nenhuma parcela vencida e não paga na data de corte. É o número principal do Início.",
+   "what": "A parte dos acordos em vigor (formalizados ou em andamento) que não tem nenhuma parcela vencida e não paga na data de corte. É o número principal do Início.",
    "how": "Acordos em vigor sem parcela vencida e não paga, divididos por todos os acordos em vigor do credor, na data de corte. Parcela paga só em parte conta como vencida; acordo com pagamento informado ainda em conferência pela assessoria conta como em dia. Abaixo de 80% o cartão fica em alerta.",
    "use": "Mostra se os acordos feitos estão sendo cumpridos, que é o que traz o dinheiro. Em alerta, converse com a assessoria sobre os acordos com parcela vencida e as condições oferecidas.",
    "screens": [

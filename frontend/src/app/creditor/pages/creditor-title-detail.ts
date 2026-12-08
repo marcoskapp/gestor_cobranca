@@ -222,7 +222,7 @@ interface ShownName {
             <article class="ctd-item">
               <div class="d-flex flex-wrap align-items-center gap-2">
                 <h3 class="h6 mb-0">Acordo de {{ a.createdOn | appDate: 'date' }}</h3>
-                <app-status-chip domain="agreement" [status]="a.status" />
+                <app-status-chip domain="creditorAgreement" [status]="a.status" />
               </div>
               <p class="mb-1">
                 <app-amount [value]="a.total" /> em {{ a.installmentCount }} {{ a.installmentCount === 1 ? 'parcela' : 'parcelas' }}

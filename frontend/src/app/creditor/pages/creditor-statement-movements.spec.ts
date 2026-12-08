@@ -7,7 +7,7 @@ import { formatAmount } from '../../shared/components/amount/amount';
 import { CreditorSession } from '../data/creditor-session';
 import { CreditorMe, CreditorMovement, CreditorMovementPage, CreditorStatementDetail } from '../data/creditor.models';
 import { CreditorStatementDetailPage } from './creditor-statement-detail';
-import { agreementText, commissionText, totalsText } from './creditor-statement-movements';
+import { agreementText, commissionText, installmentProgressText, totalsText } from './creditor-statement-movements';
 
 function me(): CreditorMe {
   return { userId: 'u1', name: 'Ana Souza', email: 'ana@banco.test', role: 'CONSULTA', roleLabel: 'Consulta',
@@ -97,10 +97,16 @@ describe('o que entrou no demonstrativo (portal do credor)', () => {
     expect(text).toContain('O que entrou neste demonstrativo');
     expect(text).toContain('CT-1001/2');
     expect(text).toContain('Contrato CONTR-9');
-    expect(text).toContain('em 6 parcelas · parcelas 3 e 4');
+    expect(text).toContain('em 6 parcelas');
+    expect(text).toContain('Inclui as parcelas pagas de acordos que ainda estão em andamento');
     expect(text).toContain('Pix · Recebido pela assessoria');
     expect(text).toContain('10% · regra do contrato «PADRAO»');
-    expect(text).toContain('Em pagamento');
+    // situação logo depois: o selo diz que é o acordo (a coluna "Tipo" já diz "Pagamento") e as parcelas sobre o total
+    const situation = root.querySelector<HTMLElement>('app-creditor-statement-movements tbody tr td:last-child')!.textContent!;
+    expect(situation).toContain('Acordo em andamento');
+    expect(situation).toContain('parcelas 3 e 4 de 6');
+    expect(situation).not.toContain('Em pagamento');
+    expect(root.querySelector('app-creditor-statement-movements thead')!.textContent).toContain('Situação logo depois');
     // perfil Consulta (sem a permissão do arquivo): sem a frase do arquivo de baixas
     expect(text).not.toContain('As mesmas linhas saem no arquivo de baixas');
     expect(root.querySelectorAll('app-creditor-statement-movements thead th').length).toBe(7);
@@ -253,7 +259,15 @@ describe('o que entrou no demonstrativo (portal do credor)', () => {
   it('textos do acordo e da comissão', () => {
     expect(agreementText(movement({}))).toBeNull();
     expect(agreementText(movement({ agreementId: 'a', agreementAmount: 1200, agreementInstallmentCount: 6, installmentNumbers: [3] })))
-      .toBe(`Acordo de ${formatAmount(1200)} em 6 parcelas · parcela 3`);
+      .toBe(`Acordo de ${formatAmount(1200)} em 6 parcelas`);
+    expect(installmentProgressText(movement({}))).toBeNull();
+    expect(installmentProgressText(movement({ agreementId: 'a', agreementInstallmentCount: 6, installmentNumbers: [4] })))
+      .toBe('parcela 4 de 6');
+    expect(installmentProgressText(movement({ agreementId: 'a', agreementInstallmentCount: 6, installmentNumbers: [5, 3, 4] })))
+      .toBe('parcelas 3, 4 e 5 de 6');
+    // sem o total de parcelas (acordo antigo): só as parcelas; sem parcelas na linha: nada a mostrar
+    expect(installmentProgressText(movement({ agreementId: 'a', agreementInstallmentCount: null, installmentNumbers: [2] }))).toBe('parcela 2');
+    expect(installmentProgressText(movement({ agreementId: 'a', agreementInstallmentCount: 6, installmentNumbers: [] }))).toBeNull();
     expect(commissionText(movement({ commissionRate: 7.5, commissionRule: null }))).toBe('7,5%');
     expect(commissionText(movement({ commissionRate: null, commissionRule: null }))).toBeNull();
   });

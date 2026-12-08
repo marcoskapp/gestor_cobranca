@@ -63,7 +63,7 @@ instante da geração (ISO-8601, UTC). As demais colunas vão vazias.
 | 24 | `acordo_parcelas` | número de parcelas do acordo |
 | 25 | `parcelas_pagas` | parcelas do acordo pagas por este movimento, separadas por `;` (ex.: `3;4`, vai entre aspas) |
 | 26 | `situacao_titulo_apos` | situação do título logo depois do pagamento (só título avulso): `ABERTO` (na tela, "Em cobrança"), `QUITADO`, `SUSPENSO`, `CANCELADO`, `DEVOLVIDO` |
-| 27 | `situacao_acordo_apos` | situação do acordo logo depois do pagamento (só acordo): `FORMALIZADO`, `EM_PAGAMENTO`, `QUITADO`, `QUEBRADO`, `CANCELADO`, `RENEGOCIADO` |
+| 27 | `situacao_acordo_apos` | situação do acordo logo depois do pagamento (só acordo): `FORMALIZADO`, `EM_PAGAMENTO` (na tela, "Acordo em andamento"), `QUITADO`, `QUEBRADO`, `CANCELADO`, `RENEGOCIADO` |
 | 28 | `situacao_titulo_atual` | situação do título na geração do arquivo (mesmos códigos da coluna 26) |
 | 29 | `demonstrativo_numero` | número do demonstrativo em que o movimento foi prestado (enviado ao credor); vazio = **ainda não prestado** |
 

@@ -51,7 +51,7 @@ export function agreementsValue(a: CreditorAgreements): string {
 /** Base do cartão e, em alerta, o motivo escrito (a cor nunca comunica sozinha). */
 export function agreementsDetail(a: CreditorAgreements): string {
   if (a.ratio === null || a.active === 0) {
-    return `Sem acordo formalizado ou em pagamento em ${dayMonthYear(a.referenceDate)}`;
+    return `Sem acordo formalizado ou em andamento em ${dayMonthYear(a.referenceDate)}`;
   }
   const when = a.referenceDate ? ` em ${dayMonthYear(a.referenceDate)}` : '';
   const base = `${COUNT.format(a.onTrack)} de ${COUNT.format(a.active)} acordos em vigor${when}`;

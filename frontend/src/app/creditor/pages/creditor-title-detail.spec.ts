@@ -78,6 +78,10 @@ describe('ficha do título no portal do credor', () => {
     const text = root.textContent ?? '';
     expect(text).toContain('Título T-60/1');
     expect(text).toContain('Em acordo (nenhuma das 6 parcelas paga)');
+    // mesmo nome do acordo que no demonstrativo (não "Em pagamento", que se confunde com o tipo Pagamento)
+    const agreements = root.querySelector('[aria-labelledby="ctd-acordos"]')!.textContent!;
+    expect(agreements).toContain('Acordo em andamento');
+    expect(agreements).not.toContain('Em pagamento');
     expect(text.split('Pagamento informado em análise').length - 1).toBe(1);
     expect(text).toContain('Último contato em');
     expect(text).toContain('Recebidos pela assessoria');
