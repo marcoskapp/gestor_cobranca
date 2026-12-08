@@ -54,9 +54,18 @@ export const COMPANY_QUALIFICATION_SETTINGS_ROUTE = '/compliance/verificacao-de-
 @Component({
   selector: 'app-company-qualification-card',
   imports: [Icon, Skeleton, AppDatePipe, ConfigLink],
+  // o próprio elemento é o cartão (como em `app-related-records`): assim o bloco seguinte recebe o espaço da regra
+  // global `.app-card + …`. Sem conteúdo fica um bloco vazio (nunca `display: none`): a margem que ele recebe do cartão
+  // anterior atravessa o bloco vazio, e o bloco seguinte continua separado (o `+` não pula elemento oculto)
+  host: {
+    // vazio, sem âncora do tour (o passo é pulado, como quando o cartão não existia)
+    '[attr.data-tour]': "shown() ? 'debtor-company-qualification' : null",
+    '[class.app-card]': 'shown()',
+    '[attr.role]': "shown() ? 'region' : null",
+    '[attr.aria-labelledby]': "shown() ? 'cq-title' : null",
+  },
   template: `
-    @if (allowed() && (loading() || failed() || view()?.company)) {
-      <section class="app-card cq" aria-labelledby="cq-title" data-tour="debtor-company-qualification">
+    @if (shown()) {
         <div class="cq-head">
           <h2 class="app-card__title mb-0" id="cq-title">Situação da empresa</h2>
           <div class="cq-actions">
@@ -247,11 +256,12 @@ export const COMPANY_QUALIFICATION_SETTINGS_ROUTE = '/compliance/verificacao-de-
             }
           }
         }
-      </section>
     }
   `,
   styles: `
-    :host { display: block; }
+    :host {
+      display: block;
+    }
     .cq-head {
       display: flex;
       flex-wrap: wrap;
@@ -363,6 +373,7 @@ export class CompanyQualificationCard {
   protected readonly view = computed(() => (this.resource.hasValue() ? this.resource.value() : null));
   protected readonly loading = computed(() => this.resource.isLoading() && !this.view());
   protected readonly failed = computed(() => !!this.resource.error() && !this.resource.isLoading());
+  protected readonly shown = computed(() => this.allowed() && (this.loading() || this.failed() || !!this.view()?.company));
   protected readonly reasons = computed(() => (this.view()?.summary.reasons ?? []).map((r) => QUALIFICATION_REASON_LABELS[r]).join(' · '));
 
   /** Recarrega mantendo o que está na tela (sem piscar o carregamento depois de registrar). */
