@@ -124,6 +124,9 @@ class DataSubjectExportBuilder {
                 .map(DataSubjectExportBuilder::requestRow).toList());
         document.put("verificacoesDaEmpresa", qualification.forDataSubject(debtorId).stream()
                 .map(DataSubjectExportBuilder::verificationRow).toList());
+        // resumo guardado da qualificação e as mudanças (F2.3c-1): de MEI e empresário individual, dado pessoal
+        qualification.storedStateForDataSubject(debtorId)
+                .ifPresent(s -> document.put("resumoDaQualificacao", qualificationStateRow(s)));
         return json.toJson(document).getBytes(StandardCharsets.UTF_8);
     }
 
@@ -161,6 +164,26 @@ class DataSubjectExportBuilder {
         row.put("fim", r.getEndsAt());
         row.put("situacao", r.getStatus().name());
         row.put("revogadaEm", r.getRevokedAt());
+        return row;
+    }
+
+    private static Map<String, Object> qualificationStateRow(CompanyQualificationUseCases.StoredStateView s) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("resumo", s.status());
+        row.put("situacaoCadastral", s.registrationResult());
+        row.put("insolvenciaAtiva", s.insolvencyActive());
+        row.put("verificacaoVencida", s.stale());
+        row.put("calculadoEm", s.computedAt());
+        row.put("mudancas", s.changes().stream().map(c -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("de", c.fromStatus());
+            m.put("para", c.toStatus());
+            m.put("situacaoCadastral", c.registrationResult());
+            m.put("insolvenciaAtiva", c.insolvencyActive());
+            m.put("motivo", c.trigger());
+            m.put("em", c.changedAt());
+            return m;
+        }).toList());
         return row;
     }
 

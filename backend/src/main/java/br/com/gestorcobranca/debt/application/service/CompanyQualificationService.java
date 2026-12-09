@@ -8,6 +8,7 @@ import br.com.gestorcobranca.debt.application.port.out.RegistryCheckUsage;
 import br.com.gestorcobranca.debt.application.port.in.InsolvencyUseCases;
 import br.com.gestorcobranca.debt.domain.model.CompanyQualificationSettings;
 import br.com.gestorcobranca.debt.domain.model.CompanyVerification;
+import br.com.gestorcobranca.debt.domain.model.CompanyQualificationTransition;
 import br.com.gestorcobranca.debt.domain.model.Debtor;
 import br.com.gestorcobranca.debt.domain.model.PersonType;
 import br.com.gestorcobranca.debt.domain.model.VerificationKind;
@@ -88,6 +89,7 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
     private final RegistryCheckUsage registryUsage;
     private final CompanyRegistryAlertRepository alerts;
     private final CompanyRegistryCheckJob registryChecks;
+    private final CompanyQualificationStates states;
 
     CompanyQualificationService(CompanyVerificationRepository verifications,
                                 CompanyQualificationSettingsRepository settingsRepository, DebtorRepository debtors,
@@ -96,7 +98,9 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
                                 AccessLogger accessLogger, BusinessEventLogger businessEvents,
                                 MeterRegistry meterRegistry, Clock clock, CompanyRegistryLookup registry,
                                 CompanyRegistryVerifier verifier, RegistryCheckUsage registryUsage,
-                                CompanyRegistryAlertRepository alerts, CompanyRegistryCheckJob registryChecks) {
+                                CompanyRegistryAlertRepository alerts, CompanyRegistryCheckJob registryChecks,
+                                CompanyQualificationStates states) {
+        this.states = states;
         this.alerts = alerts;
         this.registryChecks = registryChecks;
         this.registry = registry;
@@ -205,11 +209,10 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
                 kind, parse(VerificationSource.class, command.source()),
                 parse(VerificationResult.class, command.result()), command.verifiedOn(), command.reputationScore(),
                 command.complaintCount(), command.note(), today));
-        List<CompanyVerification> forSummary = new ArrayList<>(effective(debtor.getId(), bound));
-        forSummary.add(v);
-        Summary summary = CompanyQualificationCalculator.summarize(forSummary,
-                insolvency.isUnderInsolvency(debtor.getId()), new RegistryContext(latestAutomatic, bound.activeSnapshot()),
-                today);
+        // estado guardado na mesma transação (F2.3c-1): fonte única do resumo para fila, indicadores e portal
+        CompanyQualificationCalculator.Status summary = states.recompute(debtor.getId(), bound,
+                        CompanyQualificationTransition.Trigger.MANUAL_VERIFICATION)
+                .orElseThrow().getStatus();
         auditTrail.record(AuditEntry.of("company_verification.recorded", "company_verification", v.getId())
                 .created("debtorId", v.getDebtorId())
                 .created("kind", v.getKind())
@@ -225,7 +228,7 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
                 .attr("source", v.getSource())
                 .attr("result", v.getResult())
                 .attr("origin", v.getOrigin())
-                .attr("summary", summary.status()));
+                .attr("summary", summary));
         meterRegistry.counter(CompanyRegistryVerifier.METRIC_RECORDED, "kind", v.getKind().name(),
                 "result", v.getResult().name(), "origin", v.getOrigin().name()).increment();
         return view(v, today, true, bound);
@@ -312,6 +315,22 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<StoredStateView> storedStateForDataSubject(UUID debtorId) {
+        Guard.require(debtorId != null, "company_qualification.debtor_required", "Devedor obrigatório");
+        visibility.requireVisible(debtorId);
+        LocalDate today = today();
+        return states.find(debtorId).map(s -> new StoredStateView(s.getStatus().name(),
+                s.getRegistrationResult() == null ? null : s.getRegistrationResult().name(), s.isInsolvencyActive(),
+                s.isStale(today), s.getComputedAt(), states.history(debtorId).stream()
+                .map(t -> new StateChangeView(t.getFromStatus() == null ? null : t.getFromStatus().name(),
+                        t.getToStatus().name(),
+                        t.getRegistrationResult() == null ? null : t.getRegistrationResult().name(),
+                        t.isInsolvencyActive(), t.getTrigger().name(), t.getChangedAt()))
+                .toList()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public SettingsView settings() {
         return settingsView(settingsRepository.findCurrent().orElse(null));
     }
@@ -356,10 +375,12 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
     void forget(UUID debtorId) {
         long alertsDeleted = alerts.deleteByDebtorId(debtorId);
         long deleted = verifications.deleteByDebtorId(debtorId);
-        if (deleted > 0 || alertsDeleted > 0) {
+        long stateDeleted = states.forget(debtorId);
+        if (deleted > 0 || alertsDeleted > 0 || stateDeleted > 0) {
             auditTrail.record(AuditEntry.of("company_verification.anonymized", "debtor", debtorId)
                     .meta("verifications", deleted)
-                    .meta("alerts", alertsDeleted));
+                    .meta("alerts", alertsDeleted)
+                    .meta("qualificationState", stateDeleted));
         }
     }
 

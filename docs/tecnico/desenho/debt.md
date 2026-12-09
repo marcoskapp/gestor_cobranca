@@ -664,6 +664,49 @@ mudar o outro no mesmo commit; `CompanyQualificationIndicatorsIT` compara o pain
   descartado, devolução dos títulos, troca de situação entre meses, alerta restaurado depois do descarte, contagem da
   pendência fora do escopo, retenção do motivo sem reabrir o fato e anonimização).
 
+### 17.3 Estado guardado da qualificação (`V0335`, F2.3c-1, [ADR 0021](../../arquitetura/adr/0021-estado-guardado-da-qualificacao-pj.md))
+
+- **Tabelas**: `debt.company_qualification_state` (uma linha por devedor PJ com verificação ou marcador de
+  insolvência na raiz; linha ausente = "não verificada") com `status`, `registration_result` (a situação que vale:
+  a automática do mês ativo quando há divergência, senão a do cadastro), `insolvency_active`, `divergent`,
+  `natural_person`, `stale_from` (dia em que a verificação mais antiga entre as últimas de cada tipo passa de 180 dias),
+  `registry_snapshot`/`registry_load_id` (mês e carga usados), `computed_at` e `calculator_version`; e
+  `debt.company_qualification_transition` (de/para, situação, insolvência, gatilho `MANUAL_VERIFICATION`,
+  `AUTOMATIC_VERIFICATION`, `INSOLVENCY_CHANGED` ou `REGISTRY_RECONCILIATION`, instante). Ambas com RLS por tenant e
+  sem documento nem nome.
+- **Quem grava**: só o `CompanyQualificationStates`, sempre pelo `CompanyQualificationCalculator.stored(...)`
+  (`VERSION = 1`; regra no `ArchitectureTest`). Recalcula na mesma transação da verificação manual
+  (`CompanyQualificationService.record`), da automática (`CompanyRegistryVerifier.record`: carga, consulta sob demanda
+  e job mensal) e da mudança do marcador de insolvência (`InsolvencyService.publish`: todas as unidades da raiz, na
+  ordem dos ids, com as linhas das unidades travadas e relidas antes por `lockRegistryDocuments`), sob
+  `pg_advisory_xact_lock` por devedor (`QualificationStateLock`; ordem: linha do devedor, depois a trava consultiva).
+  Sem base legal (decisão 2052), só o registro manual recalcula, e ele exige a base. Devedor pessoa física ou
+  anonimizado não tem estado. Alerta não é gatilho: o calculador não lê alertas.
+- **Mudança**: grava a transição (tabela só de acréscimo: sem `update` para a aplicação), a auditoria
+  `company_qualification.state_changed` (de/para o resumo, a situação e a insolvência; meta com o gatilho) e a métrica `debt.company_qualification.state_changed{trigger,to}`. Recalcular
+  sem mudança só atualiza mês, carga, validade e versão.
+- **Conferência diária** (`CompanyRegistryJobs.daily`, depois do pedido do dia e da retenção das automáticas
+  repetidas; job `debt.company_qualification_reconcile`; parada sem base legal): lotes de 500 por transação recalculam os
+  estados com outro mês ativo, com carga descartada ou apagada pela retenção, com outra versão da regra, calculados
+  antes do registro da base legal vigente ou com a insolvência diferente da raiz atual (raiz atribuída depois, unidade
+  anonimizada), e preenchem os devedores PJ verificados (ou sob insolvência) sem estado — o preenchimento inicial
+  depois da `V0335`. A consulta parte do estado, das verificações e dos processos ativos (nunca do cadastro inteiro).
+  Mudanças fora dos gatilhos aparecem no estado em até um dia (decisão 2058). O mês e as cargas descartadas vêm do `RegistryScopes`, que só lê esses
+  dois dados do `companyregistry`.
+- **Titular e anonimização**: o pedido de acesso traz `resumoDaQualificacao` (resumo, situação, insolvência, vencida,
+  calculado em e as mudanças); a anonimização apaga o estado e o histórico junto com as verificações, sob a mesma
+  trava do recálculo (`qualificationState` na meta de `company_verification.anonymized`).
+- **Consumidores (próximas etapas)**: evento só com o id do devedor e espelho no `collection`, fila e segmento por
+  situação exigindo `DEBTOR_QUALIFY_VIEW` (decisão 2051, SEG-20261207-29), view do `analytics` sobre o estado e as
+  transições, e agregado no portal. Com a base legal retirada, o estado continua guardado e não é lido por eles
+  (decisão 2052). Todos esperam a primeira conferência diária da assessoria.
+- **Testes**: `CompanyQualificationCalculatorTest` (validade e divergência no `stored`), `CompanyQualificationIT`
+  (paridade com a ficha em cada gatilho, matriz e filial sob insolvência, histórico, auditoria, anonimização,
+  preenchimento pela conferência, raiz que mudou fora da insolvência e base legal retirada e registrada de novo),
+  `ArchitectureTest` (só o `CompanyQualificationStates` usa os repositórios, SQL sobre as tabelas só no dono, leitura
+  do titular só pelo compliance), `CompanyRegistryCheckIT` (carga, mês descartado alcançado pela conferência, MEI no
+  pedido do titular).
+
 ## 18. Motivo padronizado do cancelamento e unidades da empresa (`V0324`, devolução B2B fase A; `V0326`, fase B3)
 
 * `debt_title.cancellation_reason_code` (`CancellationReason`: `PRODUCT_RETURN`, `PAID_TO_CREDITOR`,

@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -39,6 +40,21 @@ public interface CompanyQualificationUseCases {
      * 1767g). Quem chama já exige {@code DATA_SUBJECT_REQUEST_MANAGE} e escopo; aqui, o devedor visível.
      */
     List<VerificationView> forDataSubject(UUID debtorId);
+
+    /**
+     * Resumo guardado e o histórico das mudanças, para o mesmo arquivo do titular (F2.3c-1; de MEI e empresário
+     * individual, dado pessoal). Mesmas exigências do {@link #forDataSubject(UUID)}. Vazio sem estado guardado.
+     */
+    Optional<StoredStateView> storedStateForDataSubject(UUID debtorId);
+
+    /** @param stale alguma verificação usada passou de 180 dias (aviso; não muda o resumo) */
+    record StoredStateView(String status, String registrationResult, boolean insolvencyActive, boolean stale,
+                           Instant computedAt, List<StateChangeView> changes) {
+    }
+
+    record StateChangeView(String fromStatus, String toStatus, String registrationResult, boolean insolvencyActive,
+                           String trigger, Instant changedAt) {
+    }
 
     SettingsView settings();
 

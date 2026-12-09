@@ -811,7 +811,7 @@ class ArchitectureTest {
     @Test
     void scoringSourcesNeverCiteTheCompanyQualification() throws IOException {
         List<String> forbidden = List.of("company_registry_alert", "company_verification", "companyregistry.",
-                "src_company_");
+                "src_company_", "company_qualification");
         List<Path> roots = List.of(Path.of("src/main/java/br/com/gestorcobranca/scoring"),
                 Path.of("src/main/resources/db/migration/scoring"));
         List<String> hits = new ArrayList<>();
@@ -827,6 +827,67 @@ class ArchitectureTest {
         assertThat(hits).isEmpty();
     }
 
+    /**
+     * O estado guardado da qualificação só é gravado pelo {@code CompanyQualificationStates}, sempre pelo calculador
+     * (fonte única do resumo; ADR 0021, SEG-20261207-26/-30): nenhum outro serviço usa os repositórios do estado, nem
+     * lê ou grava as tabelas por SQL.
+     */
+    @Test
+    void onlyTheQualificationStatesWriteTheStoredState() throws IOException {
+        String persistence = ROOT + ".debt.infrastructure.persistence.";
+        noClasses().that().doNotHaveFullyQualifiedName(ROOT + ".debt.application.service.CompanyQualificationStates")
+                .and().doNotHaveFullyQualifiedName(persistence + "CompanyQualificationStateJpaRepository")
+                .and().doNotHaveFullyQualifiedName(persistence + "CompanyQualificationTransitionJpaRepository")
+                .should().dependOnClassesThat().haveFullyQualifiedName(
+                        ROOT + ".debt.domain.repository.CompanyQualificationStateRepository")
+                .orShould().dependOnClassesThat().haveFullyQualifiedName(
+                        ROOT + ".debt.domain.repository.CompanyQualificationTransitionRepository")
+                .because("o resumo guardado vem só do CompanyQualificationCalculator (ADR 0021)")
+                .check(classes);
+        // nem por SQL: as tabelas só aparecem no dono, nas entidades, nos dois repositórios e na migration (SEG-20261209-02);
+        // a view do analytics sobre o estado entra como exceção nomeada na etapa dos indicadores
+        List<String> allowed = List.of("debt/application/service/CompanyQualificationStates.java",
+                "debt/domain/model/CompanyQualificationState.java",
+                "debt/domain/model/CompanyQualificationTransition.java",
+                "debt/infrastructure/persistence/CompanyQualificationStateJpaRepository.java",
+                "debt/infrastructure/persistence/CompanyQualificationTransitionJpaRepository.java",
+                "debt/V0335__debt_company_qualification_state.sql");
+        List<String> hits = new ArrayList<>();
+        for (Path root : List.of(Path.of("src/main/java/br/com/gestorcobranca"),
+                Path.of("src/main/resources/db/migration"))) {
+            try (var files = Files.walk(root)) {
+                for (Path file : files.filter(Files::isRegularFile).toList()) {
+                    String path = file.toString().replace('\\', '/');
+                    String text = Files.readString(file);
+                    if (allowed.stream().noneMatch(path::endsWith) && (text.contains("company_qualification_state")
+                            || text.contains("company_qualification_transition"))) {
+                        hits.add(path);
+                    }
+                }
+            }
+        }
+        assertThat(hits).as("SQL sobre o estado guardado fora do dono").isEmpty();
+    }
+
+    /**
+     * O que a qualificação entrega ao titular (verificações e resumo guardado) sai só pelo pedido de acesso do
+     * compliance: consumidor novo do resumo (fila, segmento, portal) ganha porta própria, com a permissão de ver a
+     * qualificação exigida no servidor (SEG-20261207-29/-31, SEG-20261209-03).
+     */
+    @Test
+    void onlyTheDataSubjectExportReadsTheQualificationForTheDataSubject() {
+        String useCases = ROOT + ".debt.application.port.in.CompanyQualificationUseCases";
+        noClasses().that().resideOutsideOfPackage(ROOT + ".debt..")
+                .and().doNotHaveFullyQualifiedName(ROOT + ".compliance.application.service.DataSubjectExportBuilder")
+                .should().callMethodWhere(com.tngtech.archunit.base.DescribedPredicate.describe(
+                        "CompanyQualificationUseCases.forDataSubject/storedStateForDataSubject",
+                        (com.tngtech.archunit.core.domain.JavaMethodCall call) -> call.getTargetOwner()
+                                .isAssignableTo(useCases) && (call.getName().equals("forDataSubject")
+                                || call.getName().equals("storedStateForDataSubject"))))
+                .because("o resumo da empresa só sai pelo pedido do titular ou por porta com a permissão (SEG-29/31)")
+                .check(classes);
+    }
+
     /** A operação da plataforma sobre a base do CNPJ só entra pela tela, com guarda e MFA (ADR 0019). */
     @Test
     void onlyTheCompanyRegistryWebRequestsPlatformOperations() {
@@ -840,7 +901,8 @@ class ArchitectureTest {
 
     /**
      * Dentro do debt, só a qualificação consulta a base do CNPJ (SEG-20261204-55): o serviço da ficha, o componente que
-     * grava a verificação automática e o job da carteira, sempre com o documento de um devedor carregado sob escopo.
+     * grava a verificação automática e o job da carteira, sempre com o documento de um devedor carregado sob escopo. O
+     * {@code RegistryScopes} só lê o mês ativo e as cargas descartadas (nenhum CNPJ; F2.3c-1).
      */
     @Test
     void onlyTheQualificationLooksUpTheCompanyRegistryInsideDebt() {
@@ -848,6 +910,7 @@ class ArchitectureTest {
                 .and().doNotHaveSimpleName("CompanyQualificationService")
                 .and().doNotHaveSimpleName("CompanyRegistryVerifier")
                 .and().doNotHaveSimpleName("CompanyRegistryCheckJob")
+                .and().doNotHaveSimpleName("RegistryScopes")
                 .should().dependOnClassesThat().resideInAPackage(ROOT + ".companyregistry.application.port.in..")
                 .because("a consulta à base do CNPJ fica restrita à qualificação (SEG-20261204-55)")
                 .check(classes);

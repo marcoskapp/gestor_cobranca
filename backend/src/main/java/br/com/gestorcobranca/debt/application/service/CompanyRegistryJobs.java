@@ -27,6 +27,7 @@ class CompanyRegistryJobs {
     static final String JOB_DAILY = "debt.company_registry_daily";
     static final String JOB_ALERT_SWEEP = "debt.company_registry_alert_sweep";
     static final String JOB_NOTE_RETENTION = "debt.company_registry_alert_note_retention";
+    static final String JOB_STATE_RECONCILE = "debt.company_qualification_reconcile";
     static final int USAGE_RETENTION_DAYS = 7;
     private static final Logger LOG = LoggerFactory.getLogger(CompanyRegistryJobs.class);
 
@@ -37,10 +38,14 @@ class CompanyRegistryJobs {
     private final RegistryCheckUsage usage;
     private final DebtMetrics metrics;
     private final Clock clock;
+    private final CompanyQualificationStates states;
+    private final RegistryScopes scopes;
 
     CompanyRegistryJobs(TenantDirectory tenantDirectory, TenantExecution tenantExecution,
                         CompanyRegistryCheckJob checkJob, CompanyRegistryAlerts alerts, RegistryCheckUsage usage,
-                        DebtMetrics metrics, Clock clock) {
+                        DebtMetrics metrics, Clock clock, CompanyQualificationStates states, RegistryScopes scopes) {
+        this.states = states;
+        this.scopes = scopes;
         this.tenantDirectory = tenantDirectory;
         this.tenantExecution = tenantExecution;
         this.checkJob = checkJob;
@@ -72,6 +77,8 @@ class CompanyRegistryJobs {
             LOG.atError().addKeyValue("tenantId", tenantId).addKeyValue("job", JOB_DAILY).setCause(e)
                     .log("Falha ao agendar a verificação automática pela base do CNPJ");
         }
+        // depois da retenção das automáticas repetidas: a que valia pode ter sido apagada (validade e carga mudam)
+        reconcileStates(tenantId);
     }
 
     /**
@@ -90,6 +97,30 @@ class CompanyRegistryJobs {
             metrics.jobFailure(JOB_ALERT_SWEEP);
             LOG.atError().addKeyValue("tenantId", tenantId).addKeyValue("job", JOB_ALERT_SWEEP).setCause(e)
                     .log("Falha na varredura dos alertas da Receita");
+        }
+    }
+
+    /**
+     * Conferência do estado guardado da qualificação (F2.3c-1, ADR 0021): recalcula, um lote por transação, os devedores
+     * calculados com outro mês ativo, com automática de carga descartada ou com outra versão da regra, e preenche os
+     * que ainda não têm estado. Uma falha não desfaz os lotes já gravados nem o resto do agendamento.
+     */
+    void reconcileStates(UUID tenantId) {
+        try {
+            UUID after = null;
+            java.util.List<UUID> batch;
+            do {
+                UUID cursor = after;
+                batch = tenantExecution.callInTenant(tenantId, JOB_STATE_RECONCILE,
+                        () -> states.reconcile(scopes.current(), cursor));
+                if (!batch.isEmpty()) {
+                    after = batch.getLast();
+                }
+            } while (batch.size() == CompanyQualificationStates.BATCH);
+        } catch (RuntimeException e) {
+            metrics.jobFailure(JOB_STATE_RECONCILE);
+            LOG.atError().addKeyValue("tenantId", tenantId).addKeyValue("job", JOB_STATE_RECONCILE).setCause(e)
+                    .log("Falha na conferência do estado guardado da qualificação");
         }
     }
 

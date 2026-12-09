@@ -24,3 +24,4 @@ Cada decisão estrutural fica registrada com contexto, decisão e consequências
 | [0018](0018-instrucoes-do-credor-e-acao-imediata-no-portal.md) | Instruções do credor no `creditorrequest` e ação imediata (suspensão) orquestrada pelo `creditorportal` com comandos `:: creditor` nos donos | Aceita |
 | [0019](0019-operacao-da-plataforma-sobre-a-base-do-cnpj.md) | Operação da plataforma sobre a base do CNPJ: pedido em tabela própria aplicado pelo executor do job, guarda da plataforma e nova verificação do MFA | Aceita |
 | [0020](0020-analise-por-devedor-no-portal-do-credor.md) | Análise por devedor no portal do credor: composição sobre portas `:: creditor` dos donos, linha do tempo montada na leitura e abertura ancorada no título | Aceita |
+| [0021](0021-estado-guardado-da-qualificacao-pj.md) | Estado guardado da qualificação do devedor PJ como fonte única do resumo: só o calculador grava, recálculo na transação de cada gatilho e conferência diária | Aceita |

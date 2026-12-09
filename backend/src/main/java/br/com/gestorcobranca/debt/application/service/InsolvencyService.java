@@ -1,6 +1,7 @@
 package br.com.gestorcobranca.debt.application.service;
 
 import br.com.gestorcobranca.debt.application.port.in.InsolvencyUseCases;
+import br.com.gestorcobranca.debt.domain.model.CompanyQualificationTransition;
 import br.com.gestorcobranca.debt.domain.model.Debtor;
 import br.com.gestorcobranca.debt.domain.model.InsolvencyKind;
 import br.com.gestorcobranca.debt.domain.model.InsolvencyProceeding;
@@ -62,10 +63,15 @@ class InsolvencyService implements InsolvencyUseCases {
     private final ApplicationEventPublisher events;
     private final MeterRegistry meterRegistry;
     private final Clock clock;
+    private final RegistryScopes scopes;
+    private final CompanyQualificationStates states;
 
     InsolvencyService(InsolvencyProceedingRepository proceedings, DebtorRepository debtors, DebtorVisibility visibility,
                       CurrentActor currentActor, AuditTrail auditTrail, BusinessEventLogger businessEvents,
-                      ApplicationEventPublisher events, MeterRegistry meterRegistry, Clock clock) {
+                      ApplicationEventPublisher events, MeterRegistry meterRegistry, Clock clock,
+                      RegistryScopes scopes, CompanyQualificationStates states) {
+        this.scopes = scopes;
+        this.states = states;
         this.proceedings = proceedings;
         this.debtors = debtors;
         this.visibility = visibility;
@@ -229,6 +235,12 @@ class InsolvencyService implements InsolvencyUseCases {
         List<UUID> units = units(debtor);
         boolean active = proceedings.existsByDebtorIdInAndStatus(units, InsolvencyStatus.ACTIVE);
         Instant now = Instant.now(clock);
+        // estado guardado da qualificação de matriz e filiais na mesma transação (F2.3c-1): trava compartilhada das
+        // linhas (na ordem dos ids, antes da trava do estado, como nos outros caminhos) e releitura de quem segue
+        // ativo; filial anonimizada em paralelo fica de fora (SEG-20261209-01)
+        var scope = scopes.current();
+        debtors.lockRegistryDocuments(units).forEach(unit -> states.recompute(unit.debtorId(), scope,
+                CompanyQualificationTransition.Trigger.INSOLVENCY_CHANGED));
         for (UUID unit : units) {
             events.publishEvent(new DebtorInsolvencyChanged(Ids.newId(), currentActor.tenantId(), now, unit, active,
                     p.getKind().name()));

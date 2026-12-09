@@ -2,10 +2,10 @@ package br.com.gestorcobranca.debt.application.service;
 
 import br.com.gestorcobranca.companyregistry.application.port.in.CompanyRegistration;
 import br.com.gestorcobranca.companyregistry.application.port.in.CompanyRegistryLookup;
-import br.com.gestorcobranca.companyregistry.application.port.in.DiscardedLoad;
 import br.com.gestorcobranca.debt.domain.model.CompanySpecialStatus;
 import br.com.gestorcobranca.debt.domain.model.CompanyVerification;
 import br.com.gestorcobranca.debt.domain.model.RegistryFacts;
+import br.com.gestorcobranca.debt.domain.model.CompanyQualificationTransition;
 import br.com.gestorcobranca.debt.domain.model.RegistryScope;
 import br.com.gestorcobranca.debt.domain.model.VerificationResult;
 import br.com.gestorcobranca.debt.domain.repository.CompanyVerificationRepository;
@@ -19,7 +19,6 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * Grava a verificação automática da situação cadastral a partir da base aberta do CNPJ (qualificação F2.2), para a
@@ -42,9 +41,14 @@ class CompanyRegistryVerifier {
     private final MeterRegistry meterRegistry;
     private final CompanyRegistryLookup registry;
     private final CompanyRegistryAlerts alerts;
+    private final RegistryScopes scopes;
+    private final CompanyQualificationStates states;
 
     CompanyRegistryVerifier(CompanyVerificationRepository verifications, AuditTrail auditTrail,
-                            MeterRegistry meterRegistry, CompanyRegistryLookup registry, CompanyRegistryAlerts alerts) {
+                            MeterRegistry meterRegistry, CompanyRegistryLookup registry, CompanyRegistryAlerts alerts,
+                            RegistryScopes scopes, CompanyQualificationStates states) {
+        this.scopes = scopes;
+        this.states = states;
         this.verifications = verifications;
         this.auditTrail = auditTrail;
         this.meterRegistry = meterRegistry;
@@ -70,6 +74,8 @@ class CompanyRegistryVerifier {
         meterRegistry.counter(METRIC_RECORDED, "kind", v.getKind().name(), "result", v.getResult().name(),
                 "origin", v.getOrigin().name()).increment();
         alerts.evaluate(v, headquartersActive(registration.cnpj(), v));
+        // estado guardado na mesma transação (F2.3c-1): toda automática passa por aqui (carga, sob demanda, mensal)
+        states.recompute(debtorId, currentScope(), CompanyQualificationTransition.Trigger.AUTOMATIC_VERIFICATION);
         return new Recorded(v, erased);
     }
 
@@ -78,8 +84,7 @@ class CompanyRegistryVerifier {
      * é curta e nunca fica guardada no debt).
      */
     RegistryScope currentScope() {
-        return new RegistryScope(registry.currentSnapshot().map(sn -> sn.referenceMonth().atDay(1)).orElse(null),
-                registry.discardedLoads().stream().map(DiscardedLoad::loadId).collect(Collectors.toSet()));
+        return scopes.current();
     }
 
     /** Reavalia os alertas pela automática que voltou a valer (a base voltou ao mês anterior, decisão 1837). */

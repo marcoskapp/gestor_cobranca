@@ -244,6 +244,12 @@ class CompanyRegistryCheckIT extends CommunicationTestSupport {
         // arquivo do titular inclui as verificações (decisão 1767g)
         List<VerificationView> export = asCompliance(() -> qualification.forDataSubject(mei));
         assertThat(export).extracting(VerificationView::origin).containsExactly("AUTOMATIC");
+        // e o resumo guardado com as mudanças (F2.3c-1; de MEI, dado pessoal)
+        var stored = asCompliance(() -> qualification.storedStateForDataSubject(mei)).orElseThrow();
+        assertThat(stored.status()).isEqualTo("PARTIAL");
+        assertThat(stored.registrationResult()).isEqualTo("ACTIVE");
+        assertThat(stored.changes()).extracting(CompanyQualificationUseCases.StateChangeView::trigger)
+                .containsExactly("MANUAL_VERIFICATION", "AUTOMATIC_VERIFICATION");
     }
 
     @Test
@@ -269,6 +275,51 @@ class CompanyRegistryCheckIT extends CommunicationTestSupport {
             assertThat(h.registry().referenceMonth()).isEqualTo(month.toString());
             assertThat(h.registry().discarded()).isTrue();
         });
+    }
+
+    /** Resumo e situação cadastral guardados do devedor. */
+    private String storedState(UUID debtorId) {
+        return system(() -> jdbcTemplate.queryForObject("select status || ':' || coalesce(registration_result, '-') "
+                + "from debt.company_qualification_state where debtor_id = ?", String.class, debtorId));
+    }
+
+    @Test
+    void theStoredStateFollowsTheBaseAndTheDailyPassCatchesADiscardedLoad() throws SQLException {
+        // estado guardado (F2.3c-1, ADR 0021): a automática grava na mesma transação; mês descartado só a conferência vê
+        String cnpj = TestCnpj.next();
+        UUID debtorId = company(cnpj);
+        loadCase(creditorA, portfolioA, debtorId, "500.00");
+        asCompliance(() -> qualification.registerLegalBasis("CREDIT_PROTECTION", null));
+        YearMonth previous = month.minusMonths(1);
+        activate(previous, "B", new Row(cnpj, 2, 2062, null));
+        runJob();
+        assertThat(storedState(debtorId)).isEqualTo("PARTIAL:ACTIVE");
+        activate(month, "A", new Row(cnpj, 4, 2062, null));
+        runJob();
+        assertThat(storedState(debtorId)).isEqualTo("ALERT:UNFIT");
+        assertThat(count("select count(*) from debt.company_qualification_state where debtor_id = ? "
+                + "and registry_snapshot = ? and stale_from = ?", debtorId, month.atDay(1),
+                month.atDay(1).plusDays(181))).isEqualTo(1);
+
+        // a plataforma descarta o mês: o estado só muda na conferência diária, que volta ao mês anterior
+        try (Connection owner = DriverManager.getConnection(url, "app_owner", ownerPassword());
+             Statement st = owner.createStatement()) {
+            st.execute("update companyregistry.snapshot set status = 'DISCARDED', discarded_at = now() "
+                    + "where reference_month = '" + month.atDay(1) + "' and status = 'ACTIVE'");
+            st.execute("update companyregistry.snapshot set status = 'ACTIVE', retired_at = null "
+                    + "where reference_month = '" + previous.atDay(1) + "'");
+        }
+        assertThat(storedState(debtorId)).isEqualTo("ALERT:UNFIT");
+        br.com.gestorcobranca.debt.application.service.DebtTestHooks.companyRegistryDaily(applicationContext, tenant);
+        assertThat(storedState(debtorId)).isEqualTo("PARTIAL:ACTIVE");
+        assertThat(count("select count(*) from debt.company_qualification_state where debtor_id = ? "
+                + "and registry_snapshot = ? and stale_from = ?", debtorId, previous.atDay(1),
+                previous.atDay(1).plusDays(181))).isEqualTo(1);
+        assertThat(asOperator(operatorX, () -> qualification.ofDebtor(debtorId)).summary().status())
+                .isEqualTo("PARTIAL");
+        assertThat(system(() -> jdbcTemplate.queryForList("select trigger from debt.company_qualification_transition "
+                + "where debtor_id = ? order by changed_at, created_at", String.class, debtorId)))
+                .containsExactly("AUTOMATIC_VERIFICATION", "AUTOMATIC_VERIFICATION", "REGISTRY_RECONCILIATION");
     }
 
     @Test

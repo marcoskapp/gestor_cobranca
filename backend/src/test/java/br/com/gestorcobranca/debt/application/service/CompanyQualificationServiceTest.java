@@ -13,6 +13,8 @@ import br.com.gestorcobranca.shared.domain.BusinessRuleException;
 import br.com.gestorcobranca.shared.domain.Document;
 import br.com.gestorcobranca.debt.application.port.in.InsolvencyUseCases;
 import br.com.gestorcobranca.debt.domain.model.CompanyQualificationSettings;
+import br.com.gestorcobranca.debt.domain.model.CompanyQualificationState;
+import br.com.gestorcobranca.debt.domain.service.CompanyQualificationCalculator;
 import br.com.gestorcobranca.debt.domain.model.Debtor;
 import br.com.gestorcobranca.debt.domain.model.PersonType;
 import br.com.gestorcobranca.debt.domain.repository.CompanyQualificationSettingsRepository;
@@ -75,11 +77,24 @@ class CompanyQualificationServiceTest {
     private final CurrentActor currentActor = mock(CurrentActor.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final CompanyRegistryCheckJob registryChecks = mock(CompanyRegistryCheckJob.class);
+    private final CompanyQualificationStates states = states();
     private final CompanyQualificationService service = new CompanyQualificationService(verifications, settings,
             debtors, mock(InsolvencyUseCases.class), visibility, currentActor, auditTrail,
             accessLogger, mock(BusinessEventLogger.class), meters, Clock.fixed(NOW, ZoneOffset.UTC),
             registry, new CompanyRegistryVerifier(verifications, auditTrail, meters, registry,
-                    mock(CompanyRegistryAlerts.class)), usage, mock(CompanyRegistryAlertRepository.class), registryChecks);
+                    mock(CompanyRegistryAlerts.class), new RegistryScopes(registry), states), usage,
+            mock(CompanyRegistryAlertRepository.class), registryChecks, states);
+
+    /** Estado guardado simulado: o recálculo é coberto pelo CompanyQualificationStateIT. */
+    private static CompanyQualificationStates states() {
+        CompanyQualificationStates states = mock(CompanyQualificationStates.class);
+        CompanyQualificationState state = new CompanyQualificationState(java.util.UUID.randomUUID());
+        state.apply(new CompanyQualificationCalculator.Stored(new CompanyQualificationCalculator.Summary(
+                CompanyQualificationCalculator.Status.PARTIAL, java.util.List.of(), false), false, null, null, null,
+                null), NOW);
+        org.mockito.Mockito.when(states.recompute(any(), any(), any())).thenReturn(java.util.Optional.of(state));
+        return states;
+    }
     private static final Document CNPJ = Document.parse("11222333000181");
     private static final YearMonth MONTH = YearMonth.of(2026, 11);
     private static final UUID LOAD = UUID.randomUUID();

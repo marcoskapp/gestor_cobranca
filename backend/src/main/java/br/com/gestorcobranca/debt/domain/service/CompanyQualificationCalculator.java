@@ -160,6 +160,42 @@ public final class CompanyQualificationCalculator {
                 naturalPerson);
     }
 
+    /**
+     * O que fica guardado no estado da qualificação (F2.3c-1, ADR 0021): o resumo e as entradas que mudam fora de uma
+     * verificação nova.
+     *
+     * @param staleFrom           dia em que alguma verificação usada passa da validade (nulo sem verificação): o aviso
+     *                            {@code stale} é {@code !today.isBefore(staleFrom)}
+     * @param registrationResult  situação cadastral que vale (a da Receita do mês ativo, na divergência; nula sem ela)
+     * @param registrySnapshot    mês ativo da base usado no cálculo; {@code registryLoadId}, a carga da automática usada
+     */
+    public record Stored(Summary summary, boolean insolvencyActive, LocalDate staleFrom,
+                         VerificationResult registrationResult, LocalDate registrySnapshot, java.util.UUID registryLoadId) {
+    }
+
+    /** Versão da regra gravada com o estado: muda quando a regra do resumo mudar (a conferência recalcula). */
+    public static final short VERSION = 1;
+
+    /** Resumo e entradas para guardar; mesma regra do {@link #summarize(List, boolean, RegistryContext, LocalDate)}. */
+    public static Stored stored(List<CompanyVerification> verifications, boolean insolvencyActive,
+                                RegistryContext registry, LocalDate today) {
+        Summary summary = summarize(verifications, insolvencyActive, registry, today);
+        Map<VerificationKind, CompanyVerification> latest = latestByKind(verifications);
+        if (registry.naturalPerson()) {
+            latest.keySet().retainAll(List.of(VerificationKind.REGISTRATION_STATUS));
+        }
+        LocalDate staleFrom = latest.values().stream().map(CompanyVerification::getVerifiedOn)
+                .min(Comparator.naturalOrder())
+                .map(d -> d.plus(CompanyVerificationRules.VALIDITY).plusDays(1)).orElse(null);
+        CompanyVerification registration = latest.get(VerificationKind.REGISTRATION_STATUS);
+        VerificationResult registrationResult = summary.divergent()
+                ? registry.ofActiveMonth().map(CompanyVerification::getResult).orElse(null)
+                : registration == null ? null : registration.getResult();
+        CompanyVerification automatic = registry.latestAutomatic();
+        return new Stored(summary, insolvencyActive, staleFrom, registrationResult, registry.activeSnapshot(),
+                automatic == null ? null : automatic.getSourceLoadId());
+    }
+
     private static Optional<VerificationResult> result(Map<VerificationKind, CompanyVerification> latest,
                                                        VerificationKind kind) {
         return Optional.ofNullable(latest.get(kind)).map(CompanyVerification::getResult);

@@ -15,7 +15,9 @@ import br.com.gestorcobranca.shared.domain.BusinessRuleException;
 import br.com.gestorcobranca.shared.domain.ConflictException;
 import br.com.gestorcobranca.shared.domain.Ids;
 import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
+import br.com.gestorcobranca.debt.application.service.DebtTestHooks;
 import br.com.gestorcobranca.shared.events.debt.DebtorAnonymized;
+import br.com.gestorcobranca.support.TestCnpj;
 import br.com.gestorcobranca.shared.security.CreditorScope;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -186,6 +188,139 @@ class CompanyQualificationIT extends CommunicationTestSupport {
         assertThat(view.history()).hasSize(50);
         assertThat(view.checks().get(1).latest().result()).isEqualTo("MATCHES");
         assertThat(view.summary().reasons()).containsExactly("ADDRESS_MATCHES");
+    }
+
+    /** Estado guardado do devedor (só enums e datas). */
+    private long state(UUID debtorId, String status, boolean insolvencyActive) {
+        return count("select count(*) from debt.company_qualification_state where debtor_id = ? and status = ? "
+                + "and insolvency_active = ?", debtorId, status, insolvencyActive);
+    }
+
+    /** O estado guardado tem o mesmo resumo que a ficha calcula na hora (fonte única; SEG-20261207-26/-30). */
+    private void sameAsTheRecord(UUID debtorId) {
+        String live = asSupervisor(() -> qualification.ofDebtor(debtorId)).summary().status();
+        assertThat(count("select count(*) from debt.company_qualification_state where debtor_id = ? and status = ?",
+                debtorId, live)).as("estado igual à ficha (%s)", live).isEqualTo(1);
+    }
+
+    @Test
+    void theStoredStateFollowsRecordsAndTheInsolvencyOfTheWholeCompany() {
+        // filial da mesma empresa, sem verificação própria: o marcador vale para a empresa inteira
+        UUID branch = system(() -> ingestion.upsertDebtor(new DebtorRecord(
+                TestCnpj.branch("12345678000195", 2), "Empresa Fictícia Ltda", null,
+                List.of(new ContactRecord("PHONE", "(11) 91234-5678", "MOBILE", true)))).id());
+        loadCase(creditorA, portfolioA, branch, "200.00");
+        asCompliance(() -> qualification.registerLegalBasis("CREDIT_PROTECTION", null));
+        assertThat(count("select count(*) from debt.company_qualification_state where debtor_id in (?, ?)", company,
+                branch)).isZero();
+
+        // manual: na mesma transação do registro
+        asOperator(operatorX, () -> qualification.record(
+                verification(company, "REGISTRATION_STATUS", "RECEITA_FEDERAL", "ACTIVE")));
+        assertThat(state(company, "PARTIAL", false)).isEqualTo(1);
+        asOperator(operatorX, () -> qualification.record(
+                verification(company, "PHONE", "GOOGLE_BUSINESS_PROFILE", "MATCHES")));
+        assertThat(state(company, "VERIFIED", false)).isEqualTo(1);
+        sameAsTheRecord(company);
+        // validade: o aviso vale do dia seguinte aos 180 dias da verificação mais antiga usada
+        assertThat(count("select count(*) from debt.company_qualification_state where debtor_id = ? and stale_from = ?",
+                company, today.plusDays(181))).isEqualTo(1);
+
+        // insolvência registrada: matriz e filial viram alerta; encerrada, voltam
+        var proceeding = asSupervisor(() -> insolvency.register(new RegisterProceedingCommand(company,
+                "JUDICIAL_RECOVERY", "0001234-03.2026.8.26.0100", null, LocalDate.of(2026, 3, 2), "Edital publicado")));
+        assertThat(state(company, "ALERT", true)).isEqualTo(1);
+        assertThat(state(branch, "ALERT", true)).isEqualTo(1);
+        sameAsTheRecord(company);
+        sameAsTheRecord(branch);
+        asSupervisor(() -> insolvency.end(proceeding.id(), today, "Processo encerrado"));
+        assertThat(state(company, "VERIFIED", false)).isEqualTo(1);
+        assertThat(state(branch, "NOT_VERIFIED", false)).isEqualTo(1);
+        sameAsTheRecord(branch);
+
+        // histórico só das mudanças, com o gatilho; auditoria sem o documento
+        assertThat(system(() -> jdbcTemplate.queryForList(
+                "select coalesce(from_status, '-') || '>' || to_status || ':' || trigger"
+                        + " from debt.company_qualification_transition where debtor_id = ? order by changed_at, created_at",
+                String.class, company))).containsExactly("->PARTIAL:MANUAL_VERIFICATION",
+                "PARTIAL>VERIFIED:MANUAL_VERIFICATION", "VERIFIED>ALERT:INSOLVENCY_CHANGED",
+                "ALERT>VERIFIED:INSOLVENCY_CHANGED");
+        assertThat(count("select count(*) from shared.audit_event where action = 'company_qualification.state_changed' "
+                + "and entity_id = ? and coalesce(metadata::text, '') not like '%12345678%'", company)).isEqualTo(4);
+
+        // anonimização apaga estado e histórico
+        publishAndAwait(new DebtorAnonymized(Ids.newId(), tenant, Instant.now(), company),
+                "debt.company-qualification-anonymized");
+        assertThat(count("select count(*) from debt.company_qualification_state where debtor_id = ?", company)).isZero();
+        assertThat(count("select count(*) from debt.company_qualification_transition where debtor_id = ?", company))
+                .isZero();
+    }
+
+    @Test
+    void theDailyPassFillsTheStateOfDebtorsVerifiedBeforeIt() {
+        asCompliance(() -> qualification.registerLegalBasis("CREDIT_PROTECTION", null));
+        asOperator(operatorX, () -> qualification.record(
+                verification(company, "REGISTRATION_STATUS", "RECEITA_FEDERAL", "CLOSED")));
+        // como os devedores verificados antes da V0335: verificação sem estado
+        system(() -> jdbcTemplate.update("delete from debt.company_qualification_transition where debtor_id = ?", company));
+        system(() -> jdbcTemplate.update("delete from debt.company_qualification_state where debtor_id = ?", company));
+
+        DebtTestHooks.companyRegistryDaily(applicationContext, tenant);
+        assertThat(state(company, "ALERT", false)).isEqualTo(1);
+        assertThat(count("select count(*) from debt.company_qualification_transition where debtor_id = ? "
+                + "and trigger = 'REGISTRY_RECONCILIATION' and from_status is null", company)).isEqualTo(1);
+        sameAsTheRecord(company);
+        // segunda passada: nada a reconferir, nada novo no histórico
+        DebtTestHooks.companyRegistryDaily(applicationContext, tenant);
+        assertThat(count("select count(*) from debt.company_qualification_transition where debtor_id = ?", company))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void theDailyPassCatchesAnInsolvencyThatChangedWithTheRoot() {
+        UUID branch = system(() -> ingestion.upsertDebtor(new DebtorRecord(
+                TestCnpj.branch("12345678000195", 2), "Empresa Fictícia Ltda", null,
+                List.of(new ContactRecord("PHONE", "(11) 91234-5678", "MOBILE", true)))).id());
+        loadCase(creditorA, portfolioA, branch, "200.00");
+        asCompliance(() -> qualification.registerLegalBasis("CREDIT_PROTECTION", null));
+        asOperator(operatorX, () -> qualification.record(
+                verification(branch, "REGISTRATION_STATUS", "RECEITA_FEDERAL", "ACTIVE")));
+        asSupervisor(() -> insolvency.register(new RegisterProceedingCommand(company,
+                "JUDICIAL_RECOVERY", "0001234-03.2026.8.26.0100", null, LocalDate.of(2026, 3, 2), "Edital publicado")));
+        assertThat(state(branch, "ALERT", true)).isEqualTo(1);
+
+        // a filial sai da raiz sem passar pela insolvência (como a raiz atribuída depois ou a unidade anonimizada)
+        system(() -> jdbcTemplate.update("update debt.debtor set document_root_hash = null where id = ?", branch));
+        DebtTestHooks.companyRegistryDaily(applicationContext, tenant);
+        assertThat(state(branch, "PARTIAL", false)).isEqualTo(1);
+        sameAsTheRecord(branch);
+        assertThat(count("select count(*) from shared.audit_event where action = 'company_qualification.state_changed' "
+                + "and entity_id = ? and metadata::text like '%REGISTRY_RECONCILIATION%'", branch)).isEqualTo(1);
+    }
+
+    @Test
+    void withoutTheLegalBasisTheStateIsKeptAndNotRecomputed() {
+        asCompliance(() -> qualification.registerLegalBasis("CREDIT_PROTECTION", null));
+        asOperator(operatorX, () -> qualification.record(
+                verification(company, "REGISTRATION_STATUS", "RECEITA_FEDERAL", "ACTIVE")));
+        assertThat(state(company, "PARTIAL", false)).isEqualTo(1);
+
+        // base retirada (decisão 2052): a insolvência e a conferência não releem as verificações
+        asCompliance(() -> qualification.clearLegalBasis());
+        asSupervisor(() -> insolvency.register(new RegisterProceedingCommand(company,
+                "JUDICIAL_RECOVERY", "0001234-03.2026.8.26.0100", null, LocalDate.of(2026, 3, 2), "Edital publicado")));
+        DebtTestHooks.companyRegistryDaily(applicationContext, tenant);
+        assertThat(state(company, "PARTIAL", false)).isEqualTo(1);
+        assertThat(count("select count(*) from debt.company_qualification_transition where debtor_id = ?", company))
+                .isEqualTo(1);
+
+        // base registrada de novo: a conferência recalcula o que ficou congelado
+        asCompliance(() -> qualification.registerLegalBasis("CREDIT_PROTECTION", null));
+        DebtTestHooks.companyRegistryDaily(applicationContext, tenant);
+        assertThat(state(company, "ALERT", true)).isEqualTo(1);
+        sameAsTheRecord(company);
+        assertThat(count("select count(*) from debt.company_qualification_transition where debtor_id = ? "
+                + "and trigger = 'REGISTRY_RECONCILIATION'", company)).isEqualTo(1);
     }
 
     @Test

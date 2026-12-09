@@ -135,6 +135,51 @@ class CompanyQualificationCalculatorTest {
     }
 
     @Test
+    void storedKeepsTheValidityDayTheRegistrationThatCountsAndTheRegistryInputs() {
+        // F2.3c-1 (ADR 0021): o aviso vale do dia seguinte aos 180 dias da verificação mais antiga usada
+        CompanyVerification old = v(ADDRESS, COMPANY_WEBSITE, MATCHES, TODAY.minusDays(10));
+        CompanyVerification registration = v(REGISTRATION_STATUS, RECEITA_FEDERAL, ACTIVE, TODAY.minusDays(2));
+        var stored = CompanyQualificationCalculator.stored(List.of(old, registration), false, RegistryContext.NONE, TODAY);
+        assertThat(stored.summary().status()).isEqualTo(Status.VERIFIED);
+        assertThat(stored.staleFrom()).isEqualTo(TODAY.minusDays(10).plusDays(181));
+        assertThat(stored.registrationResult()).isEqualTo(ACTIVE);
+        assertThat(stored.registrySnapshot()).isNull();
+        assertThat(stored.registryLoadId()).isNull();
+        // o dia anterior ainda não venceu; o dia indicado, sim (mesma regra do summarize)
+        LocalDate dayBefore = stored.staleFrom().minusDays(1);
+        assertThat(CompanyQualificationCalculator.summarize(List.of(old, registration), false, dayBefore).stale())
+                .isFalse();
+        assertThat(CompanyQualificationCalculator.summarize(List.of(old, registration), false, stored.staleFrom())
+                .stale()).isTrue();
+
+        // divergência: vale a situação da Receita do mês ativo, que também conta no resumo
+        CompanyVerification automatic = auto(UNFIT, YearMonth.of(2026, 12), false);
+        CompanyVerification manualToday = v(REGISTRATION_STATUS, RECEITA_FEDERAL, ACTIVE, TODAY);
+        var divergent = CompanyQualificationCalculator.stored(List.of(automatic, manualToday), false,
+                new RegistryContext(automatic, LocalDate.of(2026, 12, 1)), TODAY);
+        assertThat(divergent.summary().divergent()).isTrue();
+        assertThat(divergent.summary().status()).isEqualTo(Status.ALERT);
+        assertThat(divergent.registrationResult()).isEqualTo(UNFIT);
+        assertThat(divergent.registrySnapshot()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(divergent.registryLoadId()).isEqualTo(LOAD);
+
+        // sem verificação: nada vence
+        assertThat(CompanyQualificationCalculator.stored(List.of(), true, RegistryContext.NONE, TODAY).staleFrom())
+                .isNull();
+    }
+
+    @Test
+    void storedOfANaturalPersonIgnoresTheOtherChecksInTheValidity() {
+        CompanyVerification automatic = auto(ACTIVE, YearMonth.of(2026, 12), true);
+        CompanyVerification oldAddress = v(ADDRESS, COMPANY_WEBSITE, MATCHES, TODAY.minusDays(170));
+        var stored = CompanyQualificationCalculator.stored(List.of(automatic, oldAddress), false,
+                new RegistryContext(automatic, LocalDate.of(2026, 12, 1)), TODAY);
+        assertThat(stored.summary().naturalPerson()).isTrue();
+        assertThat(stored.summary().status()).isEqualTo(Status.PARTIAL);
+        assertThat(stored.staleFrom()).isEqualTo(LocalDate.of(2026, 12, 1).plusDays(181));
+    }
+
+    @Test
     void onTheSameDateTheManualWinsOverTheAutomatic() {
         CompanyVerification automatic = auto(CLOSED, YearMonth.of(2026, 12), false);
         CompanyVerification manual = v(REGISTRATION_STATUS, RECEITA_FEDERAL, ACTIVE, LocalDate.of(2026, 12, 1));
