@@ -414,7 +414,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'collection.case',
-    version: 22,
+    version: 23,
     path: '/cobranca/casos/:id',
     tourId: 'collection.station',
     changes: [
@@ -461,6 +461,7 @@ export const SCREENS: readonly ScreenGuide[] = [
       { version: 20, items: ['Abrir contestação: no motivo "Problema com produto ou serviço", informe o que o devedor pede (devolver, trocar, consertar ou abatimento), a nota fiscal, quando recebeu e o valor afetado; esses dados vão no pedido ao credor.'] },
       { version: 21, items: ['Cobrança suspensa pelo credor: "Ver o pedido" aparece só para quem abre o pedido, e a confirmação de "Retomar cobrança suspensa pelo credor" mostra desde quando está suspensa, o motivo do credor e o que volta a correr.'] },
       { version: 22, items: ['Fechar o acordo: antes do aceite, o devedor conhece o termo completo. Baixe o termo para apresentar no atendimento ou envie o link de leitura por e-mail ou WhatsApp; se o termo mudar no meio, o aceite é recusado e o termo é apresentado de novo.'] },
+      { version: 23, items: ['Cartão do acordo: o termo com o CPF/CNPJ completo do devedor só é baixado por quem vê dados sem máscara; para os demais, o cartão avisa.'] },
     ],
   },
   {
@@ -676,13 +677,14 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'negotiation.proposal-detail',
-    version: 4,
+    version: 5,
     path: '/negociacao/propostas/:id',
     tourId: 'negotiation.proposal-detail',
     changes: [
       { version: 2, items: ['Uma ação principal em azul (aprovar, registrar aceite ou formalizar); as demais em cinza ao lado.'] },
       { version: 3, items: ['Aguardando a sua aprovação: quanto passa da alçada de quem negociou (valor e %), a sua alçada, o desconto em % da dívida e o nome das alçadas, sem códigos.'] },
       { version: 4, items: ['Registrar aceite: escolha como o devedor conheceu o termo completo (apresentado no atendimento ou link de leitura enviado por e-mail ou WhatsApp, com a situação do envio e das aberturas). Sem isso, o aceite não é registrado.'] },
+      { version: 5, items: ['Termo aceito com o CPF/CNPJ completo do devedor (modelo do credor) só é baixado por quem vê dados sem máscara; para os demais, a evidência do aceite explica a quem pedir.'] },
     ],
   },
   {
@@ -701,7 +703,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'negotiation.agreement-detail',
-    version: 7,
+    version: 8,
     path: '/negociacao/acordos/:id',
     tourId: 'negotiation.agreement-detail',
     changes: [
@@ -711,6 +713,7 @@ export const SCREENS: readonly ScreenGuide[] = [
       { version: 5, items: ['Cada pagamento aplicado abre o pagamento (data na tabela) e o nome do devedor abre a ficha dele.', 'Cartão "Relacionados" com os registros ligados a este que o seu perfil pode abrir: devedor, caso, proposta, pagamentos e acordos da renegociação.'] },
       { version: 6, items: ['Pagamento de parcela feito diretamente ao credor aparece com "Pago ao credor" na situação.'] },
       { version: 7, items: ['O aviso de pagamento em aprovação diz por onde ele foi informado: pela integração do credor, pelo credor no portal ou por um usuário.'] },
+      { version: 8, items: ['Termo aceito com o CPF/CNPJ completo do devedor (modelo do credor) só é baixado por quem vê dados sem máscara; para os demais, a evidência do aceite explica.'] },
     ],
   },
   {

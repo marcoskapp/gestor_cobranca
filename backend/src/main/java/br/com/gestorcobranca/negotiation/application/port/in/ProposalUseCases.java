@@ -157,9 +157,14 @@ public interface ProposalUseCases {
     record DecisionView(UUID decidedBy, String profileCode, Instant decidedAt, String note) {
     }
 
-    /** Evidência do aceite (IP e agente de usuário ficam somente no banco). */
+    /**
+     * Evidência do aceite (IP e agente de usuário ficam somente no banco).
+     *
+     * @param termFullDocument o termo guardado traz o documento completo do devedor (modelo do credor): baixá-lo
+     *                         exige {@code DEBTOR_SENSITIVE_VIEW}
+     */
     record AcceptanceView(String channel, Instant acceptedAt, String actorType, UUID actorId, String reference,
-                          String termSha256, Long termSize) {
+                          String termSha256, Long termSize, boolean termFullDocument) {
     }
 
     record ProposalView(UUID id, String status, UUID creditorId, UUID debtorId, UUID portfolioId, UUID caseId,

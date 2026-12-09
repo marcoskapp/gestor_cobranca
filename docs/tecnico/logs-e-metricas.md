@@ -1455,7 +1455,8 @@ mensagem, situação), `negotiation.term_link_revoked` (proposta e motivo: `REIS
 
 Log de acesso: `TERM_LINK_OPENED` (anônimo: link, proposta, número da abertura e IP) e `TERM_LINK_REJECTED` (motivo e
 IP; sem o token); `SENSITIVE_DATA_VIEWED` com `purpose=AGREEMENT_TERM` quando o modelo do credor pede o documento
-completo do devedor no termo.
+completo do devedor no termo (na geração e a cada download do termo aceito com o documento completo, com `via` e
+`viaId` da proposta ou do acordo).
 
 Log técnico: falha ao apagar o PDF do link (`storageKey`) e falha da tarefa `negotiation.term-links`
 (`negotiation.term_link_purge`, `negotiation.term_link_routes` em `negotiation.jobs.failures`).

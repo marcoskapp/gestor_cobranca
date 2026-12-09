@@ -16,6 +16,7 @@ import { proposalActions, scheduleSummary } from '../data/agreement.rules';
 import { PaymentLauncher } from '../../payment/data/payment-launcher';
 import { installmentPix } from './installment-pix';
 import { planText } from '../data/negotiation.labels';
+import { canDownloadAcceptedTerm, FULL_DOCUMENT_TERM_SHORT } from '../data/accepted-term';
 
 /**
  * Cartão da negociação em curso na ficha do caso (estação de cobrança): o acordo recém-formalizado
@@ -46,7 +47,13 @@ import { planText } from '../data/negotiation.labels';
                 Gerar Pix da {{ s.next.number }}ª parcela
               </button>
             }
-            <button type="button" class="btn btn-link btn-sm" (click)="term(a)">Baixar termo</button>
+            @if (a.termAvailable) {
+              @if (canDownloadTerm(a)) {
+                <button type="button" class="btn btn-link btn-sm" (click)="term(a)">Baixar termo</button>
+              } @else {
+                <span class="small text-body-secondary">{{ fullDocumentShort }}</span>
+              }
+            }
             @if (canViewAgreement()) {
               <a class="btn btn-link btn-sm" [routerLink]="['/negociacao/acordos', a.id]">Abrir acordo</a>
             }
@@ -211,6 +218,12 @@ export class CaseDealCard {
         this.changed.emit();
       }
     });
+  }
+
+  protected readonly fullDocumentShort = FULL_DOCUMENT_TERM_SHORT;
+
+  protected canDownloadTerm(a: AgreementView): boolean {
+    return canDownloadAcceptedTerm(a.acceptance, this.auth.hasPermission(Permission.DEBTOR_SENSITIVE_VIEW));
   }
 
   protected term(a: AgreementView): void {

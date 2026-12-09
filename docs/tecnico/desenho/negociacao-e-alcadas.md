@@ -437,7 +437,13 @@ imitadas pelo texto do credor.
 - Substituição dos campos em passagem única: valor que contenha `{{…}}` sai literalmente.
 - Documento do devedor: mascarado por padrão; o modelo pode pedir o completo (`debtorDocument = FULL`), lido do debt por
   `debt :: terms` (`AgreementTermDocuments`, com log `SENSITIVE_DATA_VIEWED` de finalidade `AGREEMENT_TERM`). O link de
-  leitura sempre mascara.
+  leitura sempre mascara. Na prévia, o completo só vai ao próprio devedor (portal) e a quem tem `DEBTOR_SENSITIVE_VIEW`.
+  **Termo aceito com o documento completo** (decisão do responsável de 09/12/2026, SEG-20261209-TC10, opção B): baixar
+  (`GET /proposals/{id}/term`, `GET /agreements/{id}/term`) exige `DEBTOR_SENSITIVE_VIEW` — o devedor no portal baixa o
+  seu —, e cada download registra `SENSITIVE_DATA_VIEWED` (`purpose=AGREEMENT_TERM`, `via`/`viaId`). A versão do modelo
+  gravada no aceite diz se o PDF saiu completo (modelo publicado é imutável); as visões trazem
+  `acceptance.termFullDocument`, e as telas escondem "Baixar termo" de quem não tem a permissão, com uma nota na
+  evidência do aceite (`AcceptedTermAccess`).
 - Prévia do modelo com dados fictícios e do padrão da plataforma, sem dado real.
 
 ### Versão do termo no aceite

@@ -40,6 +40,7 @@ import { KpiCard } from '../../../shared/components/kpi-card/kpi-card';
 import { MoreAction, MoreActions } from '../../../shared/components/more-actions/more-actions';
 import { RelatedRecords } from '../../../shared/components/related-records/related-records';
 import { RelatedRecord } from '../../../shared/components/related-records/related-targets';
+import { canDownloadAcceptedTerm, FULL_DOCUMENT_TERM_NOTE } from '../data/accepted-term';
 
 const date = (iso: string | null | undefined) => (iso ? iso.split('-').reverse().join('/') : '—');
 
@@ -263,6 +264,11 @@ export class AgreementDetail {
       });
     }
   }
+
+  protected readonly fullDocumentNote = FULL_DOCUMENT_TERM_NOTE;
+  protected readonly termDownloadAllowed = computed(() =>
+    canDownloadAcceptedTerm(this.agreement()?.acceptance, this.auth.hasPermission(Permission.DEBTOR_SENSITIVE_VIEW)),
+  );
 
   protected downloadTerm(): void {
     const a = this.agreement();

@@ -36,6 +36,7 @@ import { ApprovalDecision, ApprovalParty } from '../../../shared/approval/approv
 import { approvalQueue } from '../../../shared/approval/approval-queue';
 import { authorityProfileText } from '../data/agreement.labels';
 import { authorityGapReasons, discountShare, unmeasuredViolations } from './proposal-approval';
+import { canDownloadAcceptedTerm, FULL_DOCUMENT_TERM_NOTE } from '../data/accepted-term';
 
 const date = (iso: string | null | undefined) => (iso ? iso.split('-').reverse().join('/') : '—');
 
@@ -116,6 +117,10 @@ export class ProposalDetail {
   });
   protected readonly lapsed = computed(() => !!this.proposal() && validityLapsed(this.proposal()!, this.today));
   protected readonly canSimulate = computed(() => this.auth.hasPermission(Permission.NEGOTIATION_SIMULATE));
+  protected readonly fullDocumentNote = FULL_DOCUMENT_TERM_NOTE;
+  protected readonly termDownloadAllowed = computed(() =>
+    canDownloadAcceptedTerm(this.proposal()?.acceptance, this.auth.hasPermission(Permission.DEBTOR_SENSITIVE_VIEW)),
+  );
   protected readonly canViewAgreement = computed(() => this.auth.hasPermission(Permission.AGREEMENT_VIEW));
   protected readonly timeline = computed(() => {
     const p = this.proposal();

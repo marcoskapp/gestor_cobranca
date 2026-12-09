@@ -25,6 +25,7 @@ import br.com.gestorcobranca.shared.events.debt.DebtorAnonymized;
 import br.com.gestorcobranca.shared.security.CreditorScope;
 import br.com.gestorcobranca.shared.security.Permission;
 import br.com.gestorcobranca.shared.security.ScopeAccessDeniedException;
+import br.com.gestorcobranca.support.TermAcceptance;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -57,6 +58,8 @@ class AgreementTermIT extends NegotiationTestSupport {
     NegotiationSimulationUseCases simulations;
     @Autowired
     ProposalUseCases proposals;
+    @Autowired
+    br.com.gestorcobranca.negotiation.application.port.in.AgreementUseCases agreements;
     @Autowired
     ApplicationEventPublisher publisher;
     @Autowired
@@ -203,6 +206,29 @@ class AgreementTermIT extends NegotiationTestSupport {
                 () -> termPreviews.previewProposal(proposal.id(), null));
         assertThat(count(fullDocumentRead)).isEqualTo(before + 1);
         assertThat(full.termVersion()).isEqualTo(masked.termVersion());
+
+        // termo aceito com o documento completo (TC10, opção B): baixar exige DEBTOR_SENSITIVE_VIEW
+        asOperator(() -> proposals.accept(proposal.id(),
+                TermAcceptance.presented(termPreviews, proposal.id(), "PHONE", null)));
+        assertThat(asOperator(() -> proposals.get(proposal.id())).acceptance().termFullDocument()).isTrue();
+        assertThatThrownBy(() -> asOperator(() -> proposals.openTerm(proposal.id())))
+                .isInstanceOf(ScopeAccessDeniedException.class);
+        long beforeDownload = count(fullDocumentRead);
+        ProposalUseCases.TermContent term = as(Ids.newId(), DefaultRoles.ADMIN, CreditorScope.ALL,
+                () -> proposals.openTerm(proposal.id()));
+        try (InputStream in = term.content()) {
+            assertThat(new String(in.readNBytes(5))).isEqualTo("%PDF-");
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
+        }
+        assertThat(count(fullDocumentRead + " and details ->> 'via' = 'negotiation_proposal'")).isEqualTo(1);
+        assertThat(count(fullDocumentRead)).isEqualTo(beforeDownload + 1);
+        // mesma regra no download pelo acordo formalizado
+        UUID agreementId = asOperator(() -> proposals.formalize(proposal.id())).id();
+        assertThatThrownBy(() -> asOperator(() -> agreements.openTerm(agreementId)))
+                .isInstanceOf(ScopeAccessDeniedException.class);
+        as(Ids.newId(), DefaultRoles.ADMIN, CreditorScope.ALL, () -> agreements.openTerm(agreementId));
+        assertThat(count(fullDocumentRead + " and details ->> 'via' = 'negotiation_agreement'")).isEqualTo(1);
     }
 
     @Test

@@ -7,7 +7,7 @@
 } @else if (proposal(); as p) {
   @let a = actions()!;
   <app-page-header [title]="'Proposta · ' + (debtorName() ?? creditors.name(p.creditorId))" [subtitle]="'Criada em ' + (p.createdAt | appDate) + ' por ' + actorName(p.actor.type, p.actor.id)">
-    @if (a.term) {
+    @if (a.term && termDownloadAllowed()) {
       <button class="btn btn-outline-secondary" type="button" (click)="downloadTerm()">
         <app-icon name="file-earmark-pdf" />
         Baixar termo
@@ -277,6 +277,9 @@
             <dt>Termo (SHA-256)</dt>
             <dd class="app-mono" [attr.title]="ac.termSha256">{{ shortHash(ac.termSha256) }}</dd>
           </dl>
+          @if (a.term && !termDownloadAllowed()) {
+            <p class="text-body-secondary small mb-0">{{ fullDocumentNote }}</p>
+          }
         </section>
       }
 

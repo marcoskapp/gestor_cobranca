@@ -33,10 +33,12 @@ class NegotiationViews {
     private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {
     };
 
+    private final AcceptedTermAccess termAccess;
     private final JsonCodec json;
 
-    NegotiationViews(JsonCodec json) {
+    NegotiationViews(JsonCodec json, AcceptedTermAccess termAccess) {
         this.json = json;
+        this.termAccess = termAccess;
     }
 
     /** @param minimized visão do assistente: sem observações livres de decisão */
@@ -61,9 +63,10 @@ class NegotiationViews {
         return json.fromJson(p.getDiscountRates(), ComponentsView.class);
     }
 
-    static AcceptanceView acceptance(AcceptanceEvidence a) {
+    AcceptanceView acceptance(AcceptanceEvidence a) {
         return a == null || a.getAcceptedAt() == null ? null : new AcceptanceView(a.getChannel(), a.getAcceptedAt(),
-                a.getActorType(), a.getActorId(), a.getReference(), a.getTermSha256(), a.getTermSize());
+                a.getActorType(), a.getActorId(), a.getReference(), a.getTermSha256(), a.getTermSize(),
+                termAccess.fullDocument(a));
     }
 
     AgreementView agreement(Agreement a) {

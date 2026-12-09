@@ -175,7 +175,7 @@ export const MANUAL: ModuleManual = {
       objective: 'Rascunho, publicação e histórico das versões do termo de um credor.',
       purpose: [
         'Escreva o título, a abertura, as cláusulas adicionais, o foro e a cidade de assinatura. Use "Inserir" para os campos preenchidos pela plataforma (nome do devedor, do credor e outros). Débitos, condições, parcelas e assinaturas continuam gerados pela plataforma.',
-        'O texto fixo não aceita CPF, CNPJ, e-mail, telefone, site nem chave Pix: esses dados entram só pelos campos. Escolha como o documento do devedor aparece no termo (mascarado por padrão).',
+        'O texto fixo não aceita CPF, CNPJ, e-mail, telefone, site nem chave Pix: esses dados entram só pelos campos. Escolha como o documento do devedor aparece no termo (mascarado por padrão); com o documento completo, só quem vê dados sem máscara baixa o termo aceito.',
         'Salve e baixe a prévia antes de pedir a publicação. Quem redigiu ou alterou a versão não pode publicá-la: outra pessoa do jurídico revisa e publica com a data de início. Versão publicada não muda; para mudar, crie um novo rascunho. Aposentar uma versão faz o credor voltar ao padrão da plataforma. Se o modelo mudar depois de o devedor ler o termo, o aceite é recusado e o termo é apresentado de novo.',
       ],
       profiles: ['ADMIN', 'GESTOR', 'JURIDICO'],

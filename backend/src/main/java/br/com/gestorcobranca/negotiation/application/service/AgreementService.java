@@ -66,13 +66,15 @@ class AgreementService implements AgreementUseCases {
     private final CurrentActor currentActor;
     private final AccessLogger accessLogger;
     private final FileStorage fileStorage;
+    private final AcceptedTermAccess termAccess;
     private final DebtTitleUseCases titles;
     private final JsonCodec json;
     private final Clock clock;
 
     AgreementService(AgreementRepository agreements, AgreementRecorder recorder, NegotiationViews views,
                      AccessScope accessScope, CurrentActor currentActor, AccessLogger accessLogger, FileStorage fileStorage,
-                     DebtTitleUseCases titles, JsonCodec json, Clock clock) {
+                     DebtTitleUseCases titles, JsonCodec json, AcceptedTermAccess termAccess, Clock clock) {
+        this.termAccess = termAccess;
         this.agreements = agreements;
         this.recorder = recorder;
         this.views = views;
@@ -233,6 +235,7 @@ class AgreementService implements AgreementUseCases {
         if (a.getAcceptance() == null || a.getTermDeletedAt() != null) {
             throw new ResourceNotFoundException("agreement_term", agreementId);
         }
+        termAccess.requireDownload(a.getAcceptance(), RESOURCE, agreementId, a.getDebtorId());
         accessLogger.log(AccessEvent.of(AccessEventType.FILE_DOWNLOADED, currentActor.get(), Map.of("resource", RESOURCE,
                 "resourceId", agreementId.toString(), "category", FileCategory.AGREEMENT_TERM.name())));
         return new TermContent("termo-acordo-" + a.getProposalId() + ".pdf", "application/pdf",

@@ -200,7 +200,7 @@ describe('ProposalDetail', () => {
   it('formalização pede o resumo do impacto e a palavra de confirmação', async () => {
     const accepted = proposal({
       status: 'ACCEPTED',
-      acceptance: { channel: 'PHONE', acceptedAt: '2026-10-23T14:00:00Z', actorType: 'USER', actorId: 'u-1', reference: 'gravação 123', termSha256: 'abcdef0123456789abcdef', termSize: 1000 },
+      acceptance: { channel: 'PHONE', acceptedAt: '2026-10-23T14:00:00Z', actorType: 'USER', actorId: 'u-1', reference: 'gravação 123', termSha256: 'abcdef0123456789abcdef', termSize: 1000, termFullDocument: false },
     });
     const fixture = await render(accepted);
     expect(el(fixture).textContent).toContain('Evidência do aceite');
@@ -219,6 +219,21 @@ describe('ProposalDetail', () => {
     );
     http.expectOne('/api/v1/negotiation/proposals/p-1/formalize').flush({ id: 'a-1' });
     expect(navigate).toHaveBeenCalledWith(['/negociacao/acordos', 'a-1']);
+  });
+
+  it('termo aceito com documento completo: sem ver dados sem máscara, não há botão de baixar e a nota explica', async () => {
+    const acceptance = { channel: 'PHONE', acceptedAt: '2026-10-23T14:00:00Z', actorType: 'USER', actorId: 'u-1', reference: null, termSha256: 'ab', termSize: 10, termFullDocument: true };
+    const fixture = await render(proposal({ status: 'ACCEPTED', acceptance }));
+    expect(button(fixture, 'Baixar termo')).toBeFalsy();
+    expect(el(fixture).textContent).toContain('Só quem vê dados sem máscara pode baixá-lo');
+  });
+
+  it('termo aceito com documento completo: quem vê dados sem máscara baixa', async () => {
+    permissions.push('DEBTOR_SENSITIVE_VIEW');
+    const acceptance = { channel: 'PHONE', acceptedAt: '2026-10-23T14:00:00Z', actorType: 'USER', actorId: 'u-1', reference: null, termSha256: 'ab', termSize: 10, termFullDocument: true };
+    const fixture = await render(proposal({ status: 'ACCEPTED', acceptance }));
+    expect(button(fixture, 'Baixar termo')).toBeTruthy();
+    expect(el(fixture).textContent).not.toContain('Só quem vê dados sem máscara');
   });
 
   it('sugestão transferida pelo assistente: humano assume com as mesmas condições', async () => {

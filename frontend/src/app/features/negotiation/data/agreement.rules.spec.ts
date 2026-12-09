@@ -51,7 +51,7 @@ describe('regras de propostas e acordos', () => {
   it('aceite em rascunho ou aprovada, formalização após o aceite, adoção da sugestão transferida', () => {
     expect(proposalActions(proposal({ status: 'APPROVED' }), perms, '2026-10-23').accept).toBe(true);
     expect(proposalActions(proposal({ status: 'DRAFT' }), { ...perms, canFormalize: false }, '2026-10-23').accept).toBe(false);
-    const accepted = proposal({ status: 'ACCEPTED', acceptance: { channel: 'PHONE', acceptedAt: '2026-10-23T14:00:00Z', actorType: 'USER', actorId: 'u-1', reference: null, termSha256: 'ab', termSize: 10 } });
+    const accepted = proposal({ status: 'ACCEPTED', acceptance: { channel: 'PHONE', acceptedAt: '2026-10-23T14:00:00Z', actorType: 'USER', actorId: 'u-1', reference: null, termSha256: 'ab', termSize: 10, termFullDocument: false } });
     expect(proposalActions(accepted, perms, '2026-10-23')).toMatchObject({ formalize: true, term: true, accept: false });
     expect(proposalActions(proposal({ status: 'HANDED_OFF', actor: { type: 'ASSISTANT', id: 'ap-1', profileId: null, profileCode: null } }), perms, '2026-10-23').adopt).toBe(true);
   });
@@ -82,7 +82,7 @@ describe('regras de propostas e acordos', () => {
       status: 'FORMALIZED',
       actor: { type: 'ASSISTANT', id: 'ap-1', profileId: null, profileCode: null },
       decision: { decidedBy: 'u-9', profileCode: 'SUPERVISOR', decidedAt: '2026-10-23T13:30:00Z', note: 'ok' },
-      acceptance: { channel: 'WHATSAPP', acceptedAt: '2026-10-23T14:00:00Z', actorType: 'USER', actorId: 'u-1', reference: 'wamid.1', termSha256: 'x', termSize: 1 },
+      acceptance: { channel: 'WHATSAPP', acceptedAt: '2026-10-23T14:00:00Z', actorType: 'USER', actorId: 'u-1', reference: 'wamid.1', termSha256: 'x', termSize: 1, termFullDocument: false },
       formalizedAt: '2026-10-23T14:05:00Z',
     });
     const names = (type: string, id: string | null) => actorText(type, id, 'u-1', (uid) => `Usuário ${uid}`);

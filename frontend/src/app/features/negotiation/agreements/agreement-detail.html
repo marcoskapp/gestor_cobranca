@@ -8,7 +8,7 @@
   @let act = actions()!;
   @let s = summary()!;
   <app-page-header [title]="'Acordo · ' + (debtorName() ?? creditors.name(a.creditorId))" [subtitle]="'Formalizado em ' + (a.formalizedAt | appDate) + ' · ' + origins[a.origin]">
-    @if (a.termAvailable) {
+    @if (a.termAvailable && termDownloadAllowed()) {
       <button class="btn btn-outline-secondary" type="button" (click)="downloadTerm()" data-tour="agreement-term">
         <app-icon name="file-earmark-pdf" />
         Baixar termo
@@ -244,6 +244,9 @@
             <dt>Termo (SHA-256)</dt>
             <dd class="app-mono" [attr.title]="ac.termSha256">{{ shortHash(ac.termSha256) }}</dd>
           </dl>
+          @if (a.termAvailable && !termDownloadAllowed()) {
+            <p class="text-body-secondary small mb-0">{{ fullDocumentNote }}</p>
+          }
         </section>
       }
 

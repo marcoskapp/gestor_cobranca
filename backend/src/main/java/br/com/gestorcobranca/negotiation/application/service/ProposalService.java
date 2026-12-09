@@ -94,6 +94,7 @@ class ProposalService implements ProposalUseCases {
     private final ProposalApprovalAssessor approvalAssessor;
     private final AgreementRecorder recorder;
     private final TermIssuer termIssuer;
+    private final AcceptedTermAccess termAccess;
     private final NegotiationLocks locks;
     private final NegotiationViews views;
     private final AccessScope accessScope;
@@ -116,7 +117,8 @@ class ProposalService implements ProposalUseCases {
                     CurrentActor currentActor, AuditTrail auditTrail, BusinessEventLogger businessEvents,
                     AccessLogger accessLogger, ApplicationEventPublisher events, FileStorage fileStorage,
                     NegotiationMetrics metrics, JsonCodec json, TermReadingLinkRepository termLinks,
-                    TermLinkRevoker termLinkRevoker, Clock clock) {
+                    TermLinkRevoker termLinkRevoker, AcceptedTermAccess termAccess, Clock clock) {
+        this.termAccess = termAccess;
         this.evaluator = evaluator;
         this.proposals = proposals;
         this.simulations = simulations;
@@ -559,6 +561,7 @@ class ProposalService implements ProposalUseCases {
         if (a == null || a.getTermFileKey() == null || agreementTermDeleted(p)) {
             throw new ResourceNotFoundException("agreement_term", proposalId);
         }
+        termAccess.requireDownload(a, RESOURCE, proposalId, p.getDebtorId());
         accessLogger.log(AccessEvent.of(AccessEventType.FILE_DOWNLOADED, currentActor.get(), Map.of("resource", RESOURCE,
                 "resourceId", proposalId.toString(), "category", FileCategory.AGREEMENT_TERM.name())));
         return new TermContent("termo-acordo-" + p.getId() + ".pdf", "application/pdf",

@@ -331,7 +331,7 @@ describe('conteúdo do onboarding', () => {
     expect(findScreen('/cobranca/fila')?.changes?.at(-1)?.version).toBe(24);
     // ficha do caso v19 e fila de aprovação v8: estorno em conferência (H07 parte 3, UX-07); ficha do caso v20: produto ou serviço
     // ficha do caso v21: suspensão do credor (Portal 3); v22: termo completo ao devedor antes do aceite
-    expect(findScreen('/cobranca/casos/k-1')?.version).toBe(22);
+    expect(findScreen('/cobranca/casos/k-1')?.version).toBe(23);
     expect(findTour('collection.station')?.version).toBe(4);
     expect(findScreen('/pagamentos/aprovacoes')?.version).toBe(8);
     // aprovações no padrão único (revisão 11/2026, 3.1): decisão da fila antes do detalhe (":id" casaria o caminho)

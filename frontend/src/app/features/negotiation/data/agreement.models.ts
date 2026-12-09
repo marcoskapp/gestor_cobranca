@@ -102,6 +102,8 @@ export interface AcceptanceView {
   reference: string | null;
   termSha256: string | null;
   termSize: number | null;
+  /** O termo guardado traz o documento completo do devedor (modelo do credor): baixar exige ver dados sem máscara. */
+  termFullDocument: boolean;
 }
 
 /** `ProposalUseCases.ProposalView` */
