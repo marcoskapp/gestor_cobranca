@@ -321,9 +321,12 @@ export function filterFromQuery(q: { get(name: string): string | null }): Credit
                     <span>{{ textOf(item) }}</span>
                     @if (requestSituation(item); as s) { <span class="app-subline">Situação: {{ s }}</span> }
                     @if (linkOf(item); as l) {
-                      <a class="d-inline-block" [routerLink]="l.route" [fragment]="l.fragment ?? undefined" target="_blank"
-                         rel="noopener">{{ l.label }} <app-icon name="box-arrow-up-right" /><span class="visually-hidden">
-                         (abre em nova aba)</span></a>
+                      <!-- linha própria: o Angular descarta o espaço entre elementos, e o link colava no texto do fato -->
+                      <div class="cdv-fact-link">
+                        <a [routerLink]="l.route" [fragment]="l.fragment ?? undefined" target="_blank"
+                           rel="noopener">{{ l.label }} <app-icon name="box-arrow-up-right" /><span class="visually-hidden">
+                           (abre em nova aba)</span></a>
+                      </div>
                     }
                   </li>
                 }
@@ -366,6 +369,10 @@ export function filterFromQuery(q: { get(name: string): string | null }): Credit
     .cdv-filters .btn-check:disabled:checked + .btn {
       opacity: 1;
       cursor: default;
+    }
+    .cdv-fact-link {
+      margin-top: var(--app-space-1);
+      font-size: var(--app-text-sm);
     }
   `,
 })

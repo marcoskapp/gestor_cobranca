@@ -118,6 +118,12 @@ describe('ficha do devedor no portal do credor', () => {
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener');
     expect(link.textContent).toContain('(abre em nova aba)');
+    // o link fica num bloco próprio, irmão do texto do fato (sem colar "…pagaVer o acordo")
+    const linkLine = link.parentElement!;
+    expect(linkLine.tagName).toBe('DIV');
+    expect(linkLine.classList).toContain('cdv-fact-link');
+    expect(linkLine.parentElement?.classList).toContain('app-timeline__text');
+    expect(linkLine.previousElementSibling?.tagName).toBe('SPAN');
     const send = [...root.querySelectorAll('a')].find((a) => a.textContent?.includes('Enviar instrução'))!;
     expect(send.getAttribute('href')).toBe('/credor/aurora/pedidos/novo?titulo=t1');
   });
