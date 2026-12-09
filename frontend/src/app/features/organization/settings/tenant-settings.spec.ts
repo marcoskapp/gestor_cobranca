@@ -98,6 +98,9 @@ describe('TenantSettings', () => {
     const { http } = setup(TenantSettings, ['ORG_SETTINGS_MANAGE', 'DEBTOR_MANAGE']);
     await TestBed.inject(Router).navigateByUrl('/organizacao/configuracoes#contatos-recebidos');
     const scrolled: string[] = [];
+    // o ambiente de teste não tem `scrollIntoView`: na volta, sem propriedade própria antes, apaga (gravar `undefined`
+    // esconderia o substituto que outros testes põem em `Element.prototype`)
+    const hadOwn = Object.prototype.hasOwnProperty.call(HTMLElement.prototype, 'scrollIntoView');
     const original = HTMLElement.prototype.scrollIntoView;
     HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
       scrolled.push(this.id);
@@ -111,7 +114,11 @@ describe('TenantSettings', () => {
       await tick();
       expect(scrolled).toEqual(['contatos-recebidos']);
     } finally {
-      HTMLElement.prototype.scrollIntoView = original;
+      if (hadOwn) {
+        HTMLElement.prototype.scrollIntoView = original;
+      } else {
+        delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      }
     }
   });
 });
