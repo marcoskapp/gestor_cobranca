@@ -37,8 +37,13 @@ function policy(overrides: Partial<PolicyView> = {}): PolicyView {
 describe('PolicyDetail', () => {
   let http: HttpTestingController;
   const permissions = signal<string[]>(['POLICY_VIEW', 'POLICY_MANAGE']);
+  let requested: string[];
+  let portals: unknown[];
 
   beforeEach(() => {
+    permissions.set(['POLICY_VIEW', 'POLICY_MANAGE']);
+    requested = [];
+    portals = [{ id: 'cfg-9', creditorId: 'c-9', displayName: 'Outro' }, { id: 'cfg-1', creditorId: 'c-1', displayName: 'Horizonte' }];
     TestBed.configureTestingModule({
       imports: [PolicyDetail],
       providers: [
@@ -70,10 +75,12 @@ describe('PolicyDetail', () => {
       await tick();
       for (const req of http.match(() => true)) {
         const url = req.request.url;
+        requested.push(url);
         if (url === `/api/v1/negotiation/policies/${current.id}`) req.flush(current);
         else if (url === '/api/v1/negotiation/policies') req.flush({ content: [policy(), policy({ id: 'pol-0', version: 1, status: 'PUBLISHED', effectiveFrom: '2026-01-01' })], page: 0, size: 100, totalElements: 2, totalPages: 1 });
         else if (url === '/api/v1/negotiation/indexes') req.flush([{ id: 'i-1', code: 'IPCA', name: 'IPCA', source: 'IBGE', lastCompetence: '2026-09', rates: [] }]);
         else if (url === '/api/v1/creditors/c-1') req.flush({ id: 'c-1', legalName: 'Banco Horizonte S.A.', tradeName: 'Horizonte' });
+        else if (url === '/api/v1/portal/configurations') req.flush(portals);
         else throw new Error(`requisição inesperada ${url}`);
       }
     }
@@ -121,11 +128,34 @@ describe('PolicyDetail', () => {
     expect(button(fixture, 'Aposentar')).toBeTruthy();
   });
 
+  it('atalhos em nova aba para a ficha do credor e o portal de autonegociação, só com a permissão de cada destino', async () => {
+    permissions.set(['POLICY_VIEW', 'ORGANIZATION_AREA_VIEW', 'CREDITOR_VIEW', 'PORTAL_MANAGE']);
+    let fixture = await render(policy());
+    let links = [...el(fixture).querySelectorAll<HTMLAnchorElement>('[data-testid="policy-related-config"] a')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/organizacao/credores/c-1', '/autonegociacao/cfg-1']);
+    expect(links.every((a) => a.target === '_blank')).toBe(true);
+    fixture.destroy();
+
+    // sem a permissão do portal, nem consulta os portais; sem a ficha do credor, o bloco some
+    permissions.set(['POLICY_VIEW']);
+    requested = [];
+    fixture = await render(policy());
+    expect(requested).not.toContain('/api/v1/portal/configurations');
+    expect(el(fixture).querySelector('[data-testid="policy-related-config"]')).toBeNull();
+  });
+
+  it('credor sem portal: atalho para configurar o portal já com o credor', async () => {
+    permissions.set(['POLICY_VIEW', 'PORTAL_MANAGE']);
+    portals = [];
+    const fixture = await render(policy());
+    const links = [...el(fixture).querySelectorAll<HTMLAnchorElement>('[data-testid="policy-related-config"] a')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/autonegociacao/novo?credor=c-1']);
+  });
+
   it('sem POLICY_MANAGE não há ações de edição', async () => {
     permissions.set(['POLICY_VIEW']);
     const fixture = await render(policy());
     expect(button(fixture, 'Publicar')).toBeUndefined();
     expect(button(fixture, 'Modelo de mercado')).toBeUndefined();
-    permissions.set(['POLICY_VIEW', 'POLICY_MANAGE']);
   });
 });

@@ -1074,15 +1074,18 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'legal.settings', version: 1, path: '/juridico/parametros' },
   {
     key: 'negotiation.policies',
-    version: 2,
+    version: 3,
     path: '/negociacao/politicas',
     tourId: 'negotiation.policies',
-    changes: [{ version: 2, items: ['"Saúde das políticas" no cabeçalho: resultados da política por carteira e faixa de atraso, com sugestões de revisão.'] }],
+    changes: [
+      { version: 2, items: ['"Saúde das políticas" no cabeçalho: resultados da política por carteira e faixa de atraso, com sugestões de revisão.'] },
+      { version: 3, items: ['O nome do credor leva à ficha dele, e "Nova política" já vem com o credor escolhido no filtro.'] },
+    ],
   },
   { key: 'negotiation.policy-health', version: 1, path: '/negociacao/politicas/saude' },
   {
     key: 'negotiation.policy-detail',
-    version: 2,
+    version: 3,
     path: '/negociacao/politicas/:id',
     tourId: 'negotiation.policy-detail',
     changes: [
@@ -1093,11 +1096,17 @@ export const SCREENS: readonly ScreenGuide[] = [
           'Campos das regras alinhados em colunas iguais (o parcelamento não fica mais desencontrado).',
         ],
       },
+      { version: 3, items: ['Abaixo das versões, atalhos em nova aba para a ficha do credor e para o portal de autonegociação dele (ou para configurá-lo).'] },
     ],
   },
   { key: 'negotiation.indexes', version: 1, path: '/negociacao/indices' },
   { key: 'negotiation.authority', version: 2, path: '/negociacao/alcadas', tourId: 'negotiation.authority', changes: [{ version: 2, items: ['Atribuir alçada: a lista mostra só usuários habilitados com acesso ao credor escolhido (sem você); trocar o credor desmarca quem não o acessa.'] }] },
-  { key: 'portal.configs', version: 1, path: '/autonegociacao' },
+  {
+    key: 'portal.configs',
+    version: 2,
+    path: '/autonegociacao',
+    changes: [{ version: 2, items: ['O nome do credor, abaixo do portal, leva à ficha dele.'] }],
+  },
   {
     key: 'portal.requests',
     version: 3,
@@ -1109,12 +1118,16 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'portal.config',
-    version: 4,
+    version: 5,
     path: '/autonegociacao/:id',
     changes: [
       { version: 2, items: ['A prévia da marca deixa claro que é só a prévia das cores (não clicável); para navegar no portal, use "Abrir portal".'] },
       { version: 3, items: ['Com "Data de nascimento", empresas (CNPJ) confirmam o acesso com os 4 últimos números do contrato; no aceite, informam quem está negociando e, sem representante confirmado, um atendente conclui o acordo.'] },
       { version: 4, items: ['Com o portal ativo e nenhuma carteira habilitada, a tela avisa que nenhum devedor consegue entrar.'] },
+      {
+        version: 5,
+        items: ['Atalhos em nova aba para a ficha e as carteiras do credor, a política de cobrança e os perfis de alçada. Sem política vigente, a tela avisa que o portal não oferece condições ao devedor. Aberta pela ficha do credor, a configuração já vem com o credor e o nome dele.'],
+      },
     ],
   },
   {
@@ -1315,7 +1328,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'organization.creditor-detail',
-    version: 5,
+    version: 6,
     path: '/organizacao/credores/:id',
     tourId: 'organization.creditor-detail',
     changes: [
@@ -1327,6 +1340,10 @@ export const SCREENS: readonly ScreenGuide[] = [
       {
         version: 5,
         items: ['"Configurações do portal" na seção Portal do credor: endereço próprio do credor, com as cores e o logotipo dele na entrada, na ativação, na troca de senha, nos e-mails e no portal, a prévia na hora e "Usar a marca do portal do devedor".'],
+      },
+      {
+        version: 6,
+        items: ['Novo cartão "Relacionados": a política de cobrança e o portal de autonegociação do credor, ou o atalho para criá-los.'],
       },
     ],
   },

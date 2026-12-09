@@ -1,9 +1,9 @@
 import { FilterBar } from '../../../shared/components/filter-bar/filter-bar';
 import { activeFilterCount } from '../../../shared/data/filter-count';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, afterNextRender, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { debounceTime, finalize, map, startWith, switchMap } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -15,12 +15,13 @@ import { DataTable, TableColumn } from '../../../shared/components/data-table/da
 import { EntityPicker } from '../../../shared/components/entity-picker/entity-picker';
 import { Icon } from '../../../shared/components/icon/icon';
 import { PageHeader } from '../../../shared/components/page-header/page-header';
+import { RelatedRecords } from '../../../shared/components/related-records/related-records';
 import { StatusChip } from '../../../shared/components/status-chip/status-chip';
 import { nameMap } from '../../../shared/data/name-map';
 import { pagedQuery } from '../../../shared/data/paged-query';
 import { syncFormWithUrl, urlParam } from '../../../shared/data/url-state';
 import { sameValue } from '../../../shared/data/same-value';
-import { DialogRef } from '../../../shared/dialog/dialog-ref';
+import { DIALOG_DATA, DialogRef } from '../../../shared/dialog/dialog-ref';
 import { DIALOG_DIRECTIVES } from '../../../shared/dialog/dialog.directives';
 import { DialogService } from '../../../shared/dialog/dialog.service';
 import { FORM_FIELD } from '../../../shared/forms/field';
@@ -35,6 +36,11 @@ import { PolicyView } from '../data/negotiation.models';
 interface PolicyFilter {
   creditorId: string | null;
   status: string | null;
+}
+
+/** Credor já escolhido ao abrir (filtro da lista ou atalho da ficha do credor). */
+export interface PolicyCreateData {
+  creditorId: string | null;
 }
 
 /** Primeira versão da política do credor, a partir do modelo de mercado. */
@@ -76,6 +82,7 @@ interface PolicyFilter {
 })
 export class PolicyCreate {
   private readonly ref = inject<DialogRef<PolicyView>>(DialogRef);
+  private readonly data = inject<PolicyCreateData | undefined>(DIALOG_DATA);
   private readonly api = inject(PoliciesApi);
   protected readonly creditors = inject(CreditorLookup);
   protected readonly saving = signal(false);
@@ -83,7 +90,7 @@ export class PolicyCreate {
 
   private readonly fb = inject(FormBuilder).nonNullable;
   protected readonly form = this.fb.group({
-    creditor: this.fb.control<string[]>([], [AppValidators.notBlank]),
+    creditor: this.fb.control<string[]>(this.data?.creditorId ? [this.data.creditorId] : [], [AppValidators.notBlank]),
     name: ['Política de cobrança e negociação', [AppValidators.notBlank, Validators.maxLength(120)]],
     description: ['', [Validators.maxLength(1000)]],
   });
@@ -155,7 +162,13 @@ export class PolicyCreate {
       emptyMessage="Nenhuma política encontrada."
       emptyHint="Sem política publicada, o credor não pode ser negociado (simulações retornam erro)."
     >
-      <ng-template appCell="creditor" [appCellOf]="query.rows()" let-p>{{ creditors.name(p.creditorId) }}</ng-template>
+      <ng-template appCell="creditor" [appCellOf]="query.rows()" let-p>
+        @if (canOpenCreditor()) {
+          <a [routerLink]="['/organizacao/credores', p.creditorId]">{{ creditors.name(p.creditorId) }}</a>
+        } @else {
+          {{ creditors.name(p.creditorId) }}
+        }
+      </ng-template>
       <ng-template appCell="version" [appCellOf]="query.rows()" let-p>
         <a [routerLink]="['/negociacao/politicas', p.id]">v{{ p.version }} · {{ p.name }}</a>
       </ng-template>
@@ -181,12 +194,15 @@ export class PolicyList {
   private readonly auth = inject(AuthService);
   private readonly dialog = inject(DialogService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly notifications = inject(NotificationService);
   protected readonly creditorSource = inject(CreditorLookup);
   protected readonly statuses = statusOptions('collectionPolicy');
   protected readonly canManage = computed(() => this.auth.hasPermission(Permission.POLICY_MANAGE));
   /** Saúde das políticas: quem altera a política ou analisa resultados (decisão 1087). */
   protected readonly canSeeHealth = computed(() => this.auth.hasAnyPermission([Permission.POLICY_MANAGE, Permission.REPORT_VIEW]));
+  /** Ficha do credor: mesmas permissões da rota (destino `creditor`, conferido contra as rotas). */
+  protected readonly canOpenCreditor = computed(() => RelatedRecords.canOpen('creditor', (p) => this.auth.hasPermission(p)));
   protected readonly healthParams = computed(() => {
     const creditor = this.filter().creditorId;
     return creditor ? { credor: creditor } : {};
@@ -218,9 +234,26 @@ export class PolicyList {
     { key: 'actions', header: 'Ações', actions: true },
   ];
 
-  protected create(): void {
+  constructor() {
+    // "Criar a política de cobrança" na ficha do credor: `?credor=<id>&nova=1` abre a criação com o credor escolhido;
+    // o `nova` sai da URL na hora (voltar ou recarregar não reabre o diálogo)
+    // (depois da primeira renderização: a navegação de entrada já terminou e o `replaceUrl` não a interrompe)
+    const params = this.route.snapshot.queryParamMap;
+    if (params.get('nova') === '1') {
+      const creditorId = params.get('credor');
+      afterNextRender(() => {
+        void this.router.navigate([], { relativeTo: this.route, queryParams: { nova: null }, queryParamsHandling: 'merge', replaceUrl: true });
+        if (this.canManage()) {
+          this.create(creditorId);
+        }
+      });
+    }
+  }
+
+  /** Sem credor informado, o do filtro (lido do formulário, sem a espera da busca). */
+  protected create(creditorId: string | null = this.current().creditorId): void {
     this.dialog
-      .open<PolicyCreate, void, PolicyView>(PolicyCreate)
+      .open<PolicyCreate, PolicyCreateData, PolicyView>(PolicyCreate, { data: { creditorId } })
       .afterClosed()
       .subscribe((created) => {
         if (created) {

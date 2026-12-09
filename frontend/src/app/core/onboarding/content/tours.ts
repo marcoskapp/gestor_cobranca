@@ -769,7 +769,7 @@ export const TOURS: readonly TourDefinition[] = [
   },
   {
     id: 'organization.creditor-detail',
-    version: 1,
+    version: 2,
     title: 'Ficha do credor',
     summary: 'Contratos, contatos, carteiras e o portal do credor.',
     steps: [
@@ -777,6 +777,11 @@ export const TOURS: readonly TourDefinition[] = [
         anchor: 'page-header',
         title: 'Ficha do credor',
         body: 'Dados do credor, contratos de serviço, contatos para contestações e carteiras.',
+      },
+      {
+        anchor: 'related-records',
+        title: 'Relacionados',
+        body: 'Política de cobrança e portal de autonegociação do credor. Sem eles, o atalho leva à criação.',
       },
       {
         anchor: 'creditor-portal-access',

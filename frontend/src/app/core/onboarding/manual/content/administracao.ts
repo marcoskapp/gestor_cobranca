@@ -43,14 +43,18 @@ export const MANUAL: ModuleManual = {
       title: 'Credor',
       objective: 'Ficha do credor: dados, contratos, contatos de contestação, carteiras e o acesso do credor ao portal.',
       purpose: [
-        'O contrato de serviço define vigência e o dia de fechamento da prestação de contas. Nele também ficam os preços da integração com os sistemas do credor e o dia de fechamento do consumo, em versões: a primeira vale já no ciclo em andamento e as alterações, a partir do próximo ciclo. Os contatos para contestações recebem os pedidos formais de análise, os lembretes e a cobrança do retorno. Contatos de uma carteira substituem os do credor naquela carteira.',
+        'O contrato de serviço define vigência e o dia de fechamento da prestação de contas. Nele também ficam os preços da integração com os sistemas do credor e o dia de fechamento do consumo, em versões: a primeira vale já no ciclo em andamento e as alterações, a partir do próximo ciclo. Os contatos para contestações recebem os pedidos formais de análise, os lembretes e a cobrança do retorno. Contatos de uma carteira substituem os do credor naquela carteira. O cartão "Relacionados" leva à política de cobrança e ao portal de autonegociação do credor; sem eles, o atalho abre a criação já com o credor escolhido.',
         'No "Portal do credor", Administrador e Gestor liberam o portal para o credor e convidam as pessoas dele por e-mail, com o perfil de cada uma (Gestão de recuperação, Financeiro, Jurídico, Compliance ou Consulta). A pessoa cria a senha e cadastra o autenticador pelo link do convite. "Refazer acesso" serve para quem perdeu o autenticador; "Revogar" tira o acesso na hora; desativar o portal tira todos. O convite vale 72 horas (depois, "Reenviar convite"), quem erra muitas vezes fica bloqueado por alguns minutos e quem foi revogado não volta com o mesmo e-mail. O convite não vai para e-mail de usuário da assessoria.',
         '"Configurações do portal" dá ao credor um endereço próprio no portal do credor, com as cores e o logotipo dele na entrada, na ativação, na troca de senha, nos e-mails do portal e na moldura. O endereço vem sugerido com o nome do credor e um final aleatório; quem conhece o endereço sabe que o credor usa a assessoria, então evite nomes que ele não queira expor. As cores precisam de contraste com o branco (primária 4,5:1, destaque 3:1), avisado antes de salvar; o logotipo é PNG, JPEG ou WebP até 256 KB, sem os dados ocultos da imagem. "Usar a marca do portal do devedor" copia as cores e o logotipo do portal do devedor do mesmo credor. Ao trocar o endereço, ninguém entra mais pelo antigo, que também não pode ser usado por outro credor; envie o novo às pessoas do credor. Os convites já enviados continuam valendo. O endereço da assessoria continua valendo para todos, sem marca, e a pessoa de um credor só entra pelo endereço do próprio credor (ou pelo da assessoria).',
       ],
       profiles: ['ADMIN', 'GESTOR', 'AUDITOR'],
       inputs: ['Cadastro do credor.'],
       outputs: ['Contratos e carteiras usados por toda a operação.'],
-      related: [{ screen: 'organization.creditors', why: 'Todos os credores.' }],
+      related: [
+        { screen: 'organization.creditors', why: 'Todos os credores.' },
+        { screen: 'negotiation.policies', why: 'Política de cobrança do credor.' },
+        { screen: 'portal.configs', why: 'Portal de autonegociação do credor.' },
+      ],
       terms: ['credor', 'contrato-de-servico', 'carteira'],
     },
     {

@@ -113,6 +113,15 @@
   font-size: var(--app-text-xs);
 }
 
+.pd-related {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--bs-border-color);
+  list-style: none;
+}
+
 @media (max-width: 1099.98px) {
   .pd-layout {
     grid-template-columns: minmax(0, 1fr);

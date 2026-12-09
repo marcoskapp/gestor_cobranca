@@ -42,6 +42,8 @@
     </dl>
   </section>
 
+  <app-related-records [records]="related()" />
+
   <app-creditor-dispute-contacts [creditorId]="c.id" />
 
   @if (canManagePortal()) {

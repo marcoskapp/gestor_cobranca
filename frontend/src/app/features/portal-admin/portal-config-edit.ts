@@ -1,22 +1,29 @@
-import { Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { recordLabel } from '../../core/layout/breadcrumbs/breadcrumbs';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { map, of, startWith } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
+import { Permission } from '../../core/auth/permission';
 import { toApiError } from '../../core/http/problem';
 import { NotificationService } from '../../core/notification/notification.service';
 import { ConfirmService } from '../../shared/components/confirm-dialog/confirm.service';
+import { ConfigLink } from '../../shared/components/config-link/config-link';
 import { CellDef } from '../../shared/components/data-table/cell-def';
 import { DataTable, TableColumn } from '../../shared/components/data-table/data-table';
 import { EntityPicker } from '../../shared/components/entity-picker/entity-picker';
 import { PageHeader } from '../../shared/components/page-header/page-header';
+import { RelatedRecords } from '../../shared/components/related-records/related-records';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { valueOr } from '../../shared/data/resource-value';
 import { PageRequest } from '../../shared/models/page';
 import { AppDatePipe } from '../../shared/pipes/date-time.pipe';
 import { applyServerErrors } from '../../shared/validation/server-errors';
-import { CreditorLookup, PortfolioLookup } from '../organization/data/organization.lookups';
+import { zonedNow } from '../collection/data/collection.rules';
+import { currentPolicy, currentPolicyHint } from '../negotiation/data/current-policy';
+import { PoliciesApi } from '../negotiation/data/negotiation.api';
+import { CreditorLookup, CreditorNames, PortfolioLookup } from '../organization/data/organization.lookups';
 import { KnowledgeChallenge, PortalAdminApi, PortalConfigurationRequest, PortalSessionSummary, contrastWithWhite } from './data/portal-admin.api';
 import { Icon } from '../../shared/components/icon/icon';
 import { FORM_FIELD } from '../../shared/forms/field';
@@ -40,6 +47,7 @@ const DEFAULT_NOTICE =
     PageHeader,
     StatusChip,
     AppDatePipe,
+    ConfigLink,
   ],
   templateUrl: './portal-config-edit.html',
   styleUrl: './portal-config-edit.scss',
@@ -47,6 +55,8 @@ const DEFAULT_NOTICE =
 export class PortalConfigEdit {
   /** `novo` ou o id da configuração. */
   readonly id = input.required<string>();
+  /** `?credor=<id>`: credor já escolhido na criação (atalho "Configurar o portal" da ficha do credor). */
+  readonly credor = input<string>();
 
   private readonly api = inject(PortalAdminApi);
   private readonly router = inject(Router);
@@ -54,6 +64,9 @@ export class PortalConfigEdit {
   private readonly confirm = inject(ConfirmService);
   protected readonly creditorSource = inject(CreditorLookup);
   private readonly portfolioLookup = inject(PortfolioLookup);
+  private readonly auth = inject(AuthService);
+  private readonly policiesApi = inject(PoliciesApi);
+  private readonly creditorNames = inject(CreditorNames);
 
   protected readonly isNew = computed(() => this.id() === 'novo');
   protected readonly config = rxResource({
@@ -97,6 +110,53 @@ export class PortalConfigEdit {
     this.creditorControl.valueChanges.pipe(startWith([] as string[]), map((ids) => ids[0] ?? null)),
     { initialValue: null },
   );
+  /**
+   * Atalhos para o que o portal usa e é configurado em outras telas (abrem em nova aba, ux.md §20), só com as
+   * permissões da rota de destino: ficha e carteiras do credor, política de cobrança e perfil de alçada do portal.
+   */
+  protected readonly selectedCreditorId = computed(() => this.current()?.creditorId ?? this.creditorId());
+  private readonly has = (permission: string) => this.auth.hasPermission(permission);
+  protected readonly canOpenCreditor = computed(() => RelatedRecords.canOpen('creditor', this.has));
+  protected readonly canOpenPortfolios = computed(() => this.has(Permission.ORGANIZATION_AREA_VIEW) && this.has(Permission.PORTFOLIO_VIEW));
+  private readonly canOpenPolicies = computed(() => this.has(Permission.POLICY_AREA_VIEW) && this.has(Permission.POLICY_VIEW));
+  protected readonly organizationPermissions = [Permission.ORGANIZATION_AREA_VIEW];
+  protected readonly policyPermissions = [Permission.POLICY_AREA_VIEW];
+  protected readonly authorityPermissions = [Permission.AUTHORITY_MANAGE];
+  protected readonly canManageAuthority = computed(() => this.has(Permission.AUTHORITY_MANAGE));
+  private readonly creditorPolicies = rxResource({
+    params: () => (this.canOpenPolicies() ? (this.selectedCreditorId() ?? undefined) : undefined),
+    stream: ({ params }) => this.policiesApi.search({ creditorId: params }, { page: 0, size: 100 }),
+  });
+  /** Política escolhida para o atalho (vigente; senão a próxima, o rascunho ou a última), com a situação. */
+  private readonly policyStatus = computed(() => {
+    if (!this.selectedCreditorId() || !this.creditorPolicies.hasValue()) {
+      return null;
+    }
+    const today = zonedNow().date;
+    const policy = currentPolicy(this.creditorPolicies.value()!.content, today);
+    return { policy, hint: policy ? currentPolicyHint(policy, today) : null };
+  });
+  /** Sem versão vigente hoje, o portal não consegue oferecer condições ao devedor (aviso junto do de carteiras). */
+  protected readonly withoutPolicyInForce = computed(() => {
+    const status = this.policyStatus();
+    return status !== null && status.hint !== 'Vigente';
+  });
+  /** A versão vigente (ou a que vale a seguir); sem política, "Criar a política de cobrança" para quem pode criar. */
+  protected readonly policyLink = computed<{ route: string; label: string; queryParams: Record<string, string> | null } | null>(() => {
+    const creditorId = this.selectedCreditorId();
+    const status = this.policyStatus();
+    if (!creditorId || !status) {
+      return null;
+    }
+    const { policy, hint } = status;
+    if (policy) {
+      return { route: `/negociacao/politicas/${policy.id}`, label: `Política de cobrança v${policy.version} (${hint!.toLowerCase()})`, queryParams: null };
+    }
+    return this.has(Permission.POLICY_MANAGE)
+      ? { route: '/negociacao/politicas', label: 'Criar a política de cobrança', queryParams: { credor: creditorId, nova: '1' } }
+      : null;
+  });
+
   protected readonly portfolioSource = this.portfolioLookup.source(() => this.creditorId() ?? this.current()?.creditorId ?? null);
   private readonly portfolioIds = toSignal(
     this.portfolioControl.valueChanges.pipe(startWith(this.portfolioControl.value)),
@@ -129,6 +189,22 @@ export class PortalConfigEdit {
   ];
 
   constructor() {
+    effect(() => {
+      const creditorId = this.credor();
+      if (this.isNew() && creditorId && untracked(() => this.creditorControl.value.length === 0)) {
+        this.creditorControl.setValue([creditorId]);
+        // o nome exibido no portal começa com o nome do credor (ajustável); falha na consulta deixa o campo vazio
+        this.creditorNames.resolve([creditorId]).subscribe({
+          next: ([option]) => {
+            const name = this.form.controls.displayName;
+            if (option && !name.value) {
+              name.setValue(option.label.slice(0, 80));
+            }
+          },
+          error: () => undefined,
+        });
+      }
+    });
     effect(() => {
       const c = this.current();
       if (!c) {

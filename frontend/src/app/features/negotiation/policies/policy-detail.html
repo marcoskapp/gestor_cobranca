@@ -149,6 +149,18 @@
         }
       </ol>
       <p class="app-muted pd-small">Versões publicadas são imutáveis: propostas antigas guardam a versão usada e podem ser reproduzidas.</p>
+      @if (canOpenCreditor() || portalsLoaded()) {
+        <ul class="pd-related" aria-label="Telas relacionadas ao credor" data-testid="policy-related-config">
+          @if (canOpenCreditor()) {
+            <li><app-config-link [route]="'/organizacao/credores/' + p.creditorId" label="Ficha do credor" [permissions]="organizationPermissions" /></li>
+          }
+          @if (portal(); as portalConfig) {
+            <li><app-config-link [route]="'/autonegociacao/' + portalConfig.id" label="Portal de autonegociação do credor" [permissions]="portalPermissions" /></li>
+          } @else if (portalsLoaded()) {
+            <li><app-config-link route="/autonegociacao/novo" [queryParams]="{ credor: p.creditorId }" label="Configurar o portal de autonegociação" [permissions]="portalPermissions" /></li>
+          }
+        </ul>
+      }
     </aside>
   </div>
 }

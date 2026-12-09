@@ -56,6 +56,32 @@ export const RELATED_TARGETS = {
     detail: true,
     permissions: [P.DATA_SUBJECT_REQUEST_MANAGE],
   },
+  creditor: {
+    group: 'Credor',
+    icon: 'buildings',
+    path: '/organizacao/credores',
+    detail: true,
+    permissions: [P.ORGANIZATION_AREA_VIEW],
+    allPermissions: [P.CREDITOR_VIEW],
+  },
+  collectionPolicy: {
+    group: 'Política de cobrança',
+    icon: 'shield-check',
+    path: '/negociacao/politicas',
+    detail: true,
+    permissions: [P.POLICY_AREA_VIEW],
+    allPermissions: [P.POLICY_VIEW],
+  },
+  collectionPolicyList: {
+    group: 'Política de cobrança',
+    icon: 'shield-check',
+    path: '/negociacao/politicas',
+    detail: false,
+    permissions: [P.POLICY_AREA_VIEW],
+    allPermissions: [P.POLICY_VIEW],
+  },
+  /** Configuração do portal de autonegociação (`/autonegociacao/novo` abre a criação). */
+  selfServicePortal: { group: 'Portal de autonegociação', icon: 'shop-window', path: '/autonegociacao', detail: true, permissions: [P.PORTAL_MANAGE] },
   dataSubjectRequestList: {
     group: 'Solicitações do titular (LGPD)',
     icon: 'shield-exclamation',

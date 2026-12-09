@@ -9,10 +9,12 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { Permission } from '../../../core/auth/permission';
 import { BreadcrumbService } from '../../../core/layout/breadcrumbs/breadcrumbs';
 import { NotificationService } from '../../../core/notification/notification.service';
+import { ConfigLink } from '../../../shared/components/config-link/config-link';
 import { ConfirmService } from '../../../shared/components/confirm-dialog/confirm.service';
 import { EmptyState } from '../../../shared/components/empty-state/empty-state';
 import { Icon } from '../../../shared/components/icon/icon';
 import { PageHeader } from '../../../shared/components/page-header/page-header';
+import { RelatedRecords } from '../../../shared/components/related-records/related-records';
 import { Skeleton } from '../../../shared/components/skeleton/skeleton';
 import { StatusChip } from '../../../shared/components/status-chip/status-chip';
 import { nameMap } from '../../../shared/data/name-map';
@@ -23,6 +25,7 @@ import { AppDatePipe } from '../../../shared/pipes/date-time.pipe';
 import { USER_NAMES_BATCH, UserNames } from '../../admin/data/user-names';
 import { zonedNow, addDays } from '../../collection/data/collection.rules';
 import { CreditorNames, PortfolioNames } from '../../organization/data/organization.lookups';
+import { PortalAdminApi } from '../../portal-admin/data/portal-admin.api';
 import { IndexesApi, PoliciesApi } from '../data/negotiation.api';
 import { OVERRIDE_GROUP_LABELS, overrideScope } from '../data/negotiation.labels';
 import { PolicyOverride, PolicyRules, PolicyTerms, PolicyView } from '../data/negotiation.models';
@@ -37,7 +40,7 @@ import { RulesEditor } from './rules-editor';
  */
 @Component({
   selector: 'app-policy-detail',
-  imports: [Icon, NgbTooltip, ...FORM_FIELD, FormsModule, RouterLink, EmptyState, PageHeader, Skeleton, StatusChip, AppDatePipe, RulesEditor],
+  imports: [Icon, NgbTooltip, ...FORM_FIELD, FormsModule, RouterLink, EmptyState, PageHeader, Skeleton, StatusChip, AppDatePipe, RulesEditor, ConfigLink],
   templateUrl: './policy-detail.html',
   styleUrl: './policy-detail.scss',
 })
@@ -61,6 +64,24 @@ export class PolicyDetail {
   protected readonly canManage = computed(() => this.auth.hasPermission(Permission.POLICY_MANAGE));
   /** Saúde da política: quem altera a política ou analisa resultados (decisão 1087). */
   protected readonly canSeeHealth = computed(() => this.auth.hasAnyPermission([Permission.POLICY_MANAGE, Permission.REPORT_VIEW]));
+
+  /**
+   * Atalhos do painel lateral (abrem em nova aba, ux.md §20: a versão pode estar em edição), só com as permissões da
+   * rota de destino: a ficha do credor e o portal de autonegociação que oferece as condições desta política.
+   */
+  protected readonly canOpenCreditor = computed(() => RelatedRecords.canOpen('creditor', (p) => this.auth.hasPermission(p)));
+  protected readonly organizationPermissions = [Permission.ORGANIZATION_AREA_VIEW];
+  protected readonly portalPermissions = [Permission.PORTAL_MANAGE];
+  private readonly portalApi = inject(PortalAdminApi);
+  private readonly portals = rxResource({
+    params: () => (this.auth.hasPermission(Permission.PORTAL_MANAGE) ? this.current()?.creditorId : undefined),
+    stream: () => this.portalApi.list(),
+  });
+  /** Portais carregados: o do credor desta política, ou `null` (sem portal: atalho para configurar). */
+  protected readonly portalsLoaded = computed(() => this.portals.hasValue());
+  protected readonly portal = computed(() =>
+    this.portals.hasValue() ? (this.portals.value()!.find((c) => c.creditorId === this.current()?.creditorId) ?? null) : null,
+  );
 
   protected readonly policy = rxResource({ params: () => this.id(), stream: ({ params }) => this.api.get(params) });
   protected readonly current = valueOr(this.policy, undefined);

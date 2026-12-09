@@ -1,9 +1,11 @@
 import { Component, computed, inject } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
 import { CellDef } from '../../shared/components/data-table/cell-def';
 import { DataTable, TableColumn } from '../../shared/components/data-table/data-table';
 import { PageHeader } from '../../shared/components/page-header/page-header';
+import { RelatedRecords } from '../../shared/components/related-records/related-records';
 import { StatusChip } from '../../shared/components/status-chip/status-chip';
 import { nameMap } from '../../shared/data/name-map';
 import { valueOr } from '../../shared/data/resource-value';
@@ -32,7 +34,13 @@ import { Icon } from '../../shared/components/icon/icon';
     >
       <ng-template appCell="displayName" [appCellOf]="rows()" let-r>
         <a [routerLink]="r.id">{{ r.displayName }}</a>
-        <div class="app-muted">{{ creditors.name(r.creditorId) }}</div>
+        <div class="app-muted">
+          @if (canOpenCreditor()) {
+            <a [routerLink]="['/organizacao/credores', r.creditorId]">{{ creditors.name(r.creditorId) }}</a>
+          } @else {
+            {{ creditors.name(r.creditorId) }}
+          }
+        </div>
       </ng-template>
       <ng-template appCell="slug" [appCellOf]="rows()" let-r><code>/portal/{{ r.slug }}</code></ng-template>
       <ng-template appCell="portfolios" [appCellOf]="rows()" let-r>{{ r.portfolioIds.length }}</ng-template>
@@ -42,6 +50,9 @@ import { Icon } from '../../shared/components/icon/icon';
 })
 export class PortalConfigList {
   private readonly api = inject(PortalAdminApi);
+  private readonly auth = inject(AuthService);
+  /** Ficha do credor: mesmas permissões da rota (destino `creditor`, conferido contra as rotas). */
+  protected readonly canOpenCreditor = computed(() => RelatedRecords.canOpen('creditor', (p) => this.auth.hasPermission(p)));
   protected readonly list = rxResource({ stream: () => this.api.list() });
   protected readonly rows = valueOr(this.list, []);
   protected readonly creditors = nameMap(inject(CreditorNames), () => this.rows().map((r) => r.creditorId));

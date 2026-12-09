@@ -180,7 +180,11 @@ export const MANUAL: ModuleManual = {
       profiles: ['GESTOR', 'SUPERVISOR', 'AUDITOR'],
       inputs: ['Rascunho editado pela gestão.'],
       outputs: ['Versão publicada com vigência, aplicada às novas simulações.'],
-      related: [{ screen: 'negotiation.policies', why: 'Todas as versões do credor.' }],
+      related: [
+        { screen: 'negotiation.policies', why: 'Todas as versões do credor.' },
+        { screen: 'organization.creditor-detail', why: 'Ficha do credor.' },
+        { screen: 'portal.config', why: 'Portal de autonegociação que oferece as condições da política.' },
+      ],
       terms: ['politica-de-cobranca', 'escada-de-concessoes', 'versao-publicada'],
     },
     {
@@ -231,13 +235,18 @@ export const MANUAL: ModuleManual = {
       title: 'Configuração do portal',
       objective: 'Configure o portal de um credor: endereço, marca, carteiras habilitadas, canais do código e aviso de privacidade.',
       purpose: [
-        'O devedor só vê as carteiras habilitadas e só recebe condições do perfil de alçada do portal. Sem nenhuma carteira habilitada, ninguém consegue entrar (quem pede o código não recebe nada); com o portal ativo, a tela avisa. A tela mostra o funil dos últimos 30 dias e as sessões, que podem ser encerradas. Recarregar a página não encerra a sessão do devedor; sair, fechar o navegador, ficar 15 minutos parado, completar 1 hora de acesso ou encerrar por aqui, sim.',
+        'O devedor só vê as carteiras habilitadas e só recebe condições do perfil de alçada do portal. Sem nenhuma carteira habilitada, ninguém consegue entrar (quem pede o código não recebe nada); com o portal ativo, a tela avisa. Sem política de cobrança vigente do credor, a tela também avisa: o portal não consegue oferecer condições. A tela mostra o funil dos últimos 30 dias e as sessões, que podem ser encerradas. Recarregar a página não encerra a sessão do devedor; sair, fechar o navegador, ficar 15 minutos parado, completar 1 hora de acesso ou encerrar por aqui, sim.',
         'Empresas (CNPJ) não têm data de nascimento: com a confirmação "Data de nascimento", elas informam os 4 últimos números do contrato. No aceite, a empresa informa o nome e o CPF de quem está negociando; a tela é a mesma quando o CPF confere e quando não confere. Se o CPF for de um representante com poder para negociar (ficha do devedor → Representantes), o acordo fecha e o termo registra quem aceitou; senão, vira um pedido de atendimento com a condição escolhida e um atendente conclui. Tentativas erradas contam por empresa e por endereço de rede, mesmo em sessões novas.',
       ],
       profiles: ['GESTOR'],
       inputs: ['Dados do credor, carteiras e templates publicados.'],
       outputs: ['Portal ativo no endereço do credor.'],
-      related: [{ screen: 'portal.configs', why: 'Todos os portais.' }],
+      related: [
+        { screen: 'portal.configs', why: 'Todos os portais.' },
+        { screen: 'organization.creditor-detail', why: 'Ficha e carteiras do credor.' },
+        { screen: 'negotiation.policies', why: 'Política de cobrança do credor: as condições oferecidas.' },
+        { screen: 'negotiation.authority', why: 'Perfil de alçada do portal.' },
+      ],
       terms: ['portal', 'base-legal'],
     },
     {

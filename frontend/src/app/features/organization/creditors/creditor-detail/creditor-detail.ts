@@ -26,6 +26,12 @@ import { Icon } from '../../../../shared/components/icon/icon';
 import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { DialogService } from '../../../../shared/dialog/dialog.service';
 import { MoreAction, MoreActions } from '../../../../shared/components/more-actions/more-actions';
+import { RelatedRecords } from '../../../../shared/components/related-records/related-records';
+import { RelatedRecord } from '../../../../shared/components/related-records/related-targets';
+import { zonedNow } from '../../../collection/data/collection.rules';
+import { currentPolicy, currentPolicyHint } from '../../../negotiation/data/current-policy';
+import { PoliciesApi } from '../../../negotiation/data/negotiation.api';
+import { PortalAdminApi } from '../../../portal-admin/data/portal-admin.api';
 
 @Component({
   selector: 'app-creditor-detail',
@@ -40,6 +46,7 @@ import { MoreAction, MoreActions } from '../../../../shared/components/more-acti
     CreditorDisputeContacts,
     CreditorPortalAccess,
     MoreActions,
+    RelatedRecords,
   ],
   templateUrl: './creditor-detail.html',
 })
@@ -54,6 +61,8 @@ export class CreditorDetail {
   private readonly confirm = inject(ConfirmService);
   private readonly notifications = inject(NotificationService);
   private readonly auth = inject(AuthService);
+  private readonly policiesApi = inject(PoliciesApi);
+  private readonly portalApi = inject(PortalAdminApi);
 
   protected readonly canManage = computed(() => this.auth.hasPermission(Permission.CREDITOR_MANAGE));
   protected readonly canManageContracts = computed(() => this.auth.hasPermission(Permission.CONTRACT_MANAGE));
@@ -69,6 +78,56 @@ export class CreditorDetail {
     return c && this.canManage() && c.status === 'ACTIVE'
       ? [{ id: 'deactivate', label: 'Inativar credor', icon: 'pause-circle', danger: true, run: () => this.setActive(c, false) }]
       : [];
+  });
+  /**
+   * "Relacionados": a política de cobrança e o portal de autonegociação do credor, configurados em outras telas. Só
+   * busca o que o perfil abre (permissões da rota de destino); sem o item, oferece a criação a quem pode criar.
+   */
+  private readonly has = (permission: string) => this.auth.hasPermission(permission);
+  private readonly policies = rxResource({
+    params: () => (RelatedRecords.canOpen('collectionPolicy', this.has) ? this.id() : undefined),
+    stream: ({ params }) => this.policiesApi.search({ creditorId: params }, { page: 0, size: 100 }),
+  });
+  private readonly portals = rxResource({
+    params: () => (RelatedRecords.canOpen('selfServicePortal', this.has) ? this.id() : undefined),
+    stream: () => this.portalApi.list(),
+  });
+  protected readonly related = computed<RelatedRecord[]>(() => {
+    const id = this.id();
+    const records: RelatedRecord[] = [];
+    if (this.policies.hasValue()) {
+      const versions = this.policies.value()!.content;
+      const today = zonedNow().date;
+      const policy = currentPolicy(versions, today);
+      if (policy) {
+        records.push({ kind: 'collectionPolicy', id: policy.id, label: `v${policy.version} · ${policy.name}`, hint: currentPolicyHint(policy, today) });
+        if (versions.length > 1) {
+          records.push({ kind: 'collectionPolicyList', label: 'Todas as versões', queryParams: { credor: id } });
+        }
+      } else if (this.has(Permission.POLICY_MANAGE)) {
+        records.push({
+          kind: 'collectionPolicyList',
+          label: 'Criar a política de cobrança',
+          hint: 'Sem política publicada, o credor não pode ser negociado.',
+          queryParams: { credor: id, nova: '1' },
+        });
+      }
+    }
+    if (this.portals.hasValue()) {
+      const portal = this.portals.value()!.find((c) => c.creditorId === id);
+      records.push(
+        portal
+          ? { kind: 'selfServicePortal', id: portal.id, label: portal.displayName, hint: portal.enabled ? 'Ativo' : 'Inativo' }
+          : {
+              kind: 'selfServicePortal',
+              id: 'novo',
+              label: 'Configurar o portal de autonegociação',
+              hint: 'Os devedores deste credor ainda não negociam sozinhos.',
+              queryParams: { credor: id },
+            },
+      );
+    }
+    return records;
   });
   /** Nome do registro na trilha e no "Voltar para" de quem sair desta ficha. */
   protected readonly crumb = recordLabel(() => this.current()?.tradeName || this.current()?.legalName);

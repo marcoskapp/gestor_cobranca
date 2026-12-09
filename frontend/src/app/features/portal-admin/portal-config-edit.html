@@ -16,7 +16,12 @@
   <form class="app-card" [formGroup]="form" (ngSubmit)="save()" novalidate aria-label="Configuração do portal">
     <h2 class="app-card__title">Endereço e carteiras</h2>
     <div class="app-form-grid row-gap-3">
-      <app-entity-picker [control]="creditorControl" [source]="creditorSource" label="Credor" [single]="true" />
+      <div>
+        <app-entity-picker [control]="creditorControl" [source]="creditorSource" label="Credor" [single]="true" />
+        @if (canOpenCreditor() && selectedCreditorId(); as creditorId) {
+          <app-config-link [route]="'/organizacao/credores/' + creditorId" label="Ficha do credor" [permissions]="organizationPermissions" />
+        }
+      </div>
       <app-field label="Endereço do portal" hint="Letras minúsculas, números e hífens">
         <div class="input-group">
           <span class="input-group-text">/portal/</span>
@@ -26,6 +31,9 @@
       <div class="app-span-all">
         <app-entity-picker [control]="portfolioControl" [source]="portfolioSource" label="Carteiras habilitadas"
                            hint="Só estas carteiras aparecem para o devedor" />
+        @if (canOpenPortfolios() && selectedCreditorId(); as creditorId) {
+          <app-config-link route="/organizacao/carteiras" [queryParams]="{ credor: creditorId }" label="Carteiras do credor" [permissions]="organizationPermissions" />
+        }
       </div>
       <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="portal-enabled" formControlName="enabled" [attr.aria-describedby]="activeWithoutPortfolios() ? 'no-portfolio-warning' : null" /><label class="form-check-label" for="portal-enabled">Portal ativo para os devedores</label></div>
     </div>
@@ -37,7 +45,25 @@
           <span>Sem carteira habilitada, nenhum devedor consegue entrar: quem pedir o código de acesso não recebe nada. Escolha ao menos uma carteira em "Carteiras habilitadas".</span>
         </div>
       }
+      @if (withoutPolicyInForce()) {
+        <div class="alert alert-warning d-flex align-items-start gap-2 mt-3 mb-0" data-testid="no-policy-warning">
+          <app-icon name="exclamation-triangle" />
+          <span>Este credor não tem política de cobrança vigente: o portal não consegue oferecer condições ao devedor. Publique uma versão da política antes de ativar o portal.</span>
+        </div>
+      }
     </div>
+
+    @if (policyLink() || canManageAuthority()) {
+      <p class="related-config" data-testid="portal-related-config">
+        <span>Condições oferecidas ao devedor:</span>
+        @if (policyLink(); as link) {
+          <app-config-link [route]="link.route" [queryParams]="link.queryParams" [label]="link.label" [permissions]="policyPermissions" />
+        }
+        @if (canManageAuthority()) {
+          <app-config-link route="/negociacao/alcadas" label="Perfis de alçada" [permissions]="authorityPermissions" />
+        }
+      </p>
+    }
 
     <h2 class="app-card__title mt-4">Marca do credor</h2>
     <div class="app-form-grid row-gap-3">
