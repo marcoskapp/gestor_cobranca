@@ -23,9 +23,11 @@ public interface CreditorDebtorPaymentQueries {
      * @param kindRank     ordem do tipo no dia (faixa 400 do payment)
      * @param receivedBy   AGENCY ou CREDITOR ("pago a você": recebido direto pelo credor)
      * @param reportStatus só em PAYMENT_REPORTED: IN_REVIEW, CONFIRMED, REJECTED ou REVERSED
+     * @param titleId      o título quando o pagamento foi alocado a um título só (link do fato); nulo no pagamento de
+     *                     acordo, sem alocação ou dividido entre títulos
      */
     record PaymentEvent(LocalDate occurredOn, int kindRank, UUID itemId, String kind, BigDecimal amount,
-                        String receivedBy, String reportStatus) {
+                        String receivedBy, String reportStatus, UUID titleId) {
     }
 
     /** Tipos e ordem no dia (faixa 400: só o payment). */

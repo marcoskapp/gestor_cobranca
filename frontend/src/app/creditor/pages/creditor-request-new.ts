@@ -217,6 +217,8 @@ export class CreditorRequestNew {
   private readonly session = inject(CreditorSession);
   /** Título de origem (a ficha do título); o servidor confere que é do credor. */
   protected readonly titleId = signal<string | null>(this.route.snapshot.queryParamMap.get('titulo'));
+  /** Veio da ficha "Devedor" (`?origem=devedor`): "Vale para" começa no devedor do título, não no título (decisão 2026). */
+  private readonly fromDebtor = this.route.snapshot.queryParamMap.get('origem') === 'devedor';
   protected readonly title = rxResource({
     params: () => this.titleId() ?? undefined,
     stream: ({ params }) => this.titlesApi.get(params),
@@ -260,7 +262,7 @@ export class CreditorRequestNew {
       if (!options.includes(this.form.controls.location.value as CreditorRequestLocation)) {
         // vindo da ficha do título, suspender só vale para a carteira inteira ou o credor: nunca escolhe por conta própria
         // um alcance maior do que o título (a pessoa escolhe de propósito)
-        this.form.controls.location.setValue(suspendFromTitle(t, !!this.titleId()) ? '' : options[0] ?? '');
+        this.form.controls.location.setValue(suspendFromTitle(t, !!this.titleId()) ? '' : this.defaultLocation(options));
       }
     });
     this.form.controls.location.valueChanges.pipe(startWith(this.form.controls.location.value), takeUntilDestroyed()).subscribe((l) => {
@@ -291,6 +293,10 @@ export class CreditorRequestNew {
   protected switchTheme(theme: CreditorRequestTheme): void {
     this.form.controls.theme.setValue(theme);
     queueMicrotask(() => document.getElementById('crn-theme-' + theme)?.focus());
+  }
+
+  private defaultLocation(options: readonly CreditorRequestLocation[]): CreditorRequestLocation | '' {
+    return this.fromDebtor && this.titleId() && options.includes('CASE') ? 'CASE' : options[0] ?? '';
   }
 
   private initialTheme(): CreditorRequestTheme {

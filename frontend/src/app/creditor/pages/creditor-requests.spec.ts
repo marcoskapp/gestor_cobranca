@@ -182,6 +182,24 @@ describe('pedidos do credor no portal', () => {
       });
   }
 
+  for (const [origin, url, expected] of [
+    ['ficha "Devedor"', '/credor/aurora/pedidos/novo?titulo=t1&origem=devedor', 'CASE'],
+    ['ficha do título', '/credor/aurora/pedidos/novo?titulo=t1', 'TITLE'],
+  ] as const) {
+    it(`vinda da ${origin}, "Vale para" começa em ${expected === 'CASE' ? 'devedor do título' : 'título'}`, async () => {
+      login(['CREDITOR_PORTAL_OVERVIEW', 'CREDITOR_REQUEST_SEND']);
+      const harness = await RouterTestingHarness.create(url);
+      (await expectOne(harness, (r) => r.url === '/api/creditor/v1/titles/t1'))
+        .flush({ titleId: 't1', reference: 'T-60', masked: false, situation: { code: 'IN_COLLECTION' } });
+      http.match(() => true).forEach((r) => r.flush([]));
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+      const select = harness.routeNativeElement!.querySelector<HTMLSelectElement>('select[formControlName="location"]')!;
+      expect(select.value).toBe(expected);
+      http.match(() => true).forEach((r) => r.flush(null));
+    });
+  }
+
   it('registros do sistema na voz do credor, nunca o código', () => {
     expect(creditorSystemText('TITLE_SUSPENDED:DIRECT_NEGOTIATION')).toBe(
       'Cobrança do título suspensa na hora (estou negociando direto com o devedor).');

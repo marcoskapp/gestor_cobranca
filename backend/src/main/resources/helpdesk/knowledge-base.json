@@ -1,6 +1,6 @@
 {
  "generatedBy": "frontend/scripts/export-knowledge-base.mjs",
- "contentVersion": "f3abc1e055758b6e",
+ "contentVersion": "3bc7adf8baace1e2",
  "schemaVersion": 2,
  "profiles": {
   "TODOS": "Todos os usuários",
@@ -7363,8 +7363,8 @@
    "objective": "Ver o devedor de um título como um todo: os títulos dele neste credor e o que aconteceu na cobrança.",
    "purpose": [
     "Abre pela ficha do título (\"Ver tudo deste devedor\"), pela busca de títulos, pela contestação ou pelo pedido, para os perfis Gestão de recuperação, Financeiro, Jurídico e Compliance; o perfil Consulta não vê o atalho. Mostra só os títulos e os fatos deste credor: nada do mesmo devedor em outro credor, nem contatos, verificações ou observações. O documento aparece mascarado e \"Mostrar nome\" consulta o nome como na ficha do título (registrado e com limite diário). Abrir a ficha também fica registrado, aparece em \"Minha atividade\", na aba do time, e conta num limite diário por pessoa e por credor; no limite, a ficha avisa e o título continua disponível. Se o título não for encontrado ou o titular teve os dados eliminados, a ficha não abre e oferece abrir o título ou voltar aos títulos.",
-    "O resumo traz o saldo em aberto, os títulos em cobrança sobre o total, o acordo em vigor com as parcelas pagas e o dia do último atendimento. A tabela lista os títulos do devedor com a situação na cobrança, cada um com o link para a ficha. \"O que aconteceu\" mostra os fatos do mais recente ao mais antigo, por mês: títulos recebidos, suspensos, retomados, quitados, cancelados ou devolvidos; \"Devedor atendido pela assessoria\" (no máximo um por dia, sem canal, hora ou quem atendeu); contestações; acordos e parcelas pagas; pagamentos recebidos, estornados ou informados pelo seu time; pedidos enviados à assessoria (a \"Situação do devedor\" só aparece para quem a enviou); e as fases do jurídico. Cada fato leva ao título, ao pedido ou à contestação em nova aba, e a ficha continua onde estava. Os filtros de tipo, período (12 meses, tudo ou datas) e carteira ficam no endereço da página; ao menos um tipo fica ligado, e \"Ver tudo, sem filtros\" volta a mostrar todos os fatos. \"Carregar mais\" traz os fatos anteriores. Se uma parte não puder ser carregada, o aviso diz qual e \"Tentar novamente\" busca de novo; o resto continua valendo.",
-    "Quando todos os títulos do devedor foram devolvidos a você, a ficha avisa e os fatos, o último atendimento e o acordo em vigor param no dia da devolução. \"Enviar instrução\" escreve à assessoria já com o título de onde a ficha foi aberta. Se a ficha ficar aberta de um dia para o outro, ela avisa e \"Abrir a ficha de novo\" a reabre (a nova abertura conta no limite diário). Não há exportação nem busca por documento."
+    "O resumo traz o saldo em aberto, os títulos em cobrança sobre o total, o acordo em vigor com as parcelas pagas (\"Ver o acordo\" abre os acordos do título em nova aba) e o dia do último atendimento. A tabela lista os títulos do devedor com a situação na cobrança, cada um com o link para a ficha. \"O que aconteceu\" mostra os fatos do mais recente ao mais antigo, por mês: títulos recebidos, suspensos, retomados, quitados, cancelados ou devolvidos; \"Devedor atendido pela assessoria\" (no máximo um por dia, sem canal, hora ou quem atendeu); contestações; acordos e parcelas pagas; pagamentos recebidos, estornados ou informados pelo seu time; pedidos enviados à assessoria (a \"Situação do devedor\" só aparece para quem a enviou); e as fases do jurídico. Os fatos de acordo, parcela e pagamento dizem de qual título são. Cada fato leva ao título, ao pedido ou à contestação em nova aba, e a ficha continua onde estava: o acordo e a parcela paga levam aos acordos do título, e o pagamento recebido leva aos pagamentos do título quando foi todo para um título só (pagamento de acordo fica sem link: a parcela paga ao lado já leva ao acordo). Os filtros de tipo, período (12 meses, tudo ou datas) e carteira ficam no endereço da página; ao menos um tipo fica ligado, e \"Ver tudo, sem filtros\" volta a mostrar todos os fatos. \"Carregar mais\" traz os fatos anteriores. Se uma parte não puder ser carregada, o aviso diz qual e \"Tentar novamente\" busca de novo; o resto continua valendo.",
+    "Quando todos os títulos do devedor foram devolvidos a você, a ficha avisa e os fatos, o último atendimento e o acordo em vigor param no dia da devolução. \"Enviar instrução\" abre a nova instrução em nova aba, já valendo para o devedor do título de onde a ficha foi aberta (dá para trocar para só o título, a carteira ou todas); a ficha fica onde estava. Se a ficha ficar aberta de um dia para o outro, ela avisa e \"Abrir a ficha de novo\" a reabre (a nova abertura conta no limite diário). Não há exportação nem busca por documento."
    ],
    "profiles": [
     "CREDOR"
@@ -12100,7 +12100,7 @@
    "title": "Acordo em vigor",
    "what": "O acordo mais recente do devedor neste credor que ainda está valendo, com as parcelas pagas sobre o total.",
    "how": "Acordo formalizado ou em andamento, o mais recente. Com todos os títulos devolvidos a você, vale o acordo em vigor no dia da devolução, com as parcelas pagas até esse dia.",
-   "use": "Diz se o devedor está pagando um acordo agora. O detalhe do acordo e a próxima parcela estão na ficha do título.",
+   "use": "Diz se o devedor está pagando um acordo agora. O detalhe do acordo e a próxima parcela estão na ficha do título (\"Ver o acordo\", em nova aba).",
    "screens": [
     "creditor.debtor"
    ]

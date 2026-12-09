@@ -360,5 +360,8 @@ informes já enviados), e `reportedFor` filtra por ela no banco, sem depender do
 **Portal do credor, ficha "Devedor" (08/12/2026; ADR 0020).** `payment :: creditor` ganha
 `CreditorDebtorPaymentQueries` (`CreditorDebtorPaymentQueryService`, `JdbcCreditorDebtorPaymentReader`): `timeline`
 com pagamento recebido (pela assessoria ou "feito a você"), estornado e informado pelo time do credor com a situação
-do informe (faixa 410–430), sem título, meio, pagador nem comprovante (decisão 2020); o filtro de carteira usa a
+do informe (faixa 410–430), sem meio, pagador nem comprovante (decisão 2020); o título só quando todas as linhas das
+alocações do pagamento (fora a devolução) apontam para o mesmo título — é o link do fato para a seção de pagamentos da
+ficha do título; pagamento de acordo, sem alocação, dividido entre títulos ou realocado entre títulos (as alocações substituídas
+contam) fica sem título (decisão 2026); o filtro de carteira usa a
 alocação (`payment_allocation.portfolio_id`, decisão 2010). Cada fato sai com dia, tipo (ordem única por faixa do dono), id estável e só campos da lista branca; o leitor recebe o devedor, o credor do ator, a carteira opcional, o período e o corte `until` (`shared.paging.TimelineQuery`) e devolve até página + 1 fatos depois da posição do cursor (`dia desc, tipo asc, id desc`).

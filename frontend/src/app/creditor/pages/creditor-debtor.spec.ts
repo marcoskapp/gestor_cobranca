@@ -118,14 +118,32 @@ describe('ficha do devedor no portal do credor', () => {
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener');
     expect(link.textContent).toContain('(abre em nova aba)');
-    // o link fica num bloco próprio, irmão do texto do fato (sem colar "…pagaVer o acordo")
-    const linkLine = link.parentElement!;
-    expect(linkLine.tagName).toBe('DIV');
-    expect(linkLine.classList).toContain('cdv-fact-link');
-    expect(linkLine.parentElement?.classList).toContain('app-timeline__text');
-    expect(linkLine.previousElementSibling?.tagName).toBe('SPAN');
+    // linha própria, abaixo do texto do fato (sem colar "…pagaVer o acordo"), com a classe compartilhada
+    expect(link.classList).toContain('app-subline-link');
+    expect(link.parentElement?.classList).toContain('app-timeline__text');
+    expect(link.previousElementSibling?.tagName).toBe('SPAN');
+    // texto visível curto; o título completa o nome só para o leitor de tela
+    expect(link.querySelector('.visually-hidden')?.textContent).toContain(' no título T-9/1');
+    // espaço antes do ícone (o Angular descarta o texto só de espaço entre elementos)
+    expect(link.firstChild?.textContent).toBe('Ver o acordo ');
+    expect(link.textContent?.replace(/\s+/g, ' ').trim()).toBe('Ver o acordo no título T-9/1 (abre em nova aba)');
+    // "Enviar instrução" também em nova aba, com o devedor como ponto de partida (decisão 2026)
     const send = [...root.querySelectorAll('a')].find((a) => a.textContent?.includes('Enviar instrução'))!;
-    expect(send.getAttribute('href')).toBe('/credor/aurora/pedidos/novo?titulo=t1');
+    expect(send.getAttribute('href')).toBe('/credor/aurora/pedidos/novo?titulo=t1&origem=devedor');
+    expect(send.getAttribute('target')).toBe('_blank');
+    expect(send.textContent).toContain('(abre em nova aba)');
+  });
+
+  it('o cartão "Acordo em vigor" leva ao acordo, em nova aba; a situação do título não repete o selo', async () => {
+    login();
+    const { root } = await open();
+    const card = [...root.querySelectorAll('app-kpi-card')].find((c) => c.textContent?.includes('Acordo em vigor'))!;
+    const link = card.querySelector<HTMLAnchorElement>('a.app-subline-link')!;
+    expect(link.getAttribute('href')).toBe('/credor/aurora/titulos/t1#acordos');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.textContent).toContain('(abre em nova aba)');
+    // o código do título não quebra no meio
+    expect(root.querySelector('[data-tour="creditor-debtor-titles"] tbody td')?.classList).toContain('text-nowrap');
   });
 
   it('"Mostrar nome" usa a consulta do título e o nome fica só na tela', async () => {

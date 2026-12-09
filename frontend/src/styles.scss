@@ -474,6 +474,15 @@ time {
   color: var(--bs-secondary-color);
 }
 
+// link de apoio em linha própria, abaixo do texto principal (ex.: "Ver tudo deste devedor" na lista, o link de cada fato
+// da linha do tempo): mesmo respiro da .app-subline, mas com cara de link e um degrau maior de texto (é uma ação)
+.app-subline-link {
+  display: block;
+  width: fit-content;
+  margin-top: var(--app-space-1);
+  font-size: var(--app-text-sm);
+}
+
 .app-muted {
   color: var(--bs-secondary-color);
 }

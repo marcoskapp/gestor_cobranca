@@ -21,11 +21,15 @@ describe('linha do tempo da ficha do devedor', () => {
     expect(debtorEventText(item({ kind: 'TITLE_RETURNED' }))).toBe('Título T-60/1 devolvido a você');
     expect(debtorEventText(item({ type: 'ATTENDANCE', kind: 'ATTENDED', titleId: null, reference: null })))
       .toBe('Devedor atendido pela assessoria');
+    // acordo e pagamento citam o título no próprio texto (o link fica curto)
     expect(debtorEventText(item({ type: 'AGREEMENTS', kind: 'AGREEMENT_FORMALIZED', amount: 600, installmentCount: 6 })))
-      .toBe(`Acordo fechado: ${formatAmount(600)} em 6 parcelas`);
+      .toBe(`Acordo do título T-60/1 fechado: ${formatAmount(600)} em 6 parcelas`);
     expect(debtorEventText(item({ type: 'AGREEMENTS', kind: 'INSTALLMENT_PAID', installmentNumber: 2, installmentCount: 6 })))
-      .toBe('Parcela 2 de 6 do acordo paga');
-    expect(debtorEventText(item({ type: 'AGREEMENTS', kind: 'AGREEMENT_BROKEN' }))).toBe('Acordo quebrado (parcelas em atraso)');
+      .toBe('Parcela 2 de 6 do acordo do título T-60/1 paga');
+    expect(debtorEventText(item({ type: 'AGREEMENTS', kind: 'AGREEMENT_BROKEN' }))).toBe('Acordo do título T-60/1 quebrado (parcelas em atraso)');
+    expect(debtorEventText(item({ type: 'AGREEMENTS', kind: 'AGREEMENT_BROKEN', titleId: null }))).toBe('Acordo quebrado (parcelas em atraso)');
+    expect(debtorEventText(item({ type: 'PAYMENTS', kind: 'PAYMENT_RECEIVED', amount: 150, detail: 'AGENCY' })))
+      .toBe(`Pagamento de ${formatAmount(150)} do título T-60/1 recebido pela assessoria`);
     expect(debtorEventText(item({ type: 'PAYMENTS', kind: 'PAYMENT_RECEIVED', amount: 150, detail: 'AGENCY', titleId: null })))
       .toBe(`Pagamento de ${formatAmount(150)} recebido pela assessoria`);
     expect(debtorEventText(item({ type: 'PAYMENTS', kind: 'PAYMENT_REPORTED', amount: 80, detail: 'REJECTED', titleId: null })))
@@ -39,13 +43,19 @@ describe('linha do tempo da ficha do devedor', () => {
     }
   });
 
-  it('leva ao pedido, à contestação com pedido ou ao título (acordo na seção do acordo)', () => {
+  it('leva ao pedido, à contestação com pedido ou ao título (acordo e pagamento na seção deles)', () => {
+    // texto visível curto; o complemento (título, protocolo) vai só para o leitor de tela
     expect(debtorEventLink(item({ type: 'REQUESTS', requestId: 'r1', protocol: 'PED-1' }), BASE))
-      .toEqual({ route: [...BASE, 'pedidos', 'r1'], fragment: null, label: 'Abrir o pedido PED-1' });
+      .toEqual({ route: [...BASE, 'pedidos', 'r1'], fragment: null, label: 'Abrir o pedido', hidden: ' PED-1' });
     expect(debtorEventLink(item({ type: 'DISPUTES', kind: 'DISPUTE_OPENED', disputeId: 'd1' }), BASE))
-      .toEqual({ route: [...BASE, 'contestacoes', 'd1'], fragment: null, label: 'Abrir a contestação' });
+      .toEqual({ route: [...BASE, 'contestacoes', 'd1'], fragment: null, label: 'Abrir a contestação', hidden: ' do título T-60/1' });
     expect(debtorEventLink(item({ type: 'AGREEMENTS', kind: 'AGREEMENT_FORMALIZED' }), BASE))
-      .toEqual({ route: [...BASE, 'titulos', 't1'], fragment: 'acordos', label: 'Ver o acordo no título T-60/1' });
+      .toEqual({ route: [...BASE, 'titulos', 't1'], fragment: 'acordos', label: 'Ver o acordo', hidden: ' no título T-60/1' });
+    expect(debtorEventLink(item({ type: 'PAYMENTS', kind: 'PAYMENT_RECEIVED' }), BASE))
+      .toEqual({ route: [...BASE, 'titulos', 't1'], fragment: 'pagamentos', label: 'Ver os pagamentos', hidden: ' do título T-60/1' });
+    expect(debtorEventLink(item({ type: 'PAYMENTS', kind: 'PAYMENT_RECEIVED', titleId: null }), BASE)).toBeNull();
+    expect(debtorEventLink(item({ type: 'TITLES', kind: 'TITLE_RECEIVED' }), BASE))
+      .toEqual({ route: [...BASE, 'titulos', 't1'], fragment: null, label: 'Abrir o título', hidden: ' T-60/1' });
     expect(debtorEventLink(item({ type: 'ATTENDANCE', kind: 'ATTENDED', titleId: null }), BASE)).toBeNull();
     expect(debtorRequestSituation(item({ type: 'REQUESTS', situation: 'IN_ANALYSIS' }))).toBe('Em análise');
     expect(debtorRequestSituation(item({ situation: 'IN_ANALYSIS' }))).toBeNull();

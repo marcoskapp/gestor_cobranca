@@ -2048,7 +2048,7 @@ export const TOURS: readonly TourDefinition[] = [
     summary: 'Todos os títulos do devedor neste credor e o que aconteceu na cobrança, mês a mês.',
     steps: [
       { anchor: 'creditor-debtor-header', title: 'Devedor', body: 'O documento aparece mascarado. "Mostrar nome" consulta o nome, como na ficha do título. Abrir esta ficha fica registrado e conta no limite diário.' },
-      { anchor: 'creditor-debtor-kpis', title: 'Resumo', body: 'Saldo em aberto, títulos em cobrança, o acordo em vigor e o último atendimento, só com os títulos deste credor.' },
+      { anchor: 'creditor-debtor-kpis', title: 'Resumo', body: 'Saldo, títulos em cobrança, acordo em vigor e último atendimento, só deste credor. "Ver o acordo" abre o acordo em nova aba.' },
       { anchor: 'creditor-debtor-titles', title: 'Títulos', body: 'Os títulos do devedor neste credor, com a situação na cobrança. O número abre a ficha do título.' },
       { anchor: 'creditor-debtor-filters', title: 'Filtros', body: 'Escolha os tipos de fato e o período (12 meses, tudo ou datas). Os filtros ficam no endereço da página.' },
       { anchor: 'creditor-debtor-timeline', title: 'O que aconteceu', body: 'Por mês, do mais recente. Cada fato leva ao título, ao pedido ou à contestação, em nova aba. "Carregar mais" traz os anteriores.' },

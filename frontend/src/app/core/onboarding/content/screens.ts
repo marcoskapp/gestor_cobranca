@@ -1488,10 +1488,11 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'creditor.titles',
-    version: 2,
+    version: 3,
     path: '/credor/:slug/titulos',
     tourId: 'creditor.titles',
     changes: [
+      { version: 3, items: ['Título em acordo: embaixo do selo "Em acordo" aparecem só as parcelas pagas (ex.: "2 de 6 parcelas pagas").'] },
       {
         version: 2,
         items: ['"Ver tudo deste devedor", sob o número de cada título (perfis Gestão de recuperação, Financeiro, Jurídico e Compliance), abre a ficha do devedor: os títulos dele neste credor e o que aconteceu na cobrança.'],
@@ -1528,13 +1529,22 @@ export const SCREENS: readonly ScreenGuide[] = [
       },
     ],
   },
-  { key: 'creditor.debtor', version: 1, path: '/credor/:slug/titulos/:titleId/devedor', tourId: 'creditor.debtor' },
+  {
+    key: 'creditor.debtor',
+    version: 2,
+    path: '/credor/:slug/titulos/:titleId/devedor',
+    tourId: 'creditor.debtor',
+    changes: [
+      { version: 2, items: ['"Enviar instrução" abre em nova aba e já vale para o devedor do título; a ficha fica onde estava.', '"Ver o acordo" no resumo; o pagamento recebido para um título só leva aos pagamentos do título.'] },
+    ],
+  },
   { key: 'creditor.payments', version: 1, path: '/credor/:slug/pagamentos' },
   {
     key: 'creditor.request-new',
-    version: 3,
+    version: 4,
     path: '/credor/:slug/pedidos/novo',
     changes: [
+      { version: 4, items: ['Vinda da ficha "Devedor", "Vale para" já começa no devedor do título.'] },
       { version: 3, items: ['Suspender a partir de um título: a orientação diz quem suspende na hora (Gestão de recuperação), leva num clique a "Informação" ou "Situação do devedor", e "Vale para" fica em branco até você escolher "Carteira inteira" ou "Todas as carteiras".'] },
       { version: 2, items: ['"Vale para" mostra só os locais permitidos para o assunto; se as carteiras não carregarem, "Tentar novamente".'] },
     ],

@@ -83,7 +83,7 @@ export const INDICATORS: readonly IndicatorHelp[] = [
     title: 'Acordo em vigor',
     what: 'O acordo mais recente do devedor neste credor que ainda está valendo, com as parcelas pagas sobre o total.',
     how: 'Acordo formalizado ou em andamento, o mais recente. Com todos os títulos devolvidos a você, vale o acordo em vigor no dia da devolução, com as parcelas pagas até esse dia.',
-    use: 'Diz se o devedor está pagando um acordo agora. O detalhe do acordo e a próxima parcela estão na ficha do título.',
+    use: 'Diz se o devedor está pagando um acordo agora. O detalhe do acordo e a próxima parcela estão na ficha do título ("Ver o acordo", em nova aba).',
     screens: ['creditor.debtor'],
   },
   {

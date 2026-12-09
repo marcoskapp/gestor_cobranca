@@ -140,8 +140,10 @@ export function filterFromQuery(q: { get(name: string): string | null }): Credit
             <button class="btn btn-outline-secondary" type="button" (click)="hideName()"><app-icon name="eye-slash" /> Ocultar nome</button>
           }
           @if (canSend()) {
-            <a class="btn btn-outline-secondary" [routerLink]="address.path('pedidos', 'novo')" [queryParams]="{ titulo: a.anchorTitleId }">
-              <app-icon name="send" /> Enviar instrução
+            <!-- nova aba, como os fatos (decisões 2024 e 2026): a ficha fica onde estava, sem gastar outra abertura -->
+            <a class="btn btn-outline-secondary" [routerLink]="address.path('pedidos', 'novo')"
+               [queryParams]="{ titulo: a.anchorTitleId, origem: 'devedor' }" target="_blank" rel="noopener">
+              <app-icon name="send" /> Enviar instrução <app-icon name="box-arrow-up-right" /><span class="visually-hidden"> (abre em nova aba)</span>
             </a>
           }
         </div>
@@ -175,6 +177,10 @@ export function filterFromQuery(q: { get(name: string): string | null }): Credit
           <app-kpi-card label="Acordo em vigor" info="creditor.debtor.agreement" [manualLink]="false" variant="text"
                         [detail]="agreementDetail(a)">
             {{ agreementText(a) }}
+            @if (agreementLink(a); as l) {
+              <a appKpiExtra class="app-subline-link" [routerLink]="l" fragment="acordos" target="_blank" rel="noopener">Ver o
+                acordo <app-icon name="box-arrow-up-right" /><span class="visually-hidden"> (abre em nova aba)</span></a>
+            }
           </app-kpi-card>
           <app-kpi-card label="Último atendimento" info="creditor.debtor.attended" [manualLink]="false" variant="text"
                         detail="Contato da assessoria com o devedor">
@@ -202,7 +208,7 @@ export function filterFromQuery(q: { get(name: string): string | null }): Credit
             <tbody>
               @for (t of titles(); track t.titleId; let i = $index) {
                 <tr>
-                  <td><a #titleLink [routerLink]="address.path('titulos', t.titleId)" [attr.data-title-index]="i">{{ t.reference }}</a></td>
+                  <td class="text-nowrap"><a #titleLink [routerLink]="address.path('titulos', t.titleId)" [attr.data-title-index]="i">{{ t.reference }}</a></td>
                   <td>
                     <app-status-chip domain="creditorTitle" [status]="t.situation.code" />
                     @if (detailOf(t); as detail) { <span class="app-subline">{{ detail }}</span> }
@@ -321,12 +327,10 @@ export function filterFromQuery(q: { get(name: string): string | null }): Credit
                     <span>{{ textOf(item) }}</span>
                     @if (requestSituation(item); as s) { <span class="app-subline">Situação: {{ s }}</span> }
                     @if (linkOf(item); as l) {
-                      <!-- linha própria: o Angular descarta o espaço entre elementos, e o link colava no texto do fato -->
-                      <div class="cdv-fact-link">
-                        <a [routerLink]="l.route" [fragment]="l.fragment ?? undefined" target="_blank"
-                           rel="noopener">{{ l.label }} <app-icon name="box-arrow-up-right" /><span class="visually-hidden">
-                           (abre em nova aba)</span></a>
-                      </div>
+                      <!-- linha própria (o espaço entre elementos não é preservado); o título só para o leitor de tela -->
+                      <a class="app-subline-link" [routerLink]="l.route" [fragment]="l.fragment ?? undefined" target="_blank"
+                         rel="noopener">{{ l.label }} <app-icon name="box-arrow-up-right" /><span class="visually-hidden">{{ l.hidden }}
+                        (abre em nova aba)</span></a>
                     }
                   </li>
                 }
@@ -369,10 +373,6 @@ export function filterFromQuery(q: { get(name: string): string | null }): Credit
     .cdv-filters .btn-check:disabled:checked + .btn {
       opacity: 1;
       cursor: default;
-    }
-    .cdv-fact-link {
-      margin-top: var(--app-space-1);
-      font-size: var(--app-text-sm);
     }
   `,
 })
@@ -550,6 +550,12 @@ export class CreditorDebtorPage {
     }
     const ag = a.indicators.activeAgreement;
     return ag ? `${ag.paidCount} de ${ag.installmentCount} ${ag.installmentCount === 1 ? 'paga' : 'pagas'}` : 'Nenhum acordo em vigor';
+  }
+
+  /** Ficha do título do acordo em vigor (seção "Acordos"), em nova aba como os fatos. */
+  protected agreementLink(a: CreditorDebtorAnalysis): string[] | null {
+    const titleId = a.indicators.activeAgreement?.titleId;
+    return titleId && !this.indicatorDown(a, 'AGREEMENTS') ? this.address.path('titulos', titleId) : null;
   }
 
   protected agreementDetail(a: CreditorDebtorAnalysis): string | null {

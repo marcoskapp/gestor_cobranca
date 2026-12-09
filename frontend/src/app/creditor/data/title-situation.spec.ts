@@ -56,7 +56,13 @@ describe('situação do título no portal do credor', () => {
     expect(titleSituationDetail(situation('DISPUTED'))).toBe('Suspenso: o devedor contestou');
     expect(titleSituationDetail(situation('CANCELLED', { cancellationReason: 'PRODUCT_RETURN' }))).toBe('Cancelado (devolução do produto)');
     expect(titleSituationDetail(situation('REPORTED_BY_YOU', { reportedKind: 'PAID' }))).toBe('Suspenso: você informou pagamento na carga');
-    expect(titleSituationDetail(situation('IN_AGREEMENT', { paidInstallments: 2, installmentCount: 6 }))).toBe('Em acordo (2 de 6 parcelas pagas)');
+    // o selo já diz "Em acordo": a segunda linha traz só as parcelas
+    expect(titleSituationDetail(situation('IN_AGREEMENT', { paidInstallments: 2, installmentCount: 6 }))).toBe('2 de 6 parcelas pagas');
+    expect(titleSituationDetail(situation('IN_AGREEMENT', { paidInstallments: 0, installmentCount: 6 }))).toBe('Nenhuma das 6 parcelas paga');
+    expect(titleSituationDetail(situation('IN_AGREEMENT'))).toBeNull();
+    expect(titleSituationDetail(situation('IN_AGREEMENT', { paidInstallments: 1, installmentCount: 1 }))).toBe('Parcela única paga');
+    expect(titleSituationDetail(situation('IN_AGREEMENT', { paidInstallments: 0, installmentCount: 1 }))).toBe('Parcela única ainda não paga');
+    expect(titleSituationText(situation('IN_AGREEMENT', { paidInstallments: 1, installmentCount: 1 }))).toBe('Em acordo (parcela única paga)');
   });
 
   it('o filtro oferece todas as situações menos "Indisponível agora"', () => {

@@ -54,6 +54,11 @@ const LEGAL_TEXT: Record<string, string> = {
 
 const money = (v: number | null) => formatAmount(v ?? 0);
 
+/** " do título T-60/1" quando o fato aponta para um título com referência (acordo e pagamento não citam o título sozinhos). */
+function ofTitle(item: CreditorDebtorTimelineItem): string {
+  return item.titleId && item.reference ? ` do título ${item.reference}` : '';
+}
+
 function title(item: CreditorDebtorTimelineItem): string {
   if (!item.reference) {
     return 'Título';
@@ -87,18 +92,18 @@ export function debtorEventText(item: CreditorDebtorTimelineItem): string {
       return item.reference ? `Contestação do título ${item.reference} encerrada` : 'Contestação encerrada';
     case 'AGREEMENT_FORMALIZED': {
       const n = item.installmentCount ?? 0;
-      return `Acordo fechado: ${money(item.amount)} em ${n} ${n === 1 ? 'parcela' : 'parcelas'}`;
+      return `Acordo${ofTitle(item)} fechado: ${money(item.amount)} em ${n} ${n === 1 ? 'parcela' : 'parcelas'}`;
     }
     case 'INSTALLMENT_PAID':
-      return `Parcela ${item.installmentNumber ?? '?'} de ${item.installmentCount ?? '?'} do acordo paga`;
+      return `Parcela ${item.installmentNumber ?? '?'} de ${item.installmentCount ?? '?'} do acordo${ofTitle(item)} paga`;
     case 'PAYMENT_RECEIVED':
       return item.detail === 'CREDITOR'
-        ? `Pagamento de ${money(item.amount)} feito a você, confirmado pela assessoria`
-        : `Pagamento de ${money(item.amount)} recebido pela assessoria`;
+        ? `Pagamento de ${money(item.amount)}${ofTitle(item)} feito a você, confirmado pela assessoria`
+        : `Pagamento de ${money(item.amount)}${ofTitle(item)} recebido pela assessoria`;
     case 'PAYMENT_REVERSED':
-      return `Pagamento de ${money(item.amount)} estornado`;
+      return `Pagamento de ${money(item.amount)}${ofTitle(item)} estornado`;
     case 'PAYMENT_REPORTED':
-      return `Pagamento de ${money(item.amount)} informado pelo seu time, ${REPORT_TEXT[item.detail ?? ''] ?? 'em análise pela assessoria'}`;
+      return `Pagamento de ${money(item.amount)}${ofTitle(item)} informado pelo seu time, ${REPORT_TEXT[item.detail ?? ''] ?? 'em análise pela assessoria'}`;
     case 'REQUEST_OPENED': {
       const theme = CREDITOR_REQUEST_THEME_LABELS[item.theme as CreditorRequestTheme] ?? 'Pedido';
       const who = item.byYou ? 'por você' : 'pelo seu time';
@@ -106,7 +111,7 @@ export function debtorEventText(item: CreditorDebtorTimelineItem): string {
     }
     default:
       if (AGREEMENT_END[item.kind]) {
-        return AGREEMENT_END[item.kind];
+        return AGREEMENT_END[item.kind].replace(/^Acordo/, `Acordo${ofTitle(item)}`);
       }
       if (LEGAL_TEXT[item.kind]) {
         return `${title(item)} ${LEGAL_TEXT[item.kind]}`;
@@ -127,27 +132,43 @@ export function debtorEventIcon(type: CreditorDebtorEventType): string {
 }
 
 /**
- * Link do fato: o pedido, a contestação com pedido ao credor ou o título (no acordo, a seção "Acordos" da ficha do
- * título). A tela abre em nova aba (decisão 2024): a ficha fica onde estava.
+ * Link de um fato: o texto visível é curto (o texto do fato já nomeia o título, inclusive no acordo e no pagamento);
+ * `hidden` completa o nome para o leitor de tela, que pode ouvir o link fora do fato.
  */
-export function debtorEventLink(
-  item: CreditorDebtorTimelineItem,
-  base: readonly string[],
-): { route: unknown[]; fragment: string | null; label: string } | null {
+export interface DebtorEventLink {
+  route: unknown[];
+  fragment: string | null;
+  label: string;
+  hidden: string;
+}
+
+/**
+ * Link do fato: o pedido, a contestação com pedido ao credor ou o título (no acordo, a seção "Acordos" da ficha do
+ * título; no pagamento alocado a um título só, a seção "Pagamentos e estornos" — decisão 2026). A tela abre em nova aba
+ * (decisão 2024): a ficha fica onde estava. O texto visível não repete o título em cada parcela; o nome acessível
+ * continua único ("Ver o acordo no título T-60/1").
+ */
+export function debtorEventLink(item: CreditorDebtorTimelineItem, base: readonly string[]): DebtorEventLink | null {
+  const ref = item.reference ? ` ${item.reference}` : '';
   if (item.requestId) {
-    return { route: [...base, 'pedidos', item.requestId], fragment: null, label: `Abrir o pedido${item.protocol ? ' ' + item.protocol : ''}` };
+    return { route: [...base, 'pedidos', item.requestId], fragment: null, label: 'Abrir o pedido',
+      hidden: item.protocol ? ` ${item.protocol}` : '' };
   }
   if (item.disputeId) {
-    return { route: [...base, 'contestacoes', item.disputeId], fragment: null, label: 'Abrir a contestação' };
+    return { route: [...base, 'contestacoes', item.disputeId], fragment: null, label: 'Abrir a contestação',
+      hidden: ref ? ` do título${ref}` : '' };
   }
   if (!item.titleId) {
     return null;
   }
-  const ref = item.reference ? ` ${item.reference}` : '';
+  const title = [...base, 'titulos', item.titleId];
   if (item.type === 'AGREEMENTS') {
-    return { route: [...base, 'titulos', item.titleId], fragment: 'acordos', label: `Ver o acordo no título${ref}` };
+    return { route: title, fragment: 'acordos', label: 'Ver o acordo', hidden: ` no título${ref}` };
   }
-  return { route: [...base, 'titulos', item.titleId], fragment: null, label: `Abrir o título${ref}` };
+  if (item.type === 'PAYMENTS') {
+    return { route: title, fragment: 'pagamentos', label: 'Ver os pagamentos', hidden: ref ? ` do título${ref}` : '' };
+  }
+  return { route: title, fragment: null, label: 'Abrir o título', hidden: ref };
 }
 
 /** Mês da linha do tempo; `start` é a posição do primeiro item do mês na lista inteira (track estável e foco). */

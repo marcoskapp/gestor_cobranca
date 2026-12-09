@@ -121,7 +121,7 @@ interface SearchQuery {
         <ng-template appCell="title" [appCellOf]="rows()" let-t>
           <a [routerLink]="[t.titleId]">{{ t.reference }}</a>
           @if (canSeeDebtor() && !t.masked) {
-            <a class="app-subline" [routerLink]="[t.titleId, 'devedor']">Ver tudo deste devedor<span class="visually-hidden"> (título {{ t.reference }})</span></a>
+            <a class="app-subline-link" [routerLink]="[t.titleId, 'devedor']">Ver tudo deste devedor<span class="visually-hidden"> (título {{ t.reference }})</span></a>
           }
           @if (t.masked) {
             <span class="app-subline fst-italic">Dados do titular eliminados</span>

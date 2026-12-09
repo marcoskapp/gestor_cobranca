@@ -44,6 +44,19 @@ const CANCELLATION_DETAIL: Partial<Record<CancellationReason, string>> = {
 /** Situações que o filtro oferece (o servidor nunca filtra por "Indisponível agora"). */
 export const TITLE_SITUATION_FILTERS: readonly CreditorTitleSituationCode[] = CODES.filter((c) => c !== 'UNAVAILABLE');
 
+/** Parcelas pagas do acordo, sem o "Em acordo" (o selo ou o texto completo acrescentam); nulo sem parcelas. */
+function agreementProgress(s: CreditorTitleSituation): string | null {
+  const total = s.installmentCount ?? 0;
+  const paid = s.paidInstallments ?? 0;
+  if (!total) {
+    return null;
+  }
+  if (total === 1) {
+    return paid > 0 ? 'parcela única paga' : 'parcela única ainda não paga';
+  }
+  return paid > 0 ? `${paid} de ${total} parcelas pagas` : `nenhuma das ${total} parcelas paga`;
+}
+
 /** Situação do título em linguagem do credor, com o detalhe (motivo do cancelamento, parcelas pagas do acordo). */
 export function titleSituationText(s: CreditorTitleSituation): string {
   switch (s.code) {
@@ -56,14 +69,8 @@ export function titleSituationText(s: CreditorTitleSituation): string {
         ? 'Suspenso: você informou cancelamento na carga'
         : 'Suspenso: você informou pagamento na carga';
     case 'IN_AGREEMENT': {
-      const total = s.installmentCount ?? 0;
-      const paid = s.paidInstallments ?? 0;
-      if (!total) {
-        return 'Em acordo';
-      }
-      return paid > 0
-        ? `Em acordo (${paid} de ${total} parcelas pagas)`
-        : `Em acordo (nenhuma das ${total} parcelas paga)`;
+      const progress = agreementProgress(s);
+      return progress ? `Em acordo (${progress})` : 'Em acordo';
     }
     default:
       return TITLE_SITUATION_TEXTS[s.code] ?? 'Indisponível agora';
@@ -79,6 +86,11 @@ const SAYS_MORE_THAN_CHIP: ReadonlySet<CreditorTitleSituationCode> = new Set<Cre
  * com outras palavras (ex.: "No jurídico" / "Encaminhado ao jurídico").
  */
 export function titleSituationDetail(s: CreditorTitleSituation): string | null {
+  if (s.code === 'IN_AGREEMENT') {
+    // o selo já diz "Em acordo": a segunda linha traz só as parcelas, com maiúscula como as demais
+    const progress = agreementProgress(s);
+    return progress ? progress.charAt(0).toUpperCase() + progress.slice(1) : null;
+  }
   const text = titleSituationText(s);
   return text !== TITLE_SITUATION_TEXTS[s.code] || SAYS_MORE_THAN_CHIP.has(s.code) ? text : null;
 }

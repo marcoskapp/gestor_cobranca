@@ -8,7 +8,7 @@ import java.util.UUID;
 
 /**
  * Pagamentos da ficha "Devedor" do portal do credor (ADR 0020) no schema do payment, sempre com o credor e o devedor na
- * mesma instrução. Lê só dias, situação, valor e a origem do recebimento.
+ * mesma instrução. Lê só dias, situação, valor, a origem do recebimento e o título quando o pagamento foi para um só.
  */
 public interface CreditorDebtorPaymentReader {
 

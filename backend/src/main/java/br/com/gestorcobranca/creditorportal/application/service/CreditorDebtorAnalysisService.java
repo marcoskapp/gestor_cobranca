@@ -351,7 +351,7 @@ class CreditorDebtorAnalysisService implements CreditorDebtorAnalysisUseCases {
                         false, e.total(), e.installmentNumber(), e.installmentCount(), null, null, null, null, null,
                         null, false))).toList();
                 case PAYMENTS -> payments.timeline(debtorId, q).stream().map(e -> new Fact(e.occurredOn(),
-                        e.kindRank(), e.itemId(), item(e.occurredOn(), "PAYMENTS", e.kind(), null, null, false,
+                        e.kindRank(), e.itemId(), item(e.occurredOn(), "PAYMENTS", e.kind(), e.titleId(), null, false,
                         e.amount(), null, null, "PAYMENT_REPORTED".equals(e.kind()) ? e.reportStatus()
                                 : e.receivedBy(), null, null, null, null, null, false))).toList();
                 case REQUESTS -> requests.timeline(debtorId, q).stream().map(e -> new Fact(e.occurredOn(),

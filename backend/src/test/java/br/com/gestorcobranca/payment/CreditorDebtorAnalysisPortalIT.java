@@ -117,7 +117,14 @@ class CreditorDebtorAnalysisPortalIT extends PaymentTestSupport {
         asManager(() -> disputes.open(caseB, new OpenDisputeCommand(Set.of(titleB), "NOT_RECOGNIZED", "OPERATOR",
                 "Relato que o credor não vê", true, null, null)));
         formalizeAgreement(3);
-        payment(creditorA, new BigDecimal("150.00"), today.minusDays(1));
+        UUID paidToTitle = payment(creditorA, new BigDecimal("150.00"), today.minusDays(1));
+        allocateToTitles(paidToTitle, portfolioA, title30);
+        allocate(paidToTitle, portfolioA, "REFUND", title60); // a devolução não desfaz o título único
+        UUID splitPayment = payment(creditorA, new BigDecimal("95.00"), today.minusDays(1));
+        allocateToTitles(splitPayment, portfolioA, title30, title60);
+        UUID agreementPayment = payment(creditorA, new BigDecimal("77.00"), today.minusDays(1));
+        allocateToAgreement(agreementPayment, portfolioA);
+        payment(creditorA, new BigDecimal("66.00"), today.minusDays(1)); // sem alocação
         payment(creditorB, B_PAYMENT, today.minusDays(1));
         legalMatter(caseA, creditorA, portfolioA, title60);
         legalMatter(caseB, creditorB, portfolioB, titleB);
@@ -178,6 +185,17 @@ class CreditorDebtorAnalysisPortalIT extends PaymentTestSupport {
         assertThat(all.items()).filteredOn(i -> "REQUESTS".equals(i.type())).extracting(TimelineItem::requestId)
                 .containsExactlyInAnyOrder(infoA, situationA).doesNotContain(infoB);
         assertThat(all.items()).filteredOn(i -> "REQUESTS".equals(i.type())).allMatch(TimelineItem::byYou);
+        // pagamento para um título só leva ao título; dividido entre títulos, não
+        assertThat(all.items()).filteredOn(i -> "PAYMENTS".equals(i.type())
+                && new BigDecimal("150.00").compareTo(i.amount()) == 0).singleElement()
+                .satisfies(p -> assertThat(p.titleId()).isEqualTo(title30));
+        assertThat(all.items()).filteredOn(i -> "PAYMENTS".equals(i.type())
+                && new BigDecimal("95.00").compareTo(i.amount()) == 0).singleElement()
+                .satisfies(p -> assertThat(p.titleId()).isNull());
+        // pagamento de acordo (linhas de parcela) e pagamento sem alocação: sem título (decisão 2026)
+        assertThat(all.items()).filteredOn(i -> "PAYMENTS".equals(i.type()) && i.amount() != null
+                && (new BigDecimal("77.00").compareTo(i.amount()) == 0 || new BigDecimal("66.00").compareTo(i.amount()) == 0))
+                .hasSize(2).allSatisfy(p -> assertThat(p.titleId()).isNull());
         assertThat(all.items()).filteredOn(i -> i.titleId() != null).allSatisfy(i ->
                 assertThat(i.reference()).isNotBlank());
         JsonContract.assertMatches(json.valueToTree(all), "creditor-portal/debtor-timeline.txt");
@@ -542,14 +560,55 @@ class CreditorDebtorAnalysisPortalIT extends PaymentTestSupport {
                 Ids.newId(), tenant, now, now, caseId, debtor, creditorId, portfolioId, tabulation, ts(day), operator));
     }
 
-    private void payment(UUID creditorId, BigDecimal amount, LocalDate day) {
+    private UUID payment(UUID creditorId, BigDecimal amount, LocalDate day) {
         Timestamp now = Timestamp.from(Instant.now());
+        UUID id = Ids.newId();
         system(() -> jdbcTemplate.update("""
                 insert into payment.payment (id, tenant_id, version, created_at, updated_at, source, method, status,
                     creditor_id, debtor_id, amount, paid_at, review_required, review_mode, confirmed_at,
                     allocated_amount)
                 values (?, ?, 0, ?, ?, 'PROVIDER', 'PIX', 'CONFIRMED', ?, ?, ?, ?, false, 'PROVIDER', ?, 0)""",
-                Ids.newId(), tenant, now, now, creditorId, debtor, amount, ts(day), ts(day)));
+                id, tenant, now, now, creditorId, debtor, amount, ts(day), ts(day)));
+        return id;
+    }
+
+    /** Alocação do pagamento num acordo (linha de parcela, sem título; valores fictícios). */
+    private void allocateToAgreement(UUID paymentId, UUID portfolioId) {
+        Timestamp now = Timestamp.from(Instant.now());
+        UUID allocation = Ids.newId();
+        system(() -> {
+            jdbcTemplate.update("""
+                    insert into payment.payment_allocation (id, tenant_id, version, created_at, updated_at, payment_id,
+                        kind, origin, status, agreement_id, portfolio_id, amount, released_amount, compensated_amount,
+                        outcome)
+                    values (?, ?, 0, ?, ?, ?, 'AGREEMENT', 'INITIAL', 'ACTIVE', ?, ?, 10, 0, 0, 'APPLIED')""",
+                    allocation, tenant, now, now, paymentId, Ids.newId(), portfolioId);
+            jdbcTemplate.update("insert into payment.payment_allocation_line (allocation_id, line_order, installment_id, "
+                    + "amount) values (?, 1, ?, 5)", allocation, Ids.newId());
+            return null;
+        });
+    }
+
+    /** Alocação do pagamento em títulos (uma linha por título, valores fictícios). */
+    private void allocateToTitles(UUID paymentId, UUID portfolioId, UUID... titleIds) {
+        allocate(paymentId, portfolioId, "TITLES", titleIds);
+    }
+
+    private void allocate(UUID paymentId, UUID portfolioId, String kind, UUID... titleIds) {
+        Timestamp now = Timestamp.from(Instant.now());
+        UUID allocation = Ids.newId();
+        system(() -> {
+            jdbcTemplate.update("""
+                    insert into payment.payment_allocation (id, tenant_id, version, created_at, updated_at, payment_id,
+                        kind, origin, status, portfolio_id, amount, released_amount, compensated_amount, outcome)
+                    values (?, ?, 0, ?, ?, ?, ?, 'INITIAL', 'ACTIVE', ?, 10, 0, 0, 'APPLIED')""",
+                    allocation, tenant, now, now, paymentId, kind, portfolioId);
+            for (int i = 0; i < titleIds.length; i++) {
+                jdbcTemplate.update("insert into payment.payment_allocation_line (allocation_id, line_order, title_id, "
+                        + "amount) values (?, ?, ?, 5)", allocation, i + 1, titleIds[i]);
+            }
+            return null;
+        });
     }
 
     private void legalMatter(UUID caseId, UUID creditorId, UUID portfolioId, UUID titleId) {

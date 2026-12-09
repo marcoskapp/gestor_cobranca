@@ -73,7 +73,8 @@ describe('consulta de títulos no portal do credor', () => {
 
     expect(TestBed.inject(Router).url).not.toContain('T-60');
     expect(root.textContent).toContain('T-60/1');
-    expect(root.textContent).toContain('Em acordo (2 de 6 parcelas pagas)');
+    expect(root.textContent).toContain('2 de 6 parcelas pagas');
+    expect(root.textContent).not.toContain('Em acordo (2 de 6 parcelas pagas)');
     expect(root.querySelector('a[href="/credor/aurora/titulos/t1"]')).not.toBeNull();
   });
 
