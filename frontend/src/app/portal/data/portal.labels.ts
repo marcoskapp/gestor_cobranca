@@ -92,6 +92,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   'document.invalid': 'Confira o CPF ou CNPJ digitado.',
   'portal.offer_unavailable': 'Essa condição não está mais disponível. Escolha outra ou fale com um atendente.',
   'portal.offer_changed': 'Os valores foram atualizados. Veja as condições de novo.',
+  'portal.term_preview_limit': 'Você abriu o termo muitas vezes em pouco tempo. Aguarde alguns minutos e tente de novo.',
+  'proposal.term_changed': 'O termo do acordo foi atualizado. Leia o termo de novo antes de confirmar.',
   'portal.agreement_active': 'Você já tem um acordo em andamento para esta dívida.',
   'negotiation.no_eligible_titles': 'Esta dívida não pode ser negociada pelo portal agora. Fale com um atendente.',
   'portfolio.not_found': 'Esta dívida não pode ser negociada pelo portal agora. Fale com um atendente.',

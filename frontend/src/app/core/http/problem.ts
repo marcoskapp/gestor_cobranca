@@ -25,6 +25,8 @@ export interface ApiError {
   detail: string | null;
   requestId: string | null;
   fieldErrors: FieldError[];
+  /** Detalhes estruturados da recusa (ex.: `field` e `reason` do texto do modelo do termo). */
+  details?: Record<string, unknown>;
 }
 
 const REQUEST_ID_HEADER = 'X-Request-Id';
@@ -40,6 +42,7 @@ export function toApiError(error: unknown): ApiError {
     detail: body.detail ?? null,
     requestId: body.requestId ?? error.headers?.get(REQUEST_ID_HEADER) ?? null,
     fieldErrors: Array.isArray(body.errors) ? body.errors.filter(isFieldError) : [],
+    ...(body.details && typeof body.details === 'object' ? { details: body.details } : {}),
   };
 }
 

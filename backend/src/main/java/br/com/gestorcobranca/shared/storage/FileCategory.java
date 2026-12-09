@@ -23,7 +23,12 @@ public enum FileCategory {
      * Documento enviado pela pessoa do credor numa mensagem da contestação, já liberado da quarentena (fase C2): fica na
      * conversa e só vira evidência da contestação quando o analista aceita a juntada (cópia para EVIDENCE).
      */
-    CREDITOR_REQUEST_DOCUMENT("creditor-requests");
+    CREDITOR_REQUEST_DOCUMENT("creditor-requests"),
+    /**
+     * PDF do termo de acordo enviado ao devedor por link de leitura antes do aceite (documento mascarado): apagado
+     * quando o link é revogado ou vence e na anonimização do devedor.
+     */
+    TERM_READING("term-reading");
 
     private final String prefix;
 

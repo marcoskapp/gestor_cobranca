@@ -3,6 +3,7 @@ package br.com.gestorcobranca.negotiation.web;
 import br.com.gestorcobranca.negotiation.application.port.in.AgreementUseCases.AgreementView;
 import br.com.gestorcobranca.negotiation.application.port.in.NegotiationSimulationUseCases.ComponentsView;
 import br.com.gestorcobranca.negotiation.application.port.in.NegotiationSimulationUseCases.PlanInput;
+import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermPreviewUseCases;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.AcceptCommand;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.ApprovalAssessmentView;
@@ -10,6 +11,11 @@ import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.Ap
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.CreateProposalCommand;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.ProposalFilter;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.ProposalView;
+import br.com.gestorcobranca.negotiation.application.port.in.TermReadingLinkUseCases;
+import br.com.gestorcobranca.negotiation.application.port.in.TermReadingLinkUseCases.ChannelOption;
+import br.com.gestorcobranca.negotiation.application.port.in.TermReadingLinkUseCases.LinkStatus;
+import br.com.gestorcobranca.negotiation.application.port.in.TermReadingLinkUseCases.SendCommand;
+import br.com.gestorcobranca.negotiation.application.port.in.TermReadingLinkUseCases.SentLink;
 import br.com.gestorcobranca.shared.paging.PageQuery;
 import br.com.gestorcobranca.shared.paging.PageResponse;
 import br.com.gestorcobranca.shared.web.ApiPaths;
@@ -21,6 +27,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpStatus;
@@ -37,6 +44,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 /** Propostas, fila de aprovação (F16), aceite com termo e formalização. */
@@ -46,9 +54,14 @@ import java.util.UUID;
 class ProposalController {
 
     private final ProposalUseCases proposals;
+    private final AgreementTermPreviewUseCases termPreviews;
+    private final TermReadingLinkUseCases termLinks;
 
-    ProposalController(ProposalUseCases proposals) {
+    ProposalController(ProposalUseCases proposals, AgreementTermPreviewUseCases termPreviews,
+                       TermReadingLinkUseCases termLinks) {
         this.proposals = proposals;
+        this.termPreviews = termPreviews;
+        this.termLinks = termLinks;
     }
 
     @PostMapping
@@ -122,7 +135,42 @@ class ProposalController {
     @Operation(summary = "Registra o aceite do devedor (canal, instante, origem) e gera o termo em PDF com hash")
     ProposalView accept(@PathVariable UUID id, @Valid @RequestBody AcceptRequest r) {
         // IP e agente de usuário são os da própria requisição (contexto do servidor), nunca informados pelo cliente
-        return proposals.accept(id, new AcceptCommand(r.channel(), r.reference(), null, null));
+        return proposals.accept(id, new AcceptCommand(r.channel(), r.reference(), null, null, r.representativeId(),
+                r.termVersion(), r.termDelivery()));
+    }
+
+    @GetMapping("/{id}/term-preview")
+    @PreAuthorize("hasAuthority('AGREEMENT_FORMALIZE')")
+    @Operation(summary = "Prévia do termo completo para apresentar ao devedor antes do aceite (o cabeçalho "
+            + "X-Term-Version vai no aceite; termo diferente no aceite → 409 proposal.term_changed)")
+    ResponseEntity<byte[]> termPreview(@PathVariable UUID id, @RequestParam(required = false) UUID representativeId) {
+        return TermResponses.preview(termPreviews.previewProposal(id, representativeId));
+    }
+
+    @GetMapping("/{id}/term-link/channels")
+    @PreAuthorize("hasAuthority('AGREEMENT_FORMALIZE')")
+    @Operation(summary = "Canais pelos quais o link de leitura do termo pode ser enviado ao devedor agora")
+    List<ChannelOption> termLinkChannels(@PathVariable UUID id) {
+        return termLinks.channels(id);
+    }
+
+    @PostMapping("/{id}/term-link")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('AGREEMENT_FORMALIZE')")
+    @Operation(summary = "Envia ao devedor o link de leitura do termo (mensagem transacional; revoga o link anterior)")
+    SentLink sendTermLink(@PathVariable UUID id, @Valid @RequestBody SendTermLinkRequest r) {
+        return termLinks.send(id, new SendCommand(r.channel(), r.contactId(), r.representativeId()));
+    }
+
+    @GetMapping("/{id}/term-link")
+    @PreAuthorize("hasAuthority('AGREEMENT_FORMALIZE')")
+    @Operation(summary = "Situação do link de leitura do termo mais recente da proposta (204 sem link)")
+    ResponseEntity<LinkStatus> termLink(@PathVariable UUID id) {
+        return termLinks.latest(id).map(ResponseEntity::ok).orElse(ResponseEntity.noContent().build());
+    }
+
+    record SendTermLinkRequest(@NotBlank @Pattern(regexp = "EMAIL|WHATSAPP") String channel, UUID contactId,
+                               UUID representativeId) {
     }
 
     @PostMapping("/{id}/formalize")
@@ -158,7 +206,13 @@ class ProposalController {
     record RejectRequest(@NotBlank @Size(max = 1000) String reason) {
     }
 
-    record AcceptRequest(@NotBlank @Size(max = 20) String channel, @Size(max = 120) String reference) {
+    /**
+     * @param termVersion  valor do cabeçalho {@code X-Term-Version} da prévia apresentada ao devedor
+     * @param termDelivery READING_LINK (link de leitura enviado) ou PRESENTED_BY_AGENT (termo apresentado pelo atendente)
+     */
+    record AcceptRequest(@NotBlank @Size(max = 20) String channel, @Size(max = 120) String reference,
+                         UUID representativeId, @NotBlank @Pattern(regexp = "[0-9a-f]{64}") String termVersion,
+                         @NotBlank @Size(max = 30) String termDelivery) {
     }
 
 }

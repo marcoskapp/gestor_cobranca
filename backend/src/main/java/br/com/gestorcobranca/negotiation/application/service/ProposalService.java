@@ -11,6 +11,7 @@ import br.com.gestorcobranca.negotiation.application.service.NegotiationGuard.Ev
 import br.com.gestorcobranca.negotiation.application.service.NegotiationGuard.Outcome;
 import br.com.gestorcobranca.negotiation.application.service.ProposalEvaluator.Result;
 import br.com.gestorcobranca.negotiation.domain.model.agreement.AcceptanceEvidence;
+import br.com.gestorcobranca.negotiation.domain.model.agreement.AcceptanceEvidence.TermReference;
 import br.com.gestorcobranca.negotiation.domain.model.agreement.Agreement;
 import br.com.gestorcobranca.negotiation.domain.model.offer.PlanRequest;
 import br.com.gestorcobranca.negotiation.domain.model.policy.ComponentRates;
@@ -22,6 +23,8 @@ import br.com.gestorcobranca.negotiation.domain.model.simulation.NegotiationSimu
 import br.com.gestorcobranca.negotiation.domain.repository.AgreementRepository;
 import br.com.gestorcobranca.negotiation.domain.repository.ProposalRepository;
 import br.com.gestorcobranca.negotiation.domain.repository.SimulationRepository;
+import br.com.gestorcobranca.negotiation.domain.repository.TermReadingLinkRepository;
+import br.com.gestorcobranca.negotiation.domain.model.term.TermReadingLink;
 import br.com.gestorcobranca.negotiation.domain.service.DebtCalculator;
 import br.com.gestorcobranca.negotiation.domain.service.ProposalTerms;
 import br.com.gestorcobranca.shared.audit.AuditEntry;
@@ -102,6 +105,8 @@ class ProposalService implements ProposalUseCases {
     private final FileStorage fileStorage;
     private final NegotiationMetrics metrics;
     private final JsonCodec json;
+    private final TermReadingLinkRepository termLinks;
+    private final TermLinkRevoker termLinkRevoker;
     private final Clock clock;
 
     ProposalService(ProposalEvaluator evaluator, ProposalRepository proposals, SimulationRepository simulations,
@@ -110,7 +115,8 @@ class ProposalService implements ProposalUseCases {
                     TermIssuer termIssuer, NegotiationLocks locks, NegotiationViews views, AccessScope accessScope,
                     CurrentActor currentActor, AuditTrail auditTrail, BusinessEventLogger businessEvents,
                     AccessLogger accessLogger, ApplicationEventPublisher events, FileStorage fileStorage,
-                    NegotiationMetrics metrics, JsonCodec json, Clock clock) {
+                    NegotiationMetrics metrics, JsonCodec json, TermReadingLinkRepository termLinks,
+                    TermLinkRevoker termLinkRevoker, Clock clock) {
         this.evaluator = evaluator;
         this.proposals = proposals;
         this.simulations = simulations;
@@ -131,6 +137,8 @@ class ProposalService implements ProposalUseCases {
         this.fileStorage = fileStorage;
         this.metrics = metrics;
         this.json = json;
+        this.termLinks = termLinks;
+        this.termLinkRevoker = termLinkRevoker;
         this.clock = clock;
     }
 
@@ -147,6 +155,27 @@ class ProposalService implements ProposalUseCases {
     public ProposalView create(CreateProposalCommand command) {
         accessScope.requirePermission(Permission.NEGOTIATION_PROPOSE);
         Actor actor = currentActor.get();
+        return register(actor, source(actor, command));
+    }
+
+    /** Condição avaliada sem registrar a proposta (prévia do termo no portal, antes do aceite). */
+    record OfferEvaluation(UUID creditorId, UUID debtorId, UUID replacedAgreementId, String channel, Result result) {
+    }
+
+    /**
+     * Avalia, com as mesmas regras e sem registrar, a proposta que o comando criaria: a prévia do termo no portal é
+     * gerada com as mesmas condições que o aceite vai calcular.
+     */
+    @Transactional(readOnly = true)
+    OfferEvaluation evaluateOffer(CreateProposalCommand command) {
+        accessScope.requirePermission(Permission.NEGOTIATION_PROPOSE);
+        Actor actor = currentActor.get();
+        Source s = source(actor, command);
+        return new OfferEvaluation(s.creditorId(), s.debtorId(), s.replaced() == null ? null : s.replaced().getId(),
+                s.channel(), evaluate(actor, s));
+    }
+
+    private Source source(Actor actor, CreateProposalCommand command) {
         Guard.require(command.simulationId() != null, "proposal.simulation_required", "Simulação obrigatória");
         Guard.require(command.plan() != null, "negotiation.plan_required", "Forma de pagamento obrigatória");
         NegotiationSimulation simulation = simulations.findById(command.simulationId())
@@ -167,10 +196,10 @@ class ProposalService implements ProposalUseCases {
         ComponentRates discounts = command.discounts() == null ? null
                 : SimulationViews.rates(command.discounts()).validate("negotiation.discount_invalid", "Desconto");
         PlanRequest plan = SimulationService.planRequest(command.plan(), simulation.getReferenceDate());
-        return register(actor, new Source(simulation.getId(), simulation.getCreditorId(), simulation.getDebtorId(), titleIds,
+        return new Source(simulation.getId(), simulation.getCreditorId(), simulation.getDebtorId(), titleIds,
                 simulation.getReferenceDate(), command.level(), simulation.getJustificationReason(),
                 simulation.getJustificationNote(), discounts, plan, plan.downPayment(), channel, replaced, handoff,
-                command.copilot()));
+                command.copilot());
     }
 
     @Override
@@ -184,6 +213,8 @@ class ProposalService implements ProposalUseCases {
         LocalDate firstDue = handoff.getFirstDueDate().isBefore(reference) ? reference : handoff.getFirstDueDate();
         PlanRequest plan = new PlanRequest(handoff.getInstallments(), handoff.getRequestedDownPayment(), firstDue);
         Agreement replaced = replaced(handoff.getReplacedAgreementId(), handoff.getCreditorId(), handoff.getDebtorId());
+        // o link de leitura da proposta transferida deixa de valer: o aceite passa a ser da nova proposta
+        termLinkRevoker.revokeProposal(handoff.getId(), TermReadingLink.PROPOSAL_CLOSED);
         return register(actor, new Source(handoff.getSimulationId(), handoff.getCreditorId(), handoff.getDebtorId(),
                 handoff.getTitleIds(), reference, handoff.getLevel(), handoff.getJustificationReason(),
                 handoff.getJustificationNote(), SimulationViews.rates(views.discountRates(handoff)), plan,
@@ -191,7 +222,8 @@ class ProposalService implements ProposalUseCases {
                 SimulationService.channel(channel != null ? channel : handoff.getChannel()), replaced, handoff, false));
     }
 
-    private ProposalView register(Actor actor, Source s) {
+    /** Avaliação das condições pela política e pela alçada (recusa o que não pode virar proposta do ator). */
+    private Result evaluate(Actor actor, Source s) {
         int renegotiationNumber = s.replaced() == null ? 0 : s.replaced().getRenegotiationNumber() + 1;
         Result r = evaluator.evaluate(actor, new ProposalEvaluator.Terms(s.creditorId(), s.debtorId(), s.titleIds(),
                 s.referenceDate(), null, false, s.level(), s.level() == 0 || s.reason() != null, s.discounts(), s.plan(),
@@ -209,6 +241,12 @@ class ProposalService implements ProposalUseCases {
                     "Condições acima do autorizado para a autonegociação: " + String.join(", ", r.authorityCodes()),
                     Map.<String, Object>of("violations", r.authorityCodes()));
         }
+        return r;
+    }
+
+    private ProposalView register(Actor actor, Source s) {
+        int renegotiationNumber = s.replaced() == null ? 0 : s.replaced().getRenegotiationNumber() + 1;
+        Result r = evaluate(actor, s);
         ProposalStatus status = r.outcome() == Outcome.WITHIN_AUTHORITY ? ProposalStatus.DRAFT
                 : actor.isAssistant() ? ProposalStatus.HANDED_OFF : ProposalStatus.PENDING_APPROVAL;
         Evaluation e = r.evaluation();
@@ -445,19 +483,35 @@ class ProposalService implements ProposalUseCases {
                 "Informe o canal do aceite (PHONE, WHATSAPP, EMAIL, SMS, CHAT, PORTAL, IN_PERSON)");
         Guard.require(!DebtorSelfScope.isDebtor(actor) || "PORTAL".equals(channel), "proposal.acceptance_channel_invalid",
                 "O aceite do devedor no portal é sempre pelo canal PORTAL");
+        String delivery = termDelivery(actor, command.termDelivery());
         Result r = reevaluate(actor, p);
-        StoredFile term = termIssuer.issue(p, r.evaluation(), r.ctx().rules().breakRule(), channel,
-                command.representativeId());
+        TermIssuer.Prepared prepared = termIssuer.prepare(termSubject(p, r, channel, command.representativeId()),
+                TermIssuer.Purpose.ACCEPTED);
+        if (command.termVersion() == null || !command.termVersion().equals(prepared.reference().contentDigest())) {
+            metrics.termVersionRejected();
+            throw new ConflictException("proposal.term_changed",
+                    "O termo mudou desde que foi apresentado ao devedor (modelo ou condições). Apresente o termo "
+                            + "atualizado e registre o aceite de novo");
+        }
+        UUID readingLinkId = TermDelivery.READING_LINK.name().equals(delivery)
+                ? requireReadingLink(p, prepared.reference().contentDigest()) : null;
+        TermReference reference = new TermReference(prepared.reference().model(), prepared.reference().templateId(),
+                prepared.reference().templateSha256(), prepared.reference().layoutVersion(),
+                prepared.reference().contentDigest(), delivery);
+        StoredFile term = termIssuer.store(prepared);
         Instant now = Instant.now(clock);
         String ip = command.clientIp() != null ? command.clientIp() : MDC.get(MdcKeys.CLIENT_IP);
         String userAgent = command.userAgent() != null ? command.userAgent() : MDC.get(MdcKeys.USER_AGENT);
         p.accept(new AcceptanceEvidence(channel, now, actor.type().name(), actor.id(), blankToNull(command.reference()), ip,
-                userAgent, term.id(), term.key(), term.sha256(), term.size()), today());
+                userAgent, term.id(), term.key(), term.sha256(), term.size(), reference), today());
         proposals.save(p);
         auditTrail.record(AuditEntry.of("proposal.accepted", RESOURCE, p.getId()).creditor(p.getCreditorId())
                 .change("status", ProposalStatus.DRAFT, ProposalStatus.ACCEPTED).meta("channel", channel)
                 .meta("termSha256", term.sha256()).meta("actorType", actor.type())
-                .meta("representativeId", command.representativeId()));
+                .meta("representativeId", command.representativeId()).meta("termModel", reference.model())
+                .meta("termTemplateId", reference.templateId()).meta("termContentDigest", reference.contentDigest())
+                .meta("termDelivery", delivery).meta("termReadingLinkId", readingLinkId));
+        termLinkRevoker.revokeProposal(p.getId(), TermReadingLink.PROPOSAL_CLOSED);
         businessEvents.log(base(BusinessEventTypes.PROPOSAL_ACCEPTED, p).channel(channel)
                 .attr("actorType", actor.type()).attr("concessionLevel", p.getLevel())
                 .attr("installments", p.getInstallments()).attr("approved", p.wasApproved()));
@@ -522,7 +576,7 @@ class ProposalService implements ProposalUseCases {
      * Revalida a proposta com o ator corrente: mesma versão de política, data-base original,
      * títulos ainda elegíveis e o mesmo valor calculado.
      */
-    private Result reevaluate(Actor actor, Proposal p) {
+    Result reevaluate(Actor actor, Proposal p) {
         ComponentRates rates = SimulationViews.rates(views.discountRates(p));
         Result r = evaluator.evaluate(actor, new ProposalEvaluator.Terms(p.getCreditorId(), p.getDebtorId(), p.getTitleIds(),
                 p.getReferenceDate(), p.getPolicyId(), true, p.getLevel(),
@@ -543,7 +597,46 @@ class ProposalService implements ProposalUseCases {
         return r;
     }
 
-    private void requireOpen(Proposal p) {
+    /** Dados do termo de uma proposta registrada. */
+    static TermIssuer.Subject termSubject(Proposal p, Result r, String channel, UUID representativeId) {
+        return new TermIssuer.Subject(p.getCreditorId(), p.getDebtorId(), p.getId(), p.getReplacedAgreementId(),
+                p.getPolicyVersion(), r.evaluation(), r.ctx().rules().breakRule(), channel, representativeId);
+    }
+
+    /**
+     * Forma de acesso ao termo: o devedor no portal leu na tela; o assistente só pelo link de leitura; o atendente
+     * informa se enviou o link ou apresentou o termo.
+     */
+    private static String termDelivery(Actor actor, String informed) {
+        if (DebtorSelfScope.isDebtor(actor)) {
+            return TermDelivery.PORTAL.name();
+        }
+        TermDelivery delivery = informed == null ? null : enumValue(TermDelivery.class, informed.trim().toUpperCase(),
+                "proposal.term_delivery_invalid");
+        Guard.require(delivery != null && delivery != TermDelivery.PORTAL, "proposal.term_delivery_required",
+                "Informe como o devedor teve acesso ao termo completo antes de aceitar");
+        Guard.require(!actor.isAssistant() || delivery == TermDelivery.READING_LINK, "proposal.term_delivery_invalid",
+                "O assistente só registra o aceite depois de enviar o termo para leitura");
+        return delivery.name();
+    }
+
+    /**
+     * Aceite depois do link de leitura: o link mais recente da proposta não foi revogado, o envio foi registrado sem
+     * falha e o termo do link é o mesmo que será aceito. O link pode ter vencido (o devedor já leu).
+     */
+    private UUID requireReadingLink(Proposal p, String contentDigest) {
+        TermReadingLink link = termLinks.findByProposal(p.getId()).stream().findFirst().orElse(null);
+        if (link == null || link.getRevokedAt() != null || !link.delivered()
+                || !link.getTermDigest().equals(contentDigest)) {
+            metrics.termVersionRejected();
+            throw new ConflictException("proposal.term_link_required",
+                    "O devedor ainda não recebeu o termo atual para leitura: envie o link do termo e registre o aceite"
+                            + " depois que ele ler");
+        }
+        return link.getId();
+    }
+
+    void requireOpen(Proposal p) {
         if (p.getStatus().isOpen() && p.isExpiredOn(today())) {
             throw new ConflictException("proposal.expired", "A proposta está fora da validade");
         }

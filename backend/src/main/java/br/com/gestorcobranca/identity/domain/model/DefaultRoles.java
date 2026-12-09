@@ -32,6 +32,11 @@ import static br.com.gestorcobranca.shared.security.Permission.*;
  * permissões do módulo legal, sem aprovar indicações, e o módulo restringe o acesso aos casos
  * atribuídos ao seu escritório além do escopo por credor.
  * <p>
+ * Termo do acordo por credor (docs/tecnico/desenho/negociacao-e-alcadas.md, "Termo do acordo por credor"): o gestor e
+ * o jurídico redigem o modelo ({@code AGREEMENT_TERM_TEMPLATE_MANAGE}); o jurídico e o administrador publicam e
+ * aposentam ({@code AGREEMENT_TERM_TEMPLATE_PUBLISH}). Quem redigiu ou alterou a versão não a publica, inclusive o
+ * administrador.
+ * <p>
  * Prestação de contas (docs/tecnico/desenho/prestacao-de-contas.md §8): o financeiro mantém as regras de
  * comissão ({@code COMMISSION_MANAGE}), calcula, ajusta e envia demonstrativos ({@code SETTLEMENT_CLOSE}) e
  * registra repasses ({@code SETTLEMENT_TRANSFER}); o gestor aprova ({@code SETTLEMENT_APPROVE}). Quem calcula
@@ -139,7 +144,7 @@ public final class DefaultRoles {
                 ASSISTANT_MANAGE, IMPORT_APPROVE,
                 PUBLIC_API_TOKEN_VIEW, PUBLIC_API_TOKEN_MANAGE, PUBLIC_API_USAGE_VIEW, PUBLIC_API_BILLING_MANAGE,
                 ORGANIZATION_AREA_VIEW, SCORING_AREA_VIEW, VULNERABILITY_SENSITIVE_VIEW, COST_VIEW, TIER_MANAGE,
-                CREDITOR_PORTAL_MANAGE));
+                CREDITOR_PORTAL_MANAGE, AGREEMENT_TERM_TEMPLATE_MANAGE));
 
         Set<Permission> financeiro = EnumSet.of(
                 CREDITOR_VIEW, PORTFOLIO_VIEW, POLICY_VIEW, DEBTOR_VIEW, CASE_VIEW, AGREEMENT_VIEW,
@@ -161,7 +166,8 @@ public final class DefaultRoles {
                 CREDITOR_VIEW, PORTFOLIO_VIEW, POLICY_VIEW, DEBTOR_VIEW, CASE_VIEW, AGREEMENT_VIEW,
                 COLLATERAL_MANAGE, PRESCRIPTION_MANAGE, DASHBOARD_VIEW,
                 LEGAL_VIEW, LEGAL_MANAGE, LEGAL_AUTHORIZE, LEGAL_EXPENSE_MANAGE, ORGANIZATION_AREA_VIEW,
-                POLICY_AREA_VIEW, DEBTOR_QUALIFY, DEBTOR_QUALIFY_VIEW);
+                POLICY_AREA_VIEW, DEBTOR_QUALIFY, DEBTOR_QUALIFY_VIEW, AGREEMENT_TERM_TEMPLATE_MANAGE,
+                AGREEMENT_TERM_TEMPLATE_PUBLISH);
 
         Set<Permission> advogadoParceiro = EnumSet.of(LEGAL_VIEW, LEGAL_MANAGE, LEGAL_EXPENSE_MANAGE);
 

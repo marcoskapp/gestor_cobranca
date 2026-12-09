@@ -1,5 +1,7 @@
 package br.com.gestorcobranca.payment;
 
+import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermPreviewUseCases;
+import br.com.gestorcobranca.support.TermAcceptance;
 import br.com.gestorcobranca.collection.application.port.in.CaseUseCases;
 import br.com.gestorcobranca.compliance.application.port.in.ContactGate;
 import br.com.gestorcobranca.compliance.application.port.in.ContactGate.ContactDecision;
@@ -417,7 +419,7 @@ class ReversalHoldFlowIT extends PaymentTestSupport {
                 null, null, List.of(new PlanInput(installments, null, null)), "PHONE")).id());
         UUID proposal = asOperator(() -> proposals.create(new CreateProposalCommand(simulation, 0, null,
                 new PlanInput(installments, null, null), null, null, false, null)).id());
-        asOperator(() -> proposals.accept(proposal, new AcceptCommand("PHONE", "call-1", null, null)));
+        asOperator(() -> proposals.accept(proposal, TermAcceptance.presented(termPreviews, proposal, "PHONE", "call-1")));
         return asOperator(() -> proposals.formalize(proposal));
     }
 

@@ -82,7 +82,7 @@ describe('conteúdo do onboarding', () => {
       ...guarded('/pedidos-dos-credores', CREDITOR_REQUESTS_ROUTES),
     ]);
     const items = NAVIGATION.flatMap((s) => s.items).filter((i) => routePermissions.has(i.route));
-    expect(items.length).toBe(73);
+    expect(items.length).toBe(74);
     for (const item of items) {
       expect([...routePermissionsOf(item)].sort(), item.route).toEqual([...routePermissions.get(item.route)!].sort());
     }
@@ -326,11 +326,12 @@ describe('conteúdo do onboarding', () => {
     // v21: aviso "Cobrança em conferência" e selo "Estorno em conferência" (H07 parte 3)
     // v22: contestação de produto ou serviço com os dados da compra (devolução B2B, fase A)
     // v23: "Ver o pedido" só para quem abre o pedido e o contexto na retomada da suspensão do credor (Portal 3)
-    expect(findScreen('/cobranca/fila')?.version).toBe(23);
-    expect(findScreen('/cobranca/fila')?.changes?.at(-1)?.version).toBe(23);
+    // v24: termo completo ao devedor antes do aceite (termo por credor)
+    expect(findScreen('/cobranca/fila')?.version).toBe(24);
+    expect(findScreen('/cobranca/fila')?.changes?.at(-1)?.version).toBe(24);
     // ficha do caso v19 e fila de aprovação v8: estorno em conferência (H07 parte 3, UX-07); ficha do caso v20: produto ou serviço
-    // ficha do caso v21: suspensão do credor (Portal 3)
-    expect(findScreen('/cobranca/casos/k-1')?.version).toBe(21);
+    // ficha do caso v21: suspensão do credor (Portal 3); v22: termo completo ao devedor antes do aceite
+    expect(findScreen('/cobranca/casos/k-1')?.version).toBe(22);
     expect(findTour('collection.station')?.version).toBe(4);
     expect(findScreen('/pagamentos/aprovacoes')?.version).toBe(8);
     // aprovações no padrão único (revisão 11/2026, 3.1): decisão da fila antes do detalhe (":id" casaria o caminho)

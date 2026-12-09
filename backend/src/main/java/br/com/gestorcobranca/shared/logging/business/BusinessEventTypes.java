@@ -14,6 +14,10 @@ public final class BusinessEventTypes {
     /** Regime da carteira alterado (consumo × empresarial, cobrança B2B §6). */
     public static final String PORTFOLIO_REGIME_CHANGED = "portfolio.regime_changed";
     public static final String POLICY_PUBLISHED = "policy.published";
+    /** Versão do modelo do termo de acordo de um credor publicada (só ids, versão, vigência e campos usados). */
+    public static final String TERM_TEMPLATE_PUBLISHED = "term_template.published";
+    /** Versão do modelo do termo de acordo aposentada (o credor volta ao padrão da plataforma ou à versão seguinte). */
+    public static final String TERM_TEMPLATE_RETIRED = "term_template.retired";
 
     // Ingestão
     public static final String IMPORT_STARTED = "import.started";

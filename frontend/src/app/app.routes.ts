@@ -19,6 +19,12 @@ export const routes: Routes = [
     path: 'credor',
     loadChildren: () => import('./creditor/creditor.routes').then((m) => m.CREDITOR_ROUTES),
   },
+  // leitura do termo do acordo pelo link enviado ao devedor (público, sem a moldura interna)
+  {
+    path: 'termo',
+    title: 'Termo do acordo',
+    loadComponent: () => import('./features/negotiation/term-reading/term-reading-page').then((m) => m.TermReadingPage),
+  },
   { path: 'login', loadComponent: authLayout, canActivate: [guestGuard], children: LOGIN_ROUTES },
   ...PUBLIC_AUTH_ROUTES.map((route) => ({
     path: route.path,

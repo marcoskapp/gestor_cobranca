@@ -35,7 +35,8 @@ import java.util.stream.Collectors;
  *   <li>negociar/parcelar/à vista/"Nx" → {@code simulate_options} (parcelas pedidas; "desconto" pede o
  *       nível 1 com motivo {@code IMMEDIATE_PAYMENT}; "[sandbox:nivel:N]" pede o nível N) e lista as ofertas;</li>
  *   <li>aceito/fechar (opcional "O2") → {@code propose_offer} e, se a proposta ficou {@code DRAFT},
- *       {@code register_acceptance};</li>
+ *       {@code send_term} (o termo vai para leitura); com a proposta já registrada, {@code register_acceptance}
+ *       (e, se o termo não foi enviado ou mudou, {@code send_term} de novo);</li>
  *   <li>Pix/pagar agora (com as ferramentas de Pix disponíveis) → {@code get_installments} e
  *       {@code generate_payment} da parcela pedida ("I2") ou da primeira;</li>
  *   <li>identidade pendente → pede os 3 primeiros dígitos do CPF e a data de nascimento.</li>
@@ -223,6 +224,27 @@ class SandboxLanguageModel implements LanguageModelPort {
                 return Step.say(describeOffers(results.get("simulate_options")));
             }
             case "ACCEPT" -> {
+                Map<?, ?> current = context.get("proposal") instanceof Map<?, ?> m ? m : null;
+                boolean open = current != null
+                        && ("DRAFT".equals(current.get("status")) || "APPROVED".equals(current.get("status")));
+                Map<String, Object> accepted = results.get("register_acceptance");
+                if (accepted != null && !accepted.containsKey("error")) {
+                    // aceite registrado neste turno (o contexto já mostra a proposta formalizada)
+                    return Step.say(accepted.containsKey("agreement")
+                            ? "Acordo formalizado: total de " + money(accepted.get("total"))
+                                    + ". Você receberá as instruções de pagamento por aqui."
+                            : "Aceite registrado. Um atendente vai concluir a formalização do acordo.");
+                }
+                if (open && !called.contains("propose_offer")) {
+                    // proposta já registrada (e termo enviado num turno anterior): registra o aceite
+                    if (!called.contains("register_acceptance")) {
+                        return Step.call("register_acceptance", Map.of("proposal", current.get("ref")), json);
+                    }
+                    if (!called.contains("send_term")) {
+                        return Step.call("send_term", Map.of("proposal", current.get("ref")), json);
+                    }
+                    return termSent(results.get("send_term"));
+                }
                 if (!called.contains("propose_offer")) {
                     Matcher ref = OFFER_REF.matcher(plain);
                     String offer = ref.find() ? "O" + ref.group(1) : firstOffer(context);
@@ -235,21 +257,24 @@ class SandboxLanguageModel implements LanguageModelPort {
                 if (proposal.containsKey("error")) {
                     return Step.say("Não foi possível registrar essa opção. Posso simular novamente?");
                 }
-                if (!called.contains("register_acceptance") && "DRAFT".equals(proposal.get("status"))) {
-                    return Step.call("register_acceptance", Map.of("proposal", proposal.get("proposal")), json);
+                if (!called.contains("send_term") && "DRAFT".equals(proposal.get("status"))) {
+                    return Step.call("send_term", Map.of("proposal", proposal.get("proposal")), json);
                 }
-                Map<String, Object> accepted = results.get("register_acceptance");
-                if (accepted == null || accepted.containsKey("error")) {
-                    return Step.say("Registrei a proposta. Para confirmar, responda: aceito.");
-                }
-                return Step.say("Acordo formalizado: total de " + money(accepted.get("total"))
-                        + ". Você receberá as instruções de pagamento por aqui.");
+                return termSent(results.get("send_term"));
             }
             default -> {
                 return Step.say("Estou aqui para ajudar com a sua negociação. Posso informar o saldo atualizado ou "
                         + "simular opções de pagamento.");
             }
         }
+    }
+
+    private static Step termSent(Map<String, Object> sent) {
+        if (sent == null || sent.containsKey("error") || Boolean.FALSE.equals(sent.get("sent"))) {
+            return Step.say("Registrei a proposta, mas não consegui enviar o termo agora. Um atendente vai continuar.");
+        }
+        return Step.say("Enviei o termo completo do acordo por aqui. Leia com atenção e, se estiver de acordo, "
+                + "responda: aceito.");
     }
 
     private static String describeOffers(Map<String, Object> result) {

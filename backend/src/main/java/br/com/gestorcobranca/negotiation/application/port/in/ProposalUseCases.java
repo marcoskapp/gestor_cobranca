@@ -94,12 +94,23 @@ public interface ProposalUseCases {
      * @param representativeId representante da empresa devedora que aceitou (cobrança B2B; nulo para pessoa física ou
      *                         aceite sem representante identificado): vai para o termo (nome, CPF mascarado e papel) e
      *                         para a trilha
+     * @param termVersion      resumo do termo que o devedor leu, devolvido pela prévia
+     *                         ({@code AgreementTermPreviewUseCases}); termo diferente no aceite → 409
+     *                         {@code proposal.term_changed}
+     * @param termDelivery     como o devedor teve acesso ao termo antes de aceitar ({@code TermDelivery})
      */
-    record AcceptCommand(String channel, String reference, String clientIp, String userAgent, UUID representativeId) {
+    record AcceptCommand(String channel, String reference, String clientIp, String userAgent, UUID representativeId,
+                         String termVersion, String termDelivery) {
+    }
 
-        public AcceptCommand(String channel, String reference, String clientIp, String userAgent) {
-            this(channel, reference, clientIp, userAgent, null);
-        }
+    /** Como o devedor teve acesso ao termo completo antes do aceite (vai para a evidência). */
+    enum TermDelivery {
+        /** Leu na tela do portal de autonegociação. */
+        PORTAL,
+        /** Recebeu o link de leitura do termo (assistente ou operador). */
+        READING_LINK,
+        /** O atendente apresentou o termo (leitura na ligação, atendimento presencial ou envio pelo próprio atendente). */
+        PRESENTED_BY_AGENT
     }
 
     /** @param caseId propostas de um caso de cobrança (aba Negociação da estação) */

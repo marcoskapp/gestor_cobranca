@@ -54,7 +54,14 @@ class AssistantModuleIT extends AssistantTestSupport {
         assertThat(lastAssistantText()).contains("O1:").contains("à vista, R$ ");
 
         inbound("aceito O1");
-        assertThat(outcomes()).containsExactly("REPLIED", "REPLIED", "REPLIED");
+        // antes do aceite, o termo completo vai por link de leitura (texto fixo, o modelo não vê o link)
+        assertThat(lastAssistantText()).contains("Enviei o termo completo");
+        assertThat(assistantMessages()).anyMatch(m -> m.content().contains("/termo#"));
+        assertThat(count("select count(*) from negotiation.term_reading_link where debtor_id = ? and origin = 'ASSISTANT'"
+                + " and dispatched_at is not null", debtor)).isEqualTo(1);
+
+        inbound("aceito");
+        assertThat(outcomes()).containsExactly("REPLIED", "REPLIED", "REPLIED", "REPLIED");
         assertThat(lastAssistantText()).contains("Acordo formalizado");
         UUID agreementId = UUID.fromString(lastTurnColumn("agreement_id::text"));
         assertThat(count("select count(*) from negotiation.agreement where id = ? and closer_type = 'ASSISTANT'",
@@ -73,26 +80,28 @@ class AssistantModuleIT extends AssistantTestSupport {
         assertThat(detail.turn().promptCode()).isEqualTo("negociacao");
         assertThat(detail.turn().contextSha256()).hasSize(64);
         assertThat(detail.toolCalls()).extracting(c -> c.tool())
-                .containsExactly("register_intent", "propose_offer", "register_acceptance");
+                .containsExactly("register_intent", "register_acceptance");
         assertThat(detail.context()).doesNotContain("529.982").doesNotContain(debtor.toString()).doesNotContain("1985");
         assertThat(count("select count(*) from shared.business_event where event_type = 'assistant.replied' "
-                + "and attributes ->> 'conversationId' = ?", conversationId.toString())).isEqualTo(3);
+                + "and attributes ->> 'conversationId' = ?", conversationId.toString())).isEqualTo(4);
         // nível de modelo por etapa (política BY_STAGE): identificação no padrão; a negociação passa ao avançado
         // assim que o modelo registra a intenção (a 1ª chamada do turno ainda é padrão); com ofertas na etapa, o
         // aceite inteiro vai ao avançado
         List<String> tiers = modelTiers("assistant.replied");
-        assertThat(tiers).hasSize(3);
+        assertThat(tiers).hasSize(4);
         assertThat(tiers.get(0)).matches("STANDARD/0/\\d+");
         assertThat(tiers.get(1)).satisfies(t -> {
             String[] p = t.split("/");
             assertThat(p[0]).isEqualTo("ADVANCED");
             assertThat(Integer.parseInt(p[1])).isEqualTo(Integer.parseInt(p[2]) - 1);
         });
-        assertThat(tiers.get(2)).satisfies(t -> {
-            String[] p = t.split("/");
-            assertThat(p[0]).isEqualTo("ADVANCED");
-            assertThat(p[1]).isEqualTo(p[2]);
-        });
+        for (int i = 2; i < 4; i++) {
+            assertThat(tiers.get(i)).satisfies(t -> {
+                String[] p = t.split("/");
+                assertThat(p[0]).isEqualTo("ADVANCED");
+                assertThat(p[1]).isEqualTo(p[2]);
+            });
+        }
         assertThat(count("select count(*) from shared.access_log where event_type = 'SENSITIVE_DATA_VIEWED' "
                 + "and details ->> 'resource' = 'assistant_turn'")).isEqualTo(1);
     }
@@ -131,6 +140,7 @@ class AssistantModuleIT extends AssistantTestSupport {
         inbound(IDENTITY_ANSWER);
         inbound("quero pagar à vista");
         inbound("aceito O1");
+        inbound("aceito");
         assertThat(outcomes()).last().isEqualTo("APPROVAL_REQUESTED");
         UUID proposalId = UUID.fromString(lastTurnColumn("proposal_id::text"));
         assertThat(count("select count(*) from negotiation.proposal where id = ? and status = 'ACCEPTED'", proposalId))

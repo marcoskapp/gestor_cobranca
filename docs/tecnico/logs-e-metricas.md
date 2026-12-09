@@ -30,7 +30,7 @@ Definido em `shared/logging/business/BusinessEventTypes`. Os nomes são contrato
 | Ingestão | `import.started`, `import.completed`, `import.failed`, `import.cancelled`, `import.batch_blocked`, `import.file_request_sent`, `import.format_confirmed`, `import.totals_matched`, `import.totals_mismatch`, `import.alerts_detected`, `import.outliers_reviewed`, `import.review_committed`, `import.review_approved`, `import.review_rejected`, `pdf_import.received`, `pdf_import.map_proposed`, `pdf_import.map_reused`, `pdf_import.map_edited`, `pdf_import.map_approved`, `pdf_import.imported`, `pdf_import.discarded`, `pdf_import.mapping_failed` |
 | Dívida | `debtor.consolidated`, `debtor.insolvency_registered`, `debtor.insolvency_converted`, `debtor.insolvency_ended`, `company.verification_recorded`, `company.qualification_legal_basis_changed`, `company.registry_requalification_completed`, `company.registry_alert_opened`, `company.registry_alert_closed` (§3.2), `contact.received_new`, `contact.first_attempt` (§3.2b), `title.status_changed`, `collateral.registered`, `collateral.status_changed`, `collateral.appraised`, `obligation_party.registered`, `title.prescription_interrupted`, `title.prescription_approaching`, `title.amount_adjustment_requested`, `title.amount_adjusted`, `title.amount_adjustment_rejected`, `title.amount_divergence_detected`, `title.amount_divergence_resolved` |
 | Operação | `case.opened`, `case.assigned`, `queue.distributed`, `case.status_changed`, `case.eligibility_changed`, `case.closed`, `interaction.recorded`, `interaction.follow_up`, `contact.effective`, `callback.scheduled`, `callback.kept`, `callback.missed`, `promise.registered`, `promise.kept`, `promise.broken`, `dispute.opened`, `dispute.repeat_flagged`, `dispute.return_awaited`, `dispute.return_overdue`, `dispute.return_closed`, `dispute.resolved` |
-| Negociação | `negotiation.simulated`, `proposal.created`, `proposal.approval_requested`, `proposal.handoff_requested`, `proposal.approved`, `proposal.rejected`, `proposal.accepted`, `proposal.expired`, `agreement.formalized`, `agreement.settled`, `agreement.broken`, `agreement.renegotiated`, `agreement.cancelled`, `agreement.break_suspended`, `agreement.break_suspension_ended`, `installment.overdue`, `installment.paid` |
+| Negociação | `negotiation.simulated`, `proposal.created`, `proposal.approval_requested`, `proposal.handoff_requested`, `proposal.approved`, `proposal.rejected`, `proposal.accepted`, `proposal.expired`, `term_template.published`, `term_template.retired`, `agreement.formalized`, `agreement.settled`, `agreement.broken`, `agreement.renegotiated`, `agreement.cancelled`, `agreement.break_suspended`, `agreement.break_suspension_ended`, `installment.overdue`, `installment.paid` |
 | Pagamentos | `payment_instruction.created`, `payment.informed`, `payment.confirmed`, `payment.rejected`, `payment.reconciled`, `payment.reallocated`, `payment.divergence`, `payment.reversed` |
 | Prestação de contas (settlement) | `commission.accrued`, `commission.reversed`, `commission.rules_published`, `settlement.receipt_pending_rules`, `settlement.calculated`, `settlement.adjusted`, `settlement.closed`, `settlement.exported`, `settlement.sent`, `settlement.acknowledged`, `settlement.contested`, `settlement.transfer_recorded` |
 | Remuneração variável (incentive) | `attribution.recorded`, `commission.forecast`, `commission.entry_posted`, `commission.entry_cleared`, `commission.entry_reversed`, `commission.period_closed`, `commission.statement_disputed`, `commission.statement_adjusted`, `commission.statement_approved`, `commission.statement_exported`, `commission.plan_published`, `quality.evaluated`, `tier.round_proposed`, `tier.round_published`, `tier.round_expired` |
@@ -206,6 +206,8 @@ Todos levam `creditorId`, `portfolioId`, `debtorId`, `caseId`, `referenceType`/`
 | `proposal.handoff_requested` | assistente acima da alçada → transferência para humano | `actorType`, `concessionLevel`, `reasons` |
 | `proposal.approved` / `proposal.rejected` | decisão do aprovador | `actorType` (do proponente), `approverProfile`, `concessionLevel`, `installments`, `envelopeUsage`; `durationMs` = espera na fila |
 | `proposal.accepted` | aceite do devedor registrado (termo gerado) | `actorType`, `concessionLevel`, `installments`, `approved`; `channel` = canal do aceite |
+| `term_template.published` | versão do modelo do termo de acordo publicada pelo credor (quatro olhos, revisão jurídica) | `version`, `effectiveFrom`, `debtorDocument` (`MASKED`/`FULL`); credor no envelope; sem texto do modelo |
+| `term_template.retired` | versão do modelo do termo aposentada | `version`, `effectiveTo` |
 | `proposal.expired` | validade vencida (job diário) | `previousStatus`, `actorType`, `concessionLevel` |
 | `agreement.formalized` | acordo criado | `actorType` (de quem formalizou), `origin`, `concessionLevel`, `envelopeUsage`, `installments`, `policyVersion`, `daysOverdue`, `renegotiationNumber`, `totalAmount`, `discountAmount`, `incrementalAmount`, `replacedAgreementId`; `amount` = valor do acordo |
 | `agreement.settled` / `agreement.broken` / `agreement.cancelled` / `agreement.renegotiated` | encerramento | mesmos atributos + `previousStatus`, `paidAmount`, `daysSinceFormalization` (safra), `replacedByAgreementId`; `amount` = valor pago |
@@ -904,6 +906,9 @@ fields @timestamp, tenantId, callId, instance, process
 | `negotiation.proposal.decisions{decision}`, `negotiation.proposal.approval_wait{decision}` | aprovações/recusas e tempo de espera na fila (F16) |
 | `negotiation.proposal.acceptances{channel}`, `negotiation.proposal.expirations`, `negotiation.handoffs` | aceites por canal, propostas expiradas e transferências do assistente |
 | `negotiation.agreement.transitions{status,origin}`, `negotiation.formalization.duration`, `negotiation.term.render.duration` | ciclo dos acordos por origem (humano × assistente) e latência da formalização e do termo |
+| `negotiation.term.previews{purpose}`, `negotiation.term.version.rejected` | prévias do termo (`PREVIEW`, `READING_LINK`; `TEMPLATE` na prévia do modelo em edição) e aceites recusados porque o termo mudou desde a leitura ou o link não foi enviado (crescimento = modelo publicado com propostas em andamento ou falha no envio do link) |
+| `negotiation.term_template.transitions{status}` | ciclo do modelo do termo por credor (`DRAFT`, `PUBLISHED`, `RETIRED`, `DISCARDED`) |
+| `negotiation.term_link.issued{origin}`, `negotiation.term_link.opens{outcome}` | links de leitura do termo emitidos (`ASSISTANT`, `AGENT`) e aberturas (`served`, `malformed`, `unknown`, `expired`, `revoked`, `exhausted`, `proposal_closed`, `term_changed`, `rate_limited`); `unknown`/`malformed`/`rate_limited` em alta = tentativa de adivinhar tokens |
 | `negotiation.installments.overdue` | parcelas que entraram em atraso |
 | `negotiation.agreement.break_evaluations{outcome}` | acordos que atingiram a regra de quebra no job: BREAK, BREAK_SUSPENSION_USED (pagamento em revisão, mas a parcela já teve suspensão encerrada por recusa/prazo), SUSPEND, HOLD_SUSPENDED, HOLD_GRACE (carência após recusa), DEFER_IN_TRANSIT (pagamento confirmado ainda em baixa) |
 | `negotiation.agreement.break_suspensions{event,reason}`, `negotiation.agreement.break_suspension.days{reason}` | suspensões da quebra iniciadas (`STARTED`) e encerradas (`ENDED` por APPROVED, REJECTED, DEADLINE, AGREEMENT_ENDED) e duração em dias; DEADLINE crescente = fila de revisão parada (WARN técnico a cada fim pelo prazo) |
@@ -1436,3 +1441,21 @@ falhado; no uso normal, quase nada (série sem falha não existe). Sem serviço 
    configuração ausente).
 3. O agendamento roda de novo no horário seguinte; corrigida a causa, o alarme volta a OK sozinho. Persistindo sem causa
    clara, abrir incidente com o job, as assessorias e o primeiro horário da falha.
+
+### Termo do acordo por credor e link de leitura (09/12/2026)
+
+Auditoria: `agreement_term_template.created`, `.version_created`, `.updated`, `.discarded`, `.published` (nota da revisão,
+SHA-256 revisado), `.superseded`,
+`.retired` — só com o SHA-256 do texto, nunca o texto; `negotiation.term_link_issued` (proposta, origem, modelo,
+resumo do termo, SHA-256 do PDF, validade — nunca o token nem a URL) e `negotiation.term_link_dispatched` (canal,
+mensagem, situação), `negotiation.term_link_revoked` (proposta e motivo: `REISSUED`, `DISPATCH_FAILED`,
+`TERM_CHANGED`, `PROPOSAL_CLOSED`, `DEBTOR_ANONYMIZED`; só na revogação de um link ainda ativo); `proposal.accepted` ganhou `termModel`, `termTemplateId`, `termContentDigest`, `termDelivery` e
+`termReadingLinkId`.
+
+Log de acesso: `TERM_LINK_OPENED` (anônimo: link, proposta, número da abertura e IP) e `TERM_LINK_REJECTED` (motivo e
+IP; sem o token); `SENSITIVE_DATA_VIEWED` com `purpose=AGREEMENT_TERM` quando o modelo do credor pede o documento
+completo do devedor no termo.
+
+Log técnico: falha ao apagar o PDF do link (`storageKey`) e falha da tarefa `negotiation.term-links`
+(`negotiation.term_link_purge`, `negotiation.term_link_routes` em `negotiation.jobs.failures`).
+

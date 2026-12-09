@@ -17,6 +17,8 @@ const OFFERS: OffersView = {
   ],
 };
 
+const TERM_VERSION = 'a'.repeat(64);
+
 describe('PortalOffers', () => {
   let http: HttpTestingController;
 
@@ -49,13 +51,24 @@ describe('PortalOffers', () => {
     expect(el.textContent).toContain('2 parcelas ficarem');
     const close = buttons().find((b) => b.textContent?.includes('Fechar acordo'))!;
     expect(close.disabled).toBe(true);
+    // sem ler o termo, o "li e aceito" fica bloqueado (o ngModel aplica o bloqueio de forma assíncrona)
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect((el.querySelector('#portal-agree') as HTMLInputElement).disabled).toBe(true);
+    buttons().find((b) => b.textContent?.includes('Ler o termo'))!.click();
+    const preview = http.expectOne('/api/portal/v1/me/agreements/term-preview');
+    expect(preview.request.body).toEqual({ simulationId: 'sim-1', level: 1, installments: 1 });
+    preview.flush(new Blob(['%PDF']), { headers: { 'X-Term-Version': TERM_VERSION, 'Content-Disposition': 'inline; filename="termo.pdf"' } });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
     (el.querySelector('input[type=checkbox]') as HTMLInputElement).click();
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
     buttons().find((b) => b.textContent?.includes('Fechar acordo'))!.click();
     const req = http.expectOne('/api/portal/v1/me/agreements');
-    expect(req.request.body).toEqual({ simulationId: 'sim-1', level: 1, installments: 1, termsAccepted: true });
+    expect(req.request.body).toEqual({ simulationId: 'sim-1', level: 1, installments: 1, termsAccepted: true, termVersion: TERM_VERSION });
     req.flush({ agreement: { id: 'a1', installments: [{ id: 'i1', number: 1, dueDate: '2026-10-23', amount: 1500, paidAmount: 0, status: 'OPEN', pixStatus: 'ACTIVE' }] },
       pix: { instructionId: 'x', agreementId: 'a1', installmentId: 'i1', installmentNumber: 1, status: 'ACTIVE', amount: 1500, expiresAt: null, copyPaste: '000201pix', paidAt: null },
       pixError: null });
@@ -90,6 +103,13 @@ describe('PortalOffers', () => {
     buttons().find((b) => b.textContent?.includes('Continuar'))!.click();
     fixture.detectChanges();
     expect(el.textContent).toContain('Quem está negociando pela empresa');
+    buttons().find((b) => b.textContent?.includes('Ler o termo'))!.click();
+    const preview = http.expectOne('/api/portal/v1/me/agreements/term-preview');
+    expect(preview.request.body).toEqual({ simulationId: 'sim-1', level: 1, installments: 1 });
+    preview.flush(new Blob(['%PDF']), { headers: { 'X-Term-Version': TERM_VERSION, 'Content-Disposition': 'inline; filename="termo.pdf"' } });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
     (el.querySelector('#portal-agree') as HTMLInputElement).click();
     fixture.detectChanges();
     await fixture.whenStable();

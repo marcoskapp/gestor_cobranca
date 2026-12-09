@@ -556,6 +556,18 @@ class ArchitectureTest {
     }
 
     /**
+     * O documento completo do devedor para o termo de acordo ({@code debt :: terms}) é só do negotiation, e só quando
+     * o modelo do credor pede a identificação completa (decisão do responsável de 08/12/2026).
+     */
+    @Test
+    void onlyNegotiationReadsAgreementTermDocuments() {
+        noClasses().that().resideOutsideOfPackages(ROOT + ".negotiation..", ROOT + ".debt..")
+                .should().dependOnClassesThat().resideInAPackage(ROOT + ".debt.application.port.in.terms..")
+                .because("o documento completo do devedor só sai do debt para o termo de acordo")
+                .check(classes);
+    }
+
+    /**
      * O arquivo de baixas e a ficha do demonstrativo (RS-130) nunca leem a referência do título gravada no recebimento
      * (pode ter o CPF do titular depois da anonimização): só a de exibição do debt. Nem reaproveitam a exportação do
      * demonstrativo, que a lê.

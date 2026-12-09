@@ -96,7 +96,7 @@ class PortalCompanyIT extends PortalTestSupport {
         assertThat(before.get("humanCompletion").asBoolean()).isFalse();
 
         Offer simulationId = simulation(token);
-        Response early = post("/api/portal/v1/me/agreements", accept(simulationId), token);
+        Response early = acceptAgreement(accept(simulationId), token);
         assertThat(early.status()).isEqualTo(409);
         assertThat(early.json().get("code").asString()).isEqualTo("portal.representative_required");
 
@@ -106,10 +106,10 @@ class PortalCompanyIT extends PortalTestSupport {
 
         Map<String, Object> noChannel = accept(simulationId);
         noChannel.remove("preferredChannel");
-        assertThat(post("/api/portal/v1/me/agreements", noChannel, token).json().get("code").asString())
+        assertThat(acceptAgreement(noChannel, token).json().get("code").asString())
                 .isEqualTo("portal.channel_required");
 
-        Response accepted = post("/api/portal/v1/me/agreements", accept(simulationId), token);
+        Response accepted = acceptAgreement(accept(simulationId), token);
         assertThat(accepted.status()).isEqualTo(201);
         assertThat(accepted.json().get("serviceRequest").isNull()).isTrue();
         UUID agreementId = UUID.fromString(accepted.json().get("agreement").get("id").asString());
@@ -134,7 +134,7 @@ class PortalCompanyIT extends PortalTestSupport {
         assertThat(wrong.status()).isEqualTo(right.status()).isEqualTo(200);
         assertThat(wrong.body()).isEqualTo(right.body());
 
-        Response accepted = post("/api/portal/v1/me/agreements", accept(simulation(token)), token);
+        Response accepted = acceptAgreement(accept(simulation(token)), token);
         assertThat(accepted.status()).isEqualTo(201);
         assertThat(accepted.json().get("agreement").isNull()).isTrue();
         JsonNode request = accepted.json().get("serviceRequest");
@@ -161,7 +161,7 @@ class PortalCompanyIT extends PortalTestSupport {
         assertThat(wrongName.status()).isEqualTo(right.status()).isEqualTo(200);
         assertThat(wrongName.body()).isEqualTo(right.body());
 
-        Response accepted = post("/api/portal/v1/me/agreements", accept(simulation(token)), token);
+        Response accepted = acceptAgreement(accept(simulation(token)), token);
         assertThat(accepted.status()).isEqualTo(201);
         assertThat(accepted.json().get("agreement").isNull()).isTrue();
         assertThat(accepted.json().get("serviceRequest").get("reason").asString()).isEqualTo("COMPANY_ACCEPTANCE");
@@ -177,7 +177,7 @@ class PortalCompanyIT extends PortalTestSupport {
         String token = loginReady(CNPJ);
         assertThat(get("/api/portal/v1/me/representative", token).json().get("humanCompletion").asBoolean()).isTrue();
         declare(token, PARTNER_CPF, PARTNER_NAME);
-        Response accepted = post("/api/portal/v1/me/agreements", accept(simulation(token)), token);
+        Response accepted = acceptAgreement(accept(simulation(token)), token);
         assertThat(accepted.json().get("serviceRequest").get("reason").asString()).isEqualTo("COMPANY_ACCEPTANCE");
     }
 
@@ -192,7 +192,7 @@ class PortalCompanyIT extends PortalTestSupport {
         // nova sessão não zera: o CPF certo é registrado sem conferir e o aceite vai para um atendente
         String renewed = loginReady(CNPJ);
         assertThat(declare(renewed, PARTNER_CPF, PARTNER_NAME).status()).isEqualTo(200);
-        Response accepted = post("/api/portal/v1/me/agreements", accept(simulation(renewed)), renewed);
+        Response accepted = acceptAgreement(accept(simulation(renewed)), renewed);
         assertThat(accepted.json().get("serviceRequest").get("reason").asString()).isEqualTo("COMPANY_ACCEPTANCE");
         assertThat(count("select count(*) from portal.portal_session where debtor_id = ? and representative_status = "
                 + "'CONFIRMED'", company)).isZero();

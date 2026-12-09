@@ -1,5 +1,7 @@
 package br.com.gestorcobranca.settlement;
 
+import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermPreviewUseCases;
+import br.com.gestorcobranca.support.TermAcceptance;
 import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort;
 import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort.DebtorRecord;
 import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort.ImportSummary;
@@ -118,6 +120,8 @@ abstract class SettlementTestSupport extends IntegrationTest {
     @Autowired
     ProposalUseCases proposals;
     @Autowired
+    AgreementTermPreviewUseCases termPreviews;
+    @Autowired
     AgreementUseCases agreements;
     @Autowired
     PaymentUseCases payments;
@@ -223,7 +227,7 @@ abstract class SettlementTestSupport extends IntegrationTest {
                 null, null, List.of(new PlanInput(installments, null, null)), "PHONE")).id());
         UUID proposal = asOperator(() -> proposals.create(new CreateProposalCommand(simulation, 0, null,
                 new PlanInput(installments, null, null), null, null, false, null)).id());
-        asOperator(() -> proposals.accept(proposal, new AcceptCommand("PHONE", "call-1", null, null)));
+        asOperator(() -> proposals.accept(proposal, TermAcceptance.presented(termPreviews, proposal, "PHONE", "call-1")));
         AgreementView agreement = asOperator(() -> proposals.formalize(proposal));
         awaitTrue("acordo conhecido pelo settlement", () -> count(
                 "select count(*) from settlement.agreement_fact where agreement_id = ? and installment_count is not null",

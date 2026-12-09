@@ -375,6 +375,27 @@ abstract class PortalTestSupport extends IntegrationTest {
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))), token);
     }
 
+    /**
+     * Aceite pelo portal como a tela faz: abre a prévia do termo com as mesmas condições e envia a versão devolvida
+     * ({@code X-Term-Version}). Se a prévia for recusada, envia uma versão qualquer para o aceite responder a mesma
+     * recusa de negócio.
+     */
+    Response acceptAgreement(java.util.Map<String, Object> body, String token) {
+        java.util.Map<String, Object> preview = new java.util.HashMap<>();
+        for (String key : java.util.List.of("simulationId", "level", "installments", "downPayment", "firstDueDate")) {
+            if (body.get(key) != null) {
+                preview.put(key, body.get(key));
+            }
+        }
+        Response term = post("/api/portal/v1/me/agreements/term-preview", preview, token);
+        java.util.Map<String, Object> request = new java.util.HashMap<>(body);
+        if (!request.containsKey("termVersion")) {
+            request.put("termVersion", term.status() == 200 && term.headers() != null
+                    ? term.headers().firstValue("X-Term-Version").orElse("0".repeat(64)) : "0".repeat(64));
+        }
+        return post("/api/portal/v1/me/agreements", request, token);
+    }
+
     private URI uri(String path) {
         return URI.create("http://localhost:" + port + path);
     }

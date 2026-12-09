@@ -145,6 +145,17 @@ export interface AcceptRequest {
   termsAccepted: boolean;
   /** Empresa: por onde o atendente fala se precisar concluir o acordo. */
   preferredChannel?: PortalChannel | null;
+  /** Resumo do termo lido (cabeçalho `X-Term-Version` da prévia); termo diferente no aceite → 409. */
+  termVersion: string;
+}
+
+/** Condição escolhida para gerar a prévia do termo. */
+export interface TermPreviewRequest {
+  simulationId: string;
+  level: number;
+  installments: number;
+  downPayment?: number | null;
+  firstDueDate?: string | null;
 }
 
 export type InstallmentStatus = 'OPEN' | 'PAID' | 'PARTIALLY_PAID' | 'OVERDUE' | 'CANCELLED';

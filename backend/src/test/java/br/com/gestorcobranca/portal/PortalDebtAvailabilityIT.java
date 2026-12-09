@@ -1,5 +1,7 @@
 package br.com.gestorcobranca.portal;
 
+import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermPreviewUseCases;
+import br.com.gestorcobranca.support.TermAcceptance;
 import br.com.gestorcobranca.collection.application.port.in.CaseUseCases;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases;
 import br.com.gestorcobranca.collection.application.port.in.DisputeUseCases.OpenDisputeCommand;
@@ -47,6 +49,8 @@ class PortalDebtAvailabilityIT extends PortalTestSupport {
     NegotiationSimulationUseCases simulations;
     @Autowired
     ProposalUseCases proposals;
+    @Autowired
+    AgreementTermPreviewUseCases termPreviews;
     @Autowired
     ReversalHoldPlacement placement;
     @Autowired
@@ -105,7 +109,7 @@ class PortalDebtAvailabilityIT extends PortalTestSupport {
                 openTitles(maria, portfolioA), null, null, null, List.of(new PlanInput(1, null, null)), "PHONE")).id());
         UUID proposal = asOperator(() -> proposals.create(new CreateProposalCommand(sim, 0, null,
                 new PlanInput(1, null, null), null, null, false, null)).id());
-        asOperator(() -> proposals.accept(proposal, new ProposalUseCases.AcceptCommand("PHONE", "call-1", null, null)));
+        asOperator(() -> proposals.accept(proposal, TermAcceptance.presented(termPreviews, proposal, "PHONE", "call-1")));
         UUID agreement = asOperator(() -> proposals.formalize(proposal)).id();
         suspend("CT-0001-9876");
         suspend("CT-0002-5432");

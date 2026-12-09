@@ -1,5 +1,16 @@
 package br.com.gestorcobranca.portal.application.service;
 
+import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermPreviewUseCases;
+import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermPreviewUseCases.TermPreview;
+import br.com.gestorcobranca.portal.application.port.out.AccessThrottleStore;
+import br.com.gestorcobranca.portal.domain.service.ThrottleKeyType;
+import br.com.gestorcobranca.shared.domain.LimitExceededException;
+import br.com.gestorcobranca.shared.security.ThrottlePolicy;
+import br.com.gestorcobranca.shared.security.ThrottlePolicy.State;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import br.com.gestorcobranca.debt.application.port.in.DebtTitleUseCases.TitleView;
 import br.com.gestorcobranca.negotiation.application.port.in.AgreementUseCases;
 import br.com.gestorcobranca.negotiation.application.port.in.AgreementUseCases.ActiveAgreementRef;
@@ -109,10 +120,15 @@ class PortalSelfServiceService implements PortalSelfServiceUseCases {
     private final ServiceRequestDisputeRepository requestDisputes;
     private final JobQueue jobs;
     private final RepresentativeConfirmation representativeConfirmation;
+    private final AgreementTermPreviewUseCases termPreviews;
+    private final AccessThrottleStore throttle;
     private final BusinessEventLogger businessEvents;
     private final PortalMetrics metrics;
     private final TransactionTemplate transaction;
     private final Clock clock;
+    /** Prévias do termo por sessão: 30 a cada 10 minutos; acima disso, pausa de 5 minutos (até 30). */
+    static final ThrottlePolicy.Limits TERM_PREVIEW_LIMITS = new ThrottlePolicy.Limits(Integer.MAX_VALUE, 30,
+            Duration.ofMinutes(10), Duration.ofMinutes(5), Duration.ofMinutes(30));
 
     PortalSelfServiceService(PortalContext context, PortalDebts debts, PortalLegalHold legalHold,
                        NegotiationSimulationUseCases simulations,
@@ -120,6 +136,7 @@ class PortalSelfServiceService implements PortalSelfServiceUseCases {
                        PortfolioUseCases portfolios, PortalAgreementLedger ledger, PortalSessionRepository sessions,
                        ServiceRequestRepository serviceRequests, ServiceRequestDisputeRepository requestDisputes,
                        JobQueue jobs, RepresentativeConfirmation representativeConfirmation,
+                       AgreementTermPreviewUseCases termPreviews, AccessThrottleStore throttle,
                        BusinessEventLogger businessEvents,
                        PortalMetrics metrics, PlatformTransactionManager transactionManager, Clock clock) {
         this.context = context;
@@ -136,6 +153,8 @@ class PortalSelfServiceService implements PortalSelfServiceUseCases {
         this.requestDisputes = requestDisputes;
         this.jobs = jobs;
         this.representativeConfirmation = representativeConfirmation;
+        this.termPreviews = termPreviews;
+        this.throttle = throttle;
         this.businessEvents = businessEvents;
         this.metrics = metrics;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -293,6 +312,8 @@ class PortalSelfServiceService implements PortalSelfServiceUseCases {
                 "Escolha uma das condições oferecidas");
         Guard.require(command.termsAccepted(), "portal.terms_not_accepted",
                 "Para fechar o acordo, confirme que leu e aceita os termos");
+        Guard.require(command.termVersion() != null && command.termVersion().matches("[0-9a-f]{64}"),
+                "portal.term_not_read", "Abra e leia o termo do acordo antes de aceitar");
         Formalized formalized = transaction.execute(status -> formalize(c, command));
         Objects.requireNonNull(formalized);
         if (formalized.handoff() != null) {
@@ -303,23 +324,73 @@ class PortalSelfServiceService implements PortalSelfServiceUseCases {
         return new AcceptanceResult(detail(agreement), pix.view(), pix.error());
     }
 
-    /**
-     * Proposta + aceite (termo PDF, evidência PORTAL/IP/agente/instante/hash) + formalização, numa transação. Devedor
-     * pessoa jurídica sem representante confirmado (ou que perdeu o poder): pedido de atendimento com a condição.
-     */
-    private Formalized formalize(Current c, AcceptCommand command) {
+    @Override
+    public TermPreviewFile previewTerm(TermPreviewCommand command) {
+        Current c = context.require();
+        Guard.require(command != null && command.simulationId() != null, "portal.simulation_required",
+                "Escolha uma das condições oferecidas");
+        Instant now = Instant.now(clock);
+        String key = sha256(c.session().getId().toString());
+        State state = Objects.requireNonNull(transaction.execute(status -> throttle.update(ThrottleKeyType.TERM_PREVIEW,
+                key, now, s -> s.lockedAt(now) ? s : ThrottlePolicy.onRequest(s, TERM_PREVIEW_LIMITS, now))));
+        if (state.lockedAt(now)) {
+            metrics.lockRefused("TERM_PREVIEW");
+            throw new LimitExceededException("portal.term_preview_limit",
+                    "Muitas aberturas do termo em pouco tempo. Aguarde alguns minutos e tente de novo",
+                    Math.max(1, Duration.between(now, state.lockedUntil()).toSeconds()));
+        }
+        return Objects.requireNonNull(transaction.execute(status -> {
+            offered(c, command);
+            UUID representativeId = null;
+            if (isCompany(c)) {
+                representativeId = representativeConfirmation.confirmed(reload(c)).map(r -> r.id()).orElse(null);
+            }
+            TermPreview preview = termPreviews.previewOffer(new CreateProposalCommand(command.simulationId(),
+                    command.level(), null, new PlanInput(command.installments(), command.downPayment(),
+                    command.firstDueDate()), null, null, false, CHANNEL), representativeId);
+            return new TermPreviewFile(preview.termVersion(), "termo-acordo-previa.pdf", preview.content());
+        }));
+    }
+
+    /** Condição escolhida e a simulação de onde ela veio. */
+    private record Offered(SimulationResult sim, OfferView offer) {
+    }
+
+    /** Condição oferecida na simulação do portal (do credor e carteira do portal, sem acordo ativo). */
+    private Offered offered(Current c, TermPreviewCommand command) {
         SimulationResult sim = simulations.get(command.simulationId()).result();
         if (!sim.creditorId().equals(c.config().getCreditorId()) || !c.config().coversPortfolio(sim.portfolioId())) {
             throw new ResourceNotFoundException("negotiation_simulation", command.simulationId());
         }
         requireNoActiveAgreement(c, sim.portfolioId());
-        OfferView offer = sim.offers().stream()
+        return new Offered(sim, sim.offers().stream()
                 .filter(o -> o.level() == command.level() && o.installments() == command.installments()
                         && o.valid() && o.withinAuthority()
                         && (command.downPayment() == null || o.downPayment().compareTo(command.downPayment()) == 0)
                         && (command.firstDueDate() == null || o.schedule().getFirst().dueDate().equals(command.firstDueDate())))
                 .findFirst()
-                .orElseThrow(() -> refused("not_offered"));
+                .orElseThrow(() -> refused("not_offered")));
+    }
+
+    private static String sha256(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Proposta + aceite (termo PDF, evidência PORTAL/IP/agente/instante/hash) + formalização, numa transação. Devedor
+     * pessoa jurídica sem representante confirmado (ou que perdeu o poder): pedido de atendimento com a condição.
+     */
+    private Formalized formalize(Current c, AcceptCommand command) {
+        TermPreviewCommand chosen = new TermPreviewCommand(command.simulationId(), command.level(), command.installments(),
+                command.downPayment(), command.firstDueDate());
+        Offered chosenOffer = offered(c, chosen);
+        SimulationResult sim = chosenOffer.sim();
+        OfferView offer = chosenOffer.offer();
         RepresentativeAcceptance representative = null;
         if (isCompany(c)) {
             PortalSession session = reload(c);
@@ -355,7 +426,8 @@ class PortalSelfServiceService implements PortalSelfServiceUseCases {
         Instant now = Instant.now(clock);
         String reference = "portal-session:" + c.session().getId();
         proposals.accept(proposal.id(), new ProposalUseCases.AcceptCommand(CHANNEL, reference, MDC.get(MdcKeys.CLIENT_IP),
-                MDC.get(MdcKeys.USER_AGENT), representative == null ? null : representative.id()));
+                MDC.get(MdcKeys.USER_AGENT), representative == null ? null : representative.id(), command.termVersion(),
+                ProposalUseCases.TermDelivery.PORTAL.name()));
         AgreementView agreement = proposals.formalize(proposal.id());
         ledger.record(new PortalAgreementLedger.Entry(agreement.id(), c.session().getId(), c.config().getId(),
                 c.config().getCreditorId(), agreement.portfolioId(), c.session().getDebtorId(), proposal.id(),

@@ -948,7 +948,7 @@ export const TOURS: readonly TourDefinition[] = [
       {
         anchor: 'case-actions',
         title: 'Ligar, mensagem e simular',
-        body: 'Simular abre o simulador ao lado, sem sair do caso: proponha, registre o aceite, formalize e gere o Pix ali mesmo.',
+        body: 'Simular abre o simulador ao lado, sem sair do caso: proponha, apresente o termo, registre o aceite, formalize e gere o Pix.',
         placement: 'start',
       },
       {
@@ -1176,7 +1176,7 @@ export const TOURS: readonly TourDefinition[] = [
       { anchor: 'proposal-conditions', title: 'Condições', body: 'Total, desconto e forma de pagamento que o devedor vai aceitar.' },
       { anchor: 'proposal-memory', title: 'Memória de cálculo', body: 'Descontos concedidos e a composição da dívida por título, sob demanda.' },
       { anchor: 'proposal-authority', title: 'Nível e alçada', body: 'Nível da escada, justificativa e o motivo de precisar de aprovação.', placement: 'start' },
-      { anchor: 'page-actions', title: 'Próximo passo', body: 'Aprovar, registrar o aceite com evidência ou formalizar: o botão muda conforme a situação.' },
+      { anchor: 'page-actions', title: 'Próximo passo', body: 'Aprovar, registrar o aceite ou formalizar, conforme a situação. No aceite, diga como o devedor conheceu o termo completo.' },
     ],
   },
   {
@@ -1286,6 +1286,29 @@ export const TOURS: readonly TourDefinition[] = [
         body: 'Todas as versões do credor, com vigência. Propostas guardam a versão usada.',
         placement: 'start',
       },
+    ],
+  },
+  {
+    id: 'negotiation.term-templates',
+    version: 1,
+    title: 'Modelos do termo',
+    summary: 'Termo de acordo próprio de cada credor.',
+    steps: [
+      { anchor: 'filters', title: 'Credor', body: 'Filtre um credor. Sem modelo próprio, os termos usam o padrão da plataforma.' },
+      { anchor: 'data-table', title: 'Versões', body: 'Vigente, agendada e rascunho de cada credor. Clique no credor para abrir o modelo.' },
+      { anchor: 'page-actions', title: 'Outro credor', body: 'Abra o modelo de um credor que ainda usa o padrão para ver a prévia e criar o rascunho.' },
+    ],
+  },
+  {
+    id: 'negotiation.term-template',
+    version: 1,
+    title: 'Modelo do termo',
+    summary: 'Rascunho, prévia, publicação e versões do termo de um credor.',
+    steps: [
+      { anchor: 'term-editor', title: 'Texto do modelo', body: 'Título, abertura, cláusulas, foro e cidade. Débitos, condições e parcelas são gerados pela plataforma.' },
+      { anchor: 'term-variables', title: 'Campos', body: 'Clique num texto longo e use "Inserir" para os dados da proposta, como o nome do devedor.' },
+      { anchor: 'page-actions', title: 'Prévia e publicação', body: 'Salve e baixe a prévia. Quem redigiu não publica: outra pessoa do jurídico revisa e publica.' },
+      { anchor: 'term-versions', title: 'Versões', body: 'Versão publicada não muda. Cada termo aceito guarda a versão usada.' },
     ],
   },
   {

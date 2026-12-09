@@ -39,6 +39,9 @@ public final class ResponseGuard {
     private static final Pattern INSTALLMENTS = Pattern.compile(
             "(?<![\\d,.])(\\d{1,3})\\s?(?:x(?![a-z])|vezes|parcelas?|pagamentos?|prestac)", Pattern.CASE_INSENSITIVE);
 
+    /** Link do termo escrito pelo modelo: só o sistema envia o link (mensagem própria, com o token). */
+    private static final Pattern TERM_LINK = Pattern.compile("(?i)(?:https?://|www\\.)\\S*/termo\\b|/termo#|\\[link do termo]");
+
     private static final Map<String, Pattern> FORBIDDEN = Map.of(
             "THREAT", words("(vamos|vou|iremos|ira) (te )?(processar|executar|penhorar|bloquear)", "prisao", "pres[oa]",
                     "policia", "cadeia", "oficial de justica", "busca e apreensao", "ultimo aviso", "consequencias graves",
@@ -127,6 +130,9 @@ public final class ResponseGuard {
                 violations.add(code);
             }
         });
+        if (TERM_LINK.matcher(text).find()) {
+            violations.add("TERM_LINK");
+        }
         if (PersonalDataRedactor.containsPersonalData(text)) {
             violations.add("PERSONAL_DATA");
         }

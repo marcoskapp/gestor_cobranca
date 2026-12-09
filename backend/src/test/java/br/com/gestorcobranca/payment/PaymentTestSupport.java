@@ -1,5 +1,7 @@
 package br.com.gestorcobranca.payment;
 
+import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermPreviewUseCases;
+import br.com.gestorcobranca.support.TermAcceptance;
 import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort;
 import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort.DebtorRecord;
 import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort.ImportSummary;
@@ -113,6 +115,8 @@ abstract class PaymentTestSupport extends IntegrationTest {
     @Autowired
     ProposalUseCases proposals;
     @Autowired
+    AgreementTermPreviewUseCases termPreviews;
+    @Autowired
     AgreementUseCases agreements;
     @Autowired
     PixAccountUseCases pixAccounts;
@@ -213,7 +217,7 @@ abstract class PaymentTestSupport extends IntegrationTest {
                 null, List.of(new PlanInput(installments, null, null)), "PHONE")).id());
         UUID proposal = asOperator(() -> proposals.create(new CreateProposalCommand(simulation, 0, null,
                 new PlanInput(installments, null, null), null, null, false, null)).id());
-        asOperator(() -> proposals.accept(proposal, new AcceptCommand("PHONE", "call-1", null, null)));
+        asOperator(() -> proposals.accept(proposal, TermAcceptance.presented(termPreviews, proposal, "PHONE", "call-1")));
         AgreementView agreement = asOperator(() -> proposals.formalize(proposal));
         awaitTrue("atribuição consumida pelo incentive", () -> count(
                 "select count(*) from incentive.agreement_attribution where agreement_id = ?", agreement.id()) == 1);

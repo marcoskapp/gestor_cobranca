@@ -35,6 +35,13 @@ public interface PortalSelfServiceUseCases {
      */
     AcceptanceResult accept(AcceptCommand command);
 
+    /**
+     * Termo completo da condição escolhida (PDF marcado como prévia), antes do "Li e aceito": o devedor lê o mesmo
+     * termo que vai aceitar. O {@code termVersion} devolvido vai no aceite; se o termo mudar até lá (modelo do credor
+     * ou condições), o aceite é recusado e o devedor lê de novo. Limite de prévias por sessão (429).
+     */
+    TermPreviewFile previewTerm(TermPreviewCommand command);
+
     /** Quem negocia pela empresa: situação da sessão (devedor pessoa física → {@code required = false}). */
     RepresentativeView representative();
 
@@ -121,15 +128,25 @@ public interface PortalSelfServiceUseCases {
 
     /**
      * @param termsAccepted    o devedor marcou "Li e aceito" (obrigatório)
+     * @param termVersion      resumo do termo lido na prévia ({@link #previewTerm}); obrigatório
      * @param preferredChannel WHATSAPP, SMS ou EMAIL: por onde o atendente fala com a empresa se precisar concluir o
      *                         acordo (obrigatório para pessoa jurídica; ignorado para pessoa física)
      */
     record AcceptCommand(UUID simulationId, int level, int installments, BigDecimal downPayment, LocalDate firstDueDate,
-                         boolean termsAccepted, String preferredChannel) {
+                         boolean termsAccepted, String preferredChannel, String termVersion) {
+    }
 
-        public AcceptCommand(UUID simulationId, int level, int installments, BigDecimal downPayment,
-                             LocalDate firstDueDate, boolean termsAccepted) {
-            this(simulationId, level, installments, downPayment, firstDueDate, termsAccepted, null);
+    /** Condição escolhida (mesmos campos do aceite). */
+    record TermPreviewCommand(UUID simulationId, int level, int installments, BigDecimal downPayment,
+                              LocalDate firstDueDate) {
+    }
+
+    /** @param termVersion resumo do termo lido, a devolver no aceite */
+    record TermPreviewFile(String termVersion, String fileName, byte[] content) {
+
+        @Override
+        public String toString() {
+            return "TermPreviewFile[size=" + content.length + "]";
         }
     }
 

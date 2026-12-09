@@ -97,3 +97,42 @@ export const LEDGER_STATUS_LABELS: Record<string, string> = {
   REVERSED: 'Estornado no razão',
   FAILED: 'Falha no lançamento',
 };
+
+/** Como o devedor teve acesso ao termo completo antes do aceite. */
+export const TERM_DELIVERY_LABELS: Record<string, string> = {
+  PRESENTED_BY_AGENT: 'Apresentado pelo atendente',
+  READING_LINK: 'Link de leitura enviado',
+  PORTAL: 'Lido no portal do devedor',
+};
+
+/** Motivos que impedem o envio do link de leitura do termo por um canal. */
+export const TERM_LINK_REASON_LABELS: Record<string, string> = {
+  RESTRICTED_DEBTOR: 'devedor com restrição de contato',
+  RESTRICTED_CHANNEL: 'restrição ou descadastro no canal',
+  RESTRICTED_CONTACT_VALUE: 'contato com restrição',
+  OUTSIDE_WINDOW: 'fora do horário permitido',
+  HOLIDAY: 'feriado',
+  DEBTOR_ANONYMIZED: 'dados do devedor eliminados',
+  PAYMENT_REVERSAL_HOLD: 'cobrança em conferência após estorno',
+  CHANNEL_NOT_CONFIGURED: 'canal não configurado',
+  NO_CONTACT: 'sem contato no canal',
+  WHATSAPP_WINDOW_CLOSED: 'fora da janela de 24 h do WhatsApp',
+};
+
+/** Situação do envio da mensagem com o link de leitura. */
+export const TERM_LINK_DISPATCH_LABELS: Record<string, string> = {
+  QUEUED: 'na fila de envio',
+  SENT: 'enviado',
+  DELIVERED: 'entregue',
+  READ: 'lido',
+  FAILED: 'falhou',
+};
+
+/** Por que o link de leitura deixou de valer. */
+export const TERM_LINK_REVOKE_LABELS: Record<string, string> = {
+  REISSUED: 'um link mais novo foi enviado',
+  DISPATCH_FAILED: 'o envio falhou',
+  TERM_CHANGED: 'o termo mudou depois do envio',
+  PROPOSAL_CLOSED: 'a proposta foi encerrada',
+  DEBTOR_ANONYMIZED: 'os dados do devedor foram eliminados',
+};

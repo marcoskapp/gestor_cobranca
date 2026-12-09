@@ -103,6 +103,36 @@ class NegotiationMetrics {
         Timer.builder("negotiation.term.render.duration").register(registry).record(duration);
     }
 
+    /** @param purpose ACCEPTED, PREVIEW ou READING_LINK */
+    void termPreviewed(String purpose) {
+        Counter.builder("negotiation.term.previews").tag("purpose", purpose).register(registry).increment();
+    }
+
+    /** Aceite recusado porque o termo mudou desde a prévia (modelo ou condições). */
+    void termVersionRejected() {
+        Counter.builder("negotiation.term.version.rejected").register(registry).increment();
+    }
+
+    /** Link de leitura do termo emitido. @param origin ASSISTANT ou AGENT */
+    void termLinkIssued(String origin) {
+        Counter.builder("negotiation.term_link.issued").tag("origin", origin).register(registry).increment();
+    }
+
+    /**
+     * Abertura do link de leitura do termo.
+     *
+     * @param outcome served, malformed, unknown, expired, revoked, exhausted, proposal_closed, term_changed ou
+     *                rate_limited
+     */
+    void termLinkOpened(String outcome) {
+        Counter.builder("negotiation.term_link.opens").tag("outcome", outcome).register(registry).increment();
+    }
+
+    /** @param status DRAFT, PUBLISHED, RETIRED ou DISCARDED */
+    void termTemplateTransition(String status) {
+        Counter.builder("negotiation.term_template.transitions").tag("status", status).register(registry).increment();
+    }
+
     /**
      * Avaliação de acordo que atingiu a regra de quebra: BREAK, BREAK_SUSPENSION_USED, SUSPEND,
      * HOLD_SUSPENDED, HOLD_GRACE ou DEFER_IN_TRANSIT ({@code BreakHoldRules.Outcome}).

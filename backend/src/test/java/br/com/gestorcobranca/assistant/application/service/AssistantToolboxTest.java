@@ -1,5 +1,7 @@
 package br.com.gestorcobranca.assistant.application.service;
 
+import br.com.gestorcobranca.negotiation.application.port.in.TermReadingLinkUseCases;
+import br.com.gestorcobranca.communication.application.port.in.MessageUseCases.MessageView;
 import br.com.gestorcobranca.shared.ai.LanguageModel.ToolCall;
 import br.com.gestorcobranca.shared.ai.LanguageModel.ToolDefinition;
 import br.com.gestorcobranca.assistant.domain.model.AssistantMode;
@@ -27,6 +29,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -34,6 +37,7 @@ import java.util.function.Supplier;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -42,6 +46,8 @@ class AssistantToolboxTest {
 
     private final NegotiationSimulationUseCases simulations = mock(NegotiationSimulationUseCases.class);
     private final ProposalUseCases proposals = mock(ProposalUseCases.class);
+    private final TermReadingLinkUseCases termLinks = mock(TermReadingLinkUseCases.class);
+    private final AssistantChannel channel = mock(AssistantChannel.class);
     private final InteractionUseCases interactions = mock(InteractionUseCases.class);
     private final AssistantActors actors = mock(AssistantActors.class);
     private AssistantToolbox toolbox;
@@ -52,8 +58,8 @@ class AssistantToolboxTest {
     void setUp() {
         when(actors.as(any(), any())).thenAnswer(inv -> ((Supplier<Object>) inv.getArgument(1)).get());
         AssistantCodec codec = new AssistantCodec(new JsonCodec(JsonMapper.builder().build()));
-        toolbox = new AssistantToolbox(simulations, proposals, mock(AuthorityUseCases.class), interactions,
-                mock(DebtTitleUseCases.class), mock(AssistantPix.class), mock(AssistantChannel.class), actors, codec,
+        toolbox = new AssistantToolbox(simulations, proposals, termLinks, mock(AuthorityUseCases.class), interactions,
+                mock(DebtTitleUseCases.class), mock(AssistantPix.class), channel, actors, codec,
                 mock(AssistantMetrics.class), Clock.systemUTC());
         ctx = context(AssistantMode.AUTONOMOUS, true);
     }
@@ -124,6 +130,57 @@ class AssistantToolboxTest {
         assertThat(run("register_acceptance", "{\"proposal\":\"P1\"}").errorCode()).isEqualTo("explicit_acceptance_required");
         assertThat(run("register_acceptance", "{\"proposal\":\"P7\"}").errorCode()).isEqualTo("unknown_proposal");
         verifyNoInteractions(proposals);
+    }
+
+    @Test
+    void acceptanceRequiresTheTermSentBeforeTheDebtorsMessage() {
+        UUID proposalId = UUID.randomUUID();
+        ctx.memory = ctx.memory.withProposal(new SessionMemory.ProposalMemo("P1", proposalId, "DRAFT", 1,
+                new BigDecimal("900.00"), null));
+        ctx.inputText = "aceito";
+        Instant dispatched = Instant.parse("2026-12-09T12:00:00Z");
+        ctx.earliestInputAt = dispatched.minusSeconds(5);
+        // sem link enviado
+        when(termLinks.latest(proposalId)).thenReturn(Optional.empty());
+        assertThat(run("register_acceptance", "{\"proposal\":\"P1\"}").errorCode()).isEqualTo("term_not_sent");
+        // link enviado depois da mensagem do devedor: o aceite não pode ser sobre o termo que ele ainda não recebeu
+        when(termLinks.latest(proposalId)).thenReturn(Optional.of(link(dispatched, null, true)));
+        assertThat(run("register_acceptance", "{\"proposal\":\"P1\"}").errorCode()).isEqualTo("term_not_read_yet");
+        // link revogado ou com envio falho
+        when(termLinks.latest(proposalId)).thenReturn(Optional.of(link(dispatched, dispatched, true)));
+        assertThat(run("register_acceptance", "{\"proposal\":\"P1\"}").errorCode()).isEqualTo("term_not_sent");
+        when(termLinks.latest(proposalId)).thenReturn(Optional.of(link(dispatched, null, false)));
+        assertThat(run("register_acceptance", "{\"proposal\":\"P1\"}").errorCode()).isEqualTo("term_not_sent");
+        verifyNoInteractions(proposals);
+    }
+
+    @Test
+    void sendTermNeverReturnsTheLinkToTheModel() {
+        UUID proposalId = UUID.randomUUID();
+        UUID linkId = UUID.randomUUID();
+        ctx.memory = ctx.memory.withProposal(new SessionMemory.ProposalMemo("P1", proposalId, "DRAFT", 1,
+                new BigDecimal("900.00"), null));
+        String url = "https://app.exemplo/termo#" + "a".repeat(43);
+        when(termLinks.issue(proposalId, null)).thenReturn(new TermReadingLinkUseCases.IssuedLink(linkId, url,
+                Instant.parse("2026-12-12T12:00:00Z"), "b".repeat(64), "PLATFORM:1", "Segue o link: " + url));
+        UUID messageId = UUID.randomUUID();
+        MessageView sent = mock(MessageView.class);
+        when(sent.id()).thenReturn(messageId);
+        when(sent.status()).thenReturn("QUEUED");
+        when(channel.send(any(), any())).thenReturn(Optional.of(sent));
+        AssistantToolbox.ToolOutcome out = run("send_term", "{\"proposal\":\"P1\"}");
+        assertThat(out.outcome()).isEqualTo(ToolCallOutcome.OK);
+        assertThat(out.resultJson()).doesNotContain("termo#").doesNotContain("a".repeat(43))
+                .doesNotContain("b".repeat(64)).contains("\"sent\":true");
+        assertThat(ctx.toolCalls.getLast().result()).doesNotContain("termo#");
+        verify(termLinks).recordDispatch(linkId, "WHATSAPP", messageId, "QUEUED");
+    }
+
+    private static TermReadingLinkUseCases.LinkStatus link(Instant dispatchedAt, Instant revokedAt, boolean delivered) {
+        return new TermReadingLinkUseCases.LinkStatus(UUID.randomUUID(), "b".repeat(64), "PLATFORM:1", "ASSISTANT",
+                dispatchedAt, dispatchedAt.plusSeconds(3600), "WHATSAPP", UUID.randomUUID(), dispatchedAt,
+                delivered ? "SENT" : "FAILED", 0, null, revokedAt, revokedAt == null ? null : "REISSUED",
+                revokedAt == null, delivered);
     }
 
     @Test

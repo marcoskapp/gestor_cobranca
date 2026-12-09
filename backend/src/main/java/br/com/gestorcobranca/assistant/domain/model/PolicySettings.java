@@ -79,8 +79,11 @@ public record PolicySettings(
     public static final int SCHEMA_VERSION = 1;
     public static final Set<String> SUPPORTED_CHANNELS = Set.of("WHATSAPP");
     public static final String DEFAULT_PROMPT = "negociacao";
-    /** v2: orientação do Pix na conversa (v1 continua válida nas políticas publicadas com ela). */
-    public static final int DEFAULT_PROMPT_VERSION = 2;
+    /**
+     * v3: termo do acordo enviado para leitura antes do aceite (v2: Pix na conversa; v1 e v2 continuam válidas nas
+     * políticas publicadas com elas — as ferramentas e os erros orientam o envio do termo em qualquer versão).
+     */
+    public static final int DEFAULT_PROMPT_VERSION = 3;
     public static final String DEFAULT_IDENTIFICATION = "Olá! Sou a assistente virtual de cobrança e vou te ajudar por aqui. "
             + "Se preferir falar com um atendente humano, é só escrever HUMANO a qualquer momento.";
     public static final String DEFAULT_HANDOFF = "Vou transferir seu atendimento para um de nossos atendentes, que "

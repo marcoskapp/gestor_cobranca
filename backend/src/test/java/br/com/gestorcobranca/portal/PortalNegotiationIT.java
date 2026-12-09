@@ -1,5 +1,7 @@
 package br.com.gestorcobranca.portal;
 
+import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermPreviewUseCases;
+import br.com.gestorcobranca.support.TermAcceptance;
 import br.com.gestorcobranca.negotiation.application.port.in.AgreementUseCases;
 import br.com.gestorcobranca.negotiation.application.port.in.AgreementUseCases.AgreementFilter;
 import br.com.gestorcobranca.negotiation.application.port.in.NegotiationSimulationUseCases;
@@ -51,6 +53,8 @@ class PortalNegotiationIT extends PortalTestSupport {
     NegotiationSimulationUseCases simulations;
     @Autowired
     ProposalUseCases proposals;
+    @Autowired
+    AgreementTermPreviewUseCases termPreviews;
     @Autowired
     AgreementUseCases agreements;
     @Autowired
@@ -118,16 +122,33 @@ class PortalNegotiationIT extends PortalTestSupport {
         // condição fora do que foi oferecido: recusada no servidor
         Map<String, Object> tampered = accept(simulationId, cash.get("level").asInt(), 1);
         tampered.put("level", 3);
-        Response refused = post("/api/portal/v1/me/agreements", tampered, token);
+        Response refused = acceptAgreement(tampered, token);
         assertThat(refused.status()).isEqualTo(422);
         assertThat(refused.json().get("code").asString()).isEqualTo("portal.offer_unavailable");
         Map<String, Object> noTerms = accept(simulationId, cash.get("level").asInt(), 1);
         noTerms.put("termsAccepted", false);
-        assertThat(post("/api/portal/v1/me/agreements", noTerms, token).json().get("code").asString())
+        assertThat(acceptAgreement(noTerms, token).json().get("code").asString())
                 .isEqualTo("portal.terms_not_accepted");
 
+        // o termo completo vem antes do aceite: prévia em PDF com a versão do conteúdo; outra versão é recusada
+        Map<String, Object> previewBody = new HashMap<>();
+        previewBody.put("simulationId", simulationId.toString());
+        previewBody.put("level", cash.get("level").asInt());
+        previewBody.put("installments", 1);
+        Response preview = post("/api/portal/v1/me/agreements/term-preview", previewBody, token);
+        assertThat(preview.status()).as(preview.body()).isEqualTo(200);
+        assertThat(preview.headers().firstValue("Content-Type").orElse("")).startsWith("application/pdf");
+        assertThat(preview.headers().firstValue("X-Term-Version").orElse("")).matches("[0-9a-f]{64}");
+        Map<String, Object> stale = accept(simulationId, cash.get("level").asInt(), 1);
+        stale.put("termVersion", "f".repeat(64));
+        Response changed = post("/api/portal/v1/me/agreements", stale, token);
+        assertThat(changed.status()).isEqualTo(409);
+        assertThat(changed.json().get("code").asString()).isEqualTo("proposal.term_changed");
+        assertThat(count("select count(*) from negotiation.proposal where debtor_id = ? and status = 'ACCEPTED'", maria))
+                .isZero();
+
         // aceite à vista: proposta + aceite com termo (canal PORTAL, IP, agente, hash) + formalização + Pix
-        Response accepted = post("/api/portal/v1/me/agreements", accept(simulationId, cash.get("level").asInt(), 1), token);
+        Response accepted = acceptAgreement(accept(simulationId, cash.get("level").asInt(), 1), token);
         assertThat(accepted.status()).isEqualTo(201);
         JsonNode agreement = accepted.json().get("agreement");
         UUID agreementId = UUID.fromString(agreement.get("id").asString());
@@ -139,7 +160,9 @@ class PortalNegotiationIT extends PortalTestSupport {
         assertThat(pix.get("status").asString()).isEqualTo("PENDING");
         assertThat(count("select count(*) from negotiation.proposal where agreement_id = ? and actor_type = 'DEBTOR' "
                 + "and acceptance_channel = 'PORTAL' and accepted_by_type = 'DEBTOR' and acceptance_ip is not null "
-                + "and acceptance_user_agent = 'PortalIT/1.0' and acceptance_reference like 'portal-session:%'", agreementId))
+                + "and acceptance_user_agent = 'PortalIT/1.0' and acceptance_reference like 'portal-session:%' "
+                + "and term_delivery = 'PORTAL' and term_model = 'PLATFORM:1' and term_content_digest = ?", agreementId,
+                preview.headers().firstValue("X-Term-Version").orElseThrow()))
                 .isEqualTo(1);
         assertThat(count("select count(*) from negotiation.agreement where id = ? and origin = 'PORTAL_SELF_SERVICE' "
                 + "and closer_type = 'DEBTOR'", agreementId)).isEqualTo(1);
@@ -203,7 +226,7 @@ class PortalNegotiationIT extends PortalTestSupport {
                 + "and portfolio_id = ? order by due_date limit 1", UUID.class, maria, portfolioA));
         system(() -> transactions.execute(tx -> placement.place(new ReversalHoldPlacement.PlaceCommand(UUID.randomUUID(),
                 UUID.randomUUID(), creditorA, maria, null, List.of(title), List.of(), List.of(), null, "OTHER"))));
-        Response refused = post("/api/portal/v1/me/agreements", accept(simulationId, cash.get("level").asInt(), 1), token);
+        Response refused = acceptAgreement(accept(simulationId, cash.get("level").asInt(), 1), token);
         assertThat(refused.status()).isBetween(400, 499);
         assertThat(count("select count(*) from negotiation.agreement where debtor_id = ?", maria)).isZero();
     }
@@ -252,7 +275,7 @@ class PortalNegotiationIT extends PortalTestSupport {
                 List.of(new PlanInput(1, null, null)), "PHONE")).id());
         UUID proposalJoao = asOperator(() -> proposals.create(new CreateProposalCommand(simJoao, 0, null,
                 new PlanInput(1, null, null), null, null, false, null)).id());
-        asOperator(() -> proposals.accept(proposalJoao, new ProposalUseCases.AcceptCommand("PHONE", "call-1", null, null)));
+        asOperator(() -> proposals.accept(proposalJoao, TermAcceptance.presented(termPreviews, proposalJoao, "PHONE", "call-1")));
         UUID agreementJoao = asOperator(() -> proposals.formalize(proposalJoao)).id();
 
         String token = loginReady(CPF_MARIA);
@@ -262,7 +285,7 @@ class PortalNegotiationIT extends PortalTestSupport {
         assertThat(get("/api/portal/v1/me/agreements", token).json().size()).isZero();
         // carteira não habilitada e simulação de outra pessoa
         assertThat(get("/api/portal/v1/me/portfolios/" + portfolioA2 + "/offers", token).status()).isEqualTo(404);
-        assertThat(post("/api/portal/v1/me/agreements", accept(simJoao, 0, 1), token).status()).isEqualTo(404);
+        assertThat(acceptAgreement(accept(simJoao, 0, 1), token).status()).isEqualTo(404);
 
         // nos módulos (defesa em profundidade, mesmo com o credor no escopo): 404 + SCOPE_DENIED
         assertThatThrownBy(() -> asDebtor(maria, () -> agreements.get(agreementJoao)))

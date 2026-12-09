@@ -70,6 +70,17 @@ Quem não vê todos os credores vê a margem só dos próprios credores, sem os 
 A consulta em lote (`DEBTOR_QUALIFY_BATCH`) fica para a F3/F4, quando houver provedor pago (decisão 1966). Regras em
 [qualificacao-devedor-pj.md](qualificacao-devedor-pj.md).
 
+## Termo do acordo por credor
+
+| Permissão | O que libera | Perfis padrão |
+| --- | --- | --- |
+| `AGREEMENT_TERM_TEMPLATE_MANAGE` | ver e redigir o modelo do termo de acordo (confissão de dívida) dos credores do seu escopo: criar rascunho, nova versão, editar, descartar e ver a prévia | Administrador, Gestor, Jurídico |
+| `AGREEMENT_TERM_TEMPLATE_PUBLISH` | publicar (com a nota da revisão jurídica) e aposentar versões do modelo; nunca uma versão que a própria pessoa redigiu ou alterou | Administrador, Jurídico |
+
+Quatro olhos: quem redige não publica, nem o administrador. Uma assessoria com uma só pessoa habilitada fica com o
+padrão da plataforma até haver uma segunda. Regras em
+[negociacao-e-alcadas.md](../tecnico/desenho/negociacao-e-alcadas.md) ("Termo do acordo por credor").
+
 ## Como os perfis se mantêm atualizados
 
 - **Assessoria nova:** recebe todos os perfis acima no provisionamento.

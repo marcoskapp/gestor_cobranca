@@ -31,6 +31,8 @@ import { RelatedRecord } from '../../../../shared/components/related-records/rel
 import { zonedNow } from '../../../collection/data/collection.rules';
 import { currentPolicy, currentPolicyHint } from '../../../negotiation/data/current-policy';
 import { PoliciesApi } from '../../../negotiation/data/negotiation.api';
+import { TermTemplatesApi } from '../../../negotiation/data/term-template.api';
+import { isScheduled } from '../../../negotiation/data/term-template.rules';
 import { PortalAdminApi } from '../../../portal-admin/data/portal-admin.api';
 
 @Component({
@@ -63,6 +65,7 @@ export class CreditorDetail {
   private readonly auth = inject(AuthService);
   private readonly policiesApi = inject(PoliciesApi);
   private readonly portalApi = inject(PortalAdminApi);
+  private readonly termTemplatesApi = inject(TermTemplatesApi);
 
   protected readonly canManage = computed(() => this.auth.hasPermission(Permission.CREDITOR_MANAGE));
   protected readonly canManageContracts = computed(() => this.auth.hasPermission(Permission.CONTRACT_MANAGE));
@@ -80,7 +83,8 @@ export class CreditorDetail {
       : [];
   });
   /**
-   * "Relacionados": a política de cobrança e o portal de autonegociação do credor, configurados em outras telas. Só
+   * "Relacionados": a política de cobrança, o modelo do termo de acordo e o portal de autonegociação do credor,
+   * configurados em outras telas. Só
    * busca o que o perfil abre (permissões da rota de destino); sem o item, oferece a criação a quem pode criar.
    */
   private readonly has = (permission: string) => this.auth.hasPermission(permission);
@@ -91,6 +95,10 @@ export class CreditorDetail {
   private readonly portals = rxResource({
     params: () => (RelatedRecords.canOpen('selfServicePortal', this.has) ? this.id() : undefined),
     stream: () => this.portalApi.list(),
+  });
+  private readonly termTemplates = rxResource({
+    params: () => (RelatedRecords.canOpen('termTemplate', this.has) ? this.id() : undefined),
+    stream: ({ params }) => this.termTemplatesApi.versions(params),
   });
   protected readonly related = computed<RelatedRecord[]>(() => {
     const id = this.id();
@@ -112,6 +120,33 @@ export class CreditorDetail {
           queryParams: { credor: id, nova: '1' },
         });
       }
+    }
+    if (this.termTemplates.hasValue()) {
+      const versions = this.termTemplates.value()!;
+      const today = zonedNow().date;
+      const current = versions.find((v) => v.effectiveNow);
+      const scheduled = versions.find((v) => isScheduled(v, today));
+      const draft = versions.find((v) => v.status === 'DRAFT');
+      const shown = current ?? scheduled ?? draft;
+      records.push(
+        shown
+          ? {
+              kind: 'termTemplate',
+              id,
+              queryParams: { versao: shown.id },
+              label: current
+                ? `Modelo próprio · v${current.version}`
+                : scheduled
+                  ? `Modelo próprio · v${scheduled.version} agendada`
+                  : 'Modelo próprio em rascunho',
+              hint: current
+                ? draft ? 'Vigente; há um rascunho em edição' : 'Vigente'
+                : scheduled
+                  ? `Vale a partir de ${(scheduled.effectiveFrom ?? '').split('-').reverse().join('/')}; até lá, os termos usam o padrão da plataforma.`
+                  : 'Os termos usam o padrão até a publicação.',
+            }
+          : { kind: 'termTemplate', id, label: 'Termo padrão da plataforma', hint: 'Sem modelo próprio: os termos usam o padrão da plataforma.' },
+      );
     }
     if (this.portals.hasValue()) {
       const portal = this.portals.value()!.find((c) => c.creditorId === id);

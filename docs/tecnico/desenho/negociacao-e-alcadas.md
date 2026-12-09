@@ -318,7 +318,7 @@ Porta pública adicional (23/10/2026, para a prestação de contas — [prestaca
 - ~~**assistant**: encerrar o turno com a mensagem de transferência quando a ferramenta de proposta devolver `HANDED_OFF`.~~ Feito (ver [assistente.md](assistente.md) §5): o devedor é avisado antes do registro da proposta e o turno termina.
 - **collection**: consumir `DebtorAnonymized` para observações próprias; opcionalmente reagir ao handoff.
 - **debt**: operação compensatória de reconhecimento de encargo (estorno após lançamento, §10.5).
-- **jurídico/produto**: modelo de termo versionado por credor (cláusulas, foro, identificação completa).
+- ~~**jurídico/produto**: modelo de termo versionado por credor (cláusulas, foro, identificação completa).~~ Feito em 09/12/2026 — ver "Termo do acordo por credor".
 - **frontend**: telas de proposta, fila de aprovação e acordo.
 
 ### 10.13 Fechamento do acordo na estação de cobrança (D7 da revisão de produto de 2026-11)
@@ -412,3 +412,83 @@ credor, com parcelas pagas sobre o total; com o corte da devolução, o acordo e
 e encerrado só depois) e as parcelas pagas até ele (decisão 2009) — e `timeline` com acordo fechado, parcela paga,
 acordo quitado, quebrado, cancelado e renegociado (faixa 310–360), sem condições negociadas nem quem negociou.
 Cada fato sai com dia, tipo (ordem única por faixa do dono), id estável e só campos da lista branca; o leitor recebe o devedor, o credor do ator, a carteira opcional, o período e o corte `until` (`shared.paging.TimelineQuery`) e devolve até página + 1 fatos depois da posição do cursor (`dia desc, tipo asc, id desc`).
+
+## Termo do acordo por credor (decisão do responsável de 08/12/2026; decisões 2027–2039 e 2044–2048)
+
+O credor pode ter o próprio instrumento de confissão de dívida. Sem modelo vigente, vale o **padrão da plataforma**
+(`PLATFORM:1`). O modelo é **texto com campos**: o credor redige título, abertura, cláusulas adicionais, foro e cidade;
+as seções 1 a 5 (débitos, condições, pagamentos, quebra e declaração) continuam geradas pela plataforma e não podem ser
+imitadas pelo texto do credor.
+
+### Modelo (`AgreementTermTemplate`, `negotiation.agreement_term_template`, V0760)
+
+- Linha do tempo de versões por credor, como a política: um rascunho por vez (índice parcial), versão publicada imutável
+  (gatilho `agreement_term_template_guard`), vigência por dia que só encurta e nunca é retroativa.
+- **Quatro olhos**: `drafted_by` (uuid[]) acumula todos que editaram o rascunho; nenhum deles publica, nem o ADMIN
+  (`term_template.self_publish`, reforçado por `check` no banco). A publicação exige a **nota da revisão jurídica** e o
+  **SHA-256 do texto revisado** (`reviewedSha256`); texto diferente → 409 `term_template.changed_since_review`.
+- Permissões: `AGREEMENT_TERM_TEMPLATE_MANAGE` (redigir: ADMIN, GESTOR, JURIDICO) e
+  `AGREEMENT_TERM_TEMPLATE_PUBLISH` (publicar e aposentar: ADMIN, JURIDICO). Leitura exige uma das duas e o credor no
+  escopo.
+- Texto validado por `TermText`: só campos conhecidos (`TermVariable`: `{{credor_nome}}`, `{{devedor_nome}}`,
+  `{{valor_total}}`…), só caracteres windows-1252 (fonte do PDF), sem outra sintaxe de modelo, sem linha que imite as
+  seções da plataforma ou a marca de prévia, e sem dado de contato ou pagamento (documento, e-mail, telefone, URL, chave
+  Pix, sequências longas de dígitos) — o texto é fixo para todos os devedores do credor.
+- Substituição dos campos em passagem única: valor que contenha `{{…}}` sai literalmente.
+- Documento do devedor: mascarado por padrão; o modelo pode pedir o completo (`debtorDocument = FULL`), lido do debt por
+  `debt :: terms` (`AgreementTermDocuments`, com log `SENSITIVE_DATA_VIEWED` de finalidade `AGREEMENT_TERM`). O link de
+  leitura sempre mascara.
+- Prévia do modelo com dados fictícios e do padrão da plataforma, sem dado real.
+
+### Versão do termo no aceite
+
+- `TermIssuer.prepare` monta o termo e calcula o **resumo do conteúdo** (`term-content-v1`: modelo e SHA do texto,
+  leiaute, partes, títulos, valores, cronograma, quebra, política e representante; sem proposta, canal, instante nem a
+  forma do documento). A prévia devolve o resumo (`X-Term-Version`); o aceite recalcula e recusa com 409
+  `proposal.term_changed` se for outro (modelo publicado ou condições mudadas desde a leitura).
+- `AcceptCommand` passou a exigir `termVersion` e `termDelivery`: `PORTAL` (o devedor leu na tela), `PRESENTED_BY_AGENT`
+  (o atendente apresentou o termo) ou `READING_LINK` (o devedor recebeu o link de leitura). O assistente só usa
+  `READING_LINK`.
+- A evidência (`proposal`/`agreement`, V0761) guarda `term_model`, `term_template_id`, `term_template_sha256`,
+  `term_layout_version` (2), `term_content_digest` e `term_delivery`; a auditoria `proposal.accepted` também.
+- PDF: corpo em 12 pt, título do modelo, abertura logo após a identificação, "6. Cláusulas adicionais", foro, cidade e
+  data por extenso, nota de precedência das seções 1 a 5 quando há texto do credor, rodapé "Modelo: …" e marca de prévia
+  em todas as páginas da prévia.
+- Aposentar o modelo não afeta proposta já aceita: a formalização usa o termo aceito.
+
+### Link de leitura (`TermReadingLink`, V0762)
+
+- Emitido por quem tem alçada sobre a proposta (`AGREEMENT_FORMALIZE`, proposta em rascunho ou aprovada): reavalia a
+  proposta, gera o PDF de leitura (documento mascarado) e o guarda (`FileStorage`, `TERM_READING`). Token de 256 bits
+  em base64url no **fragmento** da URL (`<publicBaseUrl>/termo#<token>`); o banco guarda o SHA-256. Validade: 72 h
+  (`app.negotiation.term-link.validity`), nunca além do fim da validade da proposta. Novo link revoga o anterior
+  (`REISSUED`).
+- Rota global `negotiation.term_reading_link_route` (sem RLS, só hash, ids e validade) leva à assessoria; o link é lido
+  sob RLS como ator de sistema.
+- Abertura pública `POST /api/v1/term-links/open` (token no corpo): 404 único para token malformado, desconhecido,
+  vencido, revogado, esgotado (20 aberturas), proposta encerrada (`PROPOSAL_CLOSED`) ou modelo trocado
+  (`TERM_CHANGED`); limite por IP e minuto e entregas simultâneas por instância; resposta `no-store`, `noindex`, anexo
+  com nome neutro e CSP `sandbox`. Log de acesso `TERM_LINK_OPENED`/`TERM_LINK_REJECTED`.
+- Atendente: `GET /proposals/{id}/term-link/channels`, `POST /proposals/{id}/term-link` (e-mail ou WhatsApp, pela porta
+  `negotiation :: spi` `TermReadingMessenger`, implementada no communication como mensagem transacional — porteiro na
+  categoria `TRANSACTIONAL`) e `GET /proposals/{id}/term-link` (situação).
+- Assistente: ferramenta `send_term`; a mensagem com o link tem texto fixo do motor e sai pela conversa; o modelo recebe
+  só se foi enviado e a validade, e o histórico enviado ao provedor troca o link por `[link do termo]`.
+- Aceite `READING_LINK`: o link mais recente da proposta não está revogado, o envio foi registrado sem falha e o resumo
+  é o mesmo; no assistente, todas as mensagens do turno são posteriores ao envio. O aceite e a transferência da proposta
+  (`adopt`) revogam os links (`PROPOSAL_CLOSED`).
+
+### Telas do aceite (decisões 2035–2037)
+
+- Atendente (`Registrar aceite` na proposta e "Fechar o acordo" na estação): componente `app-term-access` com
+  "Apresentei o termo durante o atendimento" (baixa a prévia e guarda o `X-Term-Version`) ou "Enviar o link de
+  leitura" (canais com contato mascarado e motivos de bloqueio, situação do envio e das aberturas). O botão de aceite
+  só habilita com o termo apresentado; 409 `proposal.term_changed`/`proposal.term_link_required` limpa a escolha.
+- Portal do devedor: "Ler o termo do acordo" (prévia `POST /me/agreements/term-preview`) antes do "Li o termo e
+  aceito"; 409 `proposal.term_changed` pede nova leitura.
+- Página pública `/termo#<token>` (fora da moldura interna): tira o token do endereço ao carregar e só chama
+  `POST /api/v1/term-links/open` no clique.
+- Situação do envio por `MessageStatusChanged` (falha revoga com `DISPATCH_FAILED`); anonimização do devedor revoga e
+  apaga os PDFs (fica o resumo); tarefa de hora em hora (`negotiation.term-links`) apaga PDFs vencidos ou revogados e
+  rotas vencidas.
+

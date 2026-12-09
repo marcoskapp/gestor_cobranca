@@ -117,6 +117,8 @@ class AssistantPixIT extends AssistantTestSupport {
         inbound("Oi, " + IDENTITY_ANSWER);
         inbound("quero pagar à vista");
         inbound("aceito O1");
+        // o termo completo vai antes do aceite (link de leitura); o devedor confirma depois de ler
+        inbound("aceito");
     }
 
     @Test

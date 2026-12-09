@@ -1,5 +1,8 @@
 package br.com.gestorcobranca.negotiation;
 
+import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermPreviewUseCases;
+import br.com.gestorcobranca.support.TermAcceptance;
+import br.com.gestorcobranca.negotiation.application.port.in.TermReadingLinkUseCases;
 import br.com.gestorcobranca.debt.application.port.in.DebtTitleUseCases;
 import br.com.gestorcobranca.identity.domain.model.DefaultRoles;
 import br.com.gestorcobranca.negotiation.application.port.in.AgreementUseCases;
@@ -72,6 +75,10 @@ class NegotiationAgreementIT extends NegotiationTestSupport {
     @Autowired
     ProposalUseCases proposals;
     @Autowired
+    AgreementTermPreviewUseCases termPreviews;
+    @Autowired
+    TermReadingLinkUseCases termLinks;
+    @Autowired
     AgreementUseCases agreements;
     @Autowired
     DebtTitleUseCases debtTitles;
@@ -108,7 +115,7 @@ class NegotiationAgreementIT extends NegotiationTestSupport {
     }
 
     private AgreementView acceptAndFormalize(UUID proposalId) {
-        asOperator(() -> proposals.accept(proposalId, new AcceptCommand("PHONE", "call-123", null, null)));
+        asOperator(() -> proposals.accept(proposalId, TermAcceptance.presented(termPreviews, proposalId, "PHONE", "call-123")));
         return asOperator(() -> proposals.formalize(proposalId));
     }
 
@@ -162,8 +169,7 @@ class NegotiationAgreementIT extends NegotiationTestSupport {
         assertThatThrownBy(() -> propose(sim, 2, honorarium("60"), new PlanInput(1, null, null), null))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("policy.discount_exceeded");
         // não aceita antes da aprovação; o operador não aprova
-        assertThatThrownBy(() -> asOperator(() -> proposals.accept(pending.id(), new AcceptCommand("PHONE", null, null,
-                null)))).isInstanceOf(DomainException.class);
+        assertThatThrownBy(() -> asOperator(() -> proposals.accept(pending.id(), TermAcceptance.presented(termPreviews, pending.id(), "PHONE", null)))).isInstanceOf(DomainException.class);
         assertThatThrownBy(() -> asOperator(() -> proposals.approve(pending.id(), null)))
                 .isInstanceOf(ScopeAccessDeniedException.class);
 
@@ -214,8 +220,7 @@ class NegotiationAgreementIT extends NegotiationTestSupport {
         assertThat(asManager(() -> proposals.approvalQueue(ApprovalQueueFilter.ALL, PageQuery.of(0, 20))).content()).isEmpty();
 
         // aceite: evidência + termo PDF com hash
-        ProposalView accepted = asOperator(() -> proposals.accept(pending.id(), new AcceptCommand("PHONE", "call-1", null,
-                null)));
+        ProposalView accepted = asOperator(() -> proposals.accept(pending.id(), TermAcceptance.presented(termPreviews, pending.id(), "PHONE", "call-1")));
         assertThat(accepted.acceptance().termSha256()).hasSize(64);
         ProposalUseCases.TermContent term = asOperator(() -> proposals.openTerm(pending.id()));
         try (InputStream in = term.content()) {
@@ -534,8 +539,24 @@ class NegotiationAgreementIT extends NegotiationTestSupport {
         ProposalView own = asAssistantProposer(policy, () -> proposals.create(new CreateProposalCommand(sim, 0, null,
                 new PlanInput(1, null, null), null, null, false, null)));
         assertThat(own.status()).isEqualTo("DRAFT");
+        // o assistente só registra o aceite depois de enviar o termo para leitura (link com envio registrado)
+        TermReadingLinkUseCases.IssuedLink link = asAssistantProposer(policy, () -> termLinks.issue(own.id(), null));
+        assertThat(link.url()).contains("/termo#").doesNotContain(link.termVersion());
+        assertThatThrownBy(() -> asAssistantProposer(policy, () -> proposals.accept(own.id(), new AcceptCommand(
+                "WHATSAPP", "wamid-1", "200.10.0.1", "WhatsApp", null, link.termVersion(), "READING_LINK"))))
+                .isInstanceOf(DomainException.class).hasMessageContaining("ainda não recebeu o termo");
+        asAssistantProposer(policy, () -> {
+            termLinks.recordDispatch(link.linkId(), "WHATSAPP", Ids.newId(), "QUEUED");
+            return null;
+        });
         asAssistantProposer(policy, () -> proposals.accept(own.id(), new AcceptCommand("WHATSAPP", "wamid-1", "200.10.0.1",
-                "WhatsApp")));
+                "WhatsApp", null, link.termVersion(), "READING_LINK")));
+        assertThat(count("select count(*) from negotiation.proposal where id = '" + own.id()
+                + "' and term_delivery = 'READING_LINK' and term_content_digest = '" + link.termVersion() + "'"))
+                .isEqualTo(1);
+        // o aceite encerra o link (o PDF de leitura é apagado)
+        assertThat(count("select count(*) from negotiation.term_reading_link where proposal_id = '" + own.id()
+                + "' and revoke_reason = 'PROPOSAL_CLOSED' and file_key is null")).isEqualTo(1);
         assertThatThrownBy(() -> asAssistantProposer(policy, () -> proposals.formalize(own.id())))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("não formaliza");
 
@@ -558,7 +579,7 @@ class NegotiationAgreementIT extends NegotiationTestSupport {
         assertThat(adopted.handoffProposalId()).isEqualTo(handoff.id());
         assertThatThrownBy(() -> asAssistantProposer(policy, () -> proposals.get(adopted.id())))
                 .isInstanceOf(ResourceNotFoundException.class);
-        asManager(() -> proposals.accept(adopted.id(), new AcceptCommand("PHONE", null, null, null)));
+        asManager(() -> proposals.accept(adopted.id(), TermAcceptance.presented(termPreviews, adopted.id(), "PHONE", null)));
         AgreementView agreement = asManager(() -> proposals.formalize(adopted.id()));
         assertThat(agreement.origin()).isEqualTo("ASSISTANT_HANDOFF_CONFIRMED");
         assertThat(agreement.participants()).anySatisfy(p -> {
@@ -580,7 +601,7 @@ class NegotiationAgreementIT extends NegotiationTestSupport {
         ProposalView p1 = propose(sim, 0, null, new PlanInput(1, null, null), null);
         ProposalView p2 = propose(sim, 0, null, new PlanInput(1, null, null), null);
         for (ProposalView p : List.of(p1, p2)) {
-            asOperator(() -> proposals.accept(p.id(), new AcceptCommand("PHONE", null, null, null)));
+            asOperator(() -> proposals.accept(p.id(), TermAcceptance.presented(termPreviews, p.id(), "PHONE", null)));
         }
         ExecutorService pool = Executors.newFixedThreadPool(3);
         CountDownLatch start = new CountDownLatch(1);

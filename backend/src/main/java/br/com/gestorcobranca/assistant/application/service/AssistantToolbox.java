@@ -31,6 +31,10 @@ import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.Ac
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.CreateProposalCommand;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.ProposalView;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases;
+import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.TermDelivery;
+import br.com.gestorcobranca.negotiation.application.port.in.TermReadingLinkUseCases;
+import br.com.gestorcobranca.negotiation.application.port.in.TermReadingLinkUseCases.IssuedLink;
+import br.com.gestorcobranca.negotiation.application.port.in.TermReadingLinkUseCases.LinkStatus;
 import br.com.gestorcobranca.shared.config.TimeConfig;
 import br.com.gestorcobranca.shared.domain.BusinessRuleException;
 import br.com.gestorcobranca.shared.domain.DomainException;
@@ -66,6 +70,7 @@ class AssistantToolbox {
     static final String DEBT_SUMMARY = "get_debt_summary";
     static final String SIMULATE = "simulate_options";
     static final String PROPOSE = "propose_offer";
+    static final String SEND_TERM = "send_term";
     static final String ACCEPT = "register_acceptance";
     static final String PROMISE = "register_promise";
     static final String CALLBACK = "schedule_callback";
@@ -97,6 +102,7 @@ class AssistantToolbox {
 
     private final NegotiationSimulationUseCases simulations;
     private final ProposalUseCases proposals;
+    private final TermReadingLinkUseCases termLinks;
     private final AuthorityUseCases authority;
     private final InteractionUseCases interactions;
     private final DebtTitleUseCases titles;
@@ -107,12 +113,14 @@ class AssistantToolbox {
     private final AssistantMetrics metrics;
     private final Clock clock;
 
-    AssistantToolbox(NegotiationSimulationUseCases simulations, ProposalUseCases proposals, AuthorityUseCases authority,
+    AssistantToolbox(NegotiationSimulationUseCases simulations, ProposalUseCases proposals,
+                     TermReadingLinkUseCases termLinks, AuthorityUseCases authority,
                      InteractionUseCases interactions, DebtTitleUseCases titles,
                      AssistantPix pix, AssistantChannel channel, AssistantActors actors,
                      AssistantCodec codec, AssistantMetrics metrics, Clock clock) {
         this.simulations = simulations;
         this.proposals = proposals;
+        this.termLinks = termLinks;
         this.authority = authority;
         this.interactions = interactions;
         this.titles = titles;
@@ -145,6 +153,7 @@ class AssistantToolbox {
             tools.add(ToolSchemas.TRANSFER);
             if (confirmed) {
                 tools.add(ToolSchemas.PROPOSE);
+                tools.add(ToolSchemas.SEND_TERM);
                 tools.add(ToolSchemas.ACCEPT);
                 if (ctx.conversation.caseId() != null) {
                     tools.add(ToolSchemas.PROMISE);
@@ -177,6 +186,7 @@ class AssistantToolbox {
                     case DEBT_SUMMARY -> debtSummary(ctx);
                     case SIMULATE -> simulate(ctx, args);
                     case PROPOSE -> propose(ctx, args);
+                    case SEND_TERM -> sendTerm(ctx, args);
                     case ACCEPT -> accept(ctx, args);
                     case PROMISE -> promise(ctx, args);
                     case CALLBACK -> callback(ctx, args);
@@ -358,7 +368,8 @@ class AssistantToolbox {
                 null);
     }
 
-    private ToolOutcome accept(TurnContext ctx, Map<String, Object> args) {
+    /** Proposta corrente aceitável citada pelo modelo. */
+    private ProposalMemo acceptableProposal(TurnContext ctx, Map<String, Object> args) {
         ProposalMemo memo = ctx.memory.proposal();
         String ref = text(args.get("proposal"));
         if (memo == null || ref == null || !memo.ref().equalsIgnoreCase(ref.trim())) {
@@ -367,12 +378,59 @@ class AssistantToolbox {
         if (!"DRAFT".equals(memo.status()) && !"APPROVED".equals(memo.status())) {
             throw new ArgumentException("proposal_not_acceptable");
         }
+        return memo;
+    }
+
+    /**
+     * Envia o termo completo para leitura: o negotiation emite o link e o texto fixo da mensagem; o envio sai pela
+     * conversa, como mensagem do assistente. O modelo nunca recebe o link (só se foi enviado e até quando vale).
+     */
+    private ToolOutcome sendTerm(TurnContext ctx, Map<String, Object> args) {
+        ProposalMemo memo = acceptableProposal(ctx, args);
+        if (!ctx.session.identityConfirmed()) {
+            throw new ArgumentException("identity_not_confirmed");
+        }
+        IssuedLink link = actors.as(ctx.actor, () -> termLinks.issue(memo.proposalId(), null));
+        var sent = channel.send(ctx, link.message());
+        String status = sent.map(m -> "FAILED".equals(m.status()) ? "FAILED" : "QUEUED").orElse("FAILED");
+        actors.as(ctx.actor, () -> {
+            termLinks.recordDispatch(link.linkId(), termChannel(ctx.conversation.channel()),
+                    sent.map(m -> m.id()).orElse(null), status);
+            return null;
+        });
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("proposal", memo.ref());
+        result.put("sent", !"FAILED".equals(status));
+        result.put("expiresAt", link.expiresAt().toString());
+        result.put("next", "FAILED".equals(status) ? "o termo não pôde ser enviado; transfira para um atendente"
+                : "aguarde o devedor ler o termo e confirmar o aceite em nova mensagem");
+        return new ToolOutcome(ToolCallOutcome.OK, codec.toJson(result), null, "term_reading_link", link.linkId(), null);
+    }
+
+    private static String termChannel(String conversationChannel) {
+        return switch (conversationChannel == null ? "" : conversationChannel) {
+            case "WHATSAPP", "EMAIL", "SMS" -> conversationChannel;
+            default -> "CHAT";
+        };
+    }
+
+    private ToolOutcome accept(TurnContext ctx, Map<String, Object> args) {
+        ProposalMemo memo = acceptableProposal(ctx, args);
         if (!HandoffDetector.explicitAcceptance(ctx.inputText)) {
             throw new ArgumentException("explicit_acceptance_required");
         }
+        // o aceite vale só para o termo enviado: link vigente, envio sem falha e mensagens do devedor posteriores
+        LinkStatus link = actors.as(ctx.actor, () -> termLinks.latest(memo.proposalId())).orElse(null);
+        if (link == null || link.revokedAt() != null || !link.delivered()) {
+            throw new ArgumentException("term_not_sent");
+        }
+        if (ctx.earliestInputAt == null || !ctx.earliestInputAt.isAfter(link.dispatchedAt())) {
+            throw new ArgumentException("term_not_read_yet");
+        }
         String reference = ctx.triggerMessageId == null ? null : "message:" + ctx.triggerMessageId;
         ProposalView accepted = actors.as(ctx.actor, () -> proposals.accept(memo.proposalId(),
-                new AcceptCommand(acceptanceChannel(ctx.conversation.channel()), reference, null, null)));
+                new AcceptCommand(acceptanceChannel(ctx.conversation.channel()), reference, null, null, null,
+                        link.termVersion(), TermDelivery.READING_LINK.name())));
         remember(ctx, accepted);
         boolean formalizes = ctx.mode == br.com.gestorcobranca.assistant.domain.model.AssistantMode.AUTONOMOUS
                 && actors.as(ctx.actor, () -> authority.mine(ctx.conversation.creditorId())).profile().canFormalize();

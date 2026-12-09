@@ -144,6 +144,12 @@ export const NAVIGATION: readonly NavSection[] = [
       { label: 'Saúde das políticas', icon: 'clipboard-data', route: '/negociacao/politicas/saude', permissions: [P.POLICY_MANAGE, P.REPORT_VIEW] },
       { label: 'Índices de correção', icon: 'graph-down-arrow', route: '/negociacao/indices', permissions: [P.POLICY_AREA_VIEW], alsoRequires: [P.POLICY_VIEW] },
       { label: 'Alçadas', icon: 'shield-lock', route: '/negociacao/alcadas', permissions: [P.AUTHORITY_MANAGE] },
+      {
+        label: 'Modelos do termo',
+        icon: 'file-earmark-pdf',
+        route: '/negociacao/modelos-de-termo',
+        permissions: [P.AGREEMENT_TERM_TEMPLATE_MANAGE, P.AGREEMENT_TERM_TEMPLATE_PUBLISH],
+      },
     ],
   },
   {

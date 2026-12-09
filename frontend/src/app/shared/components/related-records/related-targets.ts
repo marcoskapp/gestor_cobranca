@@ -80,6 +80,14 @@ export const RELATED_TARGETS = {
     permissions: [P.POLICY_AREA_VIEW],
     allPermissions: [P.POLICY_VIEW],
   },
+  /** Modelo do termo de acordo do credor (o id é o do credor; sem modelo próprio, a ficha oferece a criação). */
+  termTemplate: {
+    group: 'Modelo do termo de acordo',
+    icon: 'file-earmark-pdf',
+    path: '/negociacao/modelos-de-termo',
+    detail: true,
+    permissions: [P.AGREEMENT_TERM_TEMPLATE_MANAGE, P.AGREEMENT_TERM_TEMPLATE_PUBLISH],
+  },
   /** Configuração do portal de autonegociação (`/autonegociacao/novo` abre a criação). */
   selfServicePortal: { group: 'Portal de autonegociação', icon: 'shop-window', path: '/autonegociacao', detail: true, permissions: [P.PORTAL_MANAGE] },
   dataSubjectRequestList: {

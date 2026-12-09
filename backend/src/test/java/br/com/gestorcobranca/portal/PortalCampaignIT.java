@@ -136,7 +136,7 @@ class PortalCampaignIT extends PortalTestSupport {
         accept.put("level", cash.get("level").asInt());
         accept.put("installments", 1);
         accept.put("termsAccepted", true);
-        assertThat(post("/api/portal/v1/me/agreements", accept, token).status()).isEqualTo(201);
+        assertThat(acceptAgreement(accept, token).status()).isEqualTo(201);
         AgreementView agreement = asAdmin(() -> agreements.search(new AgreementUseCases.AgreementFilter(creditorA, maria,
                 null, null), br.com.gestorcobranca.shared.paging.PageQuery.of(0, 10))).content().getFirst();
         InstallmentView parcel = agreement.installments().getFirst();

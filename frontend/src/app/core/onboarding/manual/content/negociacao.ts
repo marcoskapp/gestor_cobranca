@@ -66,6 +66,7 @@ export const MANUAL: ModuleManual = {
       objective: 'Condições, memória de cálculo, alçada, aceite do devedor e formalização de uma proposta.',
       purpose: [
         'O próximo passo muda conforme a situação: aprovar, registrar o aceite com evidência ou formalizar o acordo.',
+        'Antes do aceite, o devedor precisa conhecer o termo completo (o do credor, quando ele tem um modelo publicado; senão, o padrão da plataforma). No "Registrar aceite", escolha como: "Apresentei o termo durante o atendimento" (baixe o termo e leia ou mostre ao devedor) ou "Enviar o link de leitura" por e-mail ou WhatsApp, quando o canal está liberado. O link vale por até 72 horas e mostra se foi entregue e quantas vezes o devedor abriu o termo. Se o termo mudar depois de apresentado, o aceite é recusado e o termo é apresentado de novo.',
         'Aguardando a sua aprovação, o quadro de decisão mostra quanto as condições passam da alçada de quem negociou (valor e %), a sua alçada em cada ponto e quem pediu × quem decide; as alçadas aparecem pelo nome.',
       ],
       profiles: ['OPERADOR', 'SUPERVISOR', 'GESTOR', 'AUDITOR'],
@@ -155,6 +156,35 @@ export const MANUAL: ModuleManual = {
       terms: ['politica-de-cobranca', 'escada-de-concessoes', 'versao-publicada'],
     },
     {
+      id: 'negotiation.term-templates',
+      title: 'Modelos do termo de acordo',
+      objective: 'Termo de confissão de dívida próprio de cada credor; sem modelo publicado, vale o padrão da plataforma.',
+      purpose: [
+        'A lista mostra os credores com modelo próprio, a versão vigente e se há rascunho. Para um credor sem modelo, use "Abrir modelo de um credor".',
+        'Quem redige não publica: a publicação fica com outra pessoa do jurídico, que registra a revisão e a data de início.',
+      ],
+      profiles: ['ADMIN', 'GESTOR', 'JURIDICO'],
+      inputs: ['Texto jurídico combinado com o credor.'],
+      outputs: ['Versão publicada usada em todo termo gerado depois do início da vigência.'],
+      related: [{ screen: 'negotiation.policies', why: 'Condições de negociação do mesmo credor.' }],
+      terms: ['termo-de-acordo', 'versao-publicada'],
+    },
+    {
+      id: 'negotiation.term-template',
+      title: 'Modelo do termo de acordo',
+      objective: 'Rascunho, publicação e histórico das versões do termo de um credor.',
+      purpose: [
+        'Escreva o título, a abertura, as cláusulas adicionais, o foro e a cidade de assinatura. Use "Inserir" para os campos preenchidos pela plataforma (nome do devedor, do credor e outros). Débitos, condições, parcelas e assinaturas continuam gerados pela plataforma.',
+        'O texto fixo não aceita CPF, CNPJ, e-mail, telefone, site nem chave Pix: esses dados entram só pelos campos. Escolha como o documento do devedor aparece no termo (mascarado por padrão).',
+        'Salve e baixe a prévia antes de pedir a publicação. Quem redigiu ou alterou a versão não pode publicá-la: outra pessoa do jurídico revisa e publica com a data de início. Versão publicada não muda; para mudar, crie um novo rascunho. Aposentar uma versão faz o credor voltar ao padrão da plataforma. Se o modelo mudar depois de o devedor ler o termo, o aceite é recusado e o termo é apresentado de novo.',
+      ],
+      profiles: ['ADMIN', 'GESTOR', 'JURIDICO'],
+      inputs: ['Texto jurídico combinado com o credor.'],
+      outputs: ['Versão publicada com a revisão registrada.'],
+      related: [{ screen: 'negotiation.term-templates', why: 'Modelos de todos os credores.' }],
+      terms: ['termo-de-acordo', 'versao-publicada'],
+    },
+    {
       id: 'negotiation.policy-health',
       title: 'Saúde das políticas',
       objective: 'Como a política de cada credor está funcionando, por carteira e faixa de atraso, com sugestões de revisão.',
@@ -217,7 +247,7 @@ export const MANUAL: ModuleManual = {
       title: 'Portal de autonegociação',
       objective: 'Endereço, marca, carteiras e segurança do portal em que o devedor negocia e paga sozinho.',
       purpose: [
-        'Cada credor tem seu portal. O devedor entra por link de uso único ou por documento e código, vê a dívida atualizada, escolhe uma condição autorizada, aceita o termo e paga a primeira parcela por Pix.',
+        'Cada credor tem seu portal. O devedor entra por link de uso único ou por documento e código, vê a dívida atualizada, escolhe uma condição autorizada, lê o termo completo do acordo ("Ler o termo do acordo", obrigatório antes do "Li e aceito") e paga a primeira parcela por Pix.',
         'O que foge disso (nenhuma condição cabe, não reconheço a dívida, falar com atendente) vai para a fila humana.',
       ],
       profiles: ['GESTOR'],

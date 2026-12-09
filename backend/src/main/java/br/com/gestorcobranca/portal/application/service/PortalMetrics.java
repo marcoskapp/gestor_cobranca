@@ -66,7 +66,10 @@ class PortalMetrics {
         locked(key, "APPLIED");
     }
 
-    /** Requisição recusada por bloqueio vigente: {@code key} ANY ou REPRESENTATIVE (alarme debtor-locks-refused). */
+    /**
+     * Requisição recusada por bloqueio vigente: {@code key} ANY, REPRESENTATIVE ou TERM_PREVIEW (alarme
+     * debtor-locks-refused).
+     */
     void lockRefused(String key) {
         locked(key, "REFUSED");
     }

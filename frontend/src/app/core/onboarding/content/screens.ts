@@ -365,7 +365,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'collection.queue',
-    version: 23,
+    version: 24,
     path: '/cobranca/fila',
     tourId: 'collection.station',
     changes: [
@@ -409,11 +409,12 @@ export const SCREENS: readonly ScreenGuide[] = [
       { version: 21, items: ['Aviso "Cobrança em conferência" no caso quando um pagamento ao credor foi estornado: não cobre este valor até a liberação; os títulos retidos têm o selo "Estorno em conferência".'] },
       { version: 22, items: ['Abrir contestação: no motivo "Problema com produto ou serviço", informe o que o devedor pede (devolver, trocar, consertar ou abatimento), a nota fiscal, quando recebeu e o valor afetado; esses dados vão no pedido ao credor.'] },
       { version: 23, items: ['Cobrança suspensa pelo credor: "Ver o pedido" aparece só para quem abre o pedido, e a confirmação de "Retomar cobrança suspensa pelo credor" mostra desde quando está suspensa, o motivo do credor e o que volta a correr.'] },
+      { version: 24, items: ['Fechar o acordo: antes do aceite, o devedor conhece o termo completo. Baixe o termo para apresentar no atendimento ou envie o link de leitura por e-mail ou WhatsApp; se o termo mudar no meio, o aceite é recusado e o termo é apresentado de novo.'] },
     ],
   },
   {
     key: 'collection.case',
-    version: 21,
+    version: 22,
     path: '/cobranca/casos/:id',
     tourId: 'collection.station',
     changes: [
@@ -459,6 +460,7 @@ export const SCREENS: readonly ScreenGuide[] = [
       { version: 19, items: ['Aviso "Cobrança em conferência" no caso quando um pagamento ao credor foi estornado: não cobre até o financeiro liberar; os títulos retidos têm o selo "Estorno em conferência".'] },
       { version: 20, items: ['Abrir contestação: no motivo "Problema com produto ou serviço", informe o que o devedor pede (devolver, trocar, consertar ou abatimento), a nota fiscal, quando recebeu e o valor afetado; esses dados vão no pedido ao credor.'] },
       { version: 21, items: ['Cobrança suspensa pelo credor: "Ver o pedido" aparece só para quem abre o pedido, e a confirmação de "Retomar cobrança suspensa pelo credor" mostra desde quando está suspensa, o motivo do credor e o que volta a correr.'] },
+      { version: 22, items: ['Fechar o acordo: antes do aceite, o devedor conhece o termo completo. Baixe o termo para apresentar no atendimento ou envie o link de leitura por e-mail ou WhatsApp; se o termo mudar no meio, o aceite é recusado e o termo é apresentado de novo.'] },
     ],
   },
   {
@@ -674,12 +676,13 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'negotiation.proposal-detail',
-    version: 3,
+    version: 4,
     path: '/negociacao/propostas/:id',
     tourId: 'negotiation.proposal-detail',
     changes: [
       { version: 2, items: ['Uma ação principal em azul (aprovar, registrar aceite ou formalizar); as demais em cinza ao lado.'] },
       { version: 3, items: ['Aguardando a sua aprovação: quanto passa da alçada de quem negociou (valor e %), a sua alçada, o desconto em % da dívida e o nome das alçadas, sem códigos.'] },
+      { version: 4, items: ['Registrar aceite: escolha como o devedor conheceu o termo completo (apresentado no atendimento ou link de leitura enviado por e-mail ou WhatsApp, com a situação do envio e das aberturas). Sem isso, o aceite não é registrado.'] },
     ],
   },
   {
@@ -1100,6 +1103,8 @@ export const SCREENS: readonly ScreenGuide[] = [
     ],
   },
   { key: 'negotiation.indexes', version: 1, path: '/negociacao/indices' },
+  { key: 'negotiation.term-templates', version: 1, path: '/negociacao/modelos-de-termo', tourId: 'negotiation.term-templates' },
+  { key: 'negotiation.term-template', version: 1, path: '/negociacao/modelos-de-termo/:id', tourId: 'negotiation.term-template' },
   { key: 'negotiation.authority', version: 2, path: '/negociacao/alcadas', tourId: 'negotiation.authority', changes: [{ version: 2, items: ['Atribuir alçada: a lista mostra só usuários habilitados com acesso ao credor escolhido (sem você); trocar o credor desmarca quem não o acessa.'] }] },
   {
     key: 'portal.configs',
@@ -1328,7 +1333,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'organization.creditor-detail',
-    version: 6,
+    version: 7,
     path: '/organizacao/credores/:id',
     tourId: 'organization.creditor-detail',
     changes: [
@@ -1345,6 +1350,7 @@ export const SCREENS: readonly ScreenGuide[] = [
         version: 6,
         items: ['Novo cartão "Relacionados": a política de cobrança e o portal de autonegociação do credor, ou o atalho para criá-los.'],
       },
+      { version: 7, items: ['Relacionados: o modelo do termo de acordo do credor (modelo próprio vigente, rascunho ou o padrão da plataforma), para quem cuida dos modelos.'] },
     ],
   },
   {

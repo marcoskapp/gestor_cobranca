@@ -1,0 +1,235 @@
+@if (versionList.isLoading() && !versionList.hasValue()) {
+  <div aria-busy="true" aria-label="Carregando modelo do termo">
+    <app-skeleton variant="lines" [rows]="2" />
+    <app-skeleton class="td-gap" variant="card" [rows]="6" />
+  </div>
+} @else if (versionList.status() === 'error') {
+  <app-empty-state icon="file-earmark-text" tone="error" title="Não foi possível abrir o modelo do termo." message="O credor pode estar fora do seu escopo ou o servidor não respondeu.">
+    <button class="btn btn-outline-primary" type="button" (click)="versionList.reload()">Tentar novamente</button>
+    <a class="btn btn-link" [routerLink]="history.linkTo(listRoute)">Voltar para modelos do termo</a>
+  </app-empty-state>
+} @else {
+  @let v = selected();
+  <app-page-header [title]="'Modelo do termo · ' + creditorName()" [subtitle]="v ? 'Versão ' + v.version : 'Padrão da plataforma'">
+    <button class="btn btn-outline-secondary d-inline-flex align-items-center gap-2" type="button" (click)="preview()" [disabled]="previewing() || dirty()" [attr.title]="dirty() ? 'Salve o rascunho para ver a prévia' : null">
+      <app-icon name="file-earmark-pdf" />
+      {{ v ? 'Prévia em PDF' : 'Prévia do padrão' }}
+    </button>
+    @if (!v) {
+      @if (canManage()) {
+        <button class="btn btn-primary d-inline-flex align-items-center gap-2" type="button" (click)="createDraft()" [disabled]="saving()">
+          <app-icon name="plus-lg" />
+          Criar rascunho
+        </button>
+      }
+    } @else if (v.status === 'DRAFT') {
+      @if (dirty()) {
+        <button class="btn btn-outline-secondary" type="button" (click)="discardChanges()">Descartar alterações</button>
+        <button class="btn btn-primary d-inline-flex align-items-center gap-2" type="button" (click)="save()" [disabled]="saving()">
+          <app-icon name="floppy" />
+          Salvar rascunho
+        </button>
+      } @else if (publishState() === 'enabled') {
+        <button class="btn btn-primary d-inline-flex align-items-center gap-2" type="button" (click)="publish()">
+          <app-icon name="upload" />
+          Publicar
+        </button>
+      } @else if (publishState() === 'disabled') {
+        <app-disabled-action buttonClass="btn btn-primary d-inline-flex align-items-center gap-2" [reason]="selfPublishReason">
+          <app-icon name="upload" />
+          Publicar
+        </app-disabled-action>
+      }
+    } @else if (canManage()) {
+      @if (draftVersion(); as d) {
+        <a class="btn btn-outline-secondary d-inline-flex align-items-center gap-2" [routerLink]="[listRoute, creditorId()]" [queryParams]="{ versao: d.id }">
+          <app-icon name="file-earmark-text" />
+          Abrir rascunho v{{ d.version }}
+        </a>
+      } @else {
+        <button class="btn btn-primary d-inline-flex align-items-center gap-2" type="button" (click)="newVersion()" [disabled]="saving()">
+          <app-icon name="copy" />
+          Nova versão
+        </button>
+      }
+    }
+    <app-more-actions [actions]="moreActions()" />
+  </app-page-header>
+
+  <div class="td-layout">
+    <div class="td-main">
+      @if (!v) {
+        <app-empty-state
+          icon="file-earmark-text"
+          title="Este credor usa o padrão da plataforma."
+          [message]="
+            canManage()
+              ? 'Crie um rascunho para definir título, abertura, cláusulas adicionais, foro e cidade do termo. A publicação fica com outra pessoa do jurídico.'
+              : 'Ainda não há modelo próprio. Quem redige o modelo cria o rascunho; depois, você revisa e publica.'
+          "
+        />
+      } @else {
+        <section class="app-card td-summary" aria-label="Situação da versão" data-tour="term-status">
+          <app-status-chip domain="collectionPolicy" [status]="v.status" />
+          @if (v.effectiveNow) {
+            <span class="badge rounded-pill border fw-normal bg-success-subtle text-success-emphasis border-success-subtle">Vigente hoje</span>
+          } @else if (scheduled(v)) {
+            <span class="badge rounded-pill border fw-normal bg-info-subtle text-info-emphasis border-info-subtle">Agendada</span>
+          }
+          <span>
+            @if (v.effectiveFrom) {
+              Vigência {{ period(v) }}
+            } @else {
+              Rascunho criado em {{ v.createdAt | appDate }}
+            }
+          </span>
+          @if (v.publishedAt) {
+            <span class="app-muted">· publicada em {{ v.publishedAt | appDate }}</span>
+          }
+          @if (dirty()) {
+            <span class="badge rounded-pill border fw-normal bg-warning-subtle text-warning-emphasis border-warning-subtle">Alterações não salvas</span>
+          }
+        </section>
+
+        @if (v.status === 'DRAFT' && v.draftedByMe) {
+          <div class="alert alert-info d-flex gap-2 align-items-start mb-0" role="status">
+            <app-icon name="info-circle" />
+            <span>Você redigiu ou alterou esta versão. Para publicá-la, outra pessoa do jurídico revisa o texto e a prévia.</span>
+          </div>
+        } @else if (editable() && v.canPublish) {
+          <div class="alert alert-info d-flex gap-2 align-items-start mb-0" role="status">
+            <app-icon name="info-circle" />
+            <span>Se você alterar o texto, passa a constar como redator e não poderá publicar esta versão.</span>
+          </div>
+        }
+
+        @if (v.legalReviewNote) {
+          <section class="app-card" aria-labelledby="td-review">
+            <h2 class="app-card__title" id="td-review">Revisão jurídica</h2>
+            <p class="td-text mb-0">{{ v.legalReviewNote }}</p>
+          </section>
+        }
+
+        @if (editable()) {
+          <section class="app-card" aria-labelledby="td-editor" data-tour="term-editor">
+            <h2 class="app-card__title" id="td-editor">Texto do modelo</h2>
+            @if (formError()) {
+              <div class="alert alert-danger d-flex gap-2 align-items-start" role="alert"><app-icon name="exclamation-circle" /><span>{{ formError() }}</span></div>
+            }
+            <form class="app-form-grid" [formGroup]="form" (ngSubmit)="save()" novalidate>
+              <app-field class="app-span-all" label="Título" [hint]="'Vazio = ' + defaultTitle" [hintEnd]="counter('title')">
+                <input appInput formControlName="title" [maxlength]="fields.title.max" />
+              </app-field>
+              <app-field label="Cidade de assinatura" hint="Aparece antes da data, no fim do termo" [hintEnd]="counter('signingCity')">
+                <input appInput formControlName="signingCity" [maxlength]="fields.signingCity.max" />
+              </app-field>
+              <app-field label="Documento do devedor" hint="Completo só quando o credor exigir; o acesso fica registrado">
+                <select appInput formControlName="debtorDocument">
+                  <option value="MASKED">Mascarado (padrão)</option>
+                  <option value="FULL">Completo</option>
+                </select>
+              </app-field>
+              <app-field
+                class="app-span-all"
+                label="Abertura"
+                [hint]="hint('preamble', 'Depois da identificação das partes, antes das seções da plataforma')"
+                [hintClass]="unknown('preamble') ? 'text-warning-emphasis' : ''"
+                [hintEnd]="counter('preamble')"
+              >
+                <textarea #preambleInput appInput formControlName="preamble" rows="5" [maxlength]="fields.preamble.max" (focus)="focusField('preamble')"></textarea>
+              </app-field>
+              <app-field
+                class="app-span-all"
+                label="Cláusulas adicionais"
+                [hint]="hint('clauses', 'Seção 6 do termo, depois da declaração')"
+                [hintClass]="unknown('clauses') ? 'text-warning-emphasis' : ''"
+                [hintEnd]="counter('clauses')"
+              >
+                <textarea #clausesInput appInput formControlName="clauses" rows="10" [maxlength]="fields.clauses.max" (focus)="focusField('clauses')"></textarea>
+              </app-field>
+              <app-field
+                class="app-span-all"
+                label="Foro"
+                [hint]="hint('forum', 'Cláusula de eleição de foro')"
+                [hintClass]="unknown('forum') ? 'text-warning-emphasis' : ''"
+                [hintEnd]="counter('forum')"
+              >
+                <textarea #forumInput appInput formControlName="forum" rows="3" [maxlength]="fields.forum.max" (focus)="focusField('forum')"></textarea>
+              </app-field>
+            </form>
+          </section>
+        } @else {
+          <section class="app-card" aria-labelledby="td-content">
+            <h2 class="app-card__title" id="td-content">Texto do modelo</h2>
+            <dl class="app-definition-list td-content">
+              <dt>Título</dt>
+              <dd>{{ v.title ?? defaultTitle + ' (padrão)' }}</dd>
+              <dt>Cidade de assinatura</dt>
+              <dd>{{ v.signingCity ?? 'Não definida' }}</dd>
+              <dt>Documento do devedor</dt>
+              <dd>{{ v.debtorDocument === 'FULL' ? 'Completo' : 'Mascarado' }}</dd>
+              <dt>Abertura</dt>
+              <dd class="td-text">{{ v.preamble ?? 'Não definida' }}</dd>
+              <dt>Cláusulas adicionais</dt>
+              <dd class="td-text">{{ v.clauses ?? 'Não definidas' }}</dd>
+              <dt>Foro</dt>
+              <dd class="td-text">{{ v.forum ?? 'Não definido' }}</dd>
+            </dl>
+          </section>
+        }
+      }
+      <p class="app-muted td-small mb-0">
+        As seções de débitos, condições, pagamentos, quebra e declaração são geradas pela plataforma a partir da proposta e prevalecem sobre o
+        texto do modelo. A prévia usa dados fictícios.
+      </p>
+    </div>
+
+    <aside class="td-side">
+      @if (editable()) {
+        <section class="app-card" aria-labelledby="td-variables" data-tour="term-variables">
+          <h2 class="app-card__title" id="td-variables">Campos disponíveis</h2>
+          <p class="app-muted td-small">
+            Inserir em: <strong>{{ fields[target()].label }}</strong> (clique num texto longo para trocar). Os valores vêm da proposta.
+          </p>
+          @if (variables().length) {
+            <ul class="td-variables">
+              @for (f of variables(); track f.key) {
+                <li>
+                  <span>
+                    <code class="app-mono">{{ token(f.key) }}</code>
+                    <span class="d-block app-muted td-small">{{ f.description }}</span>
+                  </span>
+                  <button class="btn btn-sm btn-outline-secondary" type="button" (click)="insert(f.key)" [attr.aria-label]="'Inserir ' + f.description + ' em ' + fields[target()].label">Inserir</button>
+                </li>
+              }
+            </ul>
+          } @else if (variableList.status() === 'error') {
+            <p class="td-small mb-0">
+              Não foi possível carregar os campos.
+              <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="variableList.reload()">Tentar novamente</button>
+            </p>
+          } @else {
+            <p class="app-muted td-small mb-0">Carregando os campos…</p>
+          }
+        </section>
+      }
+      <section class="app-card" aria-labelledby="td-versions" data-tour="term-versions">
+        <h2 class="app-card__title" id="td-versions">Versões do credor</h2>
+        @if (versions().length) {
+          <ol class="td-versions">
+            @for (x of versions(); track x.id) {
+              <li [class.td-version--current]="x.id === v?.id">
+                <a [routerLink]="[listRoute, creditorId()]" [queryParams]="{ versao: x.id }" [attr.aria-current]="x.id === v?.id ? 'page' : null">v{{ x.version }}</a>
+                <app-status-chip domain="collectionPolicy" [status]="x.status" />
+                <span class="app-muted">{{ period(x) }}</span>
+              </li>
+            }
+          </ol>
+        } @else {
+          <p class="app-muted td-small">Nenhuma versão ainda: vale o padrão da plataforma.</p>
+        }
+        <p class="app-muted td-small mb-0">Versões publicadas não mudam: cada termo aceito guarda a versão usada.</p>
+      </section>
+    </aside>
+  </div>
+}

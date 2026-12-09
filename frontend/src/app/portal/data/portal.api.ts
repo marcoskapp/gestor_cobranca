@@ -1,8 +1,8 @@
 import { HttpClient, HttpContext, HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { DOCUMENT, Injectable, inject } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { Observable, catchError, from, map, switchMap, throwError } from 'rxjs';
 import { publicRequestContext } from '../../core/http/http-context';
-import { toApiError } from '../../core/http/problem';
+import { problemFromBlob, toApiError } from '../../core/http/problem';
 import { fileNameFrom } from '../../shared/data/file-download';
 import { ERROR_MESSAGES } from './portal.labels';
 import {
@@ -21,6 +21,7 @@ import {
   SessionGrant,
   SessionView,
   SimulateRequest,
+  TermPreviewRequest,
   RepresentativeStatus,
   DeclareRepresentativeRequest,
   SiteView,
@@ -127,6 +128,19 @@ export class PortalApi {
       const name = fileNameFrom(response) ?? 'termo-do-acordo.pdf';
       this.save(response.body ?? new Blob(), name);
       return name;
+    }));
+  }
+
+  /** Termo completo da condição escolhida, baixado antes do "Li e aceito"; devolve o resumo a enviar no aceite. */
+  readTerm(request: TermPreviewRequest): Observable<string> {
+    return this.http.post(`${ME}/agreements/term-preview`, request, {
+      observe: 'response', responseType: 'blob', context: this.context(),
+    }).pipe(
+      // a recusa chega como Blob: convertida para o Problem Details, a mensagem diz o motivo real
+      catchError((err: unknown) => from(problemFromBlob(err)).pipe(switchMap((e) => throwError(() => e)))),
+      map((response: HttpResponse<Blob>) => {
+      this.save(response.body ?? new Blob(), fileNameFrom(response) ?? 'termo-do-acordo.pdf');
+      return response.headers.get('X-Term-Version') ?? '';
     }));
   }
 

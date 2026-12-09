@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { EMPTY, finalize, switchMap, tap } from 'rxjs';
@@ -13,6 +13,7 @@ import { ACCEPTANCE_CHANNEL_LABELS, ACCEPTANCE_REFERENCE_HINTS } from '../data/a
 import { AcceptanceChannel, AgreementView, ProposalView } from '../data/agreement.models';
 import { scheduleSummary } from '../data/agreement.rules';
 import { planText } from '../data/negotiation.labels';
+import { TermAccess, TermAccessValue, termConflict } from '../proposals/term-access';
 
 /** Texto a digitar para formalizar (passo irreversível). */
 export const FORMALIZE_TEXT = 'FORMALIZAR';
@@ -53,7 +54,7 @@ export function acceptanceChannel(channel: string | null | undefined): Acceptanc
  */
 @Component({
   selector: 'app-close-agreement-dialog',
-  imports: [ReactiveFormsModule, Icon, Amount, AppDatePipe, ...FORM_FIELD, ...DIALOG_DIRECTIVES],
+  imports: [ReactiveFormsModule, Icon, Amount, AppDatePipe, TermAccess, ...FORM_FIELD, ...DIALOG_DIRECTIVES],
   template: `
     <div class="modal-header">
       <h2 appDialogTitle class="h5 mb-0">{{ step() === 'done' ? 'Acordo formalizado' : 'Fechar o acordo' }}</h2>
@@ -100,6 +101,7 @@ export function acceptanceChannel(channel: string | null | undefined): Acceptanc
             }
           </dl>
           @if (step() === 'accept') {
+            <app-term-access [proposalId]="proposal().id" (changed)="term.set($event)" />
             <app-field class="mb-3" label="Canal do aceite" [hint]="channelHint()">
               <select appInput formControlName="channel" required>
                 <option value="" disabled>Selecione o canal</option>
@@ -156,6 +158,9 @@ export class CloseAgreementDialog {
   protected readonly proposal = signal<ProposalView>(this.data.proposal);
   protected readonly agreement = signal<AgreementView | null>(null);
   protected readonly busy = signal(false);
+  /** Termo que o devedor conheceu (sem ele, o aceite não é registrado). */
+  protected readonly term = signal<TermAccessValue | null>(null);
+  private readonly termAccess = viewChild(TermAccess);
 
   protected readonly step = computed<Step>(() => (this.agreement() ? 'done' : this.proposal().status === 'ACCEPTED' ? 'formalize' : 'accept'));
   protected readonly result = computed<CloseAgreementResult>(() => ({ proposal: this.proposal(), agreement: this.agreement(), pix: false }));
@@ -207,6 +212,10 @@ export class CloseAgreementDialog {
       this.form.markAllAsTouched();
       return;
     }
+    if (this.step() === 'accept' && !this.term()) {
+      this.termAccess()?.requireTerm();
+      return;
+    }
     if (this.step() === 'formalize') {
       this.formalize();
     } else {
@@ -215,6 +224,10 @@ export class CloseAgreementDialog {
   }
 
   protected acceptOnly(): void {
+    if (!this.busy() && this.form.controls.channel.valid && !this.term()) {
+      this.termAccess()?.requireTerm();
+      return;
+    }
     if (!this.busy() && this.form.controls.channel.valid) {
       this.accept(false);
     }
@@ -226,9 +239,13 @@ export class CloseAgreementDialog {
 
   private accept(thenFormalize: boolean): void {
     const v = this.form.getRawValue();
+    const term = this.term();
+    if (!term) {
+      return;
+    }
     this.busy.set(true);
     this.api
-      .accept(this.proposal().id, { channel: v.channel as AcceptanceChannel, reference: v.reference.trim() || null })
+      .accept(this.proposal().id, { channel: v.channel as AcceptanceChannel, reference: v.reference.trim() || null, ...term })
       .pipe(
         // aceite registrado: se a formalização falhar, o diálogo continua no passo de formalizar
         tap((accepted) => this.proposal.set(accepted)),
@@ -242,7 +259,8 @@ export class CloseAgreementDialog {
         finalize(() => this.busy.set(false)),
       )
       // a recusa do servidor já vem notificada (ProposalsApi): o diálogo fica no passo em que parou
-      .subscribe({ next: (agreement) => this.agreement.set(agreement), error: () => undefined });
+      // termo mudou ou link sem valor: o devedor precisa conhecer o termo atual antes de um novo aceite
+      .subscribe({ next: (agreement) => this.agreement.set(agreement), error: (e: unknown) => termConflict(e) && this.termAccess()?.invalidate() });
   }
 
   private formalize(): void {

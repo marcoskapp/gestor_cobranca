@@ -43,8 +43,10 @@ import br.com.gestorcobranca.negotiation.application.port.in.NegotiationSimulati
 import br.com.gestorcobranca.negotiation.application.port.in.NegotiationSimulationUseCases.JustificationInput;
 import br.com.gestorcobranca.negotiation.application.port.in.NegotiationSimulationUseCases.PlanInput;
 import br.com.gestorcobranca.negotiation.application.port.in.NegotiationSimulationUseCases.SimulateCommand;
+import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermPreviewUseCases;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.AcceptCommand;
+import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.TermDelivery;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.CreateProposalCommand;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.ProposalFilter;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.ProposalView;
@@ -103,6 +105,7 @@ class OperationSeeder {
     private final DisputeConfigUseCases disputeConfig;
     private final NegotiationSimulationUseCases simulations;
     private final ProposalUseCases proposals;
+    private final AgreementTermPreviewUseCases termPreviews;
     private final AgreementUseCases agreements;
     private final PaymentInstructionUseCases instructions;
     private final PaymentSandboxUseCases pixSandbox;
@@ -120,7 +123,8 @@ class OperationSeeder {
 
     OperationSeeder(DebtorUseCases debtors, CaseUseCases cases, CaseWorkUseCases caseWork, QueueUseCases queues,
                     InteractionUseCases interactions, DisputeUseCases disputes, DisputeConfigUseCases disputeConfig,
-                    NegotiationSimulationUseCases simulations, ProposalUseCases proposals, AgreementUseCases agreements,
+                    NegotiationSimulationUseCases simulations, ProposalUseCases proposals,
+                    AgreementTermPreviewUseCases termPreviews, AgreementUseCases agreements,
                     PaymentInstructionUseCases instructions, PaymentSandboxUseCases pixSandbox, PaymentUseCases payments,
                     ContactRestrictionUseCases restrictions, DataSubjectRequestUseCases dataSubjectRequests,
                     SandboxUseCases messagingSandbox, MessageUseCases messages, ConversationUseCases conversations,
@@ -136,6 +140,7 @@ class OperationSeeder {
         this.disputeConfig = disputeConfig;
         this.simulations = simulations;
         this.proposals = proposals;
+        this.termPreviews = termPreviews;
         this.agreements = agreements;
         this.instructions = instructions;
         this.pixSandbox = pixSandbox;
@@ -550,8 +555,10 @@ class OperationSeeder {
                 List.of(), null, null, null, List.of(new PlanInput(installments, null, null)), "PHONE"))).id();
         ProposalView proposal = rt.as(operator, () -> proposals.create(new CreateProposalCommand(simulation, 0, null,
                 new PlanInput(installments, null, null), null, null, false, "PHONE")));
+        String termVersion = rt.as(operator, () -> termPreviews.previewProposal(proposal.id(), null)).termVersion();
         rt.as(operator, () -> proposals.accept(proposal.id(), new AcceptCommand("PHONE",
-                "sandbox-aceite-" + seed.spec.slug() + "-" + t.ref(), null, null)));
+                "sandbox-aceite-" + seed.spec.slug() + "-" + t.ref(), null, null, null, termVersion,
+                TermDelivery.PRESENTED_BY_AGENT.name())));
         return rt.as(operator, () -> proposals.formalize(proposal.id()));
     }
 

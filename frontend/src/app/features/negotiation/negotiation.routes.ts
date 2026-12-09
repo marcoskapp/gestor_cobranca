@@ -16,9 +16,11 @@ export const NEGOTIATION_PERMISSIONS = {
   agreements: [Permission.AGREEMENT_VIEW],
   /** Saúde da política (decisão 1087): quem altera a política ou analisa resultados (o servidor também exige). */
   policyHealth: [Permission.POLICY_MANAGE, Permission.REPORT_VIEW],
+  /** Modelo do termo de acordo por credor: quem redige ou quem publica (o servidor também exige). */
+  termTemplates: [Permission.AGREEMENT_TERM_TEMPLATE_MANAGE, Permission.AGREEMENT_TERM_TEMPLATE_PUBLISH],
 } as const;
 
-/** `/negociacao`: simulador, propostas, aprovações, acordos, políticas versionadas, índices e alçadas. */
+/** `/negociacao`: simulador, propostas, aprovações, acordos, políticas versionadas, índices, alçadas e modelos do termo. */
 export const NEGOTIATION_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'simulador' },
   {
@@ -105,5 +107,19 @@ export const NEGOTIATION_ROUTES: Routes = [
     canActivate: [permissionGuard],
     data: { permissions: NEGOTIATION_PERMISSIONS.authority },
     loadComponent: () => import('./authority/authority-page').then((m) => m.AuthorityPage),
+  },
+  {
+    path: 'modelos-de-termo',
+    title: 'Modelos do termo de acordo',
+    canActivate: [permissionGuard],
+    data: { permissions: NEGOTIATION_PERMISSIONS.termTemplates },
+    loadComponent: () => import('./term-templates/term-template-list').then((m) => m.TermTemplateList),
+  },
+  {
+    path: 'modelos-de-termo/:id',
+    title: 'Modelo do termo de acordo',
+    canActivate: [permissionGuard],
+    data: { permissions: NEGOTIATION_PERMISSIONS.termTemplates },
+    loadComponent: () => import('./term-templates/term-template-detail').then((m) => m.TermTemplateDetail),
   },
 ];

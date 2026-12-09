@@ -137,7 +137,8 @@ Toda resposta e todo rascunho: valor em reais, percentual, data e número de par
 | `get_debt_summary` | após identidade (rascunho: sempre) | `NegotiationSimulationUseCases#simulate` nível 0, à vista | títulos em aberto do devedor no credor/carteira da conversa |
 | `simulate_options` | idem | `simulate` | até 3 formas (1–60 pagamentos); nível > 0 exige motivo de concessão do catálogo; ofertas válidas devolvidas com referência `O1`… |
 | `propose_offer` | autônomos, após identidade | `ProposalUseCases#create` | só referência a oferta devolvida nesta sessão; descontos e parcelas = os da oferta; acima da alçada → aviso ao devedor, proposta `HANDED_OFF` + `HandoffRequested` (negotiation), turno encerrado |
-| `register_acceptance` | idem | `ProposalUseCases#accept` (+ `#formalize` em `AUTONOMOUS` com perfil `canFormalize`) | só a proposta corrente (`P1`); exige manifestação explícita de aceite na mensagem do devedor ("aceito", "pode fechar"…, sem negação); canal e id da mensagem na evidência |
+| `send_term` | idem | `TermReadingLinkUseCases#issue` + envio pela conversa + `#recordDispatch` | só a proposta corrente aberta e com identidade confirmada; a mensagem com o link tem **texto fixo do negotiation**; o modelo recebe só `sent` e a validade — nunca o link (09/12/2026) |
+| `register_acceptance` | idem | `ProposalUseCases#accept` (+ `#formalize` em `AUTONOMOUS` com perfil `canFormalize`) | só a proposta corrente (`P1`); exige manifestação explícita de aceite na mensagem do devedor ("aceito", "pode fechar"…, sem negação); exige o termo enviado por `send_term` (link vigente, envio sem falha) e todas as mensagens do turno posteriores ao envio (`term_not_sent`, `term_not_read_yet`); aceite com `termDelivery = READING_LINK` e a versão do termo do link; canal e id da mensagem na evidência |
 | `register_promise` | idem, com caso | `InteractionUseCases#record` (tabulação `PROMISE`, origem `ASSISTANT`) | valor devolvido pelas ferramentas; data não passada; idempotente pela mensagem |
 | `schedule_callback` | idem, com caso | `InteractionUseCases#record` (`CALLBACK`) | até 15 dias, no futuro |
 | `transfer_to_human` | autônomos | `ConversationUseCases#handoffToHumans` | motivo do catálogo; resumo mascarado |
@@ -215,7 +216,7 @@ Recursos `classpath:assistant/prompts/<código>-v<versão>.txt` (primeira linha 
 
 ### 6.4 Simulador (local/teste)
 
-`SandboxLanguageModel` (`app.assistant.sandbox.enabled=true`, recusado no `prod` e junto com o Bedrock por `AssistantProviderGuard`): roteiro determinístico por intenção e palavras-chave, usando as ferramentas como um modelo real (sempre `register_intent` primeiro): saldo → `get_debt_summary`; negociar/à vista/"Nx"/desconto → `simulate_options`; aceito (opcional `O2`) → `propose_offer` + `register_acceptance`; Pix/pagar agora → `get_installments` + `generate_payment` (opcional `I2`); identidade pendente → pede os dados. Marcadores de teste: `[sandbox:confuso]`, `[sandbox:sinal:<MOTIVO>]`, `[sandbox:valor-inventado]`, `[sandbox:timeout]`, `[sandbox:indisponivel]`, `[sandbox:transferir]`, `[sandbox:nivel:N]`. Tokens por caracteres/4; custo pelas tarifas simuladas (`app.assistant.sandbox.cost-per-1k-*`). Nenhuma rede. Ignora o nível de modelo.
+`SandboxLanguageModel` (`app.assistant.sandbox.enabled=true`, recusado no `prod` e junto com o Bedrock por `AssistantProviderGuard`): roteiro determinístico por intenção e palavras-chave, usando as ferramentas como um modelo real (sempre `register_intent` primeiro): saldo → `get_debt_summary`; negociar/à vista/"Nx"/desconto → `simulate_options`; aceito (opcional `O2`) → `propose_offer` + `send_term`, e no aceite seguinte `register_acceptance` (se o termo não foi enviado ou mudou, `send_term` de novo); Pix/pagar agora → `get_installments` + `generate_payment` (opcional `I2`); identidade pendente → pede os dados. Marcadores de teste: `[sandbox:confuso]`, `[sandbox:sinal:<MOTIVO>]`, `[sandbox:valor-inventado]`, `[sandbox:timeout]`, `[sandbox:indisponivel]`, `[sandbox:transferir]`, `[sandbox:nivel:N]`. Tokens por caracteres/4; custo pelas tarifas simuladas (`app.assistant.sandbox.cost-per-1k-*`). Nenhuma rede. Ignora o nível de modelo.
 
 ### 6.5 Amazon Bedrock (`infrastructure/provider/bedrock`)
 
@@ -309,3 +310,11 @@ Escopo por credor em tudo (404 leitura, 403 comando, listagens filtradas); polí
 - ~~Telas~~ (24/10/2026): políticas por escopo (editor com validação contínua, publicação, nova versão, aposentadoria, desligamento de carteira com impacto), fila de revisão com segregação, detalhe do turno e painel de qualidade (`/assistente`).
 - Validação jurídica do roteiro, da verificação de identidade e dos gatilhos (especificação §9).
 - Experimentos A/B entre versões de política (F25, módulo campaign).
+
+## Termo do acordo antes do aceite (09/12/2026)
+
+Decisão do responsável de 08/12/2026: o devedor lê o termo completo antes de aceitar, também com o assistente — nunca
+um resumo feito pela IA. O prompt `negociacao` v3 (padrão; decisão 2033) orienta `propose_offer` → `send_term` →
+aceite em mensagem posterior. O link do termo nunca chega ao provedor de IA: o histórico troca `…/termo#<token>` por
+`[link do termo]` (`PersonalDataRedactor`) e a `ResponseGuard` bloqueia resposta com link do termo (`TERM_LINK`).
+

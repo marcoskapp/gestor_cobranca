@@ -410,6 +410,13 @@ app:
       max-days: 7
       # carência depois da recusa, em dias corridos a partir do dia da recusa (0 = próxima execução do job)
       grace-days: 3
+    # Link de leitura do termo enviado ao devedor antes do aceite (assistente e atendente)
+    term-link:
+      public-base-url: ${TERM_LINK_PUBLIC_BASE_URL:${APP_BASE_URL:https://localhost:8443}}
+      validity: PT72H
+      max-opens: 20
+      requests-per-minute: 30
+      max-concurrent: 4
   payment:
     # padrões da assessoria enquanto ela não grava os seus (PUT /api/v1/payment/settings)
     defaults:

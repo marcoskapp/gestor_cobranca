@@ -29,9 +29,62 @@ export interface CreateProposalRequest {
   channel: string | null;
 }
 
+/** Como o devedor teve acesso ao termo completo antes do aceite (`TermDelivery`). */
+export type TermDelivery = 'PRESENTED_BY_AGENT' | 'READING_LINK';
+
 export interface AcceptRequest {
   channel: AcceptanceChannel;
   reference: string | null;
+  /** Resumo do termo apresentado (cabeçalho `X-Term-Version` da prévia ou `termVersion` do link enviado). */
+  termVersion: string;
+  termDelivery: TermDelivery;
+}
+
+/** Prévia do termo para apresentar ao devedor (PDF em memória e o resumo a devolver no aceite). */
+export interface TermPreviewFile {
+  blob: Blob;
+  fileName: string;
+  termVersion: string;
+}
+
+/** `TermReadingLinkUseCases.ChannelOption`: canal pelo qual o link de leitura pode ir agora. */
+export interface TermLinkChannelOption {
+  channel: 'EMAIL' | 'WHATSAPP';
+  allowed: boolean;
+  reasons: string[];
+  nextAllowedAt: string | null;
+  contactId: string | null;
+  maskedContact: string | null;
+}
+
+/** `TermReadingLinkUseCases.SentLink` */
+export interface SentTermLink {
+  linkId: string;
+  messageId: string | null;
+  messageStatus: string | null;
+  blockReasons: string[];
+  expiresAt: string;
+  termVersion: string;
+}
+
+/** `TermReadingLinkUseCases.LinkStatus`: situação do link mais recente da proposta. */
+export interface TermLinkStatus {
+  linkId: string;
+  termVersion: string;
+  termModel: string;
+  origin: string;
+  createdAt: string;
+  expiresAt: string;
+  channel: string | null;
+  messageId: string | null;
+  dispatchedAt: string | null;
+  dispatchStatus: string | null;
+  openCount: number;
+  lastOpenedAt: string | null;
+  revokedAt: string | null;
+  revokeReason: string | null;
+  usable: boolean;
+  delivered: boolean;
 }
 
 export interface DecisionView {

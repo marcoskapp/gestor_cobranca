@@ -173,6 +173,10 @@ referência `dispute` na mensagem (`V1005`). O porteiro avalia na categoria tran
 tentativas da cobrança nem restrições pedidas pelo credor; descadastro, restrições do devedor/legais, janela e feriados
 valem) na verificação prévia e no envio; o restante (fila, job, conversa, timeline, `MessageStatusChanged`) é o fluxo
 normal.
+O mesmo envio serve ao **link de leitura do termo do acordo** (09/12/2026), pela porta `negotiation :: spi`
+`TermReadingMessenger` (implementação `TermReadingNoticeMessenger`, referência `term_reading_link`): texto fixo gerado
+pelo negotiation com o link, valor total, parcelas e validade. A checagem de canais (conta configurada, contato, porteiro
+transacional e janela do WhatsApp) fica em `TransactionalChannels`, comum às duas portas.
 
 **Resposta a quem procurou (decisão 1081)** — enquanto a conversa aguarda resposta (`awaitingSince`: mensagem do devedor
 recebida ou pedido de atendimento feito por ele no portal, `HandoffRequested` com `referenceType =

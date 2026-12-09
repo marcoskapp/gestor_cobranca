@@ -15,8 +15,10 @@ import br.com.gestorcobranca.negotiation.application.port.in.AgreementUseCases.I
 import br.com.gestorcobranca.negotiation.application.port.in.NegotiationSimulationUseCases;
 import br.com.gestorcobranca.negotiation.application.port.in.NegotiationSimulationUseCases.PlanInput;
 import br.com.gestorcobranca.negotiation.application.port.in.NegotiationSimulationUseCases.SimulateCommand;
+import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermPreviewUseCases;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.AcceptCommand;
+import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.TermDelivery;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.CreateProposalCommand;
 import br.com.gestorcobranca.negotiation.application.port.in.ProposalUseCases.ProposalView;
 import br.com.gestorcobranca.payment.application.port.in.PaymentUseCases;
@@ -65,6 +67,7 @@ class HistoryOperations {
     private final InteractionUseCases interactions;
     private final NegotiationSimulationUseCases simulations;
     private final ProposalUseCases proposals;
+    private final AgreementTermPreviewUseCases termPreviews;
     private final AgreementUseCases agreements;
     private final PaymentUseCases payments;
     private final MessageUseCases messages;
@@ -75,12 +78,14 @@ class HistoryOperations {
     private final SeedRuntime rt;
 
     HistoryOperations(InteractionUseCases interactions, NegotiationSimulationUseCases simulations,
-                      ProposalUseCases proposals, AgreementUseCases agreements, PaymentUseCases payments,
+                      ProposalUseCases proposals,
+                    AgreementTermPreviewUseCases termPreviews, AgreementUseCases agreements, PaymentUseCases payments,
                       MessageUseCases messages, SandboxUseCases messagingSandbox, AgentUseCases agents,
                       CallUseCases calls, TelephonySandboxUseCases telephonySandbox, SeedRuntime rt) {
         this.interactions = interactions;
         this.simulations = simulations;
         this.proposals = proposals;
+        this.termPreviews = termPreviews;
         this.agreements = agreements;
         this.payments = payments;
         this.messages = messages;
@@ -201,7 +206,10 @@ class HistoryOperations {
             rt.as(seed.actor("supervisor"), () -> proposals.approve(proposal.id(),
                     "Dentro da política do credor; aprovado (histórico fictício)"));
         }
-        rt.as(operator, () -> proposals.accept(proposal.id(), new AcceptCommand(channel, reference, null, null)));
+        // como o atendente: abre a prévia do termo, apresenta ao devedor e registra o aceite com a versão lida
+        String termVersion = rt.as(operator, () -> termPreviews.previewProposal(proposal.id(), null)).termVersion();
+        rt.as(operator, () -> proposals.accept(proposal.id(), new AcceptCommand(channel, reference, null, null, null,
+                termVersion, TermDelivery.PRESENTED_BY_AGENT.name())));
         return rt.as(operator, () -> proposals.formalize(proposal.id()));
     }
 

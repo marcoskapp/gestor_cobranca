@@ -229,6 +229,8 @@ class TurnOrchestrator {
         ctx.memory = codec.memory(ctx.session.getMemory());
         ctx.inputMessageIds = pending.stream().map(MessageView::id).toList();
         ctx.triggerMessageId = pending.getLast().id();
+        ctx.earliestInputAt = pending.stream().map(TurnOrchestrator::receivedAt).min(Comparator.naturalOrder())
+                .orElse(now);
         ctx.inputText = String.join("\n", pending.stream().map(MessageView::content).toList());
         return Optional.of(new Started(ctx, decision, history));
     }

@@ -11,6 +11,8 @@ import java.util.regex.Pattern;
  */
 public final class PersonalDataRedactor {
 
+    /** Link de leitura do termo de acordo (o token nunca vai ao provedor de IA). */
+    private static final Pattern TERM_LINK = Pattern.compile("\\S*/termo#[A-Za-z0-9_-]*");
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
     private static final Pattern CPF = Pattern.compile("\\b\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}\\b");
     private static final Pattern CNPJ = Pattern.compile("\\b\\d{2}\\.?\\d{3}\\.?\\d{3}/?\\d{4}-?\\d{2}\\b");
@@ -30,7 +32,8 @@ public final class PersonalDataRedactor {
         if (text == null) {
             return "";
         }
-        String out = EMAIL.matcher(text).replaceAll("[e-mail omitido]");
+        String out = TERM_LINK.matcher(text).replaceAll("[link do termo]");
+        out = EMAIL.matcher(out).replaceAll("[e-mail omitido]");
         out = DocumentPatterns.replaceAlphanumericCnpj(out, found -> "[documento omitido]");
         out = CNPJ.matcher(out).replaceAll("[documento omitido]");
         out = CPF.matcher(out).replaceAll("[documento omitido]");

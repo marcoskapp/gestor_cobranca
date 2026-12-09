@@ -1,12 +1,12 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, throwError } from 'rxjs';
+import { Observable, catchError, from, map, switchMap, throwError } from 'rxjs';
 import { API_V1 } from '../../../core/config/api';
 import { silentErrorContext } from '../../../core/http/http-context';
 import { toHttpParams } from '../../../core/http/http-params';
-import { toApiError, userMessage } from '../../../core/http/problem';
+import { problemFromBlob, toApiError, userMessage } from '../../../core/http/problem';
 import { NotificationService } from '../../../core/notification/notification.service';
-import { FileDownloadService } from '../../../shared/data/file-download';
+import { FileDownloadService, fileNameFrom } from '../../../shared/data/file-download';
 import { PageRequest, PageResponse } from '../../../shared/models/page';
 import {
   AcceptRequest,
@@ -18,6 +18,10 @@ import {
   CreateProposalRequest,
   ProposalFilter,
   ProposalView,
+  SentTermLink,
+  TermLinkChannelOption,
+  TermLinkStatus,
+  TermPreviewFile,
 } from './agreement.models';
 import { proposalRejectionMessage } from './agreement.rules';
 
@@ -70,6 +74,36 @@ export class ProposalsApi {
 
   accept(id: string, request: AcceptRequest): Observable<ProposalView> {
     return this.validated(this.http.post<ProposalView>(`${this.base}/${id}/accept`, request, { context: silentErrorContext() }));
+  }
+
+  /** Termo completo da proposta para apresentar ao devedor antes do aceite; o resumo volta no aceite. */
+  termPreview(id: string): Observable<TermPreviewFile> {
+    // a recusa chega como Blob: convertida para o Problem Details, a mensagem diz o motivo real
+    return this.validated(
+      this.http.get(`${this.base}/${id}/term-preview`, { observe: 'response', responseType: 'blob', context: silentErrorContext() }).pipe(
+        catchError((err: unknown) => from(problemFromBlob(err)).pipe(switchMap((e) => throwError(() => e)))),
+        map((response) => ({
+          blob: response.body ?? new Blob(),
+          fileName: fileNameFrom(response) ?? `termo-proposta-${id.slice(0, 8)}.pdf`,
+          termVersion: response.headers.get('X-Term-Version') ?? '',
+        })),
+      ),
+    );
+  }
+
+  /** Canais pelos quais o link de leitura do termo pode ser enviado agora (contato mascarado). */
+  termLinkChannels(id: string): Observable<TermLinkChannelOption[]> {
+    return this.http.get<TermLinkChannelOption[]>(`${this.base}/${id}/term-link/channels`);
+  }
+
+  /** Envia ao devedor o link de leitura do termo (revoga o anterior). */
+  sendTermLink(id: string, channel: 'EMAIL' | 'WHATSAPP', contactId: string | null): Observable<SentTermLink> {
+    return this.http.post<SentTermLink>(`${this.base}/${id}/term-link`, { channel, contactId });
+  }
+
+  /** Situação do link de leitura mais recente (`null` sem link). */
+  termLink(id: string): Observable<TermLinkStatus | null> {
+    return this.http.get<TermLinkStatus | null>(`${this.base}/${id}/term-link`);
   }
 
   formalize(id: string): Observable<AgreementView> {

@@ -27,14 +27,16 @@ class NegotiationJobs {
     private final AuthorityProvisioning provisioning;
     private final NegotiationMaintenance maintenance;
     private final NegotiationMetrics metrics;
+    private final TermLinkMaintenance termLinks;
 
     NegotiationJobs(TenantDirectory tenants, TenantExecution tenantExecution, AuthorityProvisioning provisioning,
-                    NegotiationMaintenance maintenance, NegotiationMetrics metrics) {
+                    NegotiationMaintenance maintenance, NegotiationMetrics metrics, TermLinkMaintenance termLinks) {
         this.tenants = tenants;
         this.tenantExecution = tenantExecution;
         this.provisioning = provisioning;
         this.maintenance = maintenance;
         this.metrics = metrics;
+        this.termLinks = termLinks;
     }
 
     /**
@@ -79,6 +81,29 @@ class NegotiationJobs {
             } while (cursor != null);
         } catch (RuntimeException e) {
             failure("negotiation.agreement_sweep", tenantId, e);
+        }
+    }
+
+    /**
+     * De hora em hora: apaga os PDFs dos links de leitura do termo vencidos ou revogados (por assessoria) e as rotas
+     * públicas vencidas (tabela global).
+     */
+    @Scheduled(cron = "${app.negotiation.term-link-cron:0 35 * * * *}", zone = TimeConfig.BUSINESS_ZONE_ID)
+    @SchedulerLock(name = "negotiation.term-links", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
+    void purgeTermLinks() {
+        for (UUID tenantId : tenants.activeTenantIds()) {
+            try {
+                tenantExecution.callInTenant(tenantId, "negotiation.term_link_purge", termLinks::purgeFiles);
+            } catch (RuntimeException e) {
+                failure("negotiation.term_link_purge", tenantId, e);
+            }
+        }
+        try {
+            termLinks.purgeRoutes();
+        } catch (RuntimeException e) {
+            metrics.jobFailure("negotiation.term_link_routes");
+            LOG.atError().addKeyValue("job", "negotiation.term_link_routes").setCause(e)
+                    .log("Falha ao remover as rotas vencidas dos links de leitura do termo");
         }
     }
 

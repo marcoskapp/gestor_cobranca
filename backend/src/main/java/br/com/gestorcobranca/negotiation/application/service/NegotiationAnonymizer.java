@@ -26,7 +26,8 @@ import java.util.UUID;
  * Anonimização LGPD do devedor no módulo (consumo de {@code DebtorAnonymized}, publicado pelo debt
  * quando o compliance anonimiza): apaga a observação livre das justificativas de concessão
  * (simulações e propostas), as observações de decisão, IP e agente de usuário dos aceites, o motivo
- * livre de cancelamento e remove os PDFs dos termos (que contêm o nome do devedor) após o commit. Ficam
+ * livre de cancelamento, revoga os links de leitura do termo e remove os PDFs dos termos e dos links (que contêm o
+ * nome do devedor) após o commit. Ficam
  * os valores, códigos de motivo, o hash do termo e a trilha de auditoria.
  */
 @Component
@@ -40,17 +41,19 @@ class NegotiationAnonymizer {
     private final FileStorage fileStorage;
     private final AuditTrail auditTrail;
     private final NegotiationMetrics metrics;
+    private final TermLinkMaintenance termLinks;
     private final Clock clock;
 
     NegotiationAnonymizer(NegotiationPersonalData personalData, ProposalRepository proposals,
                           AgreementRepository agreements, FileStorage fileStorage, AuditTrail auditTrail,
-                          NegotiationMetrics metrics, Clock clock) {
+                          NegotiationMetrics metrics, TermLinkMaintenance termLinks, Clock clock) {
         this.personalData = personalData;
         this.proposals = proposals;
         this.agreements = agreements;
         this.fileStorage = fileStorage;
         this.auditTrail = auditTrail;
         this.metrics = metrics;
+        this.termLinks = termLinks;
         this.clock = clock;
     }
 
@@ -74,11 +77,13 @@ class NegotiationAnonymizer {
             a.anonymize(now);
             agreements.save(a);
         }
+        int readingLinks = termLinks.anonymize(debtorId);
         deleteAfterCommit(new ArrayList<>(termKeys));
         int total = simulations + debtorProposals.size() + debtorAgreements.size();
         auditTrail.record(AuditEntry.of("negotiation.debtor_anonymized", "debtor", debtorId)
                 .meta("simulations", simulations).meta("proposals", debtorProposals.size())
-                .meta("agreements", debtorAgreements.size()).meta("termsRemoved", termKeys.size()));
+                .meta("agreements", debtorAgreements.size()).meta("termsRemoved", termKeys.size())
+                .meta("readingLinks", readingLinks));
         metrics.anonymized(total);
     }
 

@@ -6,6 +6,7 @@ import { tap } from 'rxjs';
 import { Amount, formatAmount } from '../../shared/components/amount/amount';
 import { AppDatePipe } from '../../shared/pipes/date-time.pipe';
 import { PortalPix } from '../components/portal-pix';
+import { toApiError } from '../../core/http/problem';
 import { PortalApi, portalMessage } from '../data/portal.api';
 import { AcceptanceResult, AgreementDetail, OfferSummary, OffersView, PixView, PortalChannel, RepresentativeStatus, ServiceRequestView } from '../data/portal.models';
 import { CHANNEL_LABELS } from '../data/portal.labels';
@@ -118,7 +119,7 @@ type Step = 'choose' | 'review' | 'done';
             @if (o.breakOverdueInstallments) {
               Se {{ o.breakOverdueInstallments }} {{ o.breakOverdueInstallments === 1 ? 'parcela ficar' : 'parcelas ficarem' }} sem pagamento
               por mais de {{ o.breakToleranceDays }} dias, o acordo é desfeito e o desconto deixa de valer.
-            } Ao confirmar, geramos o termo do acordo, que fica disponível para baixar.
+            } Antes de confirmar, leia o termo do acordo. Depois de fechado, ele fica disponível para baixar.
           </span></p>
           @if (company()?.required) {
             <!-- empresa (B4): quem está negociando; a tela é a mesma quando o CPF confere e quando não confere -->
@@ -147,16 +148,30 @@ type Step = 'choose' | 'review' | 'done';
               </select>
             </fieldset>
           }
+          <div class="portal-term">
+            <button class="btn btn-outline-primary portal-btn-outline" type="button" [disabled]="reading()" (click)="readTerm(o, offer)">
+              <app-icon name="file-earmark-pdf" />
+              {{ reading() ? 'Abrindo o termo…' : termVersion() ? 'Ler o termo de novo' : 'Ler o termo do acordo' }}
+            </button>
+            <p class="portal-label mb-0" id="portal-term-ajuda" role="status">
+              @if (termVersion()) {
+                Termo baixado. Depois de ler, marque "Li o termo e aceito" para continuar.
+              } @else {
+                Para confirmar, abra e leia o termo completo do acordo.
+              }
+            </p>
+          </div>
           <div class="form-check portal-radio">
-            <input class="form-check-input portal-check" type="checkbox" id="portal-agree" [(ngModel)]="agreed" />
-            <label class="form-check-label" for="portal-agree">Li as condições e aceito fechar este acordo</label>
+            <input class="form-check-input portal-check" type="checkbox" id="portal-agree" [(ngModel)]="agreed" [disabled]="!termVersion()"
+              aria-describedby="portal-term-ajuda" />
+            <label class="form-check-label" for="portal-agree">Li o termo e aceito fechar este acordo</label>
           </div>
           @if (error()) {
             <p class="alert alert-danger d-flex align-items-start gap-2" role="alert"><app-icon name="exclamation-circle" /><span>{{ error() }}</span></p>
           }
           <div class="portal-actions">
             <button class="btn btn-link portal-btn-link" type="button" (click)="step.set('choose')">Voltar</button>
-            <button class="btn btn-primary portal-btn" type="button" [disabled]="!agreed || busy() || !representativeReady()" (click)="accept(o, offer)">
+            <button class="btn btn-primary portal-btn" type="button" [disabled]="!agreed || !termVersion() || busy() || !representativeReady()" (click)="accept(o, offer)">
               {{ busy() ? 'Fechando o acordo…' : 'Fechar acordo de ' + total(offer) }}
             </button>
           </div>
@@ -171,6 +186,7 @@ type Step = 'choose' | 'review' | 'done';
     .offer__total { color: var(--bs-secondary-color); }
     .portal-option:focus-within { outline: var(--app-focus-ring); outline-offset: 2px; }
     .portal-card-title { margin: 16px 0 4px; font-size: 16px; font-weight: 600; }
+    .portal-term { display: flex; flex-direction: column; gap: 4px; margin: 16px 0 8px; }
     .portal-radio { display: flex; align-items: center; gap: 8px; min-height: 44px; }
     .portal-fieldset { margin: 16px 0; padding: 0; border: 0; }
     .portal-fieldset legend { margin-bottom: 4px; font-size: 1rem; font-weight: 600; }
@@ -199,6 +215,9 @@ export class PortalOffers {
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected agreed = false;
+  /** Resumo do termo lido (vai no aceite); sem ele, o aceite fica bloqueado. */
+  protected readonly termVersion = signal<string | null>(null);
+  protected readonly reading = signal(false);
   protected readonly channelLabels = CHANNEL_LABELS;
   /** Marca do portal (moldura); canais do código = canais por onde o atendente pode responder. */
   private readonly site = inject(PortalSite, { optional: true });
@@ -252,11 +271,36 @@ export class PortalOffers {
 
   protected review(): void {
     this.agreed = false;
+    this.termVersion.set(null);
     this.error.set(null);
     this.step.set('review');
   }
 
+  /** Baixa o termo completo da condição escolhida; o resumo dele vai no aceite. */
+  protected readTerm(o: OffersView, offer: OfferSummary): void {
+    this.reading.set(true);
+    this.error.set(null);
+    this.api.readTerm({ simulationId: o.simulationId, level: offer.level, installments: offer.installments }).subscribe({
+      next: (version) => {
+        this.reading.set(false);
+        if (!version) {
+          this.error.set('Não foi possível abrir o termo agora. Tente de novo em instantes.');
+          return;
+        }
+        this.termVersion.set(version);
+      },
+      error: (e: unknown) => {
+        this.reading.set(false);
+        this.error.set(portalMessage(e, 'Não foi possível abrir o termo agora.'));
+      },
+    });
+  }
+
   protected accept(o: OffersView, offer: OfferSummary): void {
+    const termVersion = this.termVersion();
+    if (!termVersion) {
+      return;
+    }
     this.busy.set(true);
     this.error.set(null);
     const company = this.company();
@@ -273,6 +317,7 @@ export class PortalOffers {
             level: offer.level,
             installments: offer.installments,
             termsAccepted: true,
+            termVersion,
             ...(company?.required ? { preferredChannel: this.channelOrDefault() } : {}),
           }),
         ),
@@ -292,6 +337,11 @@ export class PortalOffers {
         },
         error: (e: unknown) => {
           this.busy.set(false);
+          if (toApiError(e).code === 'proposal.term_changed') {
+            // o termo mudou depois da leitura: a pessoa lê o termo atual antes de confirmar
+            this.termVersion.set(null);
+            this.agreed = false;
+          }
           this.error.set(portalMessage(e, 'Não foi possível fechar o acordo agora.'));
         },
       });

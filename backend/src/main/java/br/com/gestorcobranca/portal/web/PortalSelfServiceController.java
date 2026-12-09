@@ -1,5 +1,12 @@
 package br.com.gestorcobranca.portal.web;
 
+import br.com.gestorcobranca.portal.application.port.in.PortalSelfServiceUseCases.TermPreviewCommand;
+import br.com.gestorcobranca.portal.application.port.in.PortalSelfServiceUseCases.TermPreviewFile;
+import jakarta.validation.constraints.Pattern;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import java.nio.charset.StandardCharsets;
 import br.com.gestorcobranca.portal.application.port.in.PortalAccessUseCases.SessionGrant;
 import br.com.gestorcobranca.portal.application.port.in.PortalSelfServiceUseCases;
 import br.com.gestorcobranca.portal.application.port.in.PortalSelfServiceUseCases.AcceptCommand;
@@ -80,7 +87,13 @@ class PortalSelfServiceController {
 
     record AcceptRequest(@NotNull UUID simulationId, @Min(0) @Max(99) int level, @Min(1) @Max(12) int installments,
                          @DecimalMin("0.01") BigDecimal downPayment, LocalDate firstDueDate, boolean termsAccepted,
-                         @Size(max = 20) String preferredChannel) {
+                         @Size(max = 20) String preferredChannel,
+                         @NotBlank @Pattern(regexp = "[0-9a-f]{64}") String termVersion) {
+    }
+
+    record TermPreviewRequest(@NotNull UUID simulationId, @Min(0) @Max(99) int level,
+                              @Min(1) @Max(12) int installments, @DecimalMin("0.01") BigDecimal downPayment,
+                              LocalDate firstDueDate) {
     }
 
     record RepresentativeRequest(@NotBlank @Size(max = 20) String cpf, @NotBlank @Size(max = 200) String name) {
@@ -144,7 +157,21 @@ class PortalSelfServiceController {
     ResponseEntity<AcceptanceResult> accept(@Valid @RequestBody AcceptRequest body) {
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
                 .body(selfService.accept(new AcceptCommand(body.simulationId(), body.level(), body.installments(),
-                        body.downPayment(), body.firstDueDate(), body.termsAccepted(), body.preferredChannel())));
+                        body.downPayment(), body.firstDueDate(), body.termsAccepted(), body.preferredChannel(),
+                        body.termVersion())));
+    }
+
+    /** Termo completo da condição escolhida (prévia), antes do "Li e aceito"; X-Term-Version vai no aceite. */
+    @PostMapping("/agreements/term-preview")
+    ResponseEntity<byte[]> termPreview(@Valid @RequestBody TermPreviewRequest body) {
+        TermPreviewFile file = selfService.previewTerm(new TermPreviewCommand(body.simulationId(), body.level(),
+                body.installments(), body.downPayment(), body.firstDueDate()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
+                        .filename(file.fileName(), StandardCharsets.UTF_8).build().toString())
+                .header("X-Term-Version", file.termVersion())
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(file.content());
     }
 
     /** Quem negocia pela empresa (devedor pessoa jurídica). */

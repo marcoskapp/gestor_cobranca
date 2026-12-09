@@ -28,37 +28,53 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TenantRlsCatalogIT extends IntegrationTest {
 
     /** Tabelas com {@code tenant_id} e sem RLS de propósito. */
-    private static final Map<String, String> GLOBAL = Map.of(
-            "collection.dispute_link_route", "rota do link seguro enviado ao credor: chega sem assessoria (só hash e ids)",
-            "collection.dispute_reply_route", "rota da resposta por e-mail do credor: chega sem assessoria",
-            "communication.webhook_route", "rota de webhook: consultada antes de existir assessoria (chave e ids)",
-            "payment.webhook_route", "rota de webhook: consultada antes de existir assessoria (chave e ids)",
-            "telephony.webhook_route", "rota de webhook: consultada antes de existir assessoria (chave e ids)",
-            "portal.portal_route", "rota pública do portal do devedor: o slug resolve a assessoria",
-            "publicapi.token_route", "rota prefixo → token da API pública: consultada antes de haver assessoria",
-            "shared.consumed_event", "consumo idempotente de eventos pelos workers, que percorrem as assessorias",
-            "shared.processing_job", "fila de jobs: o worker reivindica jobs de todas as assessorias");
+    private static final Map<String, String> GLOBAL = Map.ofEntries(
+            Map.entry("collection.dispute_link_route",
+                    "rota do link seguro enviado ao credor: chega sem assessoria (só hash e ids)"),
+            Map.entry("collection.dispute_reply_route", "rota da resposta por e-mail do credor: chega sem assessoria"),
+            Map.entry("negotiation.term_reading_link_route",
+                    "rota do link de leitura do termo: chega sem assessoria (só hash e ids)"),
+            Map.entry("communication.webhook_route",
+                    "rota de webhook: consultada antes de existir assessoria (chave e ids)"),
+            Map.entry("payment.webhook_route", "rota de webhook: consultada antes de existir assessoria (chave e ids)"),
+            Map.entry("telephony.webhook_route",
+                    "rota de webhook: consultada antes de existir assessoria (chave e ids)"),
+            Map.entry("portal.portal_route", "rota pública do portal do devedor: o slug resolve a assessoria"),
+            Map.entry("publicapi.token_route",
+                    "rota prefixo → token da API pública: consultada antes de haver assessoria"),
+            Map.entry("shared.consumed_event",
+                    "consumo idempotente de eventos pelos workers, que percorrem as assessorias"),
+            Map.entry("shared.processing_job", "fila de jobs: o worker reivindica jobs de todas as assessorias"));
 
     /**
      * Colunas permitidas de cada tabela global (só rotas e controle; nunca dado pessoal nem de negócio). Valores
      * conferidos no banco migrado.
      */
-    private static final Map<String, Set<String>> GLOBAL_COLUMNS = Map.of(
-            "collection.dispute_link_route", Set.of("created_at", "expires_at", "request_id", "tenant_id", "token_hash"),
-            "collection.dispute_reply_route", Set.of("created_at", "expires_at", "request_id", "tenant_id", "token_hash"),
-            "communication.webhook_route", Set.of("active", "channel_account_id", "created_at", "provider", "routing_key",
-                    "tenant_id"),
-            "payment.webhook_route", Set.of("active", "created_at", "pix_account_id", "provider", "routing_key",
-                    "tenant_id"),
-            "telephony.webhook_route", Set.of("active", "created_at", "provider", "provider_account_id", "routing_key",
-                    "tenant_id"),
-            "portal.portal_route", Set.of("active", "configuration_id", "slug", "tenant_id", "updated_at"),
-            "publicapi.token_route", Set.of("created_at", "prefix", "tenant_id", "token_id"),
-            "shared.consumed_event", Set.of("consumed_at", "consumer", "event_id", "event_type", "tenant_id"),
+    private static final Map<String, Set<String>> GLOBAL_COLUMNS = Map.ofEntries(
+            Map.entry("collection.dispute_link_route",
+                    Set.of("created_at", "expires_at", "request_id", "tenant_id", "token_hash")),
+            Map.entry("collection.dispute_reply_route",
+                    Set.of("created_at", "expires_at", "request_id", "tenant_id", "token_hash")),
+            Map.entry("negotiation.term_reading_link_route", Set.of("created_at", "expires_at", "link_id", "tenant_id",
+                    "token_hash")),
+            Map.entry("communication.webhook_route",
+                    Set.of("active", "channel_account_id", "created_at", "provider", "routing_key",
+                    "tenant_id")),
+            Map.entry("payment.webhook_route",
+                    Set.of("active", "created_at", "pix_account_id", "provider", "routing_key",
+                    "tenant_id")),
+            Map.entry("telephony.webhook_route",
+                    Set.of("active", "created_at", "provider", "provider_account_id", "routing_key",
+                    "tenant_id")),
+            Map.entry("portal.portal_route", Set.of("active", "configuration_id", "slug", "tenant_id", "updated_at")),
+            Map.entry("publicapi.token_route", Set.of("created_at", "prefix", "tenant_id", "token_id")),
+            Map.entry("shared.consumed_event",
+                    Set.of("consumed_at", "consumer", "event_id", "event_type", "tenant_id")),
             // payload e last_error: ids e a mensagem técnica do job (minimização: sem dado pessoal)
-            "shared.processing_job", Set.of("attempts", "created_at", "created_by", "dedup_key", "finished_at", "id",
+            Map.entry("shared.processing_job",
+                    Set.of("attempts", "created_at", "created_by", "dedup_key", "finished_at", "id",
                     "last_error", "locked_by", "locked_until", "payload", "priority", "run_at", "started_at", "status",
-                    "tenant_id", "type"));
+                    "tenant_id", "type")));
 
     /** Views sem {@code security_invoker} de propósito. */
     private static final Map<String, String> DEFINER_VIEWS = Map.of(

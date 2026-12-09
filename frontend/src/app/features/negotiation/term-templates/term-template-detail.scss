@@ -1,0 +1,80 @@
+.td-gap {
+  margin-top: var(--app-gap);
+}
+
+.td-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--app-gap);
+  align-items: start;
+}
+
+.td-main,
+.td-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-gap);
+  min-width: 0;
+}
+
+.td-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+/* texto do credor como sai no termo: quebras de linha preservadas */
+.td-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.td-small {
+  font-size: var(--app-text-xs);
+}
+
+.td-variables {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--app-text-sm);
+
+  li {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+}
+
+.td-versions {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: var(--app-text-sm);
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding-left: 8px;
+    border-left: 3px solid var(--bs-border-color);
+  }
+}
+
+.td-version--current {
+  border-left-color: var(--bs-primary) !important;
+  font-weight: var(--app-weight-semibold);
+}
+
+@media (max-width: 1099.98px) {
+  .td-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

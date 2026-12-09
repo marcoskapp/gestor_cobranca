@@ -88,6 +88,8 @@ public enum Permission {
     AGREEMENT_VIEW("Consultar acordos"),
     AGREEMENT_FORMALIZE("Formalizar acordos"),
     AGREEMENT_CANCEL("Cancelar acordos"),
+    AGREEMENT_TERM_TEMPLATE_MANAGE("Redigir o modelo do termo de acordo de cada credor (rascunho e prévia)"),
+    AGREEMENT_TERM_TEMPLATE_PUBLISH("Revisar e publicar ou aposentar o modelo do termo de acordo (não publica o que redigiu)"),
 
     // Pagamentos
     PAYMENT_VIEW("Consultar pagamentos"),

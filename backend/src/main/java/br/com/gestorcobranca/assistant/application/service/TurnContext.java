@@ -45,6 +45,8 @@ final class TurnContext {
     UUID triggerMessageId;
     List<UUID> inputMessageIds = List.of();
     String inputText = "";
+    /** recebimento da mensagem mais antiga do turno (o aceite precisa ser posterior ao envio do termo) */
+    Instant earliestInputAt;
     String debtorName;
     Long caseDaysOverdue;
     String caseStage;

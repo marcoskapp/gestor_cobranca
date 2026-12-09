@@ -43,8 +43,19 @@ final class ToolSchemas {
              "properties":{"offer":{"type":"string","description":"referência da oferta, ex.: O2"}}}
             """);
 
+    static final ToolDefinition SEND_TERM = new ToolDefinition(AssistantToolbox.SEND_TERM,
+            "Envia ao devedor, em mensagem do sistema, o link para ler o termo completo do acordo da proposta. "
+                    + "Chame depois de propose_offer e antes de register_acceptance. Você não vê o link; não o escreva "
+                    + "e não resuma o termo.",
+            """
+            {"type":"object","additionalProperties":false,"required":["proposal"],
+             "properties":{"proposal":{"type":"string","description":"referência da proposta, ex.: P1"}}}
+            """);
+
     static final ToolDefinition ACCEPT = new ToolDefinition(AssistantToolbox.ACCEPT,
-            "Registra o aceite do devedor para a proposta (somente se ele aceitou explicitamente nesta mensagem).",
+            "Registra o aceite do devedor para a proposta: somente depois de send_term e se ele aceitou "
+                    + "explicitamente numa mensagem posterior ao envio do termo. Erro term_changed ou term_not_sent: "
+                    + "chame send_term de novo.",
             """
             {"type":"object","additionalProperties":false,"required":["proposal"],
              "properties":{"proposal":{"type":"string","description":"referência da proposta, ex.: P1"}}}

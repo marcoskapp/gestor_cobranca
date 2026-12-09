@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { finalize } from 'rxjs';
@@ -9,6 +9,7 @@ import { FORM_FIELD } from '../../../shared/forms/field';
 import { ProposalsApi } from '../data/agreement.api';
 import { ACCEPTANCE_CHANNEL_LABELS, ACCEPTANCE_REFERENCE_HINTS } from '../data/agreement.labels';
 import { AcceptanceChannel, ProposalView } from '../data/agreement.models';
+import { TermAccess, TermAccessValue, termConflict } from './term-access';
 
 export interface AcceptDialogData {
   proposal: ProposalView;
@@ -22,7 +23,7 @@ export interface AcceptDialogData {
  */
 @Component({
   selector: 'app-accept-dialog',
-  imports: [Icon, ...FORM_FIELD, ...DIALOG_DIRECTIVES, ReactiveFormsModule],
+  imports: [Icon, TermAccess, ...FORM_FIELD, ...DIALOG_DIRECTIVES, ReactiveFormsModule],
   template: `
     <div class="modal-header">
       <h2 appDialogTitle class="h5 mb-0">Registrar aceite do devedor</h2>
@@ -37,6 +38,7 @@ export interface AcceptDialogData {
             <dd>{{ d.value }}</dd>
           }
         </dl>
+        <app-term-access [proposalId]="data.proposal.id" (changed)="term.set($event)" />
         <app-field class="mb-3" label="Canal do aceite">
           <select appInput formControlName="channel" required ngbAutofocus>
             @for (c of channels; track c.value) {
@@ -66,6 +68,9 @@ export class AcceptDialog {
 
   protected readonly channels = Object.entries(ACCEPTANCE_CHANNEL_LABELS).map(([value, label]) => ({ value: value as AcceptanceChannel, label }));
   protected readonly saving = signal(false);
+  /** Termo que o devedor conheceu (sem ele, o aceite não é registrado). */
+  protected readonly term = signal<TermAccessValue | null>(null);
+  private readonly termAccess = viewChild(TermAccess);
 
   private readonly fb = inject(FormBuilder).nonNullable;
   protected readonly form = this.fb.group({
@@ -84,15 +89,23 @@ export class AcceptDialog {
   }
 
   protected save(): void {
-    if (this.form.invalid || this.saving()) {
+    const term = this.term();
+    if (this.form.invalid || this.saving() || !term) {
       this.form.markAllAsTouched();
+      if (!term) {
+        this.termAccess()?.requireTerm();
+      }
       return;
     }
     const v = this.form.getRawValue();
     this.saving.set(true);
     this.api
-      .accept(this.data.proposal.id, { channel: v.channel as AcceptanceChannel, reference: v.reference.trim() || null })
+      .accept(this.data.proposal.id, { channel: v.channel as AcceptanceChannel, reference: v.reference.trim() || null, ...term })
       .pipe(finalize(() => this.saving.set(false)))
-      .subscribe((p) => this.ref.close(p));
+      .subscribe({
+        next: (p) => this.ref.close(p),
+        // termo mudou ou link sem valor (já notificado): o devedor precisa conhecer o termo atual
+        error: (e: unknown) => termConflict(e) && this.termAccess()?.invalidate(),
+      });
   }
 }
