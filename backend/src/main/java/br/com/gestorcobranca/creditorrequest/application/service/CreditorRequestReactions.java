@@ -21,13 +21,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 /**
  * Reações da conversa aos fatos dos outros módulos (decisões 1886 e 1892), como ator de sistema no tenant: a
  * contestação encerrada encerra a conversa; o pedido formal ao credor registra o fato e tira a conversa da pendência;
- * o devedor anonimizado apaga o texto e os documentos (SEG-20261205-75; decisão 1899). Auditoria só com contagens e ids.
+ * o devedor anonimizado recusa mensagens novas, esquece os nomes de arquivo, mantém a conversa da contestação e apaga
+ * as instruções (decisões 1892 revista e 1899; SEG-20261205-75); o prazo de retenção {@code CREDITOR_REQUESTS} apaga o
+ * texto e os documentos dos pedidos encerrados. Auditoria só com contagens e ids.
  */
 @Service
 @Transactional
@@ -143,16 +144,22 @@ class CreditorRequestReactions {
     }
 
     /**
-     * Devedor anonimizado: em todas as conversas dele (também as de contestação encerrada), o texto sai, os documentos
-     * são apagados — também a cópia do documento já juntado, que continua como evidência no collection (AQ-02) — e o
-     * nome de todos os arquivos sai. Antes, a trava exclusiva do devedor espera os envios em curso e o devedor fica
-     * registrado como anonimizado: envio depois disso é recusado (decisão 1899). Idempotente.
+     * Devedor anonimizado (decisões 1892 revista e 1899). Antes, a trava exclusiva do devedor espera os envios em curso
+     * (do credor e da assessoria) e o devedor fica registrado como anonimizado: envio depois disso é recusado dos dois
+     * lados. Na conversa da contestação, o texto e os documentos ficam — também a cópia dos já juntados —, para o
+     * exercício regular de direitos (LGPD art. 7º VI), até o prazo de retenção; só os nomes de arquivo saem. Nas
+     * instruções do Portal 3 (inclusive "Situação do devedor", que pode trazer dado sensível), o texto sai e os
+     * documentos são apagados, como antes. Idempotente.
      */
     void debtorAnonymized(UUID debtorId, UUID sourceEventId) {
         Instant now = Instant.now(clock);
         queries.lockDebtorForAnonymization(debtorId);
         queries.markDebtorAnonymized(debtorId, now, sourceEventId);
         for (CreditorRequest request : requests.findByDebtorIdForUpdate(debtorId)) {
+            if (request.getContextType() == ContextType.DISPUTE) {
+                keepDisputeConversation(request, now);
+                continue;
+            }
             // instrução aberta do devedor encerra (Portal 3): o texto sai e não há mais o que fazer nela
             if (request.closeByAnonymization(now)) {
                 requests.save(request);
@@ -160,38 +167,101 @@ class CreditorRequestReactions {
                         .creditor(request.getCreditorId())
                         .meta("reason", "ANONYMIZED"));
             }
-            int texts = 0;
-            for (RequestMessage message : messages.findByRequestIdOrderBySequenceNumberAsc(request.getId())) {
-                if (message.anonymize(now)) {
-                    messages.save(message);
-                    texts++;
-                }
-            }
-            int removed = 0;
-            int names = 0;
-            List<RequestDocument> docs = documents.findByRequestIdOrderByCreatedAtAsc(request.getId());
-            for (RequestDocument doc : docs) {
-                boolean removable = doc.getStatus() == RequestDocument.Status.PENDING_SCAN
-                        || doc.getStatus() == RequestDocument.Status.AVAILABLE;
-                if (removable) {
-                    fileCleanup.deleteAfterCommit(doc.remove(now));
-                    documents.save(doc);
-                    removed++;
-                } else if (doc.forgetName()) {
-                    documents.save(doc);
-                    names++;
-                }
-            }
-            if (texts + removed + names > 0) {
-                auditTrail.record(AuditEntry.of("creditor_request.anonymized",
-                                request.isInstruction() ? "creditor_request" : "dispute",
-                                request.isInstruction() ? request.getId() : request.getContextId())
+            Erased erased = erase(request, now);
+            if (erased.any()) {
+                auditTrail.record(AuditEntry.of("creditor_request.anonymized", "creditor_request", request.getId())
                         .creditor(request.getCreditorId())
                         .meta("requestId", request.getId())
-                        .meta("texts", texts)
-                        .meta("documentsRemoved", removed)
-                        .meta("namesRemoved", names));
+                        .meta("scope", "INSTRUCTION")
+                        .meta("texts", erased.texts())
+                        .meta("documentsRemoved", erased.documents())
+                        .meta("namesRemoved", erased.names()));
             }
+        }
+    }
+
+    /** Contestação: texto e documentos ficam (até a retenção); só o nome original de cada arquivo sai. */
+    private void keepDisputeConversation(CreditorRequest request, Instant now) {
+        int names = 0;
+        int documentsKept = 0;
+        for (RequestDocument doc : documents.findByRequestIdOrderByCreatedAtAsc(request.getId())) {
+            if (doc.forgetName()) {
+                documents.save(doc);
+                names++;
+            }
+            if (doc.getFileKey() != null) {
+                documentsKept++;
+            }
+        }
+        int textsKept = (int) messages.findByRequestIdOrderBySequenceNumberAsc(request.getId()).stream()
+                .filter(m -> m.getBody() != null).count();
+        auditTrail.record(AuditEntry.of("creditor_request.anonymized", "dispute", request.getContextId())
+                .creditor(request.getCreditorId())
+                .meta("requestId", request.getId())
+                .meta("scope", "DISPUTE")
+                .meta("textsKept", textsKept)
+                .meta("documentsKept", documentsKept)
+                .meta("namesRemoved", names));
+    }
+
+    /**
+     * Prazo de retenção {@code CREDITOR_REQUESTS} vencido (pedido encerrado antes do corte, conferido de novo sob a
+     * trava do pedido): o texto sai, os documentos são apagados — também a cópia dos já juntados; a evidência fica no
+     * collection — e os nomes de arquivo saem. Idempotente. @return se apagou algo
+     */
+    boolean retentionExpired(UUID requestId, Instant closedBefore) {
+        Instant now = Instant.now(clock);
+        return requests.findByIdForUpdate(requestId)
+                .filter(r -> !r.isOpen() && r.getClosedAt() != null && r.getClosedAt().isBefore(closedBefore))
+                .map(r -> {
+                    Erased erased = erase(r, now);
+                    if (erased.any()) {
+                        // na contestação, na trilha da contestação (como a anonimização e a resposta)
+                        boolean dispute = r.getContextType() == ContextType.DISPUTE;
+                        auditTrail.record(AuditEntry.of("creditor_request.retention_erased",
+                                        dispute ? "dispute" : "creditor_request", dispute ? r.getContextId() : r.getId())
+                                .creditor(r.getCreditorId())
+                                .meta("requestId", r.getId())
+                                .meta("contextType", r.getContextType().name())
+                                .meta("texts", erased.texts())
+                                .meta("documentsRemoved", erased.documents())
+                                .meta("namesRemoved", erased.names()));
+                    }
+                    return erased.any();
+                })
+                .orElse(false);
+    }
+
+    /** Texto fora, documentos com arquivo apagados (o arquivo sai depois do commit) e nomes esquecidos. */
+    private Erased erase(CreditorRequest request, Instant now) {
+        int texts = 0;
+        for (RequestMessage message : messages.findByRequestIdOrderBySequenceNumberAsc(request.getId())) {
+            if (message.eraseText(now)) {
+                messages.save(message);
+                texts++;
+            }
+        }
+        int removed = 0;
+        int names = 0;
+        for (RequestDocument doc : documents.findByRequestIdOrderByCreatedAtAsc(request.getId())) {
+            boolean removable = doc.getStatus() == RequestDocument.Status.PENDING_SCAN
+                    || doc.getStatus() == RequestDocument.Status.AVAILABLE;
+            if (removable) {
+                fileCleanup.deleteAfterCommit(doc.remove(now));
+                documents.save(doc);
+                removed++;
+            } else if (doc.forgetName()) {
+                documents.save(doc);
+                names++;
+            }
+        }
+        return new Erased(texts, removed, names);
+    }
+
+    private record Erased(int texts, int documents, int names) {
+
+        boolean any() {
+            return texts + documents + names > 0;
         }
     }
 }

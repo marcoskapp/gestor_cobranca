@@ -12,13 +12,14 @@
  * collection só por {@code collection :: requests} (contexto da contestação e do caso, juntada, sem duplicar a regra de
  * acesso), do debt só por {@code debt :: requests} (contexto e referência do título), da organização só pela carteira
  * ({@code organization :: usecases}),
- * do compliance só pelos feriados ({@code HolidayUseCases}) e do identity só pelos nomes dos usuários internos
- * ({@code UserDisplayNames}). O collection nunca conhece este módulo: as reações (contestação encerrada, pedido formal,
+ * do compliance só pelos feriados ({@code HolidayUseCases}) e pela retenção {@code CREDITOR_REQUESTS} (prazo lido em
+ * {@code RetentionUseCases}, padrão informado por {@code compliance :: spi}), e do identity só pelos nomes dos usuários
+ * internos ({@code UserDisplayNames}, inclusive a forma reduzida mostrada ao credor). O collection nunca conhece este módulo: as reações (contestação encerrada, pedido formal,
  * devedor anonimizado) chegam por eventos de {@code shared.events}. Nenhum caminho de IA lê este módulo.
  */
 @ApplicationModule(displayName = "Creditor requests",
         allowedDependencies = {"shared", "collection :: requests", "debt :: requests", "organization :: usecases",
-                "compliance :: usecases", "identity :: usecases"})
+                "compliance :: usecases", "compliance :: spi", "identity :: usecases"})
 package br.com.gestorcobranca.creditorrequest;
 
 import org.springframework.modulith.ApplicationModule;

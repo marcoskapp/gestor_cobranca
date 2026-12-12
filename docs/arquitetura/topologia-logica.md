@@ -126,7 +126,7 @@ flowchart BT
 | `CaseCreditorHoldChanged` | collection | campaign (pausa `CREDITOR_SUSPENDED`), creditorrequest (retomada avisada no pedido de origem) — ADR-0018 item 6, decisão 1957 |
 | `DisputeStatusChanged` | collection | campaign, negotiation, creditorrequest (encerra a conversa com o credor — ADR-0016) |
 | `DisputeCreditorRequested` | collection | creditorrequest (registra o pedido formal na conversa e a tira da pendência — ADR-0016) |
-| `DebtorAnonymized` | debt | todos os módulos com dado do devedor, inclusive creditorrequest (apaga texto e documentos da conversa e recusa novas mensagens — decisões 1892 e 1899) |
+| `DebtorAnonymized` | debt | todos os módulos com dado do devedor, inclusive creditorrequest (recusa novas mensagens e tira os nomes de arquivo; mantém a conversa da contestação e apaga as instruções — decisões 1892 revista e 1899) |
 | `AgreementStatusChanged`, `InstallmentStatusChanged` | negotiation | collection, campaign, settlement, portal |
 | `PaymentConfirmed`, `PaymentReversed` | payment | collection, campaign, settlement, scoring |
 | `PaymentReconciled` | payment | settlement (disponibilidade no arquivo de baixas do credor — ADR-0013) |

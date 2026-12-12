@@ -553,7 +553,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'collection.dispute',
-    version: 8,
+    version: 9,
     path: '/cobranca/contestacoes/:id',
     tourId: 'collection.dispute',
     changes: [
@@ -612,6 +612,14 @@ export const SCREENS: readonly ScreenGuide[] = [
           'Responda só com texto; o credor lê a resposta no portal. Para pedir documentos com prazo, continue usando "Solicitar ao credor".',
           '"Juntar como evidência" leva o documento enviado pelo credor às evidências, com o mesmo código de integridade.',
           'A tela "Mensagens dos credores" (menu Cobrança) reúne as conversas de todas as contestações e abre direto neste bloco.',
+        ],
+      },
+      {
+        version: 9,
+        items: [
+          '"Mensagens do credor": a resposta pode levar até 5 documentos em PDF ou imagem. Antes de enviar, confira os nomes na confirmação; o credor baixa depois da verificação de segurança.',
+          'O credor vê o seu primeiro nome e a inicial do sobrenome na resposta.',
+          'Só o documento enviado pelo credor pode virar evidência. Com os dados do devedor eliminados, a conversa fica como registro, sem os nomes dos arquivos, e não aceita nova mensagem nem juntada.',
         ],
       },
     ],
@@ -1299,7 +1307,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   },
   {
     key: 'compliance.retention',
-    version: 4,
+    version: 5,
     path: '/compliance/retencao',
     tourId: 'compliance.retention',
     changes: [
@@ -1315,6 +1323,10 @@ export const SCREENS: readonly ScreenGuide[] = [
           'Os prazos do portal (pedidos de acesso vencidos, controle de tentativas, IP e navegador das sessões) e do score (histórico dos casos e fotografias para treino) agora ficam nesta tela: cada assessoria vê o padrão do sistema e pode ajustá-lo com o próprio encarregado de dados. Nessas categorias o descarte está sempre ativo; só o prazo muda, em dias.',
           '"Usar o padrão" apaga o prazo da assessoria e a categoria volta a seguir o padrão do sistema.',
         ],
+      },
+      {
+        version: 5,
+        items: ['Nova categoria "Portal do credor: mensagens e pedidos": o texto e os documentos das conversas com o credor saem depois do prazo, contado do encerramento. O padrão é de 5 anos e o descarte está sempre ativo.'],
       },
     ],
   },
@@ -1477,7 +1489,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'creditor.disputes', version: 1, path: '/credor/:slug/contestacoes' },
   {
     key: 'creditor.dispute',
-    version: 7,
+    version: 8,
     path: '/credor/:slug/contestacoes/:id',
     changes: [
       {
@@ -1509,6 +1521,13 @@ export const SCREENS: readonly ScreenGuide[] = [
       {
         version: 7,
         items: ['"Ver tudo deste devedor", ao lado dos títulos (perfis Gestão de recuperação, Financeiro, Jurídico e Compliance), abre a ficha do devedor com todos os títulos dele neste credor e o que aconteceu na cobrança.'],
+      },
+      {
+        version: 8,
+        items: [
+          '"Mensagens à assessoria" mostra quem respondeu, com o primeiro nome e a inicial do sobrenome.',
+          'A resposta da assessoria pode trazer documentos. Quem baixa são os perfis Gestão de recuperação e Jurídico.',
+        ],
       },
     ],
   },

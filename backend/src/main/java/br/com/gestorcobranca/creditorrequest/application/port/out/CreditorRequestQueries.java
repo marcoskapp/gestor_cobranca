@@ -28,6 +28,12 @@ public interface CreditorRequestQueries {
     /** Trava exclusiva por devedor, tomada pela reação ao {@code DebtorAnonymized} antes de apagar as mensagens. */
     void lockDebtorForAnonymization(UUID debtorId);
 
+    /**
+     * Trava transacional por usuário da assessoria (espera curta): os tetos diários dos documentos da resposta contados
+     * e gravados por uma transação de cada vez.
+     */
+    void lockAgencyUser(UUID userId);
+
     /** O devedor já foi anonimizado (a reação ao {@code DebtorAnonymized} já rodou). */
     boolean isDebtorAnonymized(UUID debtorId);
 
@@ -35,11 +41,26 @@ public interface CreditorRequestQueries {
     void markDebtorAnonymized(UUID debtorId, Instant at, UUID sourceEventId);
 
     /**
-     * Uso já gravado hoje (desde {@code dayStart}) na contestação, na conversa e no credor.
+     * Uso já gravado hoje (desde {@code dayStart}) na contestação, na conversa e no credor — só o que o credor enviou
+     * (documentos da assessoria não gastam os tetos do credor).
      *
      * @param requestId conversa aberta (nula = ainda não existe)
      */
     MessageLimits.Usage usage(UUID creditorId, UUID disputeId, UUID requestId, Instant dayStart);
+
+    /** Documentos enviados pela assessoria hoje na contestação e pelo usuário, e na conversa. */
+    MessageLimits.AgencyUsage agencyUsage(UUID disputeId, UUID requestId, UUID userId, Instant dayStart);
+
+    /** Pedido encerrado com algo a apagar, na ordem do cursor da retenção. */
+    record ExpiredRequest(UUID id, Instant closedAt) {
+    }
+
+    /**
+     * Pedidos encerrados antes de {@code closedBefore} que ainda têm texto, arquivo ou nome de arquivo (retenção
+     * {@code CREDITOR_REQUESTS}), depois de {@code after} (nulo = do começo) na ordem (closed_at, id), até
+     * {@code limit}. O cursor faz um pedido que falha não prender os seguintes.
+     */
+    List<ExpiredRequest> expiredRequests(Instant closedBefore, ExpiredRequest after, int limit);
 
     /**
      * Conversas de contestação que aguardam a assessoria (pendência "Mensagens do credor sem resposta").

@@ -13,6 +13,7 @@ import { AppValidators } from '../../shared/validation/validators';
 import { CreditorDisputesApi } from '../data/creditor-disputes.api';
 import { CreditorSession } from '../data/creditor-session';
 import {
+  CreditorDisputeMessage,
   CreditorDisputeMessages,
   CreditorMessageAuthor,
   CreditorMessageDocument,
@@ -44,7 +45,7 @@ export function sendMessage(error: ApiError): string {
     case 'idempotency.key_reused':
       return 'A mensagem mudou depois de uma tentativa anterior. Confira o texto e os documentos e clique em "Enviar mensagem" de novo.';
     case 'creditor_request.debtor_anonymized':
-      return 'Os dados do devedor desta contestação foram anonimizados: não é possível enviar novas mensagens.';
+      return 'Os dados do devedor desta contestação foram eliminados: a conversa ficou só para leitura.';
   }
   if (error.status === 429) {
     return 'Muitos envios em pouco tempo. Aguarde um minuto e tente de novo.';
@@ -90,21 +91,24 @@ export function sendMessage(error: ApiError): string {
                   <app-icon name="envelope" /> {{ m.sentAt | appDate }} · A assessoria fez um pedido formal: veja em "Pedidos da assessoria".
                 </p>
               } @else {
-                <p class="app-subline mb-1"><strong>{{ authors[m.author] }}</strong> · {{ m.sentAt | appDate }}</p>
+                <p class="app-subline mb-1"><strong>{{ authorLabel(m) }}</strong> · {{ m.sentAt | appDate }}</p>
                 @if (m.text !== null) {
                   <p class="cdm-text mb-1">{{ m.text }}</p>
                 } @else {
-                  <p class="app-muted mb-1">Texto removido (dados do devedor anonimizados).</p>
+                  <p class="app-muted mb-1">Texto removido: o prazo de guarda das mensagens venceu.</p>
+                }
+                @if (hasLockedFiles(m)) {
+                  <p class="app-muted small mb-1">Só os perfis Gestão de recuperação e Jurídico baixam os documentos da assessoria.</p>
                 }
                 @for (f of m.documents; track f.id) {
                   <div class="cdm-file">
                     <span class="text-break">
-                      <app-icon name="file-earmark-text" /> {{ f.fileName ?? 'Documento removido' }}
+                      <app-icon name="file-earmark-text" /> {{ fileLabel(f) }}
                       <span class="app-muted">· {{ f.size / 1048576 | number: '1.1-1' }} MB · {{ statusText(f) }}</span>
                     </span>
-                    @if (f.status === 'AVAILABLE') {
+                    @if (f.status === 'AVAILABLE' && f.downloadable) {
                       <button class="btn btn-sm btn-outline-secondary" type="button" (click)="download(f)"
-                              [disabled]="downloading() === f.id" [attr.aria-label]="'Baixar ' + (f.fileName ?? 'documento')">
+                              [disabled]="downloading() === f.id" [attr.aria-label]="'Baixar ' + fileLabel(f)">
                         <app-icon name="download" /> Baixar
                       </button>
                     }
@@ -214,7 +218,6 @@ export class CreditorDisputeMessagesBlock {
   private readonly session = inject(CreditorSession);
   protected readonly limits = DISPUTE_MESSAGE_LIMITS;
   protected readonly accept = ACCEPT;
-  protected readonly authors = CREDITOR_MESSAGE_AUTHORS;
   protected readonly conversation = rxResource({ params: () => this.disputeId(), stream: ({ params }) => this.api.messages(params) });
   private readonly updated = signal<CreditorDisputeMessages | null>(null);
   protected readonly current = computed(() => this.updated() ?? this.conversation.value() ?? null);
@@ -250,6 +253,21 @@ export class CreditorDisputeMessagesBlock {
 
   private renewKey(): void {
     this.idempotencyKey = globalThis.crypto.randomUUID();
+  }
+
+  /** Autor: "Assessoria · Ana S." quando o nome de quem respondeu é conhecido (decisão 1893 revista). */
+  protected authorLabel(m: CreditorDisputeMessage): string {
+    const label = CREDITOR_MESSAGE_AUTHORS[m.author];
+    return m.author === 'AGENCY' && m.authorName ? `${label} · ${m.authorName}` : label;
+  }
+
+  /** Sem o nome original (esquecido na anonimização do devedor ou no prazo de guarda): "Documento". */
+  protected hasLockedFiles(m: CreditorDisputeMessage): boolean {
+    return m.documents.some((f) => f.status === 'AVAILABLE' && !f.downloadable);
+  }
+
+  protected fileLabel(f: CreditorMessageDocument): string {
+    return f.fileName ?? (f.status === 'UNAVAILABLE' ? 'Documento removido' : 'Documento');
   }
 
   protected statusText(f: CreditorMessageDocument): string {
@@ -343,7 +361,7 @@ export class CreditorDisputeMessagesBlock {
       .pipe(finalize(() => this.downloading.set(null)))
       .subscribe({
         next: ({ verified }) => this.downloadMessage.set(verified
-          ? { id: f.id, ok: true, text: `${f.fileName ?? 'Documento'} baixado. O código de integridade confere.` }
+          ? { id: f.id, ok: true, text: `${this.fileLabel(f)} baixado. O código de integridade confere.` }
           : { id: f.id, ok: false, text: 'O arquivo recebido não confere com o código de integridade e não foi salvo. Tente de novo; se continuar, avise a assessoria.' }),
         error: (err: unknown) => this.downloadMessage.set({ id: f.id, ok: false, text: toApiError(err).status === 404
           ? 'Este documento não está mais disponível. Atualize a página.'

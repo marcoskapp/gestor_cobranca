@@ -19,11 +19,12 @@ function conversation(o: Partial<CreditorDisputeMessages> = {}): CreditorDispute
     agencyDueOn: '2026-12-09',
     agencyOverdue: false,
     messages: [
-      { id: 'm1', sequenceNumber: 1, kind: 'TEXT', author: 'YOU', sentAt: '2026-12-07T12:00:00Z',
+      { id: 'm1', sequenceNumber: 1, kind: 'TEXT', author: 'YOU', authorName: null, sentAt: '2026-12-07T12:00:00Z',
         text: 'Segue o extrato.\n<b>sem negrito</b>',
-        documents: [{ id: 'f1', fileName: 'extrato.pdf', size: 2048, status: 'IN_VERIFICATION', notScanned: false, sha256: null }] },
-      { id: 'm2', sequenceNumber: 2, kind: 'TEXT', author: 'AGENCY', sentAt: '2026-12-07T13:00:00Z', text: 'Recebido, obrigado.',
-        documents: [] },
+        documents: [{ id: 'f1', fileName: 'extrato.pdf', size: 2048, status: 'IN_VERIFICATION', notScanned: false, sha256: null,
+          fromAgency: false, downloadable: false }] },
+      { id: 'm2', sequenceNumber: 2, kind: 'TEXT', author: 'AGENCY', authorName: 'Carla M.', sentAt: '2026-12-07T13:00:00Z',
+        text: 'Recebido, obrigado.', documents: [] },
     ],
     ...o,
   };
@@ -65,7 +66,7 @@ describe('mensagens da contestação no portal do credor', () => {
     const fixture = await render(['CREDITOR_PORTAL_OVERVIEW']);
     const root = fixture.nativeElement as HTMLElement;
     expect(root.textContent).toContain('Você');
-    expect(root.textContent).toContain('Assessoria');
+    expect(root.textContent).toContain('Assessoria · Carla M.');
     expect(root.textContent).toContain('A assessoria responde até');
     expect(root.textContent).toContain('em verificação de segurança');
     expect(root.querySelector('.cdm-text b')).toBeNull();
@@ -74,6 +75,19 @@ describe('mensagens da contestação no portal do credor', () => {
     expect([...root.querySelectorAll('button')].some((b) => b.textContent?.includes('Baixar'))).toBe(false);
     expect(root.querySelector('form')).toBeNull();
     expect(root.textContent).toContain('Gestão de recuperação e Jurídico');
+  });
+
+  it('documento da assessoria: só quem responde contestações baixa; os demais veem quem baixa', async () => {
+    const value = conversation();
+    value.messages[1] = { ...value.messages[1], authorName: null, documents: [{ id: 'f2', fileName: null, size: 1024,
+      status: 'AVAILABLE', notScanned: false, sha256: 'c'.repeat(64), fromAgency: true, downloadable: false }] };
+    const fixture = await render(['CREDITOR_PORTAL_OVERVIEW'], value);
+    const root = fixture.nativeElement as HTMLElement;
+    // sem o nome de quem respondeu (usuário não encontrado): só "Assessoria"
+    expect([...root.querySelectorAll('.cdm-item strong')].map((e) => e.textContent)).toEqual(['Você', 'Assessoria']);
+    expect(root.textContent).toContain('Documento');
+    expect([...root.querySelectorAll('button')].some((b) => b.textContent?.includes('Baixar'))).toBe(false);
+    expect(root.textContent).toContain('Só os perfis Gestão de recuperação e Jurídico baixam os documentos da assessoria.');
   });
 
   it('envia o texto com a chave de idempotência e mantém a mesma chave ao tentar de novo', async () => {

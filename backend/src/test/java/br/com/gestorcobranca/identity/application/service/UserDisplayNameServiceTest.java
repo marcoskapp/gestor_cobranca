@@ -49,6 +49,37 @@ class UserDisplayNameServiceTest {
         assertThat(service.resolve(ids.subList(0, UserDisplayNames.MAX_IDS))).isEmpty();
     }
 
+    @Test
+    void creditorSeesOnlyTheShortFormOfTheName() {
+        List<UserName> names = service.shortNamesForCreditor(List.of(ana.getId(), UUID.randomUUID()));
+
+        assertThat(names).containsExactly(new UserName(ana.getId(), "Ana O."));
+        assertThatThrownBy(() -> service.shortNamesForCreditor(IntStream.range(0, UserDisplayNames.MAX_IDS + 1)
+                .mapToObj(i -> UUID.randomUUID()).toList())).isInstanceOf(BusinessRuleException.class);
+        assertThat(service.shortNamesForCreditor(null)).isEmpty();
+    }
+
+    @Test
+    void shortNameIsSanitizedAndNeverTheFullName() {
+        assertThat(ShortDisplayName.of("Maria da Silva Souza")).isEqualTo("Maria S.");
+        assertThat(ShortDisplayName.of("  Ana  ")).isEqualTo("Ana");
+        // direção do texto e controles saem: um nome não imita outro na tela do credor
+        assertThat(ShortDisplayName.of("Ana\u202E Silva\u0007")).isEqualTo("Ana S.");
+        // controle C1 e espaço sem quebra separam como espaço; maiúscula sem depender do idioma da JVM
+        assertThat(ShortDisplayName.of("Ana\u0085Maria\u00A0silva")).isEqualTo("Ana S.");
+        assertThat(ShortDisplayName.of("ana ignácio")).isEqualTo("ana I.");
+        assertThat(ShortDisplayName.of("\u00A0Ana Silva\u3000")).isEqualTo("Ana S.");
+        // e-mail ou telefone no campo nome não é nome (SEG-20261211-03)
+        assertThat(ShortDisplayName.of("ana.silva@assessoria.com.br")).isNull();
+        assertThat(ShortDisplayName.of("11999990000 Ana")).isNull();
+        assertThat(ShortDisplayName.of("Ana 11999990000")).isEqualTo("Ana");
+        assertThat(ShortDisplayName.of("\u200F\u061C")).isNull();
+        assertThat(ShortDisplayName.of("Ana 123")).isEqualTo("Ana");
+        assertThat(ShortDisplayName.of("joão élcio")).isEqualTo("joão É.");
+        assertThat(ShortDisplayName.of("x".repeat(80) + " Silva")).hasSize(ShortDisplayName.MAX_LENGTH - 3 + 3);
+        assertThat(ShortDisplayName.of(null)).isNull();
+    }
+
     @SuppressWarnings("unchecked")
     private UserRepository repository(List<User> users) {
         return (UserRepository) Proxy.newProxyInstance(UserRepository.class.getClassLoader(),

@@ -2,7 +2,8 @@
 
 **Situação.** Aceita (24/11/2026). Nasce da correção do achado SEG-20261124-D01 da
 [auditoria de segurança de 24/11](../../tecnico/seguranca-auditorias/2026-11-24.md); pareceres do `arquiteto` e do
-`engenheiro-seguranca`; decisões 1454–1459.
+`engenheiro-seguranca`; decisões 1454–1459. Complementada pela [ADR 0022](0022-conversa-da-contestacao-na-anonimizacao-e-retencao.md)
+(conversa da contestação mantida na anonimização e retenção `CREDITOR_REQUESTS`).
 
 **Contexto.** O pedido de eliminação do titular (LGPD art. 18) e a retenção `DEBTOR_INACTIVE` anonimizam o devedor no
 módulo `debt`, que publica `DebtorAnonymized` (só ids). Os dados pessoais do titular, porém, estão espalhados por

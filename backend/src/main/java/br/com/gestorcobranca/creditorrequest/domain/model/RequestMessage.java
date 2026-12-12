@@ -18,9 +18,10 @@ import java.util.UUID;
 
 /**
  * Mensagem de uma conversa (imutável; gatilho {@code request_message_guard}): texto do credor ou da assessoria, ou o
- * registro automático do pedido formal enviado pela assessoria. O texto é cifrado e só sai na anonimização do devedor
- * (fica nulo, com {@code anonymized_at}). Colunas que não mudam são {@code updatable = false}: o papel da aplicação só
- * pode atualizar as da anonimização.
+ * registro automático do pedido formal enviado pela assessoria. O texto é cifrado e só sai no apagamento — o prazo de
+ * retenção {@code CREDITOR_REQUESTS} ou, numa instrução do Portal 3, a anonimização do devedor (decisão 1892 revista: na
+ * contestação a anonimização mantém o texto) — e fica nulo, com {@code anonymized_at}. Colunas que não mudam são
+ * {@code updatable = false}: o papel da aplicação só pode atualizar as do apagamento.
  */
 @Entity
 @DynamicUpdate
@@ -112,8 +113,8 @@ public class RequestMessage extends TenantScopedEntity {
         return m;
     }
 
-    /** Anonimização do devedor: o texto sai (uma vez). @return se mudou */
-    public boolean anonymize(Instant now) {
+    /** Apagamento (retenção, ou anonimização do devedor numa instrução): o texto sai (uma vez). @return se mudou */
+    public boolean eraseText(Instant now) {
         if (anonymizedAt != null || kind != MessageKind.TEXT) {
             return false;
         }

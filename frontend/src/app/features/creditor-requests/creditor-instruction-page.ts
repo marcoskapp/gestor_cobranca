@@ -169,7 +169,7 @@ const TEXT_MAX = 4000;
                 @if (m.text !== null) {
                   <p class="cip-text mb-1">{{ m.text }}</p>
                 } @else {
-                  <p class="app-muted mb-1">Texto removido (dados do devedor anonimizados).</p>
+                  <p class="app-muted mb-1">Texto removido (prazo de guarda vencido ou dados do devedor eliminados).</p>
                 }
                 @for (f of m.documents; track f.id) {
                   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -272,7 +272,8 @@ export class CreditorInstructionPage {
   protected readonly locationLabels = INSTRUCTION_LOCATION_LABELS;
   protected readonly effectLabels = INSTRUCTION_EFFECT_LABELS;
   protected readonly reasonLabels = INSTRUCTION_REASON_LABELS;
-  protected readonly documentStatus = DESK_DOCUMENT_STATUS_LABELS;
+  // nas instruções a anonimização do devedor também apaga (só a contestação mantém a conversa, decisão 1892 revista)
+  protected readonly documentStatus = { ...DESK_DOCUMENT_STATUS_LABELS, REMOVED: 'removido (dados do devedor eliminados ou prazo de guarda vencido)' };
   protected readonly systemText = instructionSystemText;
   protected readonly textMax = TEXT_MAX;
   protected readonly titlePermissions = [Permission.DEBTOR_VIEW, Permission.CASE_VIEW];

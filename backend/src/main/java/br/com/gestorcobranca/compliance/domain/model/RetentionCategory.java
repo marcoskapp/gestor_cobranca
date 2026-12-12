@@ -50,7 +50,15 @@ public enum RetentionCategory {
      * contados da data do fato; o perfil por contato é recalculado com os fatos que ficam. Mesmos limites dos fatos dos
      * casos.
      */
-    SCORING_CONTACT_FACTS(RetentionAction.DELETE_RECORD, false, DAYS, 730, 3_650, true);
+    SCORING_CONTACT_FACTS(RetentionAction.DELETE_RECORD, false, DAYS, 730, 3_650, true),
+    /**
+     * Texto e documentos das conversas e instruções do credor com a assessoria (módulo creditorrequest), contados do
+     * encerramento: o texto sai, os documentos são apagados (também a cópia dos já juntados; a evidência fica no
+     * collection) e os nomes de arquivo saem. Desde a decisão 1892 revista, a anonimização do devedor mantém a conversa
+     * da contestação (exercício regular de direitos): este prazo é o único apagamento dela. Mínimo de 365 dias (prazo de
+     * reclamação e de apuração com o credor); padrão de 5 anos (prescrição, CDC art. 27), a confirmar pelo jurídico.
+     */
+    CREDITOR_REQUESTS(RetentionAction.CLEAR_FIELDS, false, DAYS, 365, 3_650, true);
 
     private final RetentionAction action;
     private final boolean executableHere;

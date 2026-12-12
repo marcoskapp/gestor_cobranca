@@ -23,7 +23,7 @@ function conversation(o: Partial<DeskConversation> = {}): DeskConversation {
         id: 'm1', sequenceNumber: 1, kind: 'TEXT', authorType: 'CREDITOR', authorId: 'cu1', authorName: null,
         sentAt: '2026-12-07T12:00:00Z', text: 'Segue o contrato.\n<img src=x>', anonymized: false,
         documents: [{ id: 'f1', fileName: 'contrato.pdf', contentType: 'application/pdf', size: 4096, sha256: 'a'.repeat(64),
-          status: 'AVAILABLE', verdict: 'CLEAN', evidenceId: null, attachedAt: null }],
+          status: 'AVAILABLE', verdict: 'CLEAN', evidenceId: null, attachedAt: null, fromAgency: false }],
       },
     ],
     ...o,
@@ -74,20 +74,64 @@ describe('mensagens do credor na contestação (assessoria)', () => {
     expect(root.querySelector('form')).toBeNull();
   });
 
-  it('responde ao credor só com texto, com o aviso de não copiar o relato do devedor', async () => {
+  it('responde ao credor só com texto, sem confirmação, com a chave do envio e o aviso de não copiar o relato', async () => {
     const fixture = await render(true);
     const root = fixture.nativeElement as HTMLElement;
     expect(root.textContent).toContain('Não copie o relato do devedor');
+    expect(root.textContent).toContain('primeiro nome e a inicial do sobrenome');
     const area = root.querySelector<HTMLTextAreaElement>('textarea')!;
     area.value = 'Recebemos, vamos analisar.';
     area.dispatchEvent(new Event('input'));
     root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
     const req = http.expectOne(`${BASE}/r1/replies`);
-    expect(req.request.body).toEqual({ text: 'Recebemos, vamos analisar.' });
+    expect(confirmations).toHaveLength(0);
+    const body = req.request.body as FormData;
+    expect(JSON.parse(await (body.get('message') as Blob).text())).toEqual({ text: 'Recebemos, vamos analisar.' });
+    expect(body.getAll('files')).toHaveLength(0);
+    expect(req.request.headers.get('Idempotency-Key')).toBeTruthy();
     req.flush(conversation({ awaitingAgency: false, agencyDueOn: null }));
     await fixture.whenStable();
     fixture.detectChanges();
     expect(root.textContent).not.toContain('responder até');
+  });
+
+  it('resposta com documentos: confere tipo e tamanho, confirma o envio com os nomes e manda os arquivos', async () => {
+    const fixture = await render(true);
+    const root = fixture.nativeElement as HTMLElement;
+    const area = root.querySelector<HTMLTextAreaElement>('textarea')!;
+    area.value = 'Segue o extrato.';
+    area.dispatchEvent(new Event('input'));
+    const pdf = new File(['%PDF-1.4'], 'extrato.pdf', { type: 'application/pdf' });
+    const exe = new File(['MZ'], 'programa.exe', { type: 'application/x-msdownload' });
+    fixture.componentInstance['pick']([pdf, exe] as unknown as FileList);
+    fixture.detectChanges();
+    expect(root.textContent).toContain('programa.exe: só PDF, PNG ou JPEG');
+    expect(root.textContent).toContain('extrato.pdf');
+    root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    expect(confirmations[0].title).toBe('Enviar documentos ao credor');
+    expect(confirmations[0].details).toEqual([{ label: 'Documento 1', value: 'extrato.pdf (0,0 MB)' }]);
+    const req = http.expectOne(`${BASE}/r1/replies`);
+    expect((req.request.body as FormData).getAll('files')).toHaveLength(1);
+    const answered = conversation({ awaitingAgency: false });
+    answered.messages.push({ id: 'm2', sequenceNumber: 2, kind: 'TEXT', authorType: 'USER', authorId: 'u1',
+      authorName: 'Ana Analista', sentAt: '2026-12-07T13:00:00Z', text: 'Segue o extrato.', anonymized: false,
+      documents: [{ id: 'f2', fileName: 'extrato.pdf', contentType: 'application/pdf', size: 1024, sha256: 'b'.repeat(64),
+        status: 'AVAILABLE', verdict: 'CLEAN', evidenceId: null, attachedAt: null, fromAgency: true }] });
+    req.flush(answered);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('disponível ao credor');
+    // documento da assessoria nunca vira evidência "do credor": só o do credor tem o botão
+    expect(buttons(fixture).filter((b) => b.textContent?.includes('Juntar como evidência'))).toHaveLength(1);
+    expect(fixture.componentInstance['files']()).toHaveLength(0);
+  });
+
+  it('documento sem o nome original (devedor anonimizado) continua disponível como "Documento"', async () => {
+    const value = conversation();
+    value.messages[0].documents[0] = { ...value.messages[0].documents[0], fileName: null };
+    const fixture = await render(false, value);
+    expect((fixture.nativeElement as HTMLElement).querySelector('.dcm-file')!.textContent).toContain('Documento');
+    expect(buttons(fixture).some((b) => b.getAttribute('aria-label') === 'Baixar Documento (acesso registrado)')).toBe(true);
   });
 
   it('juntar como evidência pede confirmação e avisa a ficha para recarregar as evidências', async () => {

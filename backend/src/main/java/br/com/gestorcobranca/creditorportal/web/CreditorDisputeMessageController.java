@@ -123,11 +123,18 @@ class CreditorDisputeMessageController {
                 .body(new InputStreamResource(file.content()));
     }
 
-    /** Nome do anexo saneado (o nome original pode ter caracteres de controle ou caminho). */
+    /**
+     * Nome neutro no download do portal, pelo tipo (decisão 2070): o nome original pode trazer nome ou CPF do devedor
+     * e não sai da assessoria no arquivo salvo pelo credor.
+     */
     static String downloadName(MessageDocumentContent file) {
-        String name = file.fileName() == null ? "documento" : br.com.gestorcobranca.shared.storage.StorageKeys
-                .sanitize(file.fileName());
-        return name.isBlank() ? "documento" : name;
+        String type = file.contentType() == null ? "" : file.contentType();
+        return switch (type) {
+            case "application/pdf" -> "documento.pdf";
+            case "image/png" -> "documento.png";
+            case "image/jpeg" -> "documento.jpg";
+            default -> "documento";
+        };
     }
 
     /** O texto é conferido no caso de uso (até 4.000 caracteres depois de normalizado). */

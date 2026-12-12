@@ -680,14 +680,14 @@ credor, o usuário da assessoria nem o devedor (decisões 1885–1897 e 1901).
 | Evento | Quando | Atributos |
 | --- | --- | --- |
 | `creditor_request.message_sent` | pessoa do credor enviou mensagem pelo portal | `direction` (`from_creditor`), `documents` (quantidade), `awaitingBefore` |
-| `creditor_request.message_answered` | assessoria respondeu à mensagem | `direction` (`to_creditor`), `answeredPending`, `overdue` (respondida depois do "responde até") |
+| `creditor_request.message_answered` | assessoria respondeu à mensagem | `direction` (`to_creditor`), `answeredPending`, `overdue` (respondida depois do "responde até"), `documents` (quantidade enviada ao credor) |
 | `creditor_request.document_quarantined` | documento da mensagem gravado na quarentena | `contentType`, `size` |
 | `creditor_request.document_released` / `creditor_request.document_infected` | varredura terminou (liberado, inclusive sem verificação, ou infectado) | `verdict`, `engine`, `attempts`, `minutesInQuarantine` |
 | `creditor_request.document_attached` | analista juntou o documento como evidência | `contentType` |
-| `creditor_request.daily_limit` | envio recusado por teto diário (gravado na mesma transação da recusa, que é confirmada; decisão 1898) | `limit` (`dispute_messages`, `dispute_documents`, `conversation_documents`, `creditor_messages`, `creditor_bytes`; no Portal 3, `title_suspensions` e `case_suspensions`, decisão 1937) |
+| `creditor_request.daily_limit` | envio recusado por teto diário (gravado na mesma transação da recusa, que é confirmada; decisão 1898) | `limit` (`dispute_messages`, `dispute_documents`, `conversation_documents`, `creditor_messages`, `creditor_bytes`; na resposta da assessoria com documentos, `agency_dispute_documents`, `agency_conversation_documents`, `agency_user_documents`, `agency_user_bytes`; no Portal 3, `title_suspensions` e `case_suspensions`, decisão 1937) |
 
-Log de acesso: `SENSITIVE_DATA_VIEWED` (`resource=creditor_request`, `fields=messages`, `disputeId`) ao abrir a conversa na assessoria (quando
-há mensagens); `FILE_DOWNLOADED` (`resource=creditor_request_document`, `origin=creditor_portal|internal`);
+Log de acesso: `SENSITIVE_DATA_VIEWED` (`resource=creditor_request`, `fields=messages`, `disputeId`; `anonymizedDebtor=true` quando o devedor já foi anonimizado, decisão 2065) ao abrir a conversa na assessoria (quando
+há mensagens); `FILE_DOWNLOADED` (`resource=creditor_request_document`, `origin=creditor_portal|internal`; no portal, `direction` `to_creditor` para o documento da assessoria e `from_creditor` para o do credor);
 `MALWARE_DETECTED` (`sha256`, `signature`). Auditoria em [creditorrequest.md](desenho/creditorrequest.md) §7.
 Envios simultâneos do mesmo credor que esperam a trava por mais de 3 s recebem 429 `creditor_request.busy` (`Retry-After: 3`), sem evento nem métrica próprios: a recusa é de capacidade, não de uso (SEG-20261205-77).
 
@@ -818,6 +818,8 @@ fields @timestamp, tenantId, callId, instance, process
 | `creditor_requests.messages{direction,context}` | mensagens das conversas com o credor (`from_creditor`/`to_creditor`; `context=dispute`); sem dimensão de assessoria, credor ou pessoa |
 | `creditor_requests.documents{engine,verdict}`, `creditor_requests.documents.scan.duration{engine}`, `creditor_requests.documents.attached` | varredura dos documentos das mensagens e juntadas como evidência |
 | `creditor_requests.daily_limit.rejected{limit}` | envios recusados por teto diário (429 `creditor_request.daily_limit`; decisão 1887; `title_suspensions` e `case_suspensions` no Portal 3, decisão 1937) |
+| `creditor_requests.retention.erased` | pedidos e conversas encerrados apagados pela retenção (job `creditorrequest.retention`, categoria `CREDITOR_REQUESTS`); prazo e origem (`TENANT`/`SYSTEM_DEFAULT`) no log técnico INFO "Retenção das conversas e instruções do credor executada" (`tenantId`, `job`, `erased`, `failed`, `retentionDays`, `retentionSource`) |
+| `creditor_request.jobs.failures{job}` | falha de um agendamento do módulo, por assessoria (hoje só `job=creditorrequest.retention`; alarme `creditor-request-jobs-failures`, §6.7); ver o log técnico ERROR "Falha na retenção das conversas e instruções do credor" (`tenantId`, `job` e, quando a falha é de um pedido, `requestId`; o pedido fica para a execução seguinte sem prender os demais) |
 | `creditor_requests.opened{theme,effect}` | instruções do credor abertas (Portal 3); sem dimensão de assessoria, credor ou pessoa |
 | `creditor_requests.closed{theme,outcome,overdue}` | instruções encerradas (`outcome`: `completed`, `declined`, `acknowledged`; encerramento pelo contexto ou pela anonimização não conta) |
 | `creditor_requests.response_time{theme}` | tempo da abertura até a assessoria concluir, recusar ou marcar "Ciente" (timer) |
@@ -1402,7 +1404,7 @@ ligado (`company_registry_enabled`). A consulta do `debt` continua respondendo p
 Alarmes Metrics Insights por métrica de falha de agendamento (`infra/terraform/modules/observability/alarms_jobs.tf`),
 período de **1 hora** (nunca 24 h), sem dado não alarma, no widget "Alarmes" do painel operacional:
 
-- **`<métrica>`** (16, ex.: `debt-jobs-failures`): **≥ 1** falha em 1 hora dos jobs que não são frequentes — diários,
+- **`<métrica>`** (17, ex.: `debt-jobs-failures`): **≥ 1** falha em 1 hora dos jobs que não são frequentes — diários,
   mensais, de hora em hora, na subida e todo job novo ainda não classificado. Com poucas assessorias o job diário
   quebrado falha 1 ou 2 vezes por dia, e um limiar maior nunca dispararia (retenções LGPD, prescrição, jurídico).
 - **`<métrica>-total`** (8, só onde há jobs frequentes, ex.: `collection-jobs-failures-total`): **≥ 3** em 1 hora,
@@ -1420,7 +1422,7 @@ período de **1 hora** (nunca 24 h), sem dado não alarma, no widget "Alarmes" d
 | `incentive.jobs.failures` (`job`) | `incentive.posting_sweep` |
 | `payment.jobs.failures` (`job`) | `expiration`, `pix_sync` |
 | `telephony.jobs.failures` (`job`) | `dialer_heartbeat`, `agent_timeout`, `stale_calls`, `telephony.dial`, `telephony.bridge`, `telephony.recording_fetch` |
-| `costing.refresh.failures` (`trigger`), `creditor_portal`, `debt`, `helpdesk`, `legal`, `negotiation`, `pendingwork` e `scoring` `.jobs.failures` (`job`) | nenhum (só o alarme de limiar 1) |
+| `costing.refresh.failures` (`trigger`), `creditor_portal`, `creditor_request`, `debt`, `helpdesk`, `legal`, `negotiation`, `pendingwork` e `scoring` `.jobs.failures` (`job`) | nenhum (só o alarme de limiar 1) |
 
 Metrics Insights só aceita `=`, `!=` e `AND` no `WHERE`: o alarme de limiar 1 tira os frequentes por `"job" != '…'`. O
 job novo entra sozinho no limiar 1; o job frequente novo esquecido na lista só faz barulho até ser classificado, nunca

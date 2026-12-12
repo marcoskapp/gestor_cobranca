@@ -14,7 +14,10 @@ import java.util.UUID;
  */
 public interface CreditorRequestUseCases {
 
-    /** Conversa da contestação ({@code CREDITOR_PORTAL_OVERVIEW}); a assessoria aparece só como "Assessoria". */
+    /**
+     * Conversa da contestação ({@code CREDITOR_PORTAL_OVERVIEW}); quem respondeu na assessoria aparece pela forma
+     * reduzida do nome ("Ana S."; decisão 1893 revista), nunca o e-mail.
+     */
     DisputeConversation disputeConversation(UUID disputeId);
 
     /**
@@ -26,7 +29,11 @@ public interface CreditorRequestUseCases {
     DisputeConversation postDisputeMessage(UUID disputeId, String text, List<DocumentUpload> documents,
                                            String idempotencyKey);
 
-    /** Documento disponível de uma mensagem da conversa do próprio credor; registra {@code FILE_DOWNLOADED}. */
+    /**
+     * Documento disponível de uma mensagem da conversa do próprio credor; registra {@code FILE_DOWNLOADED}. Documento
+     * enviado pela assessoria só para quem responde contestações ({@code CREDITOR_DISPUTE_RESPOND}; decisão 1893
+     * revista): para os demais perfis, o mesmo 404.
+     */
     DocumentContent download(UUID disputeId, UUID documentId);
 
     /**
@@ -41,11 +48,13 @@ public interface CreditorRequestUseCases {
 
     /**
      * @param kind   TEXT ou FORMAL_REQUEST_SENT (a assessoria mandou um pedido formal, que aparece nos pedidos)
-     * @param author YOU (a própria pessoa), TEAM (outra pessoa do credor) ou AGENCY (a assessoria, sem nome)
-     * @param text   nulo no pedido formal e depois da anonimização
+     * @param author     YOU (a própria pessoa), TEAM (outra pessoa do credor) ou AGENCY (a assessoria)
+     * @param authorName forma reduzida do nome de quem respondeu na assessoria ("Ana S."); nula para YOU, TEAM, no
+     *                   registro do sistema e quando o usuário não é encontrado (a tela mostra só "Assessoria")
+     * @param text       nulo no pedido formal e depois do apagamento (prazo de retenção)
      */
-    record ConversationMessage(UUID id, int sequenceNumber, String kind, String author, Instant sentAt, String text,
-                               List<ConversationDocument> documents) {
+    record ConversationMessage(UUID id, int sequenceNumber, String kind, String author, String authorName,
+                               Instant sentAt, String text, List<ConversationDocument> documents) {
     }
 
     /**
@@ -53,10 +62,12 @@ public interface CreditorRequestUseCases {
      *                   não concluída ou removido)
      * @param notScanned disponível sem verificação de malware (verificação desligada)
      * @param sha256     só quando disponível
-     * @param fileName   nulo depois da anonimização
+     * @param fileName   nulo depois da anonimização do devedor ou do prazo de retenção (a tela mostra "documento")
+     * @param fromAgency enviado pela assessoria
+     * @param downloadable a pessoa pode baixar (documento da assessoria só com {@code CREDITOR_DISPUTE_RESPOND})
      */
     record ConversationDocument(UUID id, String fileName, long size, String status, boolean notScanned,
-                                String sha256) {
+                                String sha256, boolean fromAgency, boolean downloadable) {
     }
 
     record DocumentUpload(String fileName, String contentType, long size, InputStream content) {

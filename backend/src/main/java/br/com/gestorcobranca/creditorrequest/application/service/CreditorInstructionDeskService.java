@@ -565,10 +565,11 @@ class CreditorInstructionDeskService implements CreditorInstructionDeskUseCases 
                 r.lastMessageAt(), !acts);
     }
 
+    /** Nas instruções só o credor envia documentos (a resposta da assessoria continua só com texto, decisão 2066). */
     private static DeskDocument document(RequestDocument d) {
         return new DeskDocument(d.getId(), d.getFileName(), d.getContentType(), d.getSize(), d.getSha256(),
                 d.getStatus().name(), d.getVerdict() == null ? null : d.getVerdict().name(),
-                d.getAttachedEvidenceId(), d.getAttachedAt());
+                d.getAttachedEvidenceId(), d.getAttachedAt(), false);
     }
 
     private static Theme instructionTheme(String value) {

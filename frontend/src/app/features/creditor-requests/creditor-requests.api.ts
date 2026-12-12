@@ -1,4 +1,4 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_V1 } from '../../core/config/api';
@@ -21,10 +21,16 @@ export class CreditorRequestsApi {
     return this.http.get<DeskConversation>(`${BASE}/disputes/${encodeURIComponent(disputeId)}`, { context: silentErrorContext() });
   }
 
-  /** O erro aparece no próprio bloco (com o texto digitado mantido). */
-  reply(requestId: string, text: string): Observable<DeskConversation> {
-    return this.http.post<DeskConversation>(`${BASE}/${encodeURIComponent(requestId)}/replies`, { text },
-      { context: silentErrorContext() });
+  /**
+   * Resposta ao credor com até 5 documentos (decisão 1893 revista); a mesma chave em todas as tentativas do mesmo envio.
+   * O erro aparece no próprio bloco (com o texto e os arquivos mantidos).
+   */
+  reply(requestId: string, text: string, files: readonly File[], idempotencyKey: string): Observable<DeskConversation> {
+    const body = new FormData();
+    body.append('message', new Blob([JSON.stringify({ text })], { type: 'application/json' }));
+    files.forEach((f) => body.append('files', f, f.name));
+    return this.http.post<DeskConversation>(`${BASE}/${encodeURIComponent(requestId)}/replies`, body,
+      { headers: new HttpHeaders({ 'Idempotency-Key': idempotencyKey }), context: silentErrorContext() });
   }
 
   /** O erro aparece no próprio bloco. */

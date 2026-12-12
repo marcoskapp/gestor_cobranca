@@ -9,20 +9,20 @@ na contestação** (§1 a §9) e **Portal 3, instruções do credor** (§10;
 ## 1. Escopo
 
 A pessoa do credor escreve à assessoria pelo portal numa contestação que ela vê (regra 1423: a contestação teve pedido
-formal ao credor) e que está aberta, com até 5 documentos. A assessoria lê na ficha da contestação, responde só com
-texto e, quando o documento serve, junta-o como evidência. As mensagens não mudam a contestação, o título, a cobrança
+formal ao credor) e que está aberta, com até 5 documentos. A assessoria lê na ficha da contestação, responde com
+texto e até 5 documentos (revisão da decisão 1893) e, quando o documento do credor serve, junta-o como evidência. As mensagens não mudam a contestação, o título, a cobrança
 nem o prazo do devedor (1886). O pedido formal ("Solicitar ao credor", collection §7.3) continua sendo o canal com
 prazo e documentos da assessoria.
 
 Fora da C2 (o Portal 3 trouxe outros contextos, temas, protocolo e `CREDITOR_REQUEST_MANAGE`, §10): pedidos sobre
-prestação de contas, anexos na resposta da assessoria, retenção por prazo.
+prestação de contas. A retenção por prazo foi criada na revisão das decisões 1892/1893 (§9).
 
 ## 2. Modelo (V2800)
 
 | Tabela | Conteúdo | Proteções |
 | --- | --- | --- |
 | `creditorrequest.request` | Conversa: `creditor_id` (do contexto, nunca do cliente), `context_type` (`DISPUTE`), `context_id`, `theme` (`DISPUTE_MESSAGE`), `debtor_id` (só para a anonimização, nunca exposto), `status` (`OPEN`/`CLOSED`, `closed_reason` `CONTEXT_CLOSED`), `awaiting_agency_since`, `agency_due_on`, `last_message_at`, `opened_by` | Uma aberta por contexto (`uq_request_open_context`); RLS; sem `delete` |
-| `creditorrequest.request_message` | `sequence_number` por conversa, `kind` (`TEXT`/`FORMAL_REQUEST_SENT`), `author_type` (`CREDITOR`/`USER`/`SYSTEM`), `author_id`, `body_encrypted` (texto cifrado), `anonymized_at`, `formal_request_id` (sem FK), `creditor_id` (contagem diária) | Gatilho de imutabilidade com uma única exceção (anonimizar: texto → nulo); `update` só nas colunas anonimizáveis e de versão |
+| `creditorrequest.request_message` | `sequence_number` por conversa, `kind` (`TEXT`/`FORMAL_REQUEST_SENT`), `author_type` (`CREDITOR`/`USER`/`SYSTEM`), `author_id`, `body_encrypted` (texto cifrado), `anonymized_at`, `formal_request_id` (sem FK), `creditor_id` (contagem diária) | Gatilho de imutabilidade com uma única exceção (anonimizar: texto → nulo); `update` só nas colunas anonimizáveis e de versão (apagamento do texto só pela retenção ou pelas instruções do devedor anonimizado) |
 | `creditorrequest.request_document` | `message_id`, `request_id`, `file_key` (anulável), `file_name_encrypted`, `content_type` (pelo conteúdo: pdf/png/jpeg), `size_bytes`, `sha256`, `status` (`PENDING_SCAN`/`AVAILABLE`/`REJECTED`/`FAILED`/`REMOVED`), `verdict`, `engine`, `signature`, `attempts`, `scanned_at`, `attached_evidence_id`/`attached_at`/`attached_by` | Metadados imutáveis, situação só avança, juntada preenchida uma vez (`uq_request_document_evidence`) |
 
 `creditorrequest.anonymized_debtor` (`tenant_id`, `debtor_id`, `anonymized_at`, `source_event_id`; RLS, só `select` e
@@ -43,11 +43,15 @@ gatilho recusar (1897).
 - `creditorrequest :: creditor` (`application.port.in.creditor.CreditorRequestUseCases`), só ator `CREDITOR`, credor
   sempre o do ator, usada só pelo `creditorportal`:
   - `disputeConversation(disputeId)` (`CREDITOR_PORTAL_OVERVIEW`): mensagens, `readOnly`, "a assessoria responde
-    até", documentos com situação. Autor visto pelo credor: "Você", "Seu time" (outra pessoa do credor) ou "Assessoria"
-    (sem id, nome ou e-mail).
+    até", documentos com situação, `fromAgency` e `downloadable`. Autor visto pelo credor: "Você", "Seu time" (outra
+    pessoa do credor) ou "Assessoria" com `authorName` = primeiro nome e inicial do último sobrenome de quem respondeu
+    (`identity` `UserDisplayNames.shortNamesForCreditor`, saneado, até 40 caracteres; sem id nem e-mail; usuário
+    desativado mantém a mesma forma — revisão da 1893).
   - `postDisputeMessage(disputeId, text, uploads, idempotencyKey)` (`CREDITOR_DISPUTE_RESPOND`).
-  - `download(disputeId, documentId)`: só documento `AVAILABLE` da conversa do próprio credor; `FILE_DOWNLOADED`
-    `origin=creditor_portal`.
+  - `download(disputeId, documentId)`: só documento `AVAILABLE` da conversa do próprio credor; o documento enviado
+    pela assessoria só para quem tem `CREDITOR_DISPUTE_RESPOND` (os demais recebem 404, o link fica oculto e a conversa
+    não traz o nome original do arquivo, SEG-20261211-01);
+    `FILE_DOWNLOADED` `origin=creditor_portal` com `direction` (`to_creditor`/`from_creditor`).
 - `creditorrequest :: usecases` (`CreditorRequestDeskUseCases`, assessoria): `conversationOfDispute`, `reply`,
   `attachAsEvidence`, `search` (fila) e `openDocument`.
 - Do collection, só `collection :: requests` (`DisputeRequestContexts`): `forCreditorRead`, `forCreditorPost` (com
@@ -63,11 +67,11 @@ gatilho recusar (1897).
 | --- | --- | --- |
 | `GET /api/creditor/v1/disputes/{id}/messages` | credor, `CREDITOR_PORTAL_OVERVIEW` | Conversa (limite de leitura `dispute_messages`, 60/min; `no-store`) |
 | `POST /api/creditor/v1/disputes/{id}/messages` | credor, `CREDITOR_DISPUTE_RESPOND` | Multipart: `message` (JSON com `text`) e até 5 `files`; `Idempotency-Key` obrigatória; limitador `dispute_message` (10/min) depois da permissão |
-| `GET /api/creditor/v1/disputes/{id}/messages/documents/{documentId}/content` | credor | Documento disponível (limite `dispute_message_download`, 20/min); `X-Content-SHA256`, nome saneado, `no-store` |
+| `GET /api/creditor/v1/disputes/{id}/messages/documents/{documentId}/content` | credor | Documento disponível (limite `dispute_message_download`, 20/min); `X-Content-SHA256`, nome neutro pelo tipo (`documento.pdf/png/jpg`, decisão 2070), `no-store` |
 | `GET /api/v1/creditor-requests` | `DISPUTE_WORK`/`DISPUTE_MANAGE` | Fila: `situation` (`AWAITING`/`ANSWERED`/`CLOSED`), `creditorId`, `mine`, `overdue`; nunca o texto |
 | `GET /api/v1/creditor-requests/disputes/{disputeId}` | idem, contestação no escopo | Conversa da contestação; `SENSITIVE_DATA_VIEWED` quando há mensagens |
-| `POST /api/v1/creditor-requests/{requestId}/replies` | quem trabalha a contestação | Resposta só texto (até 4.000) |
-| `POST /api/v1/creditor-requests/{requestId}/documents/{documentId}/attach` | quem trabalha a contestação | Juntada como evidência (idempotente) |
+| `POST /api/v1/creditor-requests/{requestId}/replies` | quem trabalha a contestação | Multipart: `message` (JSON com `text`, até 4.000) e até 5 `files` (10 MB cada); `Idempotency-Key` obrigatória; `ReplySizeFilter` (5 × 10 MB + 1 MiB, 413/411) |
+| `POST /api/v1/creditor-requests/{requestId}/documents/{documentId}/attach` | quem trabalha a contestação | Juntada como evidência (idempotente; só documento do credor, senão 404; devedor anonimizado → 409) |
 | `GET /api/v1/creditor-requests/{requestId}/documents/{documentId}/content` | leitor da conversa | Documento disponível; `FILE_DOWNLOADED` `origin=internal` |
 
 Contrato do portal no snapshot `contracts/creditor-portal/dispute-messages.txt`. O `CreditorRequestSizeFilter` limita o
@@ -104,7 +108,16 @@ apagado, `REJECTED`, `MALWARE_DETECTED`; tentativas esgotadas → `FAILED` com o
 
 **Resposta da assessoria** (`CreditorRequestDeskService#reply`): `forAgencyWork` (sem responsável, quem responde
 assume), contestação aberta (encerrada e conversa ainda não fechada pela reação → 409 `creditor_request.closed`,
-SEG-20261205-81), conversa aberta, só texto; limpa o "aguardando a assessoria".
+SEG-20261205-81), conversa aberta; limpa o "aguardando a assessoria". Com documentos (revisão da 1893), nesta ordem:
+`Idempotency-Key` (escopo `creditorrequest.reply`, por usuário; hash com o HMAC `BlindIndex` do texto, finalidade
+`creditor_request.reply_text`, e o SHA-256 de cada documento) → documentos lidos e conferidos pela mesma quarentena do
+envio do credor (`RequestDocumentIntake`) → repetição devolve a conversa → arquivos na quarentena → trava do devedor
+(anonimizado → arquivos descartados e 409 `creditor_request.debtor_anonymized`) → trava curta do usuário (só com
+arquivos) → conversa `FOR UPDATE` → tetos da assessoria (por contestação e dia, 10 documentos; por conversa, 50
+documentos de cada lado; por usuário e dia, 100 documentos e 1 GB; estouro: 429 e evento
+`CREDITOR_REQUEST_DAILY_LIMIT`, gravado mesmo com a recusa) → mensagem, documentos e varredura na mesma transação →
+auditoria `message_answered` com ids, SHA-256 e tamanhos. Documento `NOT_SCANNED` é liberado com o aviso, como no envio
+do credor (decisão 2067).
 
 **Juntada** (1890, SEG-20261205-74): trava a conversa e o documento; já juntado → devolve a mesma evidência; não
 `AVAILABLE` → 409; o stream e o SHA-256 vão ao collection, que exige quem trabalha, contestação aberta e o teto de
@@ -121,7 +134,7 @@ checagem de PDF ativo, e é idempotente pela origem. O collection nunca recebe o
 | `creditorrequest.formal-request` | `DisputeCreditorRequested` (novo, `shared.events.collection`, sem texto) | Mensagem `SYSTEM`/`FORMAL_REQUEST_SENT`; sai da pendência |
 | `creditorrequest.title-resumed` | `TitleStatusChanged` saindo de `SUSPENDED` (Portal 3) | `RESUMED:<motivo>` no pedido retomado guardado no título (§10.5) |
 | `creditorrequest.case-hold-released` | `CaseCreditorHoldChanged` com `held = false` (Portal 3, decisão 1957) | `RESUMED:<motivo>` no pedido retomado guardado no caso (§10.5) |
-| `creditorrequest.debtor-anonymized` | `DebtorAnonymized` | Marcador `anonymized_debtor` sob trava exclusiva do devedor (envios concorrentes esperam e são recusados); conversas do devedor travadas; texto → nulo; documentos (inclusive a cópia dos juntados) → `REMOVED` com o arquivo apagado; a evidência juntada fica no collection; nomes esquecidos (1892, 1899) |
+| `creditorrequest.debtor-anonymized` | `DebtorAnonymized` | Marcador `anonymized_debtor` sob trava exclusiva do devedor (envios e respostas concorrentes esperam e são recusados); conversas do devedor travadas. Contestação (revisão da 1892): texto e documentos ficam, inclusive a cópia dos juntados; só os nomes de arquivo saem (`scope=DISPUTE`). Instrução: encerrada (`ANONYMIZED`), texto → nulo, documentos → `REMOVED` com o arquivo apagado, nomes esquecidos (`scope=INSTRUCTION`). A evidência juntada fica no collection (1899) |
 
 ## 6. Pendência e fila
 
@@ -141,7 +154,10 @@ contestação na mesma âncora, e nunca o texto (1895, 1900).
 - Auditoria (só ids, SHA-256, tamanhos, quantidades, direção): `creditor_request.message_sent` (ator `CREDITOR`),
   `creditor_request.message_answered`, `creditor_request.document_attached` (e, no collection,
   `dispute.creditor_document_attached`), `creditor_request.document_released`/`_infected`/`_failed`,
-  `creditor_request.formal_request_recorded`, `creditor_request.closed`, `creditor_request.anonymized`.
+  `creditor_request.formal_request_recorded`, `creditor_request.closed`, `creditor_request.anonymized` (com `scope`,
+  `textsKept`/`documentsKept`/`namesRemoved`), `creditor_request.retention_erased` (oculta em "Minha atividade").
+- Leitura da conversa pela assessoria: `SENSITIVE_DATA_VIEWED` com `anonymizedDebtor` quando o devedor já foi
+  anonimizado (decisão 2065).
 - "Minha atividade" do credor: só `creditor_request.message_sent` (`DISPUTE_MESSAGE_SENT`).
 - Eventos de negócio e métricas: [logs-e-metricas.md](../logs-e-metricas.md) (`creditor_request.*`,
   `creditor_requests.*`, sem dimensão de assessoria, credor ou pessoa).
@@ -154,9 +170,12 @@ contestação na mesma âncora, e nunca o texto (1895, 1900).
   encerramento; download com conferência estrita do código de integridade. Recusas explicadas pelo `code` (teto diário
   sem dizer de quem é o teto, `busy`, encerrada, chave reutilizada, devedor anonimizado); a `Idempotency-Key` é
   renovada em qualquer 409 e quando o texto ou os arquivos mudam, e "Mensagem enviada." some quando o texto muda.
+  A resposta aparece como "Assessoria · Ana S."; documento da assessoria com "Baixar" só para quem responde
+  contestação (os demais veem a dica de quem baixa).
 - Assessoria: bloco "Mensagens do credor" na ficha da contestação (`features/creditor-requests/dispute-creditor-messages.ts`,
   carrega à parte; âncora `#mensagens-do-credor`, que rola e foca o título), com o aviso de não copiar o relato do
-  devedor, "Responder" e "Juntar como evidência"; recusa de resposta ou juntada com alerta no bloco (409 recarrega a
+  devedor (e de não anexar documento de saúde ou de outro devedor), "Responder" com até 5 documentos (confirmação
+  "Enviar documentos ao credor" com os nomes) e "Juntar como evidência" (só nos documentos do credor); recusa de resposta ou juntada com alerta no bloco (409 recarrega a
   conversa; o texto digitado fica); download com estado e recarga no erro; documento juntado e removido pela
   anonimização mostra "Juntado como evidência" com o atalho para a evidência; fila "Mensagens dos credores"
   (`features/creditor-requests/creditor-requests-page.ts`, embutida na central `/pedidos-dos-credores` com
@@ -165,19 +184,20 @@ contestação na mesma âncora, e nunca o texto (1895, 1900).
 
 ## 9. Pendências e dívidas registradas
 
-- **Retenção por prazo** das conversas: pendente do jurídico; nenhuma categoria criada (SEG-20261205-75 fica parcial).
+- **Retenção por prazo** (revisão das 1892/1893, [ADR 0022](../../arquitetura/adr/0022-conversa-da-contestacao-na-anonimizacao-e-retencao.md); atende a AQ-03): categoria `CREDITOR_REQUESTS` do `compliance`
+  (padrão de 5 anos, de 1 a 10 anos, ajustável pela assessoria; V0517), lida pelo `CreditorRequestRetentionJob`
+  (`creditorrequest.retention`, todo dia às 03:40, ShedLock, lotes de 200 pelo cursor `(closed_at, id)`, até 25 rodadas
+  por tenant; a falha de um pedido não prende os demais). Vale para
+  todos os pedidos encerrados do módulo (contestação e instruções), contando de `closed_at`: texto → nulo, documentos
+  → `REMOVED` com o arquivo apagado, nomes esquecidos; auditoria `creditor_request.retention_erased` (na contestação, na trilha `dispute` com `requestId`), métrica
+  `creditor_requests.retention.erased`, falha em `creditor_request.jobs.failures`. O prazo padrão é premissa a
+  confirmar com o jurídico (SEG-20261205-75 pendente de aceite do responsável).
+- **Retirar documento enviado** (assessoria ou credor): não entrou na revisão da 1893 (decisão 2068).
 - **Leitura antecipada do título na suspensão na hora**: as portas do debt leem o título (entidade gerenciada) antes
   de o comando travar a linha; uma alteração assíncrona do título nesse intervalo faz o comando decidir sobre o estado
   antigo e falhar no flush com 409 "recarregue" (rollback completo, sem inconsistência). No caso já foi corrigido por
   projeção (decisão 1959); no título fica para uma mudança própria (projeção nas leituras de contexto do debt e IT de
   corrida).
-- **AQ-03 (revisão de arquitetura do Portal 3), retenção das instruções do credor**: o Portal 3 aumenta o volume do
-  que fica sem prazo — texto e documentos das instruções, inclusive "Situação do devedor" (dado que pode ser sensível,
-  LGPD art. 11) e as de carteira ou de todo o credor, sem devedor (SEG-20261207-65). Precisa de uma **categoria nova
-  na política de retenção do `compliance`** (ex.: "pedidos do credor", premissa: o mesmo prazo das mensagens da
-  contestação, a confirmar com o jurídico), aplicada pelo job de retenção a todos os pedidos encerrados do módulo
-  (texto → nulo, documentos apagados, nomes esquecidos, como na anonimização). Não criada nesta rodada: o prazo é
-  decisão do jurídico.
 - **AQ-05, colisão de nomes**: "pedido ao credor" é o pedido formal do collection; a conversa deste módulo também se
   chama `request`. Nas telas: "Solicitar ao credor" × "Mensagens do credor"/"Mensagens dos credores" (1900).
 - **AQ-06, terceira cópia da quarentena** (respostas do credor no collection, evidências de reclamação, documentos das
@@ -190,7 +210,8 @@ contestação na mesma âncora, e nunca o texto (1895, 1900).
   SEG-20261207-64; não corrigido no Portal 3.
 - **Mensagem já enfileirada e contato manual** não reavaliam a marca do credor no caso (SEG-20261207-63, decisão 1947).
 - **Instruções de carteira ou de todo o credor** não têm devedor: a anonimização do devedor não alcança um dado
-  pessoal digitado nelas apesar do aviso (SEG-20261207-65, decisão 1949); depende da retenção por prazo.
+  pessoal digitado nelas apesar do aviso (SEG-20261207-65, decisão 1949); a retenção por prazo apaga depois do
+  encerramento, mas uma instrução aberta não tem prazo.
 
 ## 10. Instruções do credor (Portal 3, ADR 0018)
 
@@ -293,7 +314,7 @@ então confere se já há `RESUMED`, gravando `RESUMED:<motivo>` no pedido de or
 assessoria retomou a cobrança: …" (decisão 1935). A ficha mostra "Retomar" (`RESUME_TITLE`/`RESUME_CASE`) só enquanto
 o pedido é a suspensão em vigor: título suspenso pelo portal com este pedido de origem ou caso ativo com a marca deste
 pedido (uma suspensão seguinte pela assessoria não reabre o atalho no pedido antigo). A anonimização do devedor encerra as instruções abertas dele
-(`ANONYMIZED`) e apaga textos e documentos como na C2.
+(`ANONYMIZED`) e apaga textos e documentos (a contestação, desde a revisão da 1892, mantém os dela).
 
 ### 10.6 Pendências, central e telas
 

@@ -95,12 +95,12 @@ public final class CreditorActivityCatalog {
             // aparece; o credor vê o resultado na ficha da contestação
             "dispute.return_report_confirmed", "dispute.return_report_declined", "dispute.return_report_superseded",
             // mensagens do credor (fase C2): a resposta, a juntada como evidência (nos dois módulos), o registro do
-            // pedido formal e o encerramento são da assessoria ou do sistema; a verificação de malware e a
-            // anonimização são do sistema
+            // pedido formal e o encerramento são da assessoria ou do sistema; a verificação de malware, a
+            // anonimização e o apagamento pelo prazo de retenção são do sistema
             "creditor_request.message_answered", "creditor_request.document_attached",
             "dispute.creditor_document_attached", "creditor_request.formal_request_recorded", "creditor_request.closed",
             "creditor_request.document_released", "creditor_request.document_infected",
-            "creditor_request.document_failed", "creditor_request.anonymized",
+            "creditor_request.document_failed", "creditor_request.anonymized", "creditor_request.retention_erased",
             // instruções do credor (Portal 3): assumir, ciente, conclusão, recusa, reclassificação e a resposta são da
             // assessoria; a retomada (no dono e a mensagem do sistema no pedido) também
             "creditor_request.taken", "creditor_request.acknowledged", "creditor_request.completed",

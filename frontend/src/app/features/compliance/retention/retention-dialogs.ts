@@ -10,9 +10,9 @@ import { AppDatePipe } from '../../../shared/pipes/date-time.pipe';
 import { errorMessage } from '../../../shared/validation/error-messages';
 import { RetentionApi } from '../data/compliance.api';
 import {
-  RETENTION_ACTION_LABELS,
   RETENTION_CATEGORY_HINTS,
   RETENTION_CATEGORY_LABELS,
+  retentionActionLabel,
   retentionPeriod,
 } from '../data/compliance.labels';
 import { RetentionPolicyView, RetentionRunItemView, RetentionRunView } from '../data/compliance.models';
@@ -36,7 +36,7 @@ import { DIALOG_DATA, DialogRef } from '../../../shared/dialog/dialog-ref';
     <form class="d-flex flex-column overflow-hidden" [formGroup]="form" (ngSubmit)="save()" novalidate>
       <div class="modal-body">
         <p class="app-dialog-message">
-          Ação ao fim do prazo: {{ actions[data.action] }}.
+          Ação ao fim do prazo: {{ actionLabel(data.category, data.action) }}.
           @if (!data.executableHere) {
             O descarte é automático, todos os dias.
           } @else {
@@ -82,7 +82,7 @@ export class RetentionPolicyForm {
   private readonly ref = inject<DialogRef<RetentionPolicyView>>(DialogRef);
   private readonly api = inject(RetentionApi);
   protected readonly categories = RETENTION_CATEGORY_LABELS;
-  protected readonly actions = RETENTION_ACTION_LABELS;
+  protected readonly actionLabel = retentionActionLabel;
   protected readonly formatPeriod = retentionPeriod;
   protected readonly saving = signal(false);
   protected readonly unitLabel = this.data.unit === 'DAYS' ? 'dias' : 'meses';

@@ -50,6 +50,11 @@ class JdbcCreditorRequestQueries implements CreditorRequestQueries {
     }
 
     @Override
+    public void lockAgencyUser(UUID userId) {
+        advisory("pg_advisory_xact_lock", "creditorrequest.agency-user:" + currentActor.tenantId() + ":" + userId);
+    }
+
+    @Override
     public boolean isDebtorAnonymized(UUID debtorId) {
         Boolean exists = jdbc.queryForObject("""
                 select exists (select 1 from creditorrequest.anonymized_debtor where debtor_id = :debtor)
@@ -87,7 +92,8 @@ class JdbcCreditorRequestQueries implements CreditorRequestQueries {
         MapSqlParameterSource p = new MapSqlParameterSource().addValue("creditor", creditorId)
                 .addValue("dispute", disputeId).addValue("request", requestId)
                 .addValue("since", Timestamp.from(dayStart));
-        // ix_request_context + ix_request_message / ix_request_document_request; ix_*_creditor_day
+        // ix_request_context + ix_request_message / ix_request_document_request; ix_*_creditor_day. Só o que o credor
+        // enviou: os documentos da resposta da assessoria têm tetos próprios (agencyUsage)
         return jdbc.queryForObject("""
                 select
                   (select count(*) from creditorrequest.request_message m
@@ -96,16 +102,70 @@ class JdbcCreditorRequestQueries implements CreditorRequestQueries {
                       and m.created_at >= :since) as dispute_messages,
                   (select count(*) from creditorrequest.request_document d
                      join creditorrequest.request r on r.id = d.request_id
-                    where r.context_type = 'DISPUTE' and r.context_id = :dispute and d.created_at >= :since) as dispute_documents,
+                     join creditorrequest.request_message m on m.id = d.message_id
+                    where r.context_type = 'DISPUTE' and r.context_id = :dispute and m.author_type = 'CREDITOR'
+                      and d.created_at >= :since) as dispute_documents,
                   (select count(*) from creditorrequest.request_document d
-                    where d.request_id = cast(:request as uuid)) as conversation_documents,
+                     join creditorrequest.request_message m on m.id = d.message_id
+                    where d.request_id = cast(:request as uuid) and m.author_type = 'CREDITOR') as conversation_documents,
                   (select count(*) from creditorrequest.request_message m
                     where m.creditor_id = :creditor and m.author_type = 'CREDITOR' and m.created_at >= :since) as creditor_messages,
                   (select coalesce(sum(d.size_bytes), 0) from creditorrequest.request_document d
-                    where d.creditor_id = :creditor and d.created_at >= :since) as creditor_bytes
+                     join creditorrequest.request_message m on m.id = d.message_id
+                    where d.creditor_id = :creditor and m.author_type = 'CREDITOR'
+                      and d.created_at >= :since) as creditor_bytes
                 """, p, (rs, i) -> new MessageLimits.Usage(rs.getLong("dispute_messages"),
                 rs.getLong("dispute_documents"), rs.getLong("conversation_documents"),
                 rs.getLong("creditor_messages"), rs.getLong("creditor_bytes")));
+    }
+
+    @Override
+    public MessageLimits.AgencyUsage agencyUsage(UUID disputeId, UUID requestId, UUID userId, Instant dayStart) {
+        MapSqlParameterSource p = new MapSqlParameterSource().addValue("dispute", disputeId)
+                .addValue("request", requestId).addValue("user", userId)
+                .addValue("since", Timestamp.from(dayStart));
+        // ix_request_context + ix_request_document_request; ix_request_message_agency_day (V2803)
+        return jdbc.queryForObject("""
+                select
+                  (select count(*) from creditorrequest.request_document d
+                     join creditorrequest.request r on r.id = d.request_id
+                     join creditorrequest.request_message m on m.id = d.message_id
+                    where r.context_type = 'DISPUTE' and r.context_id = :dispute and m.author_type = 'USER'
+                      and d.created_at >= :since) as dispute_documents,
+                  (select count(*) from creditorrequest.request_document d
+                     join creditorrequest.request_message m on m.id = d.message_id
+                    where d.request_id = :request and m.author_type = 'USER') as conversation_documents,
+                  (select count(d.id) from creditorrequest.request_message m
+                     join creditorrequest.request_document d on d.message_id = m.id
+                    where m.author_type = 'USER' and m.author_id = :user and m.created_at >= :since) as user_documents,
+                  (select coalesce(sum(d.size_bytes), 0) from creditorrequest.request_message m
+                     join creditorrequest.request_document d on d.message_id = m.id
+                    where m.author_type = 'USER' and m.author_id = :user and m.created_at >= :since) as user_bytes
+                """, p, (rs, i) -> new MessageLimits.AgencyUsage(rs.getLong("dispute_documents"),
+                rs.getLong("conversation_documents"), rs.getLong("user_documents"), rs.getLong("user_bytes")));
+    }
+
+    @Override
+    public List<ExpiredRequest> expiredRequests(Instant closedBefore, ExpiredRequest after, int limit) {
+        // ix_request_closed_retention (V2803): encerrados antes do corte com algo ainda a apagar; cursor (closed_at, id)
+        MapSqlParameterSource p = new MapSqlParameterSource("before", Timestamp.from(closedBefore))
+                .addValue("limit", limit)
+                .addValue("afterAt", after == null ? null : Timestamp.from(after.closedAt()))
+                .addValue("afterId", after == null ? null : after.id());
+        return jdbc.query("""
+                select r.id, r.closed_at from creditorrequest.request r
+                 where r.status = 'CLOSED' and r.closed_at < :before
+                   and (cast(:afterAt as timestamptz) is null
+                        or (r.closed_at, r.id) > (cast(:afterAt as timestamptz), cast(:afterId as uuid)))
+                   and (exists (select 1 from creditorrequest.request_message m
+                                 where m.request_id = r.id and m.body_encrypted is not null)
+                        or exists (select 1 from creditorrequest.request_document d
+                                    where d.request_id = r.id
+                                      and (d.file_key is not null or d.file_name_encrypted is not null)))
+                 order by r.closed_at, r.id
+                 limit :limit
+                """, p, (rs, i) -> new ExpiredRequest(rs.getObject("id", UUID.class),
+                rs.getTimestamp("closed_at").toInstant()));
     }
 
     @Override

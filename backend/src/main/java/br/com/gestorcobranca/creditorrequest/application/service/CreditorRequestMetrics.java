@@ -36,6 +36,16 @@ class CreditorRequestMetrics {
         registry.counter("creditor_requests.documents.attached").increment();
     }
 
+    /** Pedidos apagados pelo prazo de retenção {@code CREDITOR_REQUESTS}. */
+    void retentionErased(int requests) {
+        registry.counter("creditor_requests.retention.erased").increment(requests);
+    }
+
+    /** Falha de um job do módulo numa assessoria. */
+    void jobFailure(String job) {
+        registry.counter("creditor_request.jobs.failures", "job", job).increment();
+    }
+
     /** @param limit qual teto diário recusou o envio */
     void dailyLimit(String limit) {
         registry.counter("creditor_requests.daily_limit.rejected", "limit", limit).increment();

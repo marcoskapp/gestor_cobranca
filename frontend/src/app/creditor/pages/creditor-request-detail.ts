@@ -166,7 +166,7 @@ export function requestSendMessage(error: ApiError): string {
                 @if (m.text !== null) {
                   <p class="crd-text mb-1">{{ m.text }}</p>
                 } @else {
-                  <p class="app-muted mb-1">Texto removido (dados do devedor anonimizados).</p>
+                  <p class="app-muted mb-1">Texto removido (prazo de guarda vencido ou dados do devedor eliminados).</p>
                 }
                 @for (f of m.documents; track f.id) {
                   <div class="crd-file">

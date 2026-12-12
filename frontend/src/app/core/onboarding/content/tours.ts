@@ -1070,7 +1070,7 @@ export const TOURS: readonly TourDefinition[] = [
       {
         anchor: 'dispute-creditor-messages',
         title: 'Mensagens do credor',
-        body: 'O que o credor escreve pelo portal. Responda só com texto e junte o documento como evidência quando servir.',
+        body: 'O que o credor escreve pelo portal. Responda com texto e até 5 documentos; junte o documento do credor como evidência quando servir.',
       },
       {
         anchor: 'dispute-resolution',

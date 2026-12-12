@@ -38,6 +38,20 @@ class UserDisplayNameService implements UserDisplayNames {
                 .toList();
     }
 
+    @Override
+    public List<UserName> shortNamesForCreditor(Collection<UUID> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> ids = Set.copyOf(userIds);
+        Guard.require(ids.size() <= MAX_IDS, "user.names_limit",
+                "Informe no máximo %d usuários por consulta".formatted(MAX_IDS));
+        return users.findAllByIdIn(ids).stream()
+                .map(u -> new UserName(u.getId(), ShortDisplayName.of(u.getName())))
+                .filter(u -> u.name() != null)
+                .toList();
+    }
+
     private static UserName view(User user) {
         return new UserName(user.getId(), user.getName());
     }

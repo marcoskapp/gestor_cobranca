@@ -2,7 +2,8 @@
 
 **Situação.** Aceita (07/12/2026). Parecer do `arquiteto` antes da fase C2 do portal do credor
 ([portal-credor-evolucao.md](../../negocio/portal-credor-evolucao.md), H-C2/H-C3 e "Pareceres antes de implementar");
-decisões 1885–1897 e 1901; riscos SEG-20261205-73 a -76.
+decisões 1885–1897 e 1901; riscos SEG-20261205-73 a -76. Complementada pela [ADR 0022](0022-conversa-da-contestacao-na-anonimizacao-e-retencao.md)
+(conversa da contestação mantida na anonimização e retenção `CREDITOR_REQUESTS`).
 
 **Contexto.** Na fase C2, a pessoa do credor passa a escrever à assessoria pelo portal numa contestação, a qualquer
 momento enquanto ela estiver aberta, com documentos. Até então o credor só respondia ao pedido formal da assessoria

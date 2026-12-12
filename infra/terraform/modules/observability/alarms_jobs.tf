@@ -20,22 +20,23 @@
 locals {
   # métrica → tag que identifica o job e jobs frequentes (a cada 15 min ou menos, ou um por item de trabalho)
   job_failure_metrics = {
-    "analytics.refresh.failures"    = { tag = "trigger", frequent = ["scheduled"] }
-    "assistant.jobs.failures"       = { tag = "job", frequent = ["stale_turns"] }
-    "campaign.jobs.failures"        = { tag = "job", frequent = ["sweep", "resume", "holdout", "campaign.step", "campaign.enroll"] }
-    "collection.jobs.failures"      = { tag = "job", frequent = ["collection.auto_distribution", "collection.callback_missed", "collection.dispute_mail", "collection.dispute_document_scan"] }
-    "communication.jobs.failures"   = { tag = "job", frequent = ["sla_scan", "communication.send"] }
-    "costing.refresh.failures"      = { tag = "trigger", frequent = [] }
-    "creditor_portal.jobs.failures" = { tag = "job", frequent = [] }
-    "debt.jobs.failures"            = { tag = "job", frequent = [] }
-    "helpdesk.jobs.failures"        = { tag = "job", frequent = [] }
-    "incentive.jobs.failures"       = { tag = "job", frequent = ["incentive.posting_sweep"] }
-    "legal.jobs.failures"           = { tag = "job", frequent = [] }
-    "negotiation.jobs.failures"     = { tag = "job", frequent = [] }
-    "payment.jobs.failures"         = { tag = "job", frequent = ["expiration", "pix_sync"] }
-    "pendingwork.jobs.failures"     = { tag = "job", frequent = [] }
-    "scoring.jobs.failures"         = { tag = "job", frequent = [] }
-    "telephony.jobs.failures"       = { tag = "job", frequent = ["dialer_heartbeat", "agent_timeout", "stale_calls", "telephony.dial", "telephony.bridge", "telephony.recording_fetch"] }
+    "analytics.refresh.failures"     = { tag = "trigger", frequent = ["scheduled"] }
+    "assistant.jobs.failures"        = { tag = "job", frequent = ["stale_turns"] }
+    "campaign.jobs.failures"         = { tag = "job", frequent = ["sweep", "resume", "holdout", "campaign.step", "campaign.enroll"] }
+    "collection.jobs.failures"       = { tag = "job", frequent = ["collection.auto_distribution", "collection.callback_missed", "collection.dispute_mail", "collection.dispute_document_scan"] }
+    "communication.jobs.failures"    = { tag = "job", frequent = ["sla_scan", "communication.send"] }
+    "costing.refresh.failures"       = { tag = "trigger", frequent = [] }
+    "creditor_portal.jobs.failures"  = { tag = "job", frequent = [] }
+    "creditor_request.jobs.failures" = { tag = "job", frequent = [] }
+    "debt.jobs.failures"             = { tag = "job", frequent = [] }
+    "helpdesk.jobs.failures"         = { tag = "job", frequent = [] }
+    "incentive.jobs.failures"        = { tag = "job", frequent = ["incentive.posting_sweep"] }
+    "legal.jobs.failures"            = { tag = "job", frequent = [] }
+    "negotiation.jobs.failures"      = { tag = "job", frequent = [] }
+    "payment.jobs.failures"          = { tag = "job", frequent = ["expiration", "pix_sync"] }
+    "pendingwork.jobs.failures"      = { tag = "job", frequent = [] }
+    "scoring.jobs.failures"          = { tag = "job", frequent = [] }
+    "telephony.jobs.failures"        = { tag = "job", frequent = ["dialer_heartbeat", "agent_timeout", "stale_calls", "telephony.dial", "telephony.bridge", "telephony.recording_fetch"] }
   }
 
   job_failure_where = "\"application\" = '${var.application_name}' AND \"env\" = '${var.environment}'"

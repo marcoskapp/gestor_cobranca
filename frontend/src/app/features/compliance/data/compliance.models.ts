@@ -276,7 +276,8 @@ export type RetentionCategory =
   | 'PORTAL_SESSION_CLIENT_DATA'
   | 'SCORING_CASE_FACTS'
   | 'SCORING_FEATURE_SNAPSHOTS'
-  | 'SCORING_CONTACT_FACTS';
+  | 'SCORING_CONTACT_FACTS'
+  | 'CREDITOR_REQUESTS';
 
 export type RetentionUnit = 'DAYS' | 'MONTHS';
 

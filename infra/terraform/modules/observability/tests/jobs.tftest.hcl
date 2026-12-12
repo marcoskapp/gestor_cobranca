@@ -43,8 +43,8 @@ run "alarmes_das_falhas_de_agendamento" {
   assert {
     condition = toset(keys(aws_cloudwatch_metric_alarm.job_failures)) == toset([
       "analytics.refresh.failures", "assistant.jobs.failures", "campaign.jobs.failures", "collection.jobs.failures",
-      "communication.jobs.failures", "costing.refresh.failures", "creditor_portal.jobs.failures", "debt.jobs.failures",
-      "helpdesk.jobs.failures", "incentive.jobs.failures", "legal.jobs.failures", "negotiation.jobs.failures",
+      "communication.jobs.failures", "costing.refresh.failures", "creditor_portal.jobs.failures",
+      "creditor_request.jobs.failures", "debt.jobs.failures", "helpdesk.jobs.failures", "incentive.jobs.failures", "legal.jobs.failures", "negotiation.jobs.failures",
       "payment.jobs.failures", "pendingwork.jobs.failures", "scoring.jobs.failures", "telephony.jobs.failures",
     ])
     error_message = "um alarme de limiar 1 por métrica de falha de agendamento do código (sem portal.job.failures)"
@@ -95,7 +95,7 @@ run "alarmes_das_falhas_de_agendamento" {
     error_message = "sem SNS aprovado, os alarmes ficam só no console, como os demais"
   }
   assert {
-    condition = (length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:job-failures"]) == 16
+    condition = (length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:job-failures"]) == 17
       && length([for a in one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"]) : a if a == "arn:aws:cloudwatch:sa-east-1:123456789012:alarm:job-failures-total"]) == 8
     && length(one([for w in jsondecode(aws_cloudwatch_dashboard.operational.dashboard_body).widgets : w.properties.alarms if w.type == "alarm"])) <= 100)
     error_message = "os alarmes de falha de agendamento no widget de alarmes do painel (que aceita até 100 alarmes)"

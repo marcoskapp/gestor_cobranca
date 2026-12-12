@@ -199,7 +199,7 @@ export const MANUAL: ModuleManual = {
       purpose: [
         'A simulação lista os devedores elegíveis sem alterar nada. Cada execução guarda o corte, os contadores e os itens processados.',
         'Executar anonimiza dados: só executa quem também atende solicitações de titulares; para os demais, o botão aparece desabilitado com o motivo.',
-        'Nas categorias com padrão do sistema (portal e score), "Usar o padrão" apaga o prazo da assessoria: a categoria volta a seguir o padrão, inclusive se ele mudar.',
+        'Nas categorias com padrão do sistema (portal, score e mensagens do portal do credor), "Usar o padrão" apaga o prazo da assessoria: a categoria volta a seguir o padrão, inclusive se ele mudar. As mensagens e pedidos do portal do credor encerrados (padrão de 5 anos) são apagados sozinhos, todo dia, depois do prazo.',
       ],
       profiles: ['COMPLIANCE'],
       inputs: ['Bases legais e prazos de guarda.'],

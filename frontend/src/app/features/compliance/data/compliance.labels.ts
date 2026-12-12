@@ -139,6 +139,7 @@ export const RETENTION_CATEGORY_LABELS: Record<RetentionCategory, string> = {
   SCORING_CASE_FACTS: 'Score: histórico dos casos',
   SCORING_FEATURE_SNAPSHOTS: 'Score: fotografias para treino do modelo',
   SCORING_CONTACT_FACTS: 'Score: histórico de tentativas por contato',
+  CREDITOR_REQUESTS: 'Portal do credor: mensagens e pedidos',
 };
 
 /** A partir de quando o prazo conta e o que é descartado (dica do campo de prazo). */
@@ -159,6 +160,8 @@ export const RETENTION_CATEGORY_HINTS: Record<RetentionCategory, string> = {
     'Fotografias periódicas dos casos com o resultado já apurado, usadas para treinar e acompanhar o modelo; contadas da data da fotografia.',
   SCORING_CONTACT_FACTS:
     'Ligações, mensagens e respostas por contato usadas na melhor forma de contato, contadas da data de cada uma. O perfil de cada contato é refeito com o que fica.',
+  CREDITOR_REQUESTS:
+    'Mensagens das contestações e pedidos do credor, contados do encerramento: o texto e os documentos saem (as evidências juntadas à contestação ficam). O padrão é de 5 anos.',
 };
 
 export const RETENTION_ACTION_LABELS: Record<string, string> = {
@@ -167,6 +170,14 @@ export const RETENTION_ACTION_LABELS: Record<string, string> = {
   DELETE_RECORD: 'Excluir registro',
   CLEAR_FIELDS: 'Apagar IP e navegador',
 };
+
+/** Ação ao fim do prazo, pela categoria (a mesma ação do sistema apaga campos diferentes em cada uma). */
+export function retentionActionLabel(category: string, action: string): string {
+  if (category === 'CREDITOR_REQUESTS') {
+    return 'Apagar texto e documentos';
+  }
+  return RETENTION_ACTION_LABELS[action] ?? action;
+}
 
 /** Prazo legível na unidade da categoria (ex.: "30 dias", "1 mês"); sem prazo, "—". */
 export function retentionPeriod(amount: number | null, unit: RetentionUnit): string {

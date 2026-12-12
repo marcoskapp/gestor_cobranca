@@ -30,19 +30,24 @@ public interface CreditorDisputeMessagesUseCases {
 
     /**
      * @param kind   TEXT ou FORMAL_REQUEST_SENT
-     * @param author YOU, TEAM (outra pessoa do credor) ou AGENCY (sempre "Assessoria", sem nome)
-     * @param text   nulo no registro do pedido formal e depois da anonimização
+     * @param author     YOU, TEAM (outra pessoa do credor, sem nome) ou AGENCY
+     * @param authorName forma reduzida do nome de quem respondeu na assessoria ("Ana S.", decisão 1893 revista); nula
+     *                   para YOU, TEAM, no registro do sistema e quando o usuário não é encontrado (só "Assessoria")
+     * @param text       nulo no registro do pedido formal e depois do apagamento pelo prazo de retenção
      */
-    record MessageItem(UUID id, int sequenceNumber, String kind, String author, Instant sentAt, String text,
-                       List<MessageDocument> documents) {
+    record MessageItem(UUID id, int sequenceNumber, String kind, String author, String authorName, Instant sentAt,
+                       String text, List<MessageDocument> documents) {
     }
 
     /**
      * @param status     IN_VERIFICATION, AVAILABLE, REJECTED (recusado pela verificação) ou UNAVAILABLE
      * @param notScanned liberado sem verificação de malware (destacar)
      * @param sha256     só quando disponível
+     * @param fromAgency enviado pela assessoria
+     * @param downloadable a pessoa pode baixar (documento da assessoria só com {@code CREDITOR_DISPUTE_RESPOND})
      */
-    record MessageDocument(UUID id, String fileName, long size, String status, boolean notScanned, String sha256) {
+    record MessageDocument(UUID id, String fileName, long size, String status, boolean notScanned, String sha256,
+                           boolean fromAgency, boolean downloadable) {
     }
 
     record MessageUpload(String fileName, InputStream content) {

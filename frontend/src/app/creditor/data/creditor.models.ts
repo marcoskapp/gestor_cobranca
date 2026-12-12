@@ -341,7 +341,7 @@ export interface CreditorDisputeTitle {
   openBalance: number | null;
 }
 
-/** Quem escreveu a mensagem: você, outra pessoa do seu time ou a assessoria (sempre sem nome). */
+/** Quem escreveu a mensagem: você, outra pessoa do seu time (sem nome) ou a assessoria (com `authorName`). */
 export type CreditorMessageAuthor = 'YOU' | 'TEAM' | 'AGENCY';
 /** Situação do documento anexado a uma mensagem. */
 export type CreditorMessageDocumentStatus = 'IN_VERIFICATION' | 'AVAILABLE' | 'REJECTED' | 'UNAVAILABLE';
@@ -355,6 +355,10 @@ export interface CreditorMessageDocument {
   notScanned: boolean;
   /** Só quando disponível. */
   sha256: string | null;
+  /** Enviado pela assessoria (decisão 1893 revista). */
+  fromAgency: boolean;
+  /** A pessoa pode baixar (documento da assessoria só para quem responde contestações). */
+  downloadable: boolean;
 }
 
 export interface CreditorDisputeMessage {
@@ -363,8 +367,10 @@ export interface CreditorDisputeMessage {
   /** TEXT ou o registro do pedido formal da assessoria. */
   kind: 'TEXT' | 'FORMAL_REQUEST_SENT';
   author: CreditorMessageAuthor;
+  /** Forma reduzida do nome de quem respondeu na assessoria ("Ana S."); nula fora da assessoria ou se não encontrado. */
+  authorName: string | null;
   sentAt: string;
-  /** Nulo no registro do pedido formal e depois da anonimização. */
+  /** Nulo no registro do pedido formal e depois do apagamento pelo prazo de guarda. */
   text: string | null;
   documents: CreditorMessageDocument[];
 }

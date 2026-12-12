@@ -48,7 +48,8 @@ class CreditorDisputeMessagesService implements CreditorDisputeMessagesUseCases 
     private static MessagesView view(DisputeConversation c) {
         return new MessagesView(c.readOnly(), c.awaitingAgency(), c.agencyDueOn(), c.agencyOverdue(),
                 c.messages().stream().map(m -> new MessageItem(m.id(), m.sequenceNumber(), m.kind(), m.author(),
-                        m.sentAt(), m.text(), m.documents().stream().map(d -> new MessageDocument(d.id(),
-                                d.fileName(), d.size(), d.status(), d.notScanned(), d.sha256())).toList())).toList());
+                        m.authorName(), m.sentAt(), m.text(), m.documents().stream().map(d -> new MessageDocument(d.id(),
+                                d.fileName(), d.size(), d.status(), d.notScanned(), d.sha256(), d.fromAgency(),
+                                d.downloadable())).toList())).toList());
     }
 }

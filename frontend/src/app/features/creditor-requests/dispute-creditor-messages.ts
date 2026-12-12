@@ -1,5 +1,5 @@
 import { Component, DOCUMENT, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { rxResource, toSignal } from '@angular/core/rxjs-interop';
+import { rxResource, takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -14,11 +14,23 @@ import { FORM_FIELD } from '../../shared/forms/field';
 import { AppDatePipe } from '../../shared/pipes/date-time.pipe';
 import { AppValidators } from '../../shared/validation/validators';
 import { CreditorRequestsApi } from './creditor-requests.api';
-import { CREDITOR_REPLY_MAX, DESK_DOCUMENT_STATUS_LABELS, DeskConversation, DeskDocument, DeskMessage } from './creditor-requests.models';
+import {
+  CREDITOR_REPLY_ACCEPT,
+  CREDITOR_REPLY_FILES,
+  CREDITOR_REPLY_MAX,
+  DESK_DOCUMENT_STATUS_LABELS,
+  DeskConversation,
+  DeskDocument,
+  DeskMessage,
+} from './creditor-requests.models';
+
+const ALLOWED_NAME = /\.(pdf|png|jpe?g)$/i;
+const ALLOWED_MIME = ['application/pdf', 'image/png', 'image/jpeg'];
 
 /**
  * Mensagens do credor na ficha da contestação (fase C2): o que a pessoa do credor escreveu pelo portal, a resposta da
- * assessoria (só texto) e a juntada de um documento como evidência, com confirmação. Carrega à parte da ficha (uma falha
+ * assessoria (texto e até 5 documentos, decisão 1893 revista; o credor vê a forma reduzida do nome de quem respondeu) e
+ * a juntada de um documento do credor como evidência, com confirmação. Carrega à parte da ficha (uma falha
  * aqui não derruba a página). O texto do credor é exibido só por interpolação, com as quebras de linha preservadas —
  * nada de HTML, links automáticos ou markdown. Responder e juntar seguem quem trabalha a contestação (`workable`).
  * A âncora `#mensagens-do-credor` (fila "Mensagens dos credores" e pendência) rola e foca o título uma vez por link.
@@ -66,17 +78,17 @@ const ANCHOR = 'mensagens-do-credor';
                 @if (m.text !== null) {
                   <p class="dcm-text mb-1">{{ m.text }}</p>
                 } @else {
-                  <p class="app-muted mb-1">Texto removido (dados do devedor anonimizados).</p>
+                  <p class="app-muted mb-1">Texto removido: o prazo de guarda das mensagens venceu.</p>
                 }
                 @for (f of m.documents; track f.id) {
                   <div class="dcm-file">
                     <span class="text-break">
-                      <app-icon name="file-earmark-text" /> {{ f.fileName ?? 'Documento removido' }}
+                      <app-icon name="file-earmark-text" /> {{ fileLabel(f) }}
                       @if (f.evidenceId && f.status === 'REMOVED') {
                         <span class="app-muted">· Juntado como evidência
                           (<button class="btn btn-link p-0 align-baseline" type="button" (click)="goTo('evidencia-' + f.evidenceId)">ver nas evidências</button>)</span>
                       } @else {
-                        <span class="app-muted">· {{ f.size / 1048576 | number: '1.1-1' }} MB · {{ statusText(f) }}</span>
+                        <span class="app-muted">· {{ f.size / 1048576 | number: '1.1-1' }} MB · {{ f.fromAgency ? agencyStatusText(f) : statusText(f) }}</span>
                         @if (f.evidenceId) {
                           <span class="badge rounded-pill bg-success-subtle text-success-emphasis">juntado como evidência</span>
                         }
@@ -85,10 +97,10 @@ const ANCHOR = 'mensagens-do-credor';
                     @if (f.status === 'AVAILABLE' && c.requestId) {
                       <span class="d-flex gap-2">
                         <button class="btn btn-sm btn-outline-secondary" type="button" (click)="download(c.requestId, f)"
-                                [disabled]="downloading() === f.id" [attr.aria-label]="'Baixar ' + (f.fileName ?? 'documento') + ' (acesso registrado)'">
+                                [disabled]="downloading() === f.id" [attr.aria-label]="'Baixar ' + fileLabel(f) + ' (acesso registrado)'">
                           <app-icon name="download" /> Baixar
                         </button>
-                        @if (!f.evidenceId && workable() && c.open) {
+                        @if (!f.evidenceId && !f.fromAgency && workable() && c.open) {
                           <button class="btn btn-sm btn-outline-primary" type="button" (click)="attach(c.requestId, f)" [disabled]="busy()">
                             <app-icon name="paperclip" /> Juntar como evidência
                           </button>
@@ -109,12 +121,40 @@ const ANCHOR = 'mensagens-do-credor';
           <form class="mt-3" [formGroup]="form" (ngSubmit)="reply(c.requestId)" novalidate>
             <div class="alert alert-warning d-flex align-items-start gap-2" role="note">
               <app-icon name="exclamation-triangle" />
-              <span>O credor lê esta resposta no portal. Não copie o relato do devedor nem dados pessoais além do necessário. Para pedir documentos com prazo, use "Solicitar ao credor".</span>
+              <span>O credor vê esta resposta no portal, com o seu primeiro nome e a inicial do sobrenome, e pode baixar os documentos. Não copie o relato do devedor nem anexe documento de saúde, de outro devedor ou com dados além do necessário. Para pedir documentos com prazo, use "Solicitar ao credor".</span>
             </div>
             <app-field label="Resposta ao credor" [hintEnd]="(form.controls.text.value.length | number) + ' / ' + (max | number)"
                        error="Escreva a resposta.">
               <textarea appInput formControlName="text" rows="3" [maxlength]="max" required></textarea>
             </app-field>
+            <input #file type="file" multiple [accept]="accept" (change)="pick(file.files); file.value = ''" hidden
+                   aria-label="Escolher documentos para o credor" />
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+              <button #attachBtn type="button" class="btn btn-outline-primary" (click)="file.click()" [disabled]="files().length >= fileLimits.files"
+                      aria-describedby="dcm-files-hint">
+                <app-icon name="paperclip" /> Anexar documentos
+              </button>
+              <span class="form-text m-0" id="dcm-files-hint">{{ files().length >= fileLimits.files
+                ? 'Limite de ' + fileLimits.files + ' documentos atingido: remova um para trocar.'
+                : 'Até ' + fileLimits.files + ' arquivos PDF, PNG ou JPEG, de até 10 MB cada.' }}</span>
+              <span class="visually-hidden" aria-live="polite">{{ fileStatus() }}</span>
+            </div>
+            @if (files().length) {
+              <ul class="list-unstyled mt-2 mb-0" aria-label="Documentos anexados à resposta">
+                @for (f of files(); track f; let i = $index) {
+                  <li class="d-flex align-items-center gap-2">
+                    <app-icon name="file-earmark-text" /><span class="text-break">{{ f.name }}</span>
+                    <span class="app-muted">{{ f.size / 1048576 | number: '1.1-1' }} MB</span>
+                    <button type="button" class="btn btn-link btn-sm" (click)="remove(i, attachBtn)" [attr.aria-label]="'Remover ' + f.name">Remover</button>
+                  </li>
+                }
+              </ul>
+            }
+            <div aria-live="polite">
+              @if (fileError()) {
+                <div class="alert alert-warning mt-2 mb-0">{{ fileError() }}</div>
+              }
+            </div>
             <div class="d-flex justify-content-end mt-2">
               <button class="btn btn-primary" type="submit" [disabled]="busy()"><app-icon name="send" /> Responder</button>
             </div>
@@ -171,6 +211,18 @@ export class DisputeCreditorMessages {
   private readonly fragment = toSignal(inject(ActivatedRoute, { optional: true })?.fragment ?? of(null), { initialValue: null });
   private scrolled = false;
   protected readonly max = CREDITOR_REPLY_MAX;
+  protected readonly fileLimits = CREDITOR_REPLY_FILES;
+  protected readonly accept = CREDITOR_REPLY_ACCEPT;
+  protected readonly files = signal<File[]>([]);
+  protected readonly fileError = signal<string | null>(null);
+  /** Aviso ao leitor de tela quando a lista de anexos muda. */
+  protected readonly fileStatus = signal('');
+  /**
+   * A mesma chave em todas as tentativas do mesmo envio; nova depois de enviado, em qualquer recusa 409 e sempre que o
+   * texto ou os arquivos mudam (outro conteúdo é outro envio).
+   */
+  private idempotencyKey = globalThis.crypto.randomUUID();
+  private keyText = '';
   protected readonly conversation = rxResource({ params: () => this.disputeId(), stream: ({ params }) => this.api.ofDispute(params) });
   private readonly updated = signal<DeskConversation | null>(null);
   protected readonly current = computed(() => {
@@ -186,6 +238,12 @@ export class DisputeCreditorMessages {
   });
 
   constructor() {
+    this.form.controls.text.valueChanges.pipe(takeUntilDestroyed()).subscribe((text) => {
+      if (text !== this.keyText) {
+        this.keyText = text;
+        this.renewKey();
+      }
+    });
     effect(() => {
       if (this.fragment() === ANCHOR && this.current() && !this.scrolled) {
         this.scrolled = true; // uma vez por link: recarregar a conversa não puxa a página de volta
@@ -218,6 +276,70 @@ export class DisputeCreditorMessages {
     return m.authorName ? `${m.authorName} (assessoria)` : 'Assessoria';
   }
 
+  /** Nome mostrado: sem o nome original (esquecido na anonimização do devedor), "Documento". */
+  protected fileLabel(f: DeskDocument): string {
+    if (f.fileName) {
+      return f.fileName;
+    }
+    return 'Documento';
+  }
+
+  protected pick(list: FileList | null): void {
+    const current = this.files();
+    const all = Array.from(list ?? []);
+    const picked = all.filter((f) => !current.some((c) => c.name === f.name && c.size === f.size));
+    const repeated = all.filter((f) => !picked.includes(f));
+    const invalid = picked.filter((f) => f.size === 0 || (!ALLOWED_NAME.test(f.name) && !ALLOWED_MIME.includes(f.type)));
+    const valid = picked.filter((f) => !invalid.includes(f));
+    const tooLarge = valid.filter((f) => f.size > CREDITOR_REPLY_FILES.fileBytes);
+    const accepted = valid.filter((f) => f.size <= CREDITOR_REPLY_FILES.fileBytes);
+    const room = CREDITOR_REPLY_FILES.files - current.length;
+    this.files.update((c) => [...c, ...accepted.slice(0, room)]);
+    if (accepted.length) {
+      this.renewKey();
+    }
+    this.fileStatus.set(`${this.files().length} de ${CREDITOR_REPLY_FILES.files} documentos anexados.`);
+    const messages: string[] = [];
+    if (repeated.length) {
+      messages.push(`${repeated.map((f) => f.name).join(', ')}: já anexado.`);
+    }
+    if (invalid.length) {
+      messages.push(`${invalid.map((f) => f.name).join(', ')}: só PDF, PNG ou JPEG com conteúdo, não anexado.`);
+    }
+    if (tooLarge.length) {
+      messages.push(`${tooLarge.map((f) => f.name).join(', ')}: maior que 10 MB, não anexado.`);
+    }
+    if (accepted.length > room) {
+      messages.push(`No máximo ${CREDITOR_REPLY_FILES.files} documentos por resposta.`);
+    }
+    this.fileError.set(messages.length ? messages.join(' ') : null);
+  }
+
+  /** Remove o anexo, avisa o leitor de tela e devolve o foco ao "Anexar documentos" (o botão some com o item). */
+  protected remove(index: number, fallback: HTMLElement): void {
+    const name = this.files()[index]?.name ?? 'Documento';
+    this.files.update((c) => c.filter((_, i) => i !== index));
+    this.fileError.set(null);
+    this.renewKey();
+    this.fileStatus.set(`${name} removido. ${this.files().length} de ${CREDITOR_REPLY_FILES.files} documentos anexados.`);
+    setTimeout(() => fallback.focus());
+  }
+
+  private renewKey(): void {
+    this.idempotencyKey = globalThis.crypto.randomUUID();
+  }
+
+  /** Situação do documento enviado pela assessoria, do ponto de vista do credor (com o próximo passo na recusa). */
+  protected agencyStatusText(f: DeskDocument): string {
+    switch (f.status) {
+      case 'PENDING_SCAN': return 'enviado ao credor, em verificação de segurança (o credor baixa depois)';
+      case 'AVAILABLE': return f.verdict === 'NOT_SCANNED' ? 'disponível ao credor, sem verificação de vírus' : 'disponível ao credor';
+      case 'REJECTED': return 'recusado pela verificação de segurança: não chegou ao credor. Se ainda for preciso, envie outro arquivo';
+      case 'FAILED': return 'não liberado ao credor. Envie o arquivo de novo';
+      default: return DESK_DOCUMENT_STATUS_LABELS.REMOVED;
+    }
+  }
+
   protected statusText(f: DeskDocument): string {
     if (f.status === 'AVAILABLE' && f.verdict === 'NOT_SCANNED') {
       return 'disponível sem verificação de vírus';
@@ -245,19 +367,48 @@ export class DisputeCreditorMessages {
     if (this.busy()) {
       return;
     }
+    const files = this.files();
+    if (!files.length) {
+      this.send(requestId, files);
+      return;
+    }
+    // documento vai para fora da assessoria: confirmação com o que será enviado (envio por engano, SEG-20261211-05)
+    this.confirm
+      .confirm({
+        title: 'Enviar documentos ao credor',
+        message: `${files.length === 1 ? 'O documento será enviado' : `Os ${files.length} documentos serão enviados`} ao credor desta contestação, que poderá baixá-${files.length === 1 ? 'lo' : 'los'} depois da verificação de segurança. Confira se não há dados de outro devedor ou além do necessário.`,
+        confirmLabel: 'Enviar',
+        details: files.map((f, i) => ({ label: `Documento ${i + 1}`,
+          value: `${f.name} (${(f.size / 1048576).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB)` })),
+      })
+      .subscribe(() => this.send(requestId, files));
+  }
+
+  private send(requestId: string, files: File[]): void {
     this.busy.set(true);
     this.api
-      .reply(requestId, this.form.getRawValue().text.trim())
+      .reply(requestId, this.form.getRawValue().text.trim(), files, this.idempotencyKey)
       .pipe(finalize(() => this.busy.set(false)))
       .subscribe({
         next: (conversation) => {
           this.problem.set(null);
           this.updated.set(conversation);
-          this.form.reset({ text: '' });
-          this.notifications.success('Resposta enviada ao credor.');
+          this.keyText = '';
+          this.form.reset({ text: '' }, { emitEvent: false });
+          this.files.set([]);
+          this.fileError.set(null);
+          this.renewKey();
+          this.notifications.success(files.length
+            ? 'Resposta enviada. Os documentos passam pela verificação de segurança antes de chegar ao credor.'
+            : 'Resposta enviada ao credor.');
         },
-        // o texto digitado fica no campo
-        error: (err: unknown) => this.refused(err, 'A resposta não foi enviada'),
+        // o texto digitado e os arquivos ficam no formulário
+        error: (err: unknown) => {
+          if (toApiError(err).status === 409) {
+            this.renewKey();
+          }
+          this.refused(err, 'A resposta não foi enviada');
+        },
       });
   }
 
@@ -267,7 +418,7 @@ export class DisputeCreditorMessages {
         title: 'Juntar como evidência',
         message: 'O documento enviado pelo credor passa a fazer parte das evidências da contestação (com o mesmo código de integridade). A juntada não pode ser desfeita.',
         confirmLabel: 'Juntar',
-        details: [{ label: 'Documento', value: f.fileName ?? 'documento' }],
+        details: [{ label: 'Documento', value: this.fileLabel(f) }],
       })
       .subscribe(() => {
         this.busy.set(true);
@@ -289,6 +440,11 @@ export class DisputeCreditorMessages {
   /** Recusa do servidor: mostra o motivo no bloco e, em conflito (409), recarrega a conversa com a situação atual. */
   private refused(err: unknown, what: string): void {
     const error = toApiError(err);
+    if (error.code === 'creditor_request.debtor_anonymized' || error.code === 'creditor_request.closed') {
+      this.problem.set(`${what}. ${error.detail ?? 'A conversa ficou só para leitura.'}`);
+      this.reload();
+      return;
+    }
     if (error.status === 409) {
       this.problem.set(`${what}: a conversa mudou enquanto a página estava aberta (${error.detail ?? 'situação atualizada'}). Confira abaixo.`);
       this.reload();

@@ -203,6 +203,7 @@ anonimização do devedor, resumo, resposta e protocolo são substituídos e os 
 | `V2400__complaint_tables` | complaint (faixa nova) | reclamações, evidências e regras de prazo por canal |
 | `V0508__compliance_data_processor` | compliance | cadastro de operadores e suboperadores (§8.2) |
 | `V0507__compliance_retention_policy_days` | compliance | retenção por assessoria: categorias do portal e do scoring, `retention_days` (§7) |
+| `V0517__compliance_retention_creditor_requests` | compliance | categoria `CREDITOR_REQUESTS` nos `check` da política (sem execução no compliance: quem apaga é o módulo dono; ADR 0022) (§7) |
 
 ## 5. Pendências e fora do escopo
 
@@ -266,6 +267,7 @@ como **padrão do sistema** enquanto a assessoria não configura.
 | `SCORING_CASE_FACTS` | fatos dos casos usados nas features | dias | 730–3650 | 1095 (`app.scoring.fact-retention-days`) | excluir registro | scoring |
 | `SCORING_FEATURE_SNAPSHOTS` | snapshots com desfecho apurado (treino e monitoramento) | dias | 365–3650 | 730 (`snapshot-retention-days`) | excluir registro | scoring |
 | `SCORING_CONTACT_FACTS` | fatos da inteligência de contato (tentativas, respostas e leituras por contato; o perfil é recalculado com o que fica e os desfechos de acordo encerrados anteriores ao prazo ficam sem identificação) | dias | 730–3650 | 1095 (mesmo `app.scoring.fact-retention-days`) | excluir registro | scoring |
+| `CREDITOR_REQUESTS` | pedidos e conversas do portal do credor encerrados (texto, documentos e nomes de arquivo de contestação e instruções), contando do encerramento | dias | 365–3650 | 1825 (`CreditorRequestRetentionDefaults`, premissa a confirmar com o jurídico) | apagar texto e documentos | creditorrequest (`creditorrequest.retention`) |
 
 - **Unidade e limites** são da categoria (`RetentionCategory`), conferidos no domínio (`retention.amount_invalid`) e no
   formulário. Mínimos com motivo técnico: contadores do portal 7 dias (menos zera a escalada do bloqueio de quem
@@ -274,7 +276,7 @@ como **padrão do sistema** enquanto a assessoria não configura.
   dele exige (`RetentionDefault.requiredMinimum`; o score informa o `fact-lookback-days` para os fatos) e a aplicação
   não sobe se ele passar do mínimo da categoria (decisão 1129).
 - **Padrão do sistema**: o módulo dono informa o prazo pela porta `compliance :: spi` `RetentionDefaults`
-  (`PortalRetentionDefaults`, `ScoringRetentionDefaults`); `RetentionDefaultRegistry` confere na subida que toda
+  (`PortalRetentionDefaults`, `ScoringRetentionDefaults`, `CreditorRequestRetentionDefaults`); `RetentionDefaultRegistry` confere na subida que toda
   categoria com padrão tem exatamente um, dentro dos limites (senão a aplicação não sobe). As categorias antigas não têm
   padrão: sem política habilitada, nada é descartado (comportamento mantido).
 - **Descarte obrigatório** nas categorias com padrão: a política só ajusta o prazo; desabilitar é recusado

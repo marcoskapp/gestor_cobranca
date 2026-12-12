@@ -112,7 +112,7 @@ describe('conteúdo do onboarding', () => {
     expect(SCREENS.find((s) => s.key === 'creditor.title')!.version).toBe(5);
     // atalho "Ver tudo deste devedor" anunciado onde aparece (ficha "Devedor", ADR 0020)
     expect(SCREENS.find((s) => s.key === 'creditor.titles')!.version).toBe(3);
-    expect(SCREENS.find((s) => s.key === 'creditor.dispute')!.version).toBe(7);
+    expect(SCREENS.find((s) => s.key === 'creditor.dispute')!.version).toBe(8);
     expect(SCREENS.find((s) => s.key === 'creditor.request')!.version).toBe(3);
     // ficha "Devedor" (ADR 0020): rota com um segmento a mais que a do título, com tour próprio de até 5 passos
     expect(findScreen('/credor/aurora/titulos/t-1/devedor?tipos=PAYMENTS')?.key).toBe('creditor.debtor');

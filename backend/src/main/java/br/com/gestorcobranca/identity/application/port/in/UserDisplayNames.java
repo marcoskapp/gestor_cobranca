@@ -18,6 +18,16 @@ public interface UserDisplayNames {
     /** @param userIds até {@value #MAX_IDS} ids (repetidos são ignorados) */
     List<UserName> resolve(Collection<UUID> userIds);
 
+    /**
+     * Forma reduzida do nome para quem está <b>fora</b> da assessoria (a pessoa do credor, decisão 1893): primeiro nome e
+     * inicial do último sobrenome ("Ana S."), saneada (NFC, sem caracteres de controle nem de direção do texto) e com
+     * até 40 caracteres; usuário desativado continua com a mesma forma (é o histórico de quem respondeu). Nunca e-mail
+     * nem nome completo. Ids inexistentes ou de outra assessoria são omitidos — o chamador mostra "Assessoria".
+     *
+     * @param userIds até {@value #MAX_IDS} ids (repetidos são ignorados)
+     */
+    List<UserName> shortNamesForCreditor(Collection<UUID> userIds);
+
     record UserName(UUID id, String name) {
     }
 }

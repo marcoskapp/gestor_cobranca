@@ -89,12 +89,12 @@ class CreditorRequestRulesTest {
         CreditorRequest r = conversation();
         RequestMessage m = RequestMessage.text(r, r.creditorMessage(NOW, LocalDate.of(2026, 12, 9)),
                 AuthorType.CREDITOR, UUID.randomUUID(), "Texto fictício");
-        assertThat(m.anonymize(NOW)).isTrue();
+        assertThat(m.eraseText(NOW)).isTrue();
         assertThat(m.getBody()).isNull();
         assertThat(m.getAnonymizedAt()).isEqualTo(NOW);
-        assertThat(m.anonymize(NOW)).isFalse();
+        assertThat(m.eraseText(NOW)).isFalse();
         RequestMessage formal = RequestMessage.formalRequest(r, 2, UUID.randomUUID());
-        assertThat(formal.anonymize(NOW)).isFalse();
+        assertThat(formal.eraseText(NOW)).isFalse();
         assertCode(() -> RequestMessage.text(r, 3, AuthorType.SYSTEM, UUID.randomUUID(), "x"),
                 "creditor_request.author_invalid");
     }
@@ -137,7 +137,42 @@ class CreditorRequestRulesTest {
                 "creditor_request.document_type_invalid");
     }
 
+    @Test
+    void anonimizacaoNaContestacaoSoEsqueceONomeEmQualquerSituacao() {
+        CreditorRequest r = conversation();
+        RequestMessage m = RequestMessage.text(r, 1, AuthorType.CREDITOR, UUID.randomUUID(), "Segue");
+        RequestDocument available = new RequestDocument(r, m, "quarantine/d", "Fulano CPF.pdf", "application/pdf", 10,
+                "d".repeat(64));
+        available.release(RequestDocument.Verdict.CLEAN, "clamav", "creditor-requests/d", NOW);
+        assertThat(available.forgetName()).isTrue();
+        assertThat(available.getFileName()).isNull();
+        // o documento fica disponível, com o mesmo arquivo (decisão 1892 revista)
+        assertThat(available.getStatus()).isEqualTo(RequestDocument.Status.AVAILABLE);
+        assertThat(available.getFileKey()).isEqualTo("creditor-requests/d");
+        assertThat(available.forgetName()).isFalse();
+        RequestDocument pending = new RequestDocument(r, m, "quarantine/e", "e.pdf", "application/pdf", 10,
+                "e".repeat(64));
+        assertThat(pending.forgetName()).isTrue();
+        assertThat(pending.isPending()).isTrue();
+    }
+
     // ------------------------------------------------------------------ tetos e prazo
+
+    @Test
+    void tetosDaAssessoriaSoComDocumentos() {
+        // resposta só com texto: sem teto da assessoria
+        assertThat(MessageLimits.agencyExceeded(new MessageLimits.AgencyUsage(99, 99, 999, Long.MAX_VALUE / 2), 0, 0))
+                .isEmpty();
+        assertThat(MessageLimits.agencyExceeded(new MessageLimits.AgencyUsage(5, 0, 0, 0), 5, 1)).isEmpty();
+        assertThat(MessageLimits.agencyExceeded(new MessageLimits.AgencyUsage(6, 0, 0, 0), 5, 1))
+                .contains("agency_dispute_documents");
+        assertThat(MessageLimits.agencyExceeded(new MessageLimits.AgencyUsage(0, 48, 0, 0), 3, 1))
+                .contains("agency_conversation_documents");
+        assertThat(MessageLimits.agencyExceeded(new MessageLimits.AgencyUsage(0, 0, 98, 0), 3, 1))
+                .contains("agency_user_documents");
+        assertThat(MessageLimits.agencyExceeded(new MessageLimits.AgencyUsage(0, 0, 0,
+                MessageLimits.AGENCY_BYTES_PER_USER_DAY - 10), 1, 11)).contains("agency_user_bytes");
+    }
 
     @Test
     void tetosDiarios() {

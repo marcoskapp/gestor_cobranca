@@ -13,7 +13,7 @@ import { pagedQuery } from '../../../shared/data/paged-query';
 import { valueOr } from '../../../shared/data/resource-value';
 import { AppDatePipe } from '../../../shared/pipes/date-time.pipe';
 import { RetentionApi } from '../data/compliance.api';
-import { RETENTION_ACTION_LABELS, RETENTION_CATEGORY_LABELS, retentionPeriod } from '../data/compliance.labels';
+import { RETENTION_CATEGORY_LABELS, retentionActionLabel, retentionPeriod } from '../data/compliance.labels';
 import { RetentionPolicyView, RetentionRunView } from '../data/compliance.models';
 import { RetentionPolicyForm, RetentionRunItems } from './retention-dialogs';
 import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
@@ -53,7 +53,7 @@ import { DisabledAction } from '../../../shared/components/disabled-action/disab
             <div class="app-muted">Descarte automático diário</div>
           }
         </ng-template>
-        <ng-template appCell="action" [appCellOf]="policyRows()" let-p>{{ actions[p.action] ?? p.action }}</ng-template>
+        <ng-template appCell="action" [appCellOf]="policyRows()" let-p>{{ actionLabel(p.category, p.action) }}</ng-template>
         <ng-template appCell="period" [appCellOf]="policyRows()" let-p>
           @if (p.configured) {
             {{ period(p.retentionAmount, p.unit) }}
@@ -163,7 +163,7 @@ export class RetentionPage {
   private readonly auth = inject(AuthService);
 
   protected readonly categories: Record<string, string> = RETENTION_CATEGORY_LABELS;
-  protected readonly actions = RETENTION_ACTION_LABELS;
+  protected readonly actionLabel = retentionActionLabel;
   protected readonly period = retentionPeriod;
   /** A execução efetiva anonimiza devedores: exige também a permissão de titulares. */
   protected readonly canAnonymize = computed(() => this.auth.hasPermission(Permission.DATA_SUBJECT_REQUEST_MANAGE));

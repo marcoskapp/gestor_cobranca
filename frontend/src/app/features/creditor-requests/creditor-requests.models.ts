@@ -4,7 +4,7 @@ export type DeskDocumentStatus = 'PENDING_SCAN' | 'AVAILABLE' | 'REJECTED' | 'FA
 
 export interface DeskDocument {
   id: string;
-  /** Nulo depois da anonimização do devedor. */
+  /** Nulo depois da anonimização do devedor ou do prazo de retenção. */
   fileName: string | null;
   contentType: string;
   size: number;
@@ -14,6 +14,8 @@ export interface DeskDocument {
   /** Evidência criada pela juntada (nula = não juntado). */
   evidenceId: string | null;
   attachedAt: string | null;
+  /** Enviado pela assessoria (não pode virar evidência). */
+  fromAgency: boolean;
 }
 
 export interface DeskMessage {
@@ -26,7 +28,7 @@ export interface DeskMessage {
   /** Nome do usuário da assessoria (nulo para o credor e o sistema). */
   authorName: string | null;
   sentAt: string;
-  /** Nulo no pedido formal e depois da anonimização. */
+  /** Nulo no pedido formal e depois do apagamento (prazo de retenção, ou anonimização numa instrução). */
   text: string | null;
   anonymized: boolean;
   documents: DeskDocument[];
@@ -78,8 +80,11 @@ export const DESK_DOCUMENT_STATUS_LABELS: Record<DeskDocumentStatus, string> = {
   AVAILABLE: 'disponível',
   REJECTED: 'recusado pela verificação de segurança',
   FAILED: 'sem verificação (não liberado)',
-  REMOVED: 'removido (dados do devedor anonimizados)',
+  REMOVED: 'removido (prazo de guarda vencido)',
 };
 
 /** Limite da resposta da assessoria (o mesmo do servidor; só texto). */
 export const CREDITOR_REPLY_MAX = 4000;
+/** Documentos da resposta ao credor (os mesmos limites do servidor; decisão 1893 revista). */
+export const CREDITOR_REPLY_FILES = { files: 5, fileBytes: 10 * 1024 * 1024 } as const;
+export const CREDITOR_REPLY_ACCEPT = '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg';

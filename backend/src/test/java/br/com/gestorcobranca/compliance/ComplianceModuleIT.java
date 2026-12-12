@@ -733,7 +733,8 @@ class ComplianceModuleIT extends IntegrationTest {
         }).extracting(RetentionUseCases.RetentionPolicyView::category)
                 .containsExactly("DEBTOR_INACTIVE", "IMPORT_FILES", "MESSAGE_CONTENT", "CALL_RECORDINGS",
                         "PORTAL_ACCESS_CHALLENGES", "PORTAL_ACCESS_THROTTLES", "PORTAL_SESSION_CLIENT_DATA",
-                        "SCORING_CASE_FACTS", "SCORING_FEATURE_SNAPSHOTS", "SCORING_CONTACT_FACTS");
+                        "SCORING_CASE_FACTS", "SCORING_FEATURE_SNAPSHOTS", "SCORING_CONTACT_FACTS",
+                        "CREDITOR_REQUESTS");
         assertThat(initial).filteredOn(p -> p.unit().equals("MONTHS")).hasSize(4).allSatisfy(p -> {
             assertThat(p.defaultAmount()).isNull();
             assertThat(p.enabled()).isFalse();
@@ -748,7 +749,8 @@ class ComplianceModuleIT extends IntegrationTest {
                         org.assertj.core.groups.Tuple.tuple("PORTAL_SESSION_CLIENT_DATA", 365, 30, true),
                         org.assertj.core.groups.Tuple.tuple("SCORING_CASE_FACTS", 1095, 730, true),
                         org.assertj.core.groups.Tuple.tuple("SCORING_FEATURE_SNAPSHOTS", 730, 365, true),
-                        org.assertj.core.groups.Tuple.tuple("SCORING_CONTACT_FACTS", 1095, 730, true));
+                        org.assertj.core.groups.Tuple.tuple("SCORING_CONTACT_FACTS", 1095, 730, true),
+                        org.assertj.core.groups.Tuple.tuple("CREDITOR_REQUESTS", 1825, 365, true));
         // categoria sem padrão e sem política habilitada: nada a descartar
         assertThat(system(() -> retention.retentionFor("IMPORT_FILES"))).isEmpty();
         system(() -> retention.configure("DEBTOR_INACTIVE", 24, false));

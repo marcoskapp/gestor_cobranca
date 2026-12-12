@@ -31,7 +31,10 @@ public class RequestDocument extends TenantScopedEntity {
 
     public static final Set<String> TYPES = Set.of("application/pdf", "image/png", "image/jpeg");
 
-    /** {@code REMOVED}: arquivo apagado na anonimização do devedor (fica só o registro: tipo, tamanho e SHA-256). */
+    /**
+     * {@code REMOVED}: arquivo apagado pelo prazo de retenção ou pela anonimização do devedor numa instrução (fica só o
+     * registro: tipo, tamanho e SHA-256).
+     */
     public enum Status { PENDING_SCAN, AVAILABLE, REJECTED, FAILED, REMOVED }
 
     public enum Verdict { CLEAN, NOT_SCANNED, INFECTED }
@@ -166,7 +169,10 @@ public class RequestDocument extends TenantScopedEntity {
         return key;
     }
 
-    /** Anonimização do devedor: arquivo apagado pelo chamador e nome fora. @return a chave a apagar (ou nula) */
+    /**
+     * Apagamento (retenção, ou anonimização do devedor numa instrução): arquivo apagado pelo chamador e nome fora; vale
+     * também para a cópia do documento já juntado (a evidência é do collection). @return a chave a apagar (ou nula)
+     */
     public String remove(Instant now) {
         String key = fileKey;
         this.fileKey = null;
@@ -176,7 +182,11 @@ public class RequestDocument extends TenantScopedEntity {
         return key;
     }
 
-    /** Anonimização de documento já juntado: só o nome sai (a evidência é do collection). @return se mudou */
+    /**
+     * Anonimização do devedor na conversa da contestação (decisão 1892 revista): o documento fica, em qualquer situação,
+     * e só o nome original sai (pode trazer nome ou CPF; a tela e o download passam a usar o nome neutro).
+     * @return se mudou
+     */
     public boolean forgetName() {
         if (fileName == null) {
             return false;

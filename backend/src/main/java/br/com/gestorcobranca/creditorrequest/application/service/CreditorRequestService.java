@@ -14,6 +14,7 @@ import br.com.gestorcobranca.creditorrequest.domain.repository.RequestDocumentRe
 import br.com.gestorcobranca.creditorrequest.application.service.RequestDocumentIntake.Checked;
 import br.com.gestorcobranca.creditorrequest.domain.repository.RequestMessageRepository;
 import br.com.gestorcobranca.creditorrequest.domain.service.MessageLimits;
+import br.com.gestorcobranca.identity.application.port.in.UserDisplayNames;
 import br.com.gestorcobranca.shared.audit.AuditEntry;
 import br.com.gestorcobranca.shared.audit.AuditTrail;
 import br.com.gestorcobranca.shared.config.TimeConfig;
@@ -31,6 +32,7 @@ import br.com.gestorcobranca.shared.logging.business.BusinessEvent;
 import br.com.gestorcobranca.shared.logging.business.BusinessEventLogger;
 import br.com.gestorcobranca.shared.logging.business.BusinessEventTypes;
 import br.com.gestorcobranca.shared.security.CurrentActor;
+import br.com.gestorcobranca.shared.security.Permission;
 import br.com.gestorcobranca.shared.storage.FileCategory;
 import br.com.gestorcobranca.shared.storage.FileSignatures;
 import br.com.gestorcobranca.shared.storage.FileStorage;
@@ -82,6 +84,7 @@ class CreditorRequestService implements CreditorRequestUseCases {
     private final AgencyCalendar calendar;
     private final FileStorage fileStorage;
     private final RequestDocumentIntake intake;
+    private final UserDisplayNames userNames;
     private final IdempotencyService idempotency;
     private final BlindIndex blindIndex;
     private final CurrentActor currentActor;
@@ -94,7 +97,7 @@ class CreditorRequestService implements CreditorRequestUseCases {
     CreditorRequestService(DisputeContextPolicy disputes, CreditorRequestRepository requests,
                            RequestMessageRepository messages, RequestDocumentRepository documents,
                            CreditorRequestQueries queries, AgencyCalendar calendar, FileStorage fileStorage,
-                           RequestDocumentIntake intake, IdempotencyService idempotency,
+                           RequestDocumentIntake intake, UserDisplayNames userNames, IdempotencyService idempotency,
                            BlindIndex blindIndex, CurrentActor currentActor, AccessLogger accessLogger,
                            AuditTrail auditTrail, BusinessEventLogger businessEvents, CreditorRequestMetrics metrics,
                            Clock clock) {
@@ -106,6 +109,7 @@ class CreditorRequestService implements CreditorRequestUseCases {
         this.calendar = calendar;
         this.fileStorage = fileStorage;
         this.intake = intake;
+        this.userNames = userNames;
         this.idempotency = idempotency;
         this.blindIndex = blindIndex;
         this.currentActor = currentActor;
@@ -217,11 +221,17 @@ class CreditorRequestService implements CreditorRequestUseCases {
                                 && r.getCreditorId().equals(ctx.creditorId()))
                         .isPresent())
                 .filter(d -> messages.findById(d.getMessageId()).filter(m -> m.getRequestId().equals(d.getRequestId()))
+                        // documento enviado pela assessoria: só quem responde contestações (decisão 1893 revista)
+                        .filter(m -> m.getAuthorType() != AuthorType.USER
+                                || currentActor.get().has(Permission.CREDITOR_DISPUTE_RESPOND))
                         .isPresent())
                 .orElseThrow(() -> ResourceNotFoundException.of("creditor_request_document", documentId));
+        boolean fromAgency = messages.findById(doc.getMessageId())
+                .filter(m -> m.getAuthorType() == AuthorType.USER).isPresent();
         accessLogger.log(AccessEvent.of(AccessEventType.FILE_DOWNLOADED, currentActor.get(),
                 Map.of("resource", "creditor_request_document", "resourceId", documentId.toString(),
-                        "category", FileCategory.CREDITOR_REQUEST_DOCUMENT.name(), "origin", "creditor_portal")));
+                        "category", FileCategory.CREDITOR_REQUEST_DOCUMENT.name(), "origin", "creditor_portal",
+                        "direction", fromAgency ? "to_creditor" : "from_creditor")));
         return new DocumentContent(doc.getFileName(), doc.getContentType(), doc.getSize(), doc.getSha256(),
                 fileStorage.open(doc.getFileKey()));
     }
@@ -240,19 +250,30 @@ class CreditorRequestService implements CreditorRequestUseCases {
         Map<UUID, List<RequestDocument>> byMessage = documents.findByRequestIdInOrderByCreatedAtAsc(ids).stream()
                 .collect(Collectors.groupingBy(RequestDocument::getMessageId));
         UUID me = currentActor.actorId();
-        List<ConversationMessage> items = messages.findByRequestIdInOrderByCreatedAtAscSequenceNumberAsc(ids).stream()
-                .sorted(Comparator.comparing(RequestMessage::getCreatedAt))
-                .map(m -> new ConversationMessage(m.getId(), m.getSequenceNumber(), m.getKind().name(),
-                        author(m, me), m.getCreatedAt(), m.getBody(),
-                        byMessage.getOrDefault(m.getId(), List.of()).stream().map(CreditorRequestService::document)
-                                .toList()))
+        boolean responder = currentActor.get().has(Permission.CREDITOR_DISPUTE_RESPOND);
+        List<RequestMessage> all = messages.findByRequestIdInOrderByCreatedAtAscSequenceNumberAsc(ids).stream()
+                .sorted(Comparator.comparing(RequestMessage::getCreatedAt)).toList();
+        // forma reduzida do nome de quem respondeu na assessoria (decisão 1893 revista); nunca o id nem o e-mail
+        Map<UUID, String> agencyNames = userNames.shortNamesForCreditor(all.stream()
+                        .filter(m -> m.getAuthorType() == AuthorType.USER && m.getAuthorId() != null)
+                        .map(RequestMessage::getAuthorId).distinct().limit(UserDisplayNames.MAX_IDS).toList())
+                .stream().collect(Collectors.toMap(UserDisplayNames.UserName::id, UserDisplayNames.UserName::name,
+                        (a, b) -> a));
+        List<ConversationMessage> items = all.stream()
+                .map(m -> {
+                    boolean agency = m.getAuthorType() == AuthorType.USER;
+                    return new ConversationMessage(m.getId(), m.getSequenceNumber(), m.getKind().name(),
+                            author(m, me), agency ? agencyNames.get(m.getAuthorId()) : null, m.getCreatedAt(),
+                            m.getBody(), byMessage.getOrDefault(m.getId(), List.of()).stream()
+                            .map(d -> document(d, agency, !agency || responder)).toList());
+                })
                 .toList();
         boolean awaiting = open != null && open.isAwaitingAgency();
         return new DisputeConversation(!ctx.open(), awaiting,
                 awaiting ? open.getAgencyDueOn() : null, awaiting && open.isAgencyOverdue(today), items);
     }
 
-    /** O credor nunca vê quem respondeu na assessoria: só "Assessoria". */
+    /** Autor para o credor: a própria pessoa, outra pessoa do credor (sem nome) ou a assessoria. */
     private static String author(RequestMessage m, UUID me) {
         if (m.getAuthorType() == AuthorType.CREDITOR) {
             return me.equals(m.getAuthorId()) ? "YOU" : "TEAM";
@@ -260,7 +281,12 @@ class CreditorRequestService implements CreditorRequestUseCases {
         return "AGENCY";
     }
 
+    /** Documento de instrução (só o credor envia documentos nas instruções). */
     static ConversationDocument document(RequestDocument d) {
+        return document(d, false, true);
+    }
+
+    static ConversationDocument document(RequestDocument d, boolean fromAgency, boolean downloadable) {
         String status = switch (d.getStatus()) {
             case PENDING_SCAN -> "IN_VERIFICATION";
             case AVAILABLE -> "AVAILABLE";
@@ -268,8 +294,12 @@ class CreditorRequestService implements CreditorRequestUseCases {
             case FAILED, REMOVED -> "UNAVAILABLE";
         };
         boolean available = d.isAvailable();
-        return new ConversationDocument(d.getId(), d.getFileName(), d.getSize(), status,
-                available && d.getVerdict() == RequestDocument.Verdict.NOT_SCANNED, available ? d.getSha256() : null);
+        // documento da assessoria para quem não o baixa: sem o nome original, que costuma trazer dado do devedor
+        // (SEG-20261211-01)
+        String name = fromAgency && !downloadable ? null : d.getFileName();
+        return new ConversationDocument(d.getId(), name, d.getSize(), status,
+                available && d.getVerdict() == RequestDocument.Verdict.NOT_SCANNED, available ? d.getSha256() : null,
+                fromAgency, downloadable && available);
     }
 
     /**

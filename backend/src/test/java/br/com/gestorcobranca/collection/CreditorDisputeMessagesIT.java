@@ -16,6 +16,7 @@ import br.com.gestorcobranca.creditorrequest.application.port.in.CreditorRequest
 import br.com.gestorcobranca.creditorrequest.application.port.in.CreditorRequestDeskUseCases.DeskConversation;
 import br.com.gestorcobranca.creditorrequest.application.port.in.CreditorRequestDeskUseCases.RequestQuery;
 import br.com.gestorcobranca.creditorrequest.application.port.out.CreditorRequestQueries;
+import br.com.gestorcobranca.creditorrequest.application.service.CreditorRequestTestHooks;
 import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort.ContactRecord;
 import br.com.gestorcobranca.debt.application.port.in.DebtIngestionPort.DebtorRecord;
 import br.com.gestorcobranca.identity.domain.model.creditor.CreditorRole;
@@ -234,7 +235,7 @@ class CreditorDisputeMessagesIT extends CollectionTestSupport {
         assertThat(seen.messages()).singleElement().satisfies(m -> assertThat(m.authorName()).isNull());
         assertThat(count("select count(*) from shared.access_log where event_type = 'SENSITIVE_DATA_VIEWED' "
                 + "and details ->> 'disputeId' = ?", d.id().toString())).isEqualTo(1);
-        assertThatThrownBy(() -> asOperator(operatorY, () -> desk.reply(seen.requestId(), "Respondo eu")))
+        assertThatThrownBy(() -> asOperator(operatorY, () -> reply(seen.requestId(), "Respondo eu")))
                 .isInstanceOfAny(ConflictException.class, ScopeAccessDeniedException.class);
 
         // pendência e fila: o responsável vê as suas; quem gerencia vê todas do escopo
@@ -255,12 +256,14 @@ class CreditorDisputeMessagesIT extends CollectionTestSupport {
         assertThat(pendingCount(operatorY)).isZero();
         assertThat(pendingCount(operatorZ)).isZero();
 
-        // resposta do responsável: sai da pendência; o credor vê "Assessoria", sem nome
-        DeskConversation answered = asOperator(operatorX, () -> desk.reply(seen.requestId(), "Recebemos, obrigado."));
+        // resposta do responsável: sai da pendência; o credor vê a forma reduzida do nome (decisão 1893 revista)
+        DeskConversation answered = asOperator(operatorX, () -> reply(seen.requestId(), "Recebemos, obrigado."));
         assertThat(answered.awaitingAgency()).isFalse();
         assertThat(answered.messages()).last().satisfies(m -> assertThat(m.authorName()).isEqualTo("Operador X"));
         assertThat(asCreditor(creditorA, CreditorRole.LEITURA, creditorUser, () -> portal.messages(d.id())).messages())
-                .extracting(m -> m.author()).containsExactly("YOU", "AGENCY");
+                .extracting(m -> m.author(), m -> m.authorName())
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("YOU", null),
+                        org.assertj.core.groups.Tuple.tuple("AGENCY", "Operador X."));
         assertThat(system(() -> queries.awaitingDisputeMessages(null, null, LocalDate.now())).total()).isZero();
 
         // verificação: liberado → o credor baixa; um recusado nunca
@@ -413,42 +416,238 @@ class CreditorDisputeMessagesIT extends CollectionTestSupport {
     }
 
     @Test
-    void anonymizedDebtorRefusesNewMessagesAndRemovesTheAttachedCopy() throws Exception {
+    void anonymizedDebtorKeepsDisputeTextsAndDocumentsButForgetsNames() throws Exception {
         DisputeView d = requested();
-        send(creditorA, d.id(), "Segue a nota " + MARKER, List.of(pdf("nota-" + MARKER + ".pdf", TestPdfs.blank())), key());
+        send(creditorA, d.id(), "Segue a nota " + MARKER, List.of(pdf("nota-" + MARKER + ".pdf", TestPdfs.blank()),
+                pdf("recibo-" + MARKER + ".pdf", TestPdfs.withTitle("Recibo"))), key());
         drainRequests();
         UUID requestId = system(() -> jdbcTemplate.queryForObject(
                 "select id from creditorrequest.request where context_id = ?", UUID.class, d.id()));
-        UUID documentId = system(() -> jdbcTemplate.queryForObject(
-                "select id from creditorrequest.request_document where request_id = ?", UUID.class, requestId));
-        asOperator(operatorX, () -> desk.attachAsEvidence(requestId, documentId));
+        List<UUID> documentIds = system(() -> jdbcTemplate.queryForList("select id from "
+                + "creditorrequest.request_document where request_id = ? order by created_at, id", UUID.class, requestId));
+        UUID attached = documentIds.get(0);
+        UUID notAttached = documentIds.get(1);
+        asOperator(operatorX, () -> desk.attachAsEvidence(requestId, attached));
+        asOperator(operatorX, () -> reply(requestId, "Recebido, analisando."));
         String copyKey = system(() -> jdbcTemplate.queryForObject(
-                "select file_key from creditorrequest.request_document where id = ?", String.class, documentId));
-        assertThat(Files.exists(storageRoot().resolve(copyKey))).isTrue();
+                "select file_key from creditorrequest.request_document where id = ?", String.class, attached));
         assertThat(count("select count(*) from collection.dispute_evidence where file_name like ? or file_key like ?",
                 "%" + MARKER + "%", "%" + MARKER + "%")).isZero();
 
         publishAndAwait(new DebtorAnonymized(Ids.newId(), tenant, Instant.now(), d.debtorId()),
                 "creditorrequest.debtor-anonymized");
-        // a cópia juntada sai da conversa (e do armazenamento); a evidência continua no collection (AQ-02)
-        assertThat(count("select count(*) from creditorrequest.request_document where id = ? and status = 'REMOVED' "
-                + "and file_key is null and attached_evidence_id is not null", documentId)).isEqualTo(1);
-        assertThat(Files.exists(storageRoot().resolve(copyKey))).isFalse();
-        assertThat(count("select count(*) from collection.dispute_evidence where creditor_message_document_id = ?",
-                documentId)).isEqualTo(1);
-        assertThat(asOperator(operatorX, () -> desk.conversationOfDispute(d.id())).messages().getFirst().documents())
-                .singleElement().satisfies(doc -> {
-                    assertThat(doc.status()).isEqualTo("REMOVED");
-                    assertThat(doc.evidenceId()).isNotNull();
-                });
-        // novo envio depois da anonimização: 409, sem gravar mensagem nem arquivo (AQ-01)
+        // decisão 1892 revista: texto dos dois lados e documentos ficam (também a cópia juntada); só os nomes saem
+        assertThat(count("select count(*) from creditorrequest.request_message where request_id = ? and kind = 'TEXT' "
+                + "and body_encrypted is not null and anonymized_at is null", requestId)).isEqualTo(2);
+        assertThat(count("select count(*) from creditorrequest.request_document where request_id = ? "
+                + "and status = 'AVAILABLE' and file_key is not null and file_name_encrypted is null", requestId))
+                .isEqualTo(2);
+        assertThat(system(() -> jdbcTemplate.queryForObject(
+                "select file_key from creditorrequest.request_document where id = ?", String.class, attached)))
+                .isEqualTo(copyKey);
+        assertThat(Files.exists(storageRoot().resolve(copyKey))).isTrue();
+        MessagesView kept = asCreditor(creditorA, CreditorRole.JURIDICO, creditorUser, () -> portal.messages(d.id()));
+        assertThat(kept.messages().getFirst().text()).contains(MARKER);
+        assertThat(kept.messages().getFirst().documents()).allSatisfy(doc -> assertThat(doc.fileName()).isNull());
+        assertThat(asCreditor(creditorA, CreditorRole.JURIDICO, creditorUser, () -> portal.download(d.id(), attached))
+                .fileName()).isNull();
+        // auditoria só com quantidades
+        assertThat(count("select count(*) from shared.audit_event where action = 'creditor_request.anonymized' "
+                + "and metadata ->> 'scope' = 'DISPUTE' and metadata ->> 'textsKept' = '2' "
+                + "and metadata ->> 'documentsKept' = '2' and metadata ->> 'namesRemoved' = '2'")).isEqualTo(1);
+        assertThat(count("select count(*) from shared.audit_event where metadata::text like ?", "%" + MARKER + "%"))
+                .isZero();
+        // a leitura da assessoria registra que a conversa é de devedor anonimizado (só como prova)
+        asOperator(operatorX, () -> desk.conversationOfDispute(d.id()));
+        assertThat(count("select count(*) from shared.access_log where event_type = 'SENSITIVE_DATA_VIEWED' "
+                + "and details ->> 'disputeId' = ? and details ->> 'anonymizedDebtor' = 'true'", d.id().toString()))
+                .isEqualTo(1);
+        // sem cópia nova no collection depois da anonimização
+        assertThatThrownBy(() -> asOperator(operatorX, () -> desk.attachAsEvidence(requestId, notAttached)))
+                .isInstanceOf(ConflictException.class)
+                .hasFieldOrPropertyWithValue("code", "creditor_request.debtor_anonymized");
+        // novo envio dos dois lados: 409, sem gravar mensagem nem arquivo (1899)
         long filesBefore = storedFiles();
         assertThatThrownBy(() -> send(creditorA, d.id(), "Depois", List.of(pdf("f.pdf", TestPdfs.blank())), key()))
                 .isInstanceOf(ConflictException.class)
                 .hasFieldOrPropertyWithValue("code", "creditor_request.debtor_anonymized");
+        assertThatThrownBy(() -> asOperator(operatorX, () -> desk.reply(requestId, "Depois",
+                List.of(upload("g.pdf", TestPdfs.blank())), key())))
+                .isInstanceOf(ConflictException.class)
+                .hasFieldOrPropertyWithValue("code", "creditor_request.debtor_anonymized");
         assertThat(storedFiles()).isEqualTo(filesBefore);
         assertThat(count("select count(*) from creditorrequest.request_message where request_id = ?", requestId))
+                .isEqualTo(2);
+    }
+
+    @Test
+    void agencyAttachmentsGoThroughQuarantineAndKeepTheirOwnCaps() throws Exception {
+        DisputeView d = requested();
+        send(creditorA, d.id(), "Pergunta", List.of(), key());
+        UUID requestId = system(() -> jdbcTemplate.queryForObject(
+                "select id from creditorrequest.request where context_id = ?", UUID.class, d.id()));
+        // a mesma conferência da entrada do credor: PDF com JavaScript, seis arquivos, sem chave
+        assertThatThrownBy(() -> asOperator(operatorX, () -> desk.reply(requestId, "Segue",
+                List.of(upload("x.pdf", TestPdfs.withJavaScript())), key())))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasFieldOrPropertyWithValue("code", "creditor_request.document_pdf_active_content");
+        List<CreditorRequestDeskUseCases.DocumentUpload> six = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            six.add(upload("f" + i + ".pdf", TestPdfs.blank()));
+        }
+        assertThatThrownBy(() -> asOperator(operatorX, () -> desk.reply(requestId, "Segue", six, key())))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> asOperator(operatorX, () -> desk.reply(requestId, "Segue", List.of(), null)))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThat(count("select count(*) from creditorrequest.request_document")).isZero();
+
+        // resposta com documento: quarentena, verificação na mesma transação, idempotente pela chave
+        String replyKey = key();
+        byte[] statement = TestPdfs.withTitle("Extrato " + MARKER);
+        DeskConversation answered = asOperator(operatorX, () -> desk.reply(requestId, "Segue o extrato " + MARKER,
+                List.of(upload("extrato-" + MARKER + ".pdf", statement)), replyKey));
+        asOperator(operatorX, () -> desk.reply(requestId, "Segue o extrato " + MARKER,
+                List.of(upload("extrato-" + MARKER + ".pdf", statement)), replyKey));
+        assertThat(count("select count(*) from creditorrequest.request_message where author_type = 'USER'"))
                 .isEqualTo(1);
+        assertThatThrownBy(() -> asOperator(operatorX, () -> desk.reply(requestId, "Outro texto", List.of(),
+                replyKey))).isInstanceOf(ConflictException.class);
+        String hmac = system(() -> blindIndex.of(tenant, "creditor_request.reply_text", "Segue o extrato " + MARKER));
+        assertThat(count("select count(*) from shared.idempotency_key where scope = 'creditorrequest.reply' "
+                + "and request_hash = ?", sha256(requestId + "|" + hmac + "|" + sha256(statement)))).isEqualTo(1);
+        UUID agencyDoc = answered.messages().getLast().documents().getFirst().id();
+        assertThat(answered.messages().getLast().documents().getFirst().fromAgency()).isTrue();
+        assertThat(count("select count(*) from creditorrequest.request_document where id = ? "
+                + "and status = 'PENDING_SCAN' and file_key like '%quarantine%'", agencyDoc)).isEqualTo(1);
+        assertThat(count("select count(*) from shared.audit_event where action = 'creditor_request.message_answered' "
+                + "and metadata ->> 'documentIds' = ?", agencyDoc.toString())).isEqualTo(1);
+        assertThat(count("select count(*) from shared.audit_event where metadata::text like ?", "%" + MARKER + "%"))
+                .isZero();
+        drainRequests();
+
+        // o credor: quem responde contestações baixa (com registro); a Consulta vê, mas não baixa (o mesmo 404)
+        MessagesView reader = asCreditor(creditorA, CreditorRole.LEITURA, creditorUser, () -> portal.messages(d.id()));
+        assertThat(reader.messages().getLast().documents()).singleElement().satisfies(doc -> {
+            assertThat(doc.fromAgency()).isTrue();
+            assertThat(doc.downloadable()).isFalse();
+            // nem o nome original (SEG-20261211-01)
+            assertThat(doc.fileName()).isNull();
+        });
+        assertThatThrownBy(() -> asCreditor(creditorA, CreditorRole.LEITURA, creditorUser,
+                () -> portal.download(d.id(), agencyDoc))).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(asCreditor(creditorA, CreditorRole.JURIDICO, creditorUser, () -> portal.messages(d.id())).messages()
+                .getLast().documents().getFirst().downloadable()).isTrue();
+        assertThat(asCreditor(creditorA, CreditorRole.JURIDICO, creditorUser, () -> portal.messages(d.id())).messages()
+                .getLast().documents().getFirst().fileName()).contains(MARKER);
+        assertThat(asCreditor(creditorA, CreditorRole.JURIDICO, creditorUser, () -> portal.download(d.id(), agencyDoc))
+                .sha256()).isEqualTo(sha256(statement));
+        assertThat(count("select count(*) from shared.access_log where event_type = 'FILE_DOWNLOADED' "
+                + "and details ->> 'resourceId' = ? and details ->> 'direction' = 'to_creditor'", agencyDoc.toString()))
+                .isEqualTo(1);
+        // documento da assessoria nunca vira evidência "do credor"
+        assertThatThrownBy(() -> asOperator(operatorX, () -> desk.attachAsEvidence(requestId, agencyDoc)))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        // documentos da assessoria não gastam os tetos do credor (10 por contestação e dia)
+        List<CreditorRequestDeskUseCases.DocumentUpload> five = new ArrayList<>();
+        for (int j = 0; j < 5; j++) {
+            five.add(upload("a" + j + ".pdf", TestPdfs.withTitle("A" + j)));
+        }
+        asOperator(operatorX, () -> desk.reply(requestId, "Mais documentos", five, key()));
+        List<MessageUpload> creditorFive = new ArrayList<>();
+        for (int j = 0; j < 5; j++) {
+            creditorFive.add(pdf("c" + j + ".pdf", TestPdfs.withTitle("C" + j)));
+        }
+        send(creditorA, d.id(), "Do credor", creditorFive, key());
+        List<MessageUpload> creditorMore = new ArrayList<>();
+        for (int j = 0; j < 5; j++) {
+            creditorMore.add(pdf("e" + j + ".pdf", TestPdfs.withTitle("E" + j)));
+        }
+        send(creditorA, d.id(), "Do credor de novo", creditorMore, key());
+        // a assessoria já enviou 6 hoje nesta contestação: mais 5 passa do teto dela (429, sem gravar)
+        long filesBefore = storedFiles();
+        List<CreditorRequestDeskUseCases.DocumentUpload> over = new ArrayList<>();
+        for (int j = 0; j < 5; j++) {
+            over.add(upload("o" + j + ".pdf", TestPdfs.withTitle("O" + j)));
+        }
+        assertThatThrownBy(() -> asOperator(operatorX, () -> desk.reply(requestId, "Passou", over, key())))
+                .isInstanceOf(LimitExceededException.class)
+                .hasFieldOrPropertyWithValue("code", "creditor_request.daily_limit");
+        assertThat(storedFiles()).isEqualTo(filesBefore);
+        // pela API (sem a transação externa do teste): 429 e o evento da recusa confirmado na mesma transação
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        var http = multipart("/api/v1/creditor-requests/" + requestId + "/replies")
+                .file(new MockMultipartFile("message", "", "application/json",
+                        "{\"text\":\"Passou\"}".getBytes(StandardCharsets.UTF_8)));
+        for (int j = 0; j < 5; j++) {
+            http.file(new MockMultipartFile("files", "h" + j + ".pdf", "application/pdf", TestPdfs.withTitle("H" + j)));
+        }
+        mvc.perform(http.header("Idempotency-Key", key()).with(authentication(ActorAuthentication.of(new Actor(
+                        Actor.ActorType.USER, operatorX, tenant, Ids.newId(), "OPERATOR", Set.of(Permission.DISPUTE_WORK),
+                        CreditorScope.ALL)))))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("creditor_request.daily_limit"));
+        assertThat(storedFiles()).isEqualTo(filesBefore);
+        assertThat(count("select count(*) from shared.business_event where event_type = 'creditor_request.daily_limit' "
+                + "and attributes ->> 'limit' = 'agency_dispute_documents'")).isEqualTo(1);
+    }
+
+    @Test
+    void agencyReplyRacingTheAnonymizationWaitsAndIsRefused() throws Exception {
+        DisputeView d = requested();
+        send(creditorA, d.id(), "Antes", List.of(), key());
+        UUID requestId = system(() -> jdbcTemplate.queryForObject(
+                "select id from creditorrequest.request where context_id = ?", UUID.class, d.id()));
+        CountDownLatch locked = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> anonymization = pool.submit(() -> system(() -> new TransactionTemplate(transactionManager)
+                    .execute(s -> {
+                        queries.lockDebtorForAnonymization(d.debtorId());
+                        locked.countDown();
+                        try {
+                            Thread.sleep(1000);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                        queries.markDebtorAnonymized(d.debtorId(), Instant.now(), Ids.newId());
+                        return null;
+                    })));
+            assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+            Future<DeskConversation> racing = pool.submit(() -> asOperator(operatorX,
+                    () -> desk.reply(requestId, "Durante", List.of(), key())));
+            anonymization.get(20, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> racing.get(20, TimeUnit.SECONDS))
+                    .cause().isInstanceOf(ConflictException.class)
+                    .hasFieldOrPropertyWithValue("code", "creditor_request.debtor_anonymized");
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(count("select count(*) from creditorrequest.request_message")).isEqualTo(1);
+    }
+
+    @Test
+    void agencyReplyOverHttpIsMultipartWithIdempotencyKey() throws Exception {
+        DisputeView d = requested();
+        send(creditorA, d.id(), "Pergunta", List.of(), key());
+        UUID requestId = system(() -> jdbcTemplate.queryForObject(
+                "select id from creditorrequest.request where context_id = ?", UUID.class, d.id()));
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        var operator = authentication(ActorAuthentication.of(new Actor(Actor.ActorType.USER, operatorX, tenant,
+                Ids.newId(), "OPERATOR", Set.of(Permission.DISPUTE_WORK), CreditorScope.ALL)));
+        String path = "/api/v1/creditor-requests/" + requestId + "/replies";
+        MockMultipartFile message = new MockMultipartFile("message", "", "application/json",
+                "{\"text\":\"Segue o extrato\"}".getBytes(StandardCharsets.UTF_8));
+        MockMultipartFile file = new MockMultipartFile("files", "extrato.pdf", "application/pdf", TestPdfs.blank());
+        // sem chave: recusado sem gravar
+        mvc.perform(multipart(path).file(message).file(file).with(operator))
+                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(multipart(path).file(message).file(file).header("Idempotency-Key", key()).with(operator))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.messages[1].documents[0].fromAgency").value(true));
+        assertThat(count("select count(*) from creditorrequest.request_document d join creditorrequest.request_message m "
+                + "on m.id = d.message_id where m.author_type = 'USER'")).isEqualTo(1);
     }
 
     @Test
@@ -545,7 +744,7 @@ class CreditorDisputeMessagesIT extends CollectionTestSupport {
         system(() -> jdbcTemplate.update("update collection.dispute set status = 'WITHDRAWN', resolved_at = now() where id = ?", d.id()));
         assertThat(count("select count(*) from creditorrequest.request where id = ? and status = 'OPEN'", requestId))
                 .isEqualTo(1);
-        assertThatThrownBy(() -> asOperator(operatorX, () -> desk.reply(requestId, "Resposta")))
+        assertThatThrownBy(() -> asOperator(operatorX, () -> reply(requestId, "Resposta")))
                 .isInstanceOf(ConflictException.class);
         assertThat(count("select count(*) from creditorrequest.request_message where author_type = 'USER'")).isZero();
     }
@@ -650,21 +849,45 @@ class CreditorDisputeMessagesIT extends CollectionTestSupport {
         assertThatThrownBy(() -> send(creditorA, d.id(), "Ainda aqui?", List.of(pdf("g.pdf", TestPdfs.blank())), key()))
                 .isInstanceOf(ConflictException.class);
         assertThat(storedFiles()).isEqualTo(filesBefore);
-        assertThatThrownBy(() -> asSupervisor(() -> desk.reply(requestId, "Resposta tardia")))
+        assertThatThrownBy(() -> asSupervisor(() -> reply(requestId, "Resposta tardia")))
                 .isInstanceOf(DomainException.class);
 
-        // anonimização do devedor, mesmo com a contestação resolvida: texto e documento não juntado saem
+        // anonimização do devedor com a contestação resolvida: a conversa fica (decisão 1892 revista), sem os nomes
         publishAndAwait(new DebtorAnonymized(Ids.newId(), tenant, Instant.now(), d.debtorId()),
                 "creditorrequest.debtor-anonymized");
+        assertThat(count("select count(*) from creditorrequest.request_message where request_id = ? and kind = 'TEXT' "
+                + "and body_encrypted is not null", requestId)).isEqualTo(1);
+        assertThat(count("select count(*) from creditorrequest.request_document where request_id = ? "
+                + "and file_name_encrypted is not null", requestId)).isZero();
+
+        // prazo de retenção CREDITOR_REQUESTS (padrão de 1.825 dias) ainda não vencido: nada sai
+        assertThat(CreditorRequestTestHooks.runRetention(applicationContext, tenant, Instant.now())).isZero();
+        List<String> retainedKeys = system(() -> jdbcTemplate.queryForList("select file_key from "
+                + "creditorrequest.request_document where request_id = ? and file_key is not null", String.class,
+                requestId));
+        assertThat(retainedKeys).isNotEmpty()
+                .allSatisfy(k -> assertThat(Files.exists(storageRoot().resolve(k))).isTrue());
+        // vencido (corte depois do encerramento): texto e documentos saem, com auditoria só de quantidades
+        assertThat(CreditorRequestTestHooks.runRetention(applicationContext, tenant,
+                Instant.now().plus(Duration.ofDays(1_826)))).isEqualTo(1);
         assertThat(count("select count(*) from creditorrequest.request_message where request_id = ? and kind = 'TEXT' "
                 + "and (body_encrypted is not null or anonymized_at is null)", requestId)).isZero();
         assertThat(count("select count(*) from creditorrequest.request_document where request_id = ? "
                 + "and (status <> 'REMOVED' or file_key is not null or file_name_encrypted is not null)", requestId))
                 .isZero();
-        assertThat(count("select count(*) from shared.audit_event where action = 'creditor_request.anonymized' "
-                + "and metadata::text like ?", "%" + MARKER + "%")).isZero();
+        // o arquivo sai do armazenamento depois do commit da transação do job
+        assertThat(retainedKeys).allSatisfy(k -> assertThat(Files.exists(storageRoot().resolve(k))).isFalse());
+        // na trilha da contestação, com o id do pedido
+        assertThat(count("select count(*) from shared.audit_event where action = 'creditor_request.retention_erased' "
+                + "and entity_type = 'dispute' and entity_id = ? and metadata ->> 'texts' = '1' "
+                + "and metadata ->> 'requestId' = ?", d.id(), requestId.toString())).isEqualTo(1);
+        assertThat(count("select count(*) from shared.audit_event where metadata::text like ?", "%" + MARKER + "%"))
+                .isZero();
         assertThat(asCreditor(creditorA, CreditorRole.LEITURA, creditorUser, () -> portal.messages(d.id())).messages()
                 .getFirst().text()).isNull();
+        // idempotente: rodar de novo não apaga nem audita mais nada
+        assertThat(CreditorRequestTestHooks.runRetention(applicationContext, tenant,
+                Instant.now().plus(Duration.ofDays(1_826)))).isZero();
     }
 
     @Test
@@ -766,6 +989,15 @@ class CreditorDisputeMessagesIT extends CollectionTestSupport {
 
     private MessagesView send(UUID creditorId, UUID disputeId, String text, List<MessageUpload> files, String key) {
         return asCreditor(creditorId, CreditorRole.JURIDICO, creditorUser, () -> portal.send(disputeId, text, files, key));
+    }
+
+    private DeskConversation reply(UUID requestId, String text) {
+        return desk.reply(requestId, text, List.of(), key());
+    }
+
+    private static CreditorRequestDeskUseCases.DocumentUpload upload(String name, byte[] content) {
+        return new CreditorRequestDeskUseCases.DocumentUpload(name, "application/pdf", content.length,
+                new ByteArrayInputStream(content));
     }
 
     private static MessageUpload pdf(String name, byte[] content) {
