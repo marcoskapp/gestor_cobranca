@@ -1,6 +1,11 @@
 package br.com.gestorcobranca.portal;
 
+import br.com.gestorcobranca.identity.domain.model.DefaultRoles;
 import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermPreviewUseCases;
+import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermTemplateUseCases;
+import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermTemplateUseCases.ContentInput;
+import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermTemplateUseCases.PublishCommand;
+import br.com.gestorcobranca.negotiation.application.port.in.AgreementTermTemplateUseCases.TemplateView;
 import br.com.gestorcobranca.support.TermAcceptance;
 import br.com.gestorcobranca.negotiation.application.port.in.AgreementUseCases;
 import br.com.gestorcobranca.negotiation.application.port.in.AgreementUseCases.AgreementFilter;
@@ -16,8 +21,13 @@ import br.com.gestorcobranca.payment.application.port.in.PaymentInstructionUseCa
 import br.com.gestorcobranca.payment.application.port.in.PaymentSandboxUseCases;
 import br.com.gestorcobranca.payment.application.port.in.PaymentSandboxUseCases.SimulatedNotification;
 import br.com.gestorcobranca.shared.domain.BusinessRuleException;
+import br.com.gestorcobranca.shared.domain.Ids;
 import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
 import br.com.gestorcobranca.shared.paging.PageQuery;
+import br.com.gestorcobranca.shared.security.ScopeAccessDeniedException;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,6 +38,7 @@ import tools.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +68,8 @@ class PortalNegotiationIT extends PortalTestSupport {
     AgreementTermPreviewUseCases termPreviews;
     @Autowired
     AgreementUseCases agreements;
+    @Autowired
+    AgreementTermTemplateUseCases termTemplates;
     @Autowired
     PaymentInstructionUseCases instructions;
     @Autowired
@@ -212,6 +225,53 @@ class PortalNegotiationIT extends PortalTestSupport {
 
         Response mine = get("/api/portal/v1/me/agreements", token);
         assertThat(mine.json().get(0).get("closedInPortal").asBoolean()).isTrue();
+    }
+
+    /**
+     * TC10 (opção B): com modelo do credor que traz o CPF/CNPJ completo, o próprio devedor baixa o termo aceito no
+     * portal (com o documento completo e o download registrado), sem leitura de dado sensível de terceiro; o operador
+     * sem a permissão de ver dados sem máscara continua recusado no mesmo acordo.
+     */
+    @Test
+    void debtorDownloadsInThePortalTheAcceptedTermWithTheFullDocument() throws Exception {
+        UUID legal = Ids.newId();
+        TemplateView draft = asManager(() -> termTemplates.createDraft(creditorA, new ContentInput(null, null,
+                "O devedor declara ciência do valor de {{valor_total}}.", null, null, "FULL")));
+        as(legal, DefaultRoles.JURIDICO, () -> termTemplates.publish(draft.id(),
+                new PublishCommand(today, draft.contentSha256(), "Revisado pelo jurídico")));
+
+        String token = loginReady(CPF_MARIA);
+        Response offers = get("/api/portal/v1/me/portfolios/" + portfolioA + "/offers", token);
+        assertThat(offers.status()).isEqualTo(200);
+        UUID simulationId = UUID.fromString(offers.json().get("simulationId").asString());
+        int level = offers.json().get("offers").get(0).get("level").asInt();
+        Response accepted = acceptAgreement(accept(simulationId, level, 1), token);
+        assertThat(accepted.status()).as(accepted.body()).isEqualTo(201);
+        UUID agreementId = UUID.fromString(accepted.json().get("agreement").get("id").asString());
+        assertThat(count("select count(*) from negotiation.proposal where agreement_id = ? and term_model like 'CREDITOR:%'",
+                agreementId)).isEqualTo(1);
+        assertThat(asOperator(() -> agreements.get(agreementId)).acceptance().termFullDocument()).isTrue();
+
+        String sensitiveRead = "select count(*) from shared.access_log where event_type = 'SENSITIVE_DATA_VIEWED'";
+        long sensitiveBefore = count(sensitiveRead);
+        HttpResponse<byte[]> term = http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
+                        + "/api/portal/v1/me/agreements/" + agreementId + "/term"))
+                .header("Authorization", "Bearer " + token).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(term.statusCode()).isEqualTo(200);
+        String text;
+        try (PDDocument pdf = Loader.loadPDF(term.body())) {
+            text = new PDFTextStripper().getText(pdf);
+        }
+        assertThat(text.replaceAll("\\D", "")).contains(CPF_MARIA.replaceAll("\\D", ""));
+        assertThat(count("select count(*) from shared.access_log where event_type = 'FILE_DOWNLOADED' and actor_id = ? "
+                + "and details ->> 'resourceId' = ? and details ->> 'category' = 'AGREEMENT_TERM'",
+                maria, agreementId.toString())).isEqualTo(1);
+        // é o dado do próprio devedor: não conta como leitura de dado sensível de terceiro
+        assertThat(count(sensitiveRead)).isEqualTo(sensitiveBefore);
+
+        // o mesmo acordo continua recusado ao operador sem DEBTOR_SENSITIVE_VIEW
+        assertThatThrownBy(() -> asOperator(() -> agreements.openTerm(agreementId)))
+                .isInstanceOf(ScopeAccessDeniedException.class);
     }
 
     /** RS-112: simulação feita antes do estorno de pagamento ao credor não formaliza depois que o título fica retido. */
