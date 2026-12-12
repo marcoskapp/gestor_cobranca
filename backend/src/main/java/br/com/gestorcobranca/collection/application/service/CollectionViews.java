@@ -34,6 +34,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /** Conversão das entidades do módulo nas views públicas (nunca expõem entidades). */
@@ -46,7 +47,8 @@ final class CollectionViews {
         return LocalDate.now(clock.withZone(TimeConfig.BUSINESS_ZONE));
     }
 
-    static CaseView caseView(CollectionCase c, LocalDate today) {
+    /** @param restricted fila restrita do caso fica nula para quem não tem a permissão (SEG-20261209-04) */
+    static CaseView caseView(RestrictedQueues restricted, CollectionCase c, LocalDate today) {
         Eligibility eligibility = c.eligibility();
         return new CaseView(c.getId(), c.getDebtorId(), c.getCreditorId(), c.getPortfolioId(), c.getStatus().name(),
                 CollectionEnums.name(c.getResumeStatus()), c.getStatusReason(), c.getOpenedAt(), c.getClosedAt(),
@@ -55,7 +57,7 @@ final class CollectionViews {
                 c.daysOverdue(today), c.isEligible(),
                 eligibility.reasons().stream().map(Enum::name).sorted().toList(),
                 eligibility.contactableChannels().stream().map(Enum::name).sorted().toList(),
-                c.getEligibilityEvaluatedAt(), c.getQueueId(), c.getOwnerType().name(), c.getAssigneeUserId(),
+                c.getEligibilityEvaluatedAt(), restricted.queueIdOf(c), c.getOwnerType().name(), c.getAssigneeUserId(),
                 c.getAssigneeTeamId(), c.getAssignedAt(), c.getNextActionAt(), c.getLastInteractionAt(),
                 c.getLastEffectiveContactAt(), c.getInteractionCount(), c.getEffectiveContactCount(), c.getScore(),
                 version(c.getVersion()), c.getNewContactUntil(), c.getDebtorPersonType(),
@@ -69,11 +71,12 @@ final class CollectionViews {
      *                    nulo e a faixa {@code DEVELOPMENT} aparece como {@code HIGH} (a vez de desenvolvimento do
      *                    "Próximo caso" só acontece para C e D e revelaria o nível)
      */
-    static AssignmentView assignment(CaseAssignment a, boolean tierVisible) {
+    static AssignmentView assignment(CaseAssignment a, boolean tierVisible, Set<UUID> hiddenQueues) {
         PotentialBand band = a.getPotentialBand() == null ? null
                 : tierVisible ? a.getPotentialBand() : a.getPotentialBand().withoutDevelopmentMark();
         return new AssignmentView(a.getId(), a.getCaseId(), a.getMode().name(), a.getOwnerType().name(), a.getUserId(),
-                a.getTeamId(), a.getQueueId(), a.getPreviousOwnerType().name(), a.getPreviousUserId(), a.getReason(),
+                a.getTeamId(), hiddenQueues.contains(a.getQueueId()) ? null : a.getQueueId(),
+                a.getPreviousOwnerType().name(), a.getPreviousUserId(), a.getReason(),
                 a.getValidFrom(), a.getValidTo(), a.getCreatedBy(),
                 tierVisible && a.getTier() != null ? a.getTier().name() : null,
                 band == null ? null : band.name());
@@ -85,7 +88,7 @@ final class CollectionViews {
                 amount(q.getMinBalance()), amount(q.getMaxBalance()), q.getMinScore(), q.getMaxScore(),
                 q.getOrdering().name(), q.getStrategy().name(), q.getMaxCasesPerUser(), q.getTeamIds(), q.getUpdatedAt(),
                 version(q.getVersion()), q.isVulnerableOnly(), q.isNewContactOnly(), q.getPersonType(),
-                autoDistribution(q));
+                autoDistribution(q), q.getCompanyStatuses());
     }
 
     private static QueueUseCases.AutoDistributionView autoDistribution(CollectionQueue q) {

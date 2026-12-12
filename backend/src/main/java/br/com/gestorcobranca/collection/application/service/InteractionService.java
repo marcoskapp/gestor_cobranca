@@ -79,6 +79,7 @@ class InteractionService implements InteractionUseCases {
     private final CollectionMetrics metrics;
     private final TabulationFollowUps followUps;
     private final DebtorContactUseCases debtorContacts;
+    private final RestrictedQueues restricted;
     private final Clock clock;
 
     InteractionService(InteractionRepository interactions, TabulationRepository tabulations,
@@ -87,7 +88,7 @@ class InteractionService implements InteractionUseCases {
                        PromiseService promiseService, PromiseRecorder promiseRecorder, SettingsProvider settings,
                        UserDirectory users, BusinessEventLogger businessEvents, ApplicationEventPublisher events,
                        CurrentActor currentActor, CollectionMetrics metrics, TabulationFollowUps followUps,
-                       DebtorContactUseCases debtorContacts, Clock clock) {
+                       DebtorContactUseCases debtorContacts, RestrictedQueues restricted, Clock clock) {
         this.interactions = interactions;
         this.tabulations = tabulations;
         this.tasks = tasks;
@@ -106,6 +107,7 @@ class InteractionService implements InteractionUseCases {
         this.metrics = metrics;
         this.followUps = followUps;
         this.debtorContacts = debtorContacts;
+        this.restricted = restricted;
         this.clock = clock;
     }
 
@@ -122,7 +124,7 @@ class InteractionService implements InteractionUseCases {
                 Guard.requireState(existing.get().getCaseId().equals(c.getId()), "interaction.external_ref_conflict",
                         "A referência externa já foi registrada em outro caso");
                 return new RecordResult(CollectionViews.interaction(existing.get()), true, null, null,
-                        CollectionViews.caseView(c, CollectionViews.today(clock)), null);
+                        CollectionViews.caseView(restricted, c, CollectionViews.today(clock)), null);
             }
         }
         Guard.requireState(c.getStatus().isActive(), "case.closed", "Caso encerrado");
@@ -135,7 +137,8 @@ class InteractionService implements InteractionUseCases {
         TabulationFollowUps.Plan followUpPlan = TabulationFollowUps.plan(tabulation, cmd);
         Actor actor = currentActor.get();
         OwnerType ownerBefore = c.getOwnerType();
-        boolean assume = access.requireWorkable(c);
+        // caso de fila restrita não passa a quem não tem a permissão: registra sem assumir (SEG-20261209-17)
+        boolean assume = access.requireWorkable(c) && (!c.isQueueRestricted() || restricted.visible());
         Instant now = Instant.now(clock);
         Instant startedAt = cmd.startedAt() == null ? now : cmd.startedAt();
         Guard.require(!startedAt.isAfter(now.plus(CLOCK_SKEW)), "interaction.started_in_future",
@@ -188,7 +191,7 @@ class InteractionService implements InteractionUseCases {
         publish(saved, interaction, tabulation);
         FollowUpResult followUp = followUps.execute(saved, interaction, followUpPlan).orElse(null);
         return new RecordResult(CollectionViews.interaction(interaction), false, promiseView, callbackView,
-                CollectionViews.caseView(saved, CollectionViews.today(clock)), followUp);
+                CollectionViews.caseView(restricted, saved, CollectionViews.today(clock)), followUp);
     }
 
     @Override

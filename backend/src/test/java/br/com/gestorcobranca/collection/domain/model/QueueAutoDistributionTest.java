@@ -21,7 +21,7 @@ class QueueAutoDistributionTest {
 
     static QueueDefinition definition(DistributionStrategy strategy, Integer capacity, AutoDistribution auto) {
         return new QueueDefinition("Fila", null, 1, null, null, null, null, null, null, null, null,
-                CaseOrdering.OLDEST_OVERDUE, strategy, capacity, Set.of(), false, false, null, auto);
+                CaseOrdering.OLDEST_OVERDUE, strategy, capacity, Set.of(), false, false, null, auto, null);
     }
 
     static AutoDistribution auto(String... times) {

@@ -107,6 +107,13 @@ public class CollectionQueue extends TenantScopedEntity {
     @Column(name = "person_type", length = 20)
     private String personType;
 
+    /**
+     * Resumos da qualificação aceitos (situação da empresa; F2.3c-2), separados por vírgula; nulo = não restringe.
+     * Fila com o critério é restrita: só quem tem {@code DEBTOR_QUALIFY_VIEW} vê, edita e atende (decisão 2060).
+     */
+    @Column(name = "company_statuses", length = 60)
+    private String companyStatuses;
+
     /** Distribuição automática ligada (só em estratégias de distribuição em lote). */
     @Column(name = "auto_distribution", nullable = false)
     private boolean autoDistribution;
@@ -154,13 +161,18 @@ public class CollectionQueue extends TenantScopedEntity {
      * @param vulnerableOnly  só casos de devedor com marcador de vulnerabilidade
      * @param newContactOnly  só casos de devedor com contato novo recebido na carga ainda sem tentativa
      * @param personType      só casos de devedor deste tipo de pessoa (INDIVIDUAL/COMPANY; nulo = qualquer)
+     * @param companyStatuses só casos de devedor PJ com um destes resumos da qualificação (vazio = não restringe)
      */
     public record QueueDefinition(String name, String description, int priority, UUID creditorId, UUID portfolioId,
                                   Integer minDaysOverdue, Integer maxDaysOverdue, Money minBalance, Money maxBalance,
                                   Integer minScore, Integer maxScore, CaseOrdering ordering,
                                   DistributionStrategy strategy, Integer maxCasesPerUser, Set<UUID> teamIds,
                                   boolean vulnerableOnly, boolean newContactOnly, String personType,
-                                  AutoDistribution autoDistribution) {
+                                  AutoDistribution autoDistribution, Set<String> companyStatuses) {
+
+        public QueueDefinition {
+            companyStatuses = companyStatuses == null ? Set.of() : Set.copyOf(companyStatuses);
+        }
     }
 
     /**
@@ -227,6 +239,10 @@ public class CollectionQueue extends TenantScopedEntity {
                 : d.personType().trim().toUpperCase(Locale.ROOT);
         Guard.require(person == null || CollectionCase.PERSON_TYPES.contains(person), "queue.person_type_invalid",
                 "Tipo de pessoa: pessoa física ou jurídica");
+        Guard.require(CollectionCase.COMPANY_STATUSES.containsAll(d.companyStatuses()), "queue.company_status_invalid",
+                "Situação da empresa: com alerta, verificada, verificação parcial ou não verificada");
+        Guard.require(d.companyStatuses().isEmpty() || person == null || "COMPANY".equals(person),
+                "queue.company_status_person_type", "A situação da empresa vale só para pessoa jurídica");
         this.name = d.name().trim();
         this.description = d.description() == null || d.description().isBlank() ? null : d.description().trim();
         this.priority = d.priority();
@@ -244,6 +260,8 @@ public class CollectionQueue extends TenantScopedEntity {
         this.vulnerableOnly = d.vulnerableOnly();
         this.newContactOnly = d.newContactOnly();
         this.personType = person;
+        this.companyStatuses = d.companyStatuses().isEmpty() ? null
+                : d.companyStatuses().stream().sorted().collect(Collectors.joining(","));
         this.autoDistribution = auto.enabled();
         this.autoDistributionTimes = auto.times().isEmpty() ? null
                 : auto.times().stream().map(HH_MM::format).collect(Collectors.joining(","));
@@ -339,6 +357,11 @@ public class CollectionQueue extends TenantScopedEntity {
         if (newContactOnly && !c.hasNewContact(now)) {
             return false;
         }
+        // situação da empresa: só devedor PJ com o resumo em vigor; sem efeito (nulo) nunca casa (SEG-20261209-12)
+        if (companyStatuses != null && (c.getDebtorCompanyStatus() == null
+                || !getCompanyStatuses().contains(c.getDebtorCompanyStatus()))) {
+            return false;
+        }
         // tipo de pessoa exigido só seleciona casos com o tipo conhecido
         if (personType != null && !personType.equals(c.getDebtorPersonType())) {
             return false;
@@ -384,6 +407,16 @@ public class CollectionQueue extends TenantScopedEntity {
 
     public boolean isNewContactOnly() {
         return newContactOnly;
+    }
+
+    /** Resumos aceitos (vazio = não restringe). */
+    public Set<String> getCompanyStatuses() {
+        return companyStatuses == null ? Set.of() : Set.of(companyStatuses.split(","));
+    }
+
+    /** Fila com o critério de situação da empresa: visível, editável e atendida só com a permissão (decisão 2060). */
+    public boolean isQualificationRestricted() {
+        return companyStatuses != null;
     }
 
     public String getPersonType() {

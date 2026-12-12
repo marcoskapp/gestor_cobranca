@@ -13,6 +13,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.Instant;
@@ -30,6 +31,15 @@ interface CollectionCaseJpaRepository extends JpaRepository<CollectionCase, UUID
 
     @Override
     List<CollectionCase> findAllByIdIn(Collection<UUID> ids);
+
+    /** Caso encerrado não tem fila. {@code versioned}: quem já tinha o caso carregado não regrava a marca antiga. */
+    @Override
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update versioned CollectionCase c set c.queueRestricted = :restricted
+             where c.queueId = :queueId and c.queueRestricted <> :restricted
+            """)
+    int markQueueRestricted(UUID queueId, boolean restricted);
 
     @Override
     @Query("select c.debtorId from CollectionCase c where c.id = :id")

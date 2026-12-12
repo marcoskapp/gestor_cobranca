@@ -259,6 +259,8 @@ export interface QueueView {
   /** Tipo de pessoa do devedor (nulo = qualquer). */
   personType?: 'INDIVIDUAL' | 'COMPANY' | null;
   autoDistribution?: AutoDistribution;
+  /** Situação da empresa (resumo da qualificação PJ); preenchido = fila restrita a quem vê a situação. */
+  companyStatuses?: CompanyStatus[];
 }
 
 /** `CollectionQueueController.QueueRequest` (`code` só na criação). */
@@ -286,7 +288,15 @@ export interface QueueRequest {
   /** Tipo de pessoa do devedor (nulo = qualquer). */
   personType?: 'INDIVIDUAL' | 'COMPANY' | null;
   autoDistribution?: Omit<AutoDistribution, 'lastRunAt'>;
+  /** Situação da empresa; vazio = não restringe (sempre o critério inteiro). */
+  companyStatuses?: CompanyStatus[];
 }
+
+/** Resumo da qualificação do devedor PJ usado como critério de fila (`CollectionQueue.companyStatuses`). */
+export type CompanyStatus = 'ALERT' | 'VERIFIED' | 'PARTIAL' | 'NOT_VERIFIED';
+
+/** `CompanyQualificationSegmentationQueries.Availability`: se o critério já vale na assessoria. */
+export type CompanyCriterionAvailability = 'AVAILABLE' | 'NO_LEGAL_BASIS' | 'PENDING_RECONCILIATION';
 
 /** `QueueUseCases.QueueSummary` */
 export interface QueueSummary {

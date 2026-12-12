@@ -55,3 +55,19 @@ intervalo): o histórico pode registrar ida e volta com o gatilho `REGISTRY_RECO
 cumprimento precisa tratar. O estado e o histórico seguem a
 finalidade, a base legal e a guarda das verificações: entram no pedido de acesso do titular e são apagados na
 anonimização. Com a base legal retirada, o estado fica guardado e não é lido pelos consumidores (decisão 2052).
+
+**Adendo (11/12/2026, F2.3c-2 parte 1; decisões 2059 e 2063; [ADR 0023](0023-fila-restrita-pela-situacao-da-empresa.md)).**
+O item 7 se concretizou assim no `collection`:
+
+- **Leitura sem a permissão do ator, com chamadores presos**: a porta `CompanyQualificationSegmentationQueries.statusOf`
+  aplica o escopo da assessoria (RLS) e a base legal, mas não exige `DEBTOR_QUALIFY_VIEW` de quem disparou o comando,
+  porque o roteamento roda também nas ações de quem não vê a qualificação. Em troca, o `ArchitectureTest` limita quem
+  chama a leitura no `collection` (`CaseSynchronizer`, `CaseSweepJob` e `CollectionReactions`) e o resumo nunca sai do
+  módulo: nenhuma resposta, evento, log ou métrica o carrega.
+- **Cópia do resumo no caso** (`debtor_company_status`): o roteamento lê a cópia, que é atualizada pelo evento só com
+  o id (`DebtorQualificationChanged`), relida por `statusOf` sob a trava do devedor, conferida na varredura e na
+  abertura do caso, e apagada no encerramento, na anonimização e na perda da disponibilidade. Evento atrasado não
+  muda nada, porque a cópia vem sempre da releitura.
+- **"Esperam a primeira conferência diária"** virou o marcador `states_reconciled_at` (`V0336`): zerado ao registrar ou
+  retirar a base legal e gravado só por uma conferência completa que começou depois do registro. Antes dele, a
+  disponibilidade do critério é "aguardando a conferência" e nenhum caso é roteado pela situação.

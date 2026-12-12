@@ -17,7 +17,7 @@ class CaseAssignmentAndTabulationTest {
     @Test
     void assignmentPeriodIsClosedOnceAndCarriesThePreviousOwner() {
         CollectionCase c = CollectionCaseTest.newCase();
-        c.routeTo(UUID.randomUUID());
+        c.routeTo(UUID.randomUUID(), false);
         CaseAssignment first = new CaseAssignment(c, AssignmentMode.OPENED, null, null, T0);
         assertThat(first.getOwnerType()).isEqualTo(OwnerType.QUEUE);
         assertThat(first.isCurrent()).isTrue();

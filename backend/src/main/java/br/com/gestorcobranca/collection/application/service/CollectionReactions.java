@@ -8,7 +8,9 @@ import br.com.gestorcobranca.collection.domain.repository.CollectionCaseReposito
 import br.com.gestorcobranca.shared.events.compliance.ContactPolicyPublished;
 import br.com.gestorcobranca.shared.events.compliance.ContactRestrictionChanged;
 import br.com.gestorcobranca.shared.events.compliance.VulnerabilityMarkerChanged;
+import br.com.gestorcobranca.shared.events.debt.CompanyQualificationAvailabilityChanged;
 import br.com.gestorcobranca.shared.events.debt.DebtorContactNoveltyChanged;
+import br.com.gestorcobranca.shared.events.debt.DebtorQualificationChanged;
 import br.com.gestorcobranca.shared.events.debt.DebtorInsolvencyChanged;
 import br.com.gestorcobranca.shared.events.debt.PortfolioLoaded;
 import br.com.gestorcobranca.shared.events.debt.TitleStatusChanged;
@@ -144,6 +146,40 @@ class CollectionReactions {
         access.lockDebtor(e.debtorId());
         synchronizer.debtorSegmentation(e.debtorId()).ifPresent(current -> cases.findActiveByDebtorId(e.debtorId())
                 .forEach(c -> synchronizer.applyNewContact(c, current, "contact_novelty")));
+    }
+
+    /**
+     * Resumo da qualificação do devedor PJ mudou (debt, F2.3c-2): o evento só traz o id; o resumo é relido na porta do
+     * debt sob a trava do devedor (eventos fora de ordem não regravam o antigo, SEG-20261209-11) e refaz a fila dos
+     * casos ativos do devedor em todos os credores.
+     */
+    void qualificationChanged(DebtorQualificationChanged e) {
+        metrics.eventConsumed("company_qualification");
+        refreshCompanyStatus(e.debtorId(), "company_qualification");
+    }
+
+    /**
+     * Devedor anonimizado: a porta do debt deixa de devolver o resumo e a cópia dos casos ativos é apagada (os
+     * encerrados já não guardam; SEG-20261209-12).
+     */
+    void debtorAnonymized(UUID debtorId) {
+        refreshCompanyStatus(debtorId, "debtor_anonymized");
+    }
+
+    private void refreshCompanyStatus(UUID debtorId, String trigger) {
+        access.lockDebtor(debtorId);
+        String status = synchronizer.companyStatus(debtorId).orElse(null);
+        cases.findActiveByDebtorId(debtorId).forEach(c -> synchronizer.applyCompanyStatus(c, status, trigger));
+    }
+
+    /**
+     * O resumo passou a valer, ou deixou de valer, como critério na assessoria (base legal, primeira conferência):
+     * relê o resumo de todos os casos ativos em segundo plano; sem efeito, o valor do caso é apagado
+     * (SEG-20261209-12).
+     */
+    void qualificationAvailabilityChanged(CompanyQualificationAvailabilityChanged e) {
+        metrics.eventConsumed("company_qualification_availability");
+        sweep.enqueue(null, null, CaseSweepJob.COMPANY_QUALIFICATION, null);
     }
 
     /** Nova política de contato: reavalia os casos do credor (ou de todos) a partir do início da vigência. */

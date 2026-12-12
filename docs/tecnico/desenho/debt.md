@@ -696,16 +696,32 @@ mudar o outro no mesmo commit; `CompanyQualificationIndicatorsIT` compara o pain
 - **Titular e anonimização**: o pedido de acesso traz `resumoDaQualificacao` (resumo, situação, insolvência, vencida,
   calculado em e as mudanças); a anonimização apaga o estado e o histórico junto com as verificações, sob a mesma
   trava do recálculo (`qualificationState` na meta de `company_verification.anonymized`).
-- **Consumidores (próximas etapas)**: evento só com o id do devedor e espelho no `collection`, fila e segmento por
-  situação exigindo `DEBTOR_QUALIFY_VIEW` (decisão 2051, SEG-20261207-29), view do `analytics` sobre o estado e as
-  transições, e agregado no portal. Com a base legal retirada, o estado continua guardado e não é lido por eles
-  (decisão 2052). Todos esperam a primeira conferência diária da assessoria.
+- **Consumidores**: a fila do `collection` (§17.4); segmento e campanha, view do `analytics` sobre o estado e as
+  transições e agregado no portal ficam para as etapas seguintes. Com a base legal retirada, o estado continua guardado
+  e não é lido por eles (decisão 2052).
 - **Testes**: `CompanyQualificationCalculatorTest` (validade e divergência no `stored`), `CompanyQualificationIT`
   (paridade com a ficha em cada gatilho, matriz e filial sob insolvência, histórico, auditoria, anonimização,
   preenchimento pela conferência, raiz que mudou fora da insolvência e base legal retirada e registrada de novo),
   `ArchitectureTest` (só o `CompanyQualificationStates` usa os repositórios, SQL sobre as tabelas só no dono, leitura
   do titular só pelo compliance), `CompanyRegistryCheckIT` (carga, mês descartado alcançado pela conferência, MEI no
   pedido do titular).
+
+### 17.4 Leitura do estado para a fila e o segmento (`V0336`, F2.3c-2)
+
+- **Disponibilidade** (decisão 2059): `company_qualification_settings.states_reconciled_at` é preenchido pela primeira
+  conferência diária completa depois do registro da base legal e volta a nulo quando a base é registrada de novo ou
+  retirada. O resumo só vale como critério com a base registrada e o marcador preenchido.
+- **Eventos** (`shared.events.debt`, só identificadores; SEG-20261207-31): `DebtorQualificationChanged(debtorId)`,
+  publicado pelo `CompanyQualificationStates` quando o resumo muda; `CompanyQualificationAvailabilityChanged(available)`,
+  publicado com `false` ao registrar ou retirar a base quando o critério valia e com `true` ao preencher o marcador.
+- **Porta** `CompanyQualificationSegmentationQueries` (`port/in`):
+  - `statusOf(ids)`, até 1.000 devedores: resumo dos devedores PJ visíveis e não anonimizados (sem estado =
+    `NOT_VERIFIED`); vazio fora da disponibilidade; pessoa física e anonimizado ausentes. Sem checagem de permissão do ator,
+    porque o roteamento também roda no comando de quem não vê a qualificação (decisão 2063); os chamadores ficam presos no
+    `ArchitectureTest` (`CaseSynchronizer` e `QueueService` do collection).
+  - `availability()`: `AVAILABLE`, `NO_LEGAL_BASIS` ou `PENDING_RECONCILIATION`; exige `DEBTOR_QUALIFY_VIEW` de quem
+    não é processo do sistema (SEG-20261209-10).
+- **Testes**: `CompanyQualificationQueueIT` (collection), `QualificationEventsTest`.
 
 ## 18. Motivo padronizado do cancelamento e unidades da empresa (`V0324`, devolução B2B fase A; `V0326`, fase B3)
 

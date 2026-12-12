@@ -162,6 +162,18 @@ public class CollectionCase extends TenantScopedEntity {
     private String debtorPersonType;
 
     /**
+     * Resumo guardado da qualificação do devedor PJ (debt, ADR 0021): só critério de fila (F2.3c-2). Nulo = sem efeito
+     * (pessoa física, sem base legal, antes da primeira conferência, caso encerrado). Nunca entra em elegibilidade,
+     * status, contato, oferta nem score (decisão 1761, SEG-20261209-13), nem em {@code CaseView}.
+     */
+    @Column(name = "debtor_company_status", length = 20)
+    private String debtorCompanyStatus;
+
+    /** O caso está numa fila com o critério de situação da empresa (fila restrita, SEG-20261209-04). */
+    @Column(name = "queue_restricted", nullable = false)
+    private boolean queueRestricted;
+
+    /**
      * Marca de suspensão pedida pela pessoa do credor no portal (Portal 3, V0618; decisão 1934): própria do caso, não a
      * retenção {@code SUSPENDED} (que se perderia no jurídico ou na retenção da assessoria). Com ela, o caso fica
      * inelegível ({@code CREDITOR_SUSPENDED}). Caso encerrado leva a marca; caso novo nasce sem.
@@ -324,6 +336,9 @@ public class CollectionCase extends TenantScopedEntity {
         this.ownerType = OwnerType.NONE;
         this.assigneeUserId = null;
         this.queueId = null;
+        this.queueRestricted = false;
+        // a cópia do resumo só serve ao roteamento de caso ativo (SEG-20261209-12)
+        this.debtorCompanyStatus = null;
         this.eligible = false;
         this.eligibilityReasons = EligibilityReason.CASE_CLOSED.name();
         this.contactableChannels = null;
@@ -397,11 +412,18 @@ public class CollectionCase extends TenantScopedEntity {
 
     // ------------------------------------------------------------------ fila e dono do atendimento
 
-    /** Define a fila do caso (roteamento). @return true se mudou */
-    public boolean routeTo(UUID queueId) {
+    /**
+     * Define a fila do caso (roteamento).
+     *
+     * @param restricted a fila usa o critério de situação da empresa (fila restrita)
+     * @return true se a fila ou a marca de fila restrita mudou
+     */
+    public boolean routeTo(UUID queueId, boolean restricted) {
         requireActive();
+        boolean restrictionChanged = this.queueRestricted != (queueId != null && restricted);
+        this.queueRestricted = queueId != null && restricted;
         if (Objects.equals(this.queueId, queueId)) {
-            return false;
+            return restrictionChanged;
         }
         this.queueId = queueId;
         if (ownerType == OwnerType.NONE && queueId != null) {
@@ -508,6 +530,38 @@ public class CollectionCase extends TenantScopedEntity {
     public String getDebtorPersonType() {
         return debtorPersonType;
     }
+
+    /**
+     * Resumo da qualificação do devedor relido no debt (nulo = sem efeito). Caso encerrado não guarda.
+     *
+     * @return true se mudou
+     */
+    public boolean applyCompanyStatus(String companyStatus) {
+        Guard.require(companyStatus == null || COMPANY_STATUSES.contains(companyStatus), "case.company_status_invalid",
+                "Situação da empresa inválida");
+        String value = this.status.isActive() ? companyStatus : null;
+        if (Objects.equals(debtorCompanyStatus, value)) {
+            return false;
+        }
+        debtorCompanyStatus = value;
+        return true;
+    }
+
+    public String getDebtorCompanyStatus() {
+        return debtorCompanyStatus;
+    }
+
+    /** O caso guarda algum resumo da qualificação (sem revelar qual; para a varredura saber se precisa apagar). */
+    public boolean hasCompanyStatus() {
+        return debtorCompanyStatus != null;
+    }
+
+    public boolean isQueueRestricted() {
+        return queueRestricted;
+    }
+
+    /** Resumos da qualificação do devedor PJ (debt {@code CompanyQualificationCalculator.Status}). */
+    public static final Set<String> COMPANY_STATUSES = Set.of("ALERT", "VERIFIED", "PARTIAL", "NOT_VERIFIED");
 
     /** Tipos de pessoa do devedor (debt {@code PersonType}). */
     public static final Set<String> PERSON_TYPES = Set.of("INDIVIDUAL", "COMPANY");

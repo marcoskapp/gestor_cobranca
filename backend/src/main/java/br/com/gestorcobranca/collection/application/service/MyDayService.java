@@ -80,7 +80,7 @@ class MyDayService implements MyDayQueries {
                         : store.promises(scope, members, today);
                 long assigned = members.isEmpty() ? 0 : store.activeCases(scope, members);
                 team = new TeamDay(led.size(), members.size(), assigned, tasks.overdue(), promises.dueToday(),
-                        store.queues(scope, teamIds, now));
+                        store.queues(scope, teamIds, now, actor.has(Permission.DEBTOR_QUALIFY_VIEW)));
             }
         }
         return new MyDayView(today, operator, team);

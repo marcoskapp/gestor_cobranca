@@ -65,6 +65,33 @@ class AnalyticsQueryService implements AnalyticsQueries {
     static final List<String> PERSON_TYPE_ORDER = List.of("INDIVIDUAL", "COMPANY", NO_KEY);
     static final List<Integer> BREAK_WINDOWS = List.of(30, 60, 90);
 
+    /** Chave e rótulo das filas restritas somadas para quem não tem a permissão (SEG-20261209-04). */
+    static final String RESTRICTED_KEY = "RESTRICTED";
+    static final String RESTRICTED_LABEL = "Filas restritas";
+
+    /**
+     * Casos aguardando por fila; as filas restritas (critério de situação da empresa) aparecem somadas, sem nome, a
+     * quem não tem {@code DEBTOR_QUALIFY_VIEW} — também na exportação, que usa a mesma consulta.
+     */
+    private List<QueueRow> pendingByQueue(Map<String, Long> queueCases, Map<String, BigDecimal> queueBalance) {
+        Map<String, AnalyticsReader.QueueLabel> labels = reader.queueLabels(queueCases.keySet());
+        boolean seesRestricted = access.actor().has(Permission.DEBTOR_QUALIFY_VIEW);
+        Map<String, String> names = new java.util.LinkedHashMap<>();
+        Map<String, Long> cases = new java.util.LinkedHashMap<>();
+        Map<String, BigDecimal> balances = new java.util.LinkedHashMap<>();
+        queueCases.forEach((key, count) -> {
+            AnalyticsReader.QueueLabel label = labels.get(key);
+            boolean hidden = label != null && label.restricted() && !seesRestricted;
+            String k = hidden ? RESTRICTED_KEY : key;
+            names.putIfAbsent(k, hidden ? RESTRICTED_LABEL : label == null ? "Sem fila" : label.name());
+            cases.merge(k, count, Long::sum);
+            balances.merge(k, queueBalance.get(key), BigDecimal::add);
+        });
+        return cases.entrySet().stream()
+                .map(e -> new QueueRow(e.getKey(), names.get(e.getKey()), e.getValue(), balances.get(e.getKey())))
+                .sorted(Comparator.comparingLong(QueueRow::cases).reversed()).toList();
+    }
+
     /** Mesmas permissões que dão escopo de pessoas ({@link AnalyticsAccess#peopleScope()}); só relatório não basta. */
     private static final Permission[] PEOPLE_PERMISSIONS = {Permission.PERFORMANCE_VIEW_OWN,
             Permission.PERFORMANCE_VIEW_TEAM, Permission.PERFORMANCE_VIEW_ALL, Permission.COMMISSION_STATEMENT_MANAGE,
@@ -138,11 +165,7 @@ class AnalyticsQueryService implements AnalyticsQueries {
                     .map(e -> new CaseStatusRow(e.getKey(), e.getValue()[0], statusAmounts.get(e.getKey())[0],
                             statusAmounts.get(e.getKey())[1], e.getValue()[1]))
                     .sorted(Comparator.comparingInt(r -> STATUS_ORDER.indexOf(r.status()))).toList();
-            Map<String, String> queueLabels = reader.queueLabels(queueCases.keySet());
-            List<QueueRow> pending = queueCases.entrySet().stream()
-                    .map(e -> new QueueRow(e.getKey(), queueLabels.getOrDefault(e.getKey(), "Sem fila"), e.getValue(),
-                            queueBalance.get(e.getKey())))
-                    .sorted(Comparator.comparingLong(QueueRow::cases).reversed()).toList();
+            List<QueueRow> pending = pendingByQueue(queueCases, queueBalance);
 
             BigDecimal portfolioAmount = sum(titles, PositionRow::portfolioAmount);
             BigDecimal overdue = sum(titles, PositionRow::overdueAmount);

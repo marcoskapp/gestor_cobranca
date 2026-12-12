@@ -64,7 +64,7 @@ Quem não vê todos os credores vê a margem só dos próprios credores, sem os 
 | Permissão | O que libera | Perfis padrão |
 | --- | --- | --- |
 | `DEBTOR_QUALIFY` | registrar a verificação pública da empresa devedora na ficha (só com a base legal registrada) | Operador (e quem herda dele), Analista de carteiras, Jurídico |
-| `DEBTOR_QUALIFY_VIEW` | ver a situação da empresa e as verificações na ficha do devedor (acesso registrado) | todos os perfis que consultam devedores |
+| `DEBTOR_QUALIFY_VIEW` | ver a situação da empresa e as verificações na ficha do devedor (acesso registrado); criar, ver e atender fila pela situação da empresa (sem a permissão, a fila fica oculta) | todos os perfis que consultam devedores e Estratégia (decisão 2061) |
 | `DEBTOR_QUALIFY_MANAGE` | registrar ou retirar a base legal da qualificação de empresas | Compliance, Administrador |
 
 A consulta em lote (`DEBTOR_QUALIFY_BATCH`) fica para a F3/F4, quando houver provedor pago (decisão 1966). Regras em

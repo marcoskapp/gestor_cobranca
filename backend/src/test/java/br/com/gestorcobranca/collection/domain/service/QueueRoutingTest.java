@@ -30,7 +30,7 @@ class QueueRoutingTest {
                                  String minBalance) {
         return new CollectionQueue(code, new QueueDefinition("Fila " + code, null, priority, creditor, null, minOverdue,
                 maxOverdue, minBalance == null ? null : Money.of(minBalance), null, null, null, CaseOrdering.OLDEST_OVERDUE,
-                DistributionStrategy.PULL, null, Set.of(), false, false, null, null));
+                DistributionStrategy.PULL, null, Set.of(), false, false, null, null, null));
     }
 
     static CollectionCase caseOf(UUID creditor, int daysOverdue, String balance) {
@@ -60,7 +60,7 @@ class QueueRoutingTest {
         closed.close(CloseReason.MANUAL, "x", Instant.now());
         assertThat(QueueRouter.route(closed, List.of(queue("ALL", 1, null, null, null, null)), TODAY, NOW)).isEmpty();
         CollectionQueue scored = new CollectionQueue("SCORE", new QueueDefinition("Score", null, 1, null, null, null, null,
-                null, null, 500, null, null, null, null, Set.of(), false, false, null, null));
+                null, null, 500, null, null, null, null, Set.of(), false, false, null, null, null));
         assertThat(scored.matches(caseOf(CREDITOR, 1, "1.00"), TODAY, NOW)).isFalse();
     }
 
@@ -68,7 +68,7 @@ class QueueRoutingTest {
     @Test
     void newContactCriterionFollowsTheNoveltyWindow() {
         CollectionQueue newContact = new CollectionQueue("NEW", new QueueDefinition("Contato novo", null, 1, null, null,
-                null, null, null, null, null, null, null, null, null, Set.of(), false, true, null, null));
+                null, null, null, null, null, null, null, null, null, Set.of(), false, true, null, null, null));
         CollectionQueue fallback = queue("ALL", 100, null, null, null, null);
         CollectionCase c = caseOf(CREDITOR, 10, "100.00");
         assertThat(QueueRouter.route(c, List.of(newContact, fallback), TODAY, NOW)).contains(fallback);
@@ -84,7 +84,7 @@ class QueueRoutingTest {
     @Test
     void personTypeCriterion() {
         CollectionQueue companies = new CollectionQueue("PJ", new QueueDefinition("Empresas", null, 1, null, null,
-                null, null, null, null, null, null, null, null, null, Set.of(), false, false, "company", null));
+                null, null, null, null, null, null, null, null, null, Set.of(), false, false, "company", null, null));
         assertThat(companies.getPersonType()).isEqualTo("COMPANY");
         CollectionCase unknown = caseOf(CREDITOR, 10, "100.00");
         assertThat(companies.matches(unknown, TODAY, NOW)).isFalse();
@@ -95,7 +95,7 @@ class QueueRoutingTest {
         individual.identifyDebtorPersonType("INDIVIDUAL");
         assertThat(companies.matches(individual, TODAY, NOW)).isFalse();
         assertThatThrownBy(() -> new CollectionQueue("X", new QueueDefinition("x", null, 1, null, null, null, null, null,
-                null, null, null, null, null, null, Set.of(), false, false, "OUTRO", null)))
+                null, null, null, null, null, null, Set.of(), false, false, "OUTRO", null, null)))
                 .isInstanceOf(BusinessRuleException.class);
     }
 
@@ -103,7 +103,7 @@ class QueueRoutingTest {
     void definitionIsValidated() {
         assertThatThrownBy(() -> queue("BAD", 1, null, 30, 10, null)).isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(() -> new CollectionQueue("P", new QueueDefinition("x", null, 1, null, UUID.randomUUID(), null,
-                null, null, null, null, null, null, null, null, Set.of(), false, false, null, null))).isInstanceOf(BusinessRuleException.class);
+                null, null, null, null, null, null, null, null, Set.of(), false, false, null, null, null))).isInstanceOf(BusinessRuleException.class);
         CollectionQueue q = queue("served", 1, null, null, null, null);
         assertThat(q.getCode()).isEqualTo("SERVED");
         assertThat(q.isServedBy(Set.of())).isTrue();
@@ -117,5 +117,55 @@ class QueueRoutingTest {
         assertThat(OperationBands.valueBand(Money.of("499.99"))).isEqualTo("0-500");
         assertThat(OperationBands.valueBand(Money.of("500.00"))).isEqualTo("500-1k");
         assertThat(OperationBands.valueBand(Money.of("25000.00"))).isEqualTo("20k+");
+    }
+
+    /** Critério de situação da empresa (F2.3c-2): só PJ com o resumo em vigor; sem efeito (nulo) nunca casa. */
+    @Test
+    void companyStatusCriterion() {
+        CollectionQueue alerts = new CollectionQueue("ALERT", new QueueDefinition("Alerta", null, 1, null, null,
+                null, null, null, null, null, null, null, null, null, Set.of(), false, false, "COMPANY", null,
+                Set.of("ALERT", "PARTIAL")));
+        assertThat(alerts.isQualificationRestricted()).isTrue();
+        assertThat(alerts.getCompanyStatuses()).containsExactlyInAnyOrder("ALERT", "PARTIAL");
+        CollectionCase company = caseOf(CREDITOR, 10, "100.00");
+        company.identifyDebtorPersonType("COMPANY");
+        assertThat(alerts.matches(company, TODAY, NOW)).isFalse();
+        assertThat(company.applyCompanyStatus("ALERT")).isTrue();
+        assertThat(company.applyCompanyStatus("ALERT")).isFalse();
+        assertThat(alerts.matches(company, TODAY, NOW)).isTrue();
+        company.applyCompanyStatus("VERIFIED");
+        assertThat(alerts.matches(company, TODAY, NOW)).isFalse();
+        company.applyCompanyStatus(null);
+        assertThat(alerts.matches(company, TODAY, NOW)).isFalse();
+        // sem tipo de pessoa exigido, a fila restrita continua sem casar caso sem resumo (PF)
+        CollectionQueue anyPerson = new CollectionQueue("ANY", new QueueDefinition("Qualquer", null, 1, null, null,
+                null, null, null, null, null, null, null, null, null, Set.of(), false, false, null, null,
+                Set.of("NOT_VERIFIED")));
+        CollectionCase person = caseOf(CREDITOR, 10, "100.00");
+        person.identifyDebtorPersonType("INDIVIDUAL");
+        assertThat(anyPerson.matches(person, TODAY, NOW)).isFalse();
+        assertThat(queue("ALL", 1, null, null, null, null).isQualificationRestricted()).isFalse();
+    }
+
+    @Test
+    void companyStatusCriterionRejectsInvalidValuesAndPersonQueues() {
+        assertThatThrownBy(() -> new CollectionQueue("X", new QueueDefinition("X", null, 1, null, null, null, null, null,
+                null, null, null, null, null, null, Set.of(), false, false, null, null, Set.of("BAIXADA"))))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> new CollectionQueue("X", new QueueDefinition("X", null, 1, null, null, null, null, null,
+                null, null, null, null, null, null, Set.of(), false, false, "INDIVIDUAL", null, Set.of("ALERT"))))
+                .isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
+    void routingRecordsWhetherTheQueueIsRestricted() {
+        CollectionCase c = caseOf(CREDITOR, 10, "100.00");
+        UUID queueId = UUID.randomUUID();
+        assertThat(c.routeTo(queueId, false)).isTrue();
+        assertThat(c.routeTo(queueId, true)).isTrue();
+        assertThat(c.isQueueRestricted()).isTrue();
+        assertThat(c.routeTo(queueId, true)).isFalse();
+        assertThat(c.routeTo(null, true)).isTrue();
+        assertThat(c.isQueueRestricted()).isFalse();
     }
 }

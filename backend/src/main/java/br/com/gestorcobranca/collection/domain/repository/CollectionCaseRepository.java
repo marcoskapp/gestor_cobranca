@@ -17,6 +17,9 @@ public interface CollectionCaseRepository {
 
     CollectionCase save(CollectionCase c);
 
+    /** Marca de fila restrita dos casos ativos de uma fila (a fila ganhou ou perdeu o critério de situação). */
+    int markQueueRestricted(UUID queueId, boolean restricted);
+
     Optional<CollectionCase> findById(UUID id);
 
     /** Devedor do caso, sem carregar a entidade (para obter o lock do devedor antes da leitura). */

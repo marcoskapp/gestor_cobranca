@@ -15,7 +15,9 @@ import br.com.gestorcobranca.shared.domain.ConflictException;
 import br.com.gestorcobranca.shared.domain.Guard;
 import br.com.gestorcobranca.shared.domain.Money;
 import br.com.gestorcobranca.shared.domain.ResourceNotFoundException;
+import br.com.gestorcobranca.debt.application.port.in.CompanyQualificationSegmentationQueries;
 import br.com.gestorcobranca.shared.security.AccessScope;
+import br.com.gestorcobranca.shared.security.Permission;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,10 +39,13 @@ class QueueService implements QueueUseCases {
     private final AccessScope accessScope;
     private final AuditTrail auditTrail;
     private final CaseSweepJob sweep;
+    private final RestrictedQueues restricted;
+    private final CompanyQualificationSegmentationQueries qualification;
     private final Clock clock;
 
     QueueService(CollectionQueueRepository queues, CollectionCaseRepository cases, PortfolioUseCases portfolios,
-                 TeamUseCases teams, AccessScope accessScope, AuditTrail auditTrail, CaseSweepJob sweep, Clock clock) {
+                 TeamUseCases teams, AccessScope accessScope, AuditTrail auditTrail, CaseSweepJob sweep,
+                 RestrictedQueues restricted, CompanyQualificationSegmentationQueries qualification, Clock clock) {
         this.queues = queues;
         this.cases = cases;
         this.portfolios = portfolios;
@@ -48,6 +53,8 @@ class QueueService implements QueueUseCases {
         this.accessScope = accessScope;
         this.auditTrail = auditTrail;
         this.sweep = sweep;
+        this.restricted = restricted;
+        this.qualification = qualification;
         this.clock = clock;
     }
 
@@ -56,6 +63,7 @@ class QueueService implements QueueUseCases {
         Guard.require(command != null && command.code() != null, "queue.code_invalid", "Código da fila obrigatório");
         QueueDefinition definition = definition(command);
         requireQueueScope(definition.creditorId());
+        requireCompanyCriterion(definition);
         CollectionQueue queue = new CollectionQueue(command.code(), definition);
         if (queues.existsByCode(queue.getCode())) {
             throw new ConflictException("queue.code_taken", "Já existe fila com o código " + queue.getCode());
@@ -82,11 +90,18 @@ class QueueService implements QueueUseCases {
         requireQueueScope(queue.getCreditorId());
         QueueDefinition definition = definition(command);
         requireQueueScope(definition.creditorId());
+        requireCompanyCriterion(definition);
         String beforeCriteria = criteria(queue);
         int beforePriority = queue.getPriority();
         DistributionStrategy beforeStrategy = queue.getStrategy();
         String beforeAuto = autoText(queue);
+        boolean wasRestricted = queue.isQualificationRestricted();
         queue.define(definition);
+        if (wasRestricted != queue.isQualificationRestricted()) {
+            // a marca dos casos já na fila muda na mesma transação: a ocultação e a recusa de atribuição valem já,
+            // sem esperar a varredura do roteamento (SEG-20261209-04/-05)
+            cases.markQueueRestricted(queueId, queue.isQualificationRestricted());
+        }
         if (!beforeAuto.equals(autoText(queue))) {
             // mudou a distribuição automática: só os horários seguintes disparam (nada retroativo no dia)
             queue.autoDistributionHandled(Instant.now(clock));
@@ -141,6 +156,7 @@ class QueueService implements QueueUseCases {
     public List<QueueView> list() {
         return queues.findAllByOrderByPriorityAscCodeAsc().stream()
                 .filter(q -> q.getCreditorId() == null || accessScope.canAccessCreditor(q.getCreditorId()))
+                .filter(restricted::visible)
                 .sorted(Comparator.comparingInt(CollectionQueue::getPriority).thenComparing(CollectionQueue::getCode))
                 .map(CollectionViews::queue).toList();
     }
@@ -156,6 +172,12 @@ class QueueService implements QueueUseCases {
                 .map(e -> new UserLoad(e.getKey(), e.getValue())).toList();
         return new QueueSummary(queue.getId(), cases.countAvailable(queue.getId(), now), cases.countWaiting(queue.getId()),
                 loads.values().stream().mapToLong(Long::longValue).sum(), userLoads);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String companyCriterionAvailability() {
+        return qualification.availability().name();
     }
 
     @Override
@@ -179,7 +201,8 @@ class QueueService implements QueueUseCases {
                 CollectionEnums.parseOptional(DistributionStrategy.class, c.strategy(), "queue.strategy_invalid",
                         "Estratégia de distribuição"),
                 c.maxCasesPerUser(), c.teamIds(), Boolean.TRUE.equals(c.vulnerableOnly()),
-                Boolean.TRUE.equals(c.newContactOnly()), c.personType(), autoDistribution(c.autoDistribution()));
+                Boolean.TRUE.equals(c.newContactOnly()), c.personType(), autoDistribution(c.autoDistribution()),
+                c.companyStatuses());
     }
 
     private static CollectionQueue.AutoDistribution autoDistribution(AutoDistributionInput input) {
@@ -205,8 +228,16 @@ class QueueService implements QueueUseCases {
         }
     }
 
+    /** Critério de situação da empresa exige a permissão de ver a qualificação (decisão 2051, SEG-20261209-06). */
+    private void requireCompanyCriterion(QueueDefinition definition) {
+        if (!definition.companyStatuses().isEmpty()) {
+            accessScope.requirePermission(Permission.DEBTOR_QUALIFY_VIEW);
+        }
+    }
+
+    /** Fila restrita é invisível (404, como inexistente) a quem não tem a permissão — também para alterar. */
     private CollectionQueue load(UUID queueId) {
-        CollectionQueue queue = queues.findById(queueId)
+        CollectionQueue queue = queues.findById(queueId).filter(restricted::visible)
                 .orElseThrow(() -> ResourceNotFoundException.of("collection_queue", queueId));
         if (queue.getCreditorId() != null) {
             accessScope.requireVisible("collection_queue", queueId, queue.getCreditorId());
@@ -224,9 +255,10 @@ class QueueService implements QueueUseCases {
 
     private static String criteria(CollectionQueue q) {
         return ("creditor=%s;portfolio=%s;overdue=%s-%s;balance=%s-%s;score=%s-%s;teams=%s;vulnerableOnly=%s"
-                + ";newContactOnly=%s;personType=%s").formatted(
+                + ";newContactOnly=%s;personType=%s;companyStatuses=%s").formatted(
                 q.getCreditorId(), q.getPortfolioId(), q.getMinDaysOverdue(), q.getMaxDaysOverdue(), q.getMinBalance(),
                 q.getMaxBalance(), q.getMinScore(), q.getMaxScore(), q.getTeamIds().stream().sorted().toList(),
-                q.isVulnerableOnly(), q.isNewContactOnly(), q.getPersonType());
+                q.isVulnerableOnly(), q.isNewContactOnly(), q.getPersonType(),
+                q.getCompanyStatuses().stream().sorted().toList());
     }
 }

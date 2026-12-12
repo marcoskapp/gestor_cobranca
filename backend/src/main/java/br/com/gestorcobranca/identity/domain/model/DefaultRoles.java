@@ -177,12 +177,13 @@ public final class DefaultRoles {
                 DEBTOR_VIEW, DEBTOR_MANAGE, DEBT_TITLE_MANAGE, COLLATERAL_MANAGE, CASE_VIEW, DASHBOARD_VIEW, REPORT_VIEW,
                 ORGANIZATION_AREA_VIEW, POLICY_AREA_VIEW, DEBTOR_QUALIFY, DEBTOR_QUALIFY_VIEW);
 
-        // Estratégia de cobrança: segmentos, réguas, testes A/B, templates e score, sem operar casos.
+        // Estratégia de cobrança: segmentos, réguas, testes A/B, templates e score, sem operar casos. Vê a situação da
+        // empresa devedora para usá-la como critério de segmento e de fila (decisão 2061, do responsável).
         Set<Permission> estrategia = EnumSet.of(
                 CREDITOR_VIEW, PORTFOLIO_VIEW, POLICY_VIEW, CASE_VIEW, AGREEMENT_VIEW, PAYMENT_VIEW,
                 SEGMENT_MANAGE, CAMPAIGN_VIEW, CAMPAIGN_MANAGE, CAMPAIGN_EXECUTE, EXPERIMENT_MANAGE, TEMPLATE_MANAGE,
                 SCORING_VIEW, SCORING_MANAGE, DASHBOARD_VIEW, REPORT_VIEW, REPORT_EXPORT, PERFORMANCE_VIEW_ALL,
-                ORGANIZATION_AREA_VIEW, POLICY_AREA_VIEW, SCORING_AREA_VIEW);
+                ORGANIZATION_AREA_VIEW, POLICY_AREA_VIEW, SCORING_AREA_VIEW, DEBTOR_QUALIFY_VIEW);
 
         // Monitoria e qualidade: avaliações, revisão do assistente e escuta de gravações.
         Set<Permission> qualidade = EnumSet.of(

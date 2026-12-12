@@ -1,6 +1,8 @@
 package br.com.gestorcobranca.collection.application.service;
 
 import br.com.gestorcobranca.collection.application.CollectionProperties;
+import br.com.gestorcobranca.collection.domain.model.CollectionCase;
+import br.com.gestorcobranca.collection.domain.model.CollectionQueue;
 import br.com.gestorcobranca.collection.domain.repository.CollectionCaseRepository;
 import br.com.gestorcobranca.shared.jobs.JobContext;
 import br.com.gestorcobranca.shared.jobs.JobHandler;
@@ -10,6 +12,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -50,6 +53,33 @@ class CaseSweepJob implements JobHandler<CaseSweepJob.Payload> {
     }
 
     /**
+     * Gatilho da releitura do resumo da qualificação em todos os casos ativos (F2.3c-2): o resumo passou a valer ou
+     * deixou de valer na assessoria.
+     */
+    static final String COMPANY_QUALIFICATION = "company_qualification";
+
+    /**
+     * Relê o resumo dos devedores do lote e refaz só a fila de quem mudou. A leitura em lote só filtra quem pode
+     * mudar; quem muda é relido sob a trava do devedor, um por vez, na mesma ordem dos demais caminhos
+     * (SEG-20261209-11).
+     */
+    private void refreshCompanyStatus(List<UUID> ids) {
+        List<CollectionCase> batch = cases.findAllByIdIn(ids);
+        Map<UUID, String> statuses = synchronizer.companyStatusesOf(
+                batch.stream().map(CollectionCase::getDebtorId).distinct().toList());
+        List<CollectionQueue> activeQueues = synchronizer.context().queues();
+        for (CollectionCase candidate : batch) {
+            if (statuses.get(candidate.getDebtorId()) == null && !candidate.hasCompanyStatus()) {
+                continue;
+            }
+            access.lockDebtor(candidate.getDebtorId());
+            String status = synchronizer.companyStatus(candidate.getDebtorId()).orElse(null);
+            cases.findById(candidate.getId()).ifPresent(c ->
+                    synchronizer.applyCompanyStatus(c, status, COMPANY_QUALIFICATION, activeQueues));
+        }
+    }
+
+    /**
      * Enfileira a varredura. Sem deduplicação: uma varredura em andamento pode já ter passado pelos
      * casos afetados por uma mudança posterior; repetir é seguro (sem mudança, sem efeito).
      */
@@ -76,10 +106,14 @@ class CaseSweepJob implements JobHandler<CaseSweepJob.Payload> {
                 : payload.creditorId() != null
                 ? cases.findActiveIdsByCreditorAfter(payload.creditorId(), payload.afterId(), batch)
                 : cases.findActiveIdsAfter(payload.afterId(), batch);
-        CaseSynchronizer.Context ctx = synchronizer.context();
-        for (UUID id : ids) {
-            cases.findDebtorIdById(id).ifPresent(access::lockDebtor);
-            cases.findById(id).ifPresent(c -> synchronizer.reevaluate(c, payload.trigger(), ctx));
+        if (COMPANY_QUALIFICATION.equals(payload.trigger())) {
+            refreshCompanyStatus(ids);
+        } else {
+            CaseSynchronizer.Context ctx = synchronizer.context();
+            for (UUID id : ids) {
+                cases.findDebtorIdById(id).ifPresent(access::lockDebtor);
+                cases.findById(id).ifPresent(c -> synchronizer.reevaluate(c, payload.trigger(), ctx));
+            }
         }
         metrics.sync(payload.trigger(), ids.size(), Duration.ofNanos(System.nanoTime() - started));
         if (ids.size() == batch) {

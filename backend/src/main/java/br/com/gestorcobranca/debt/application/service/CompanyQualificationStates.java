@@ -23,7 +23,12 @@ import br.com.gestorcobranca.debt.domain.service.CompanyQualificationCalculator.
 import br.com.gestorcobranca.debt.domain.service.CompanyQualificationCalculator.Stored;
 import br.com.gestorcobranca.shared.audit.AuditEntry;
 import br.com.gestorcobranca.shared.audit.AuditTrail;
+import br.com.gestorcobranca.shared.domain.Ids;
+import br.com.gestorcobranca.shared.events.debt.CompanyQualificationAvailabilityChanged;
+import br.com.gestorcobranca.shared.events.debt.DebtorQualificationChanged;
+import br.com.gestorcobranca.shared.security.CurrentActor;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +37,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -61,6 +69,8 @@ class CompanyQualificationStates {
     private final QualificationStateLock lock;
     private final AuditTrail auditTrail;
     private final MeterRegistry meterRegistry;
+    private final ApplicationEventPublisher events;
+    private final CurrentActor currentActor;
     private final Clock clock;
 
     CompanyQualificationStates(CompanyQualificationStateRepository states,
@@ -68,7 +78,8 @@ class CompanyQualificationStates {
                                CompanyVerificationRepository verifications, DebtorRepository debtors,
                                InsolvencyProceedingRepository proceedings,
                                CompanyQualificationSettingsRepository settings, QualificationStateLock lock,
-                               AuditTrail auditTrail, MeterRegistry meterRegistry, Clock clock) {
+                               AuditTrail auditTrail, MeterRegistry meterRegistry,
+                               ApplicationEventPublisher events, CurrentActor currentActor, Clock clock) {
         this.states = states;
         this.transitions = transitions;
         this.verifications = verifications;
@@ -78,6 +89,8 @@ class CompanyQualificationStates {
         this.lock = lock;
         this.auditTrail = auditTrail;
         this.meterRegistry = meterRegistry;
+        this.events = events;
+        this.currentActor = currentActor;
         this.clock = clock;
     }
 
@@ -118,6 +131,10 @@ class CompanyQualificationStates {
             // sem assessoria nem devedor: só o gatilho e o resumo novo
             meterRegistry.counter(METRIC_CHANGED, "trigger", trigger.name(), "to", state.getStatus().name())
                     .increment();
+            if (from != state.getStatus()) {
+                // critério de fila (collection): só o id; o consumidor relê o resumo pela porta (SEG-20261207-31)
+                events.publishEvent(new DebtorQualificationChanged(Ids.newId(), currentActor.tenantId(), now, debtorId));
+            }
         }
         return Optional.of(state);
     }
@@ -159,6 +176,34 @@ class CompanyQualificationStates {
         // e o que ele gravou é apagado aqui
         lock.lock(debtorId);
         return transitions.deleteByDebtorId(debtorId) + states.deleteByDebtorId(debtorId);
+    }
+
+    /**
+     * Resumo guardado dos devedores informados que têm estado (porta do critério de fila); quem não tem estado não
+     * aparece.
+     */
+    Map<UUID, CompanyQualificationCalculator.Status> statusesOf(Collection<UUID> debtorIds) {
+        Map<UUID, CompanyQualificationCalculator.Status> result = new HashMap<>();
+        states.findByDebtorIdIn(debtorIds).forEach(s -> result.put(s.getDebtorId(), s.getStatus()));
+        return result;
+    }
+
+    /**
+     * Fim da conferência da assessoria: com a base legal registrada e ainda sem a marca, o resumo passa a valer como
+     * critério (decisão 2059) e o collection relê os casos.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void markReconciled(Instant startedAt) {
+        settings.findCurrent().filter(s -> s.markStatesReconciled(startedAt, Instant.now(clock))).ifPresent(s -> {
+            settings.save(s);
+            availabilityChanged(true);
+        });
+    }
+
+    /** O resumo guardado passou a valer ou deixou de valer como critério na assessoria. */
+    void availabilityChanged(boolean available) {
+        events.publishEvent(new CompanyQualificationAvailabilityChanged(Ids.newId(), currentActor.tenantId(),
+                Instant.now(clock), available));
     }
 
     /** Desde quando vale a base legal da qualificação; vazio = retirada. */

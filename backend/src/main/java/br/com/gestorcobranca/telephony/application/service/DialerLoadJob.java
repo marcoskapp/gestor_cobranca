@@ -1,6 +1,7 @@
 package br.com.gestorcobranca.telephony.application.service;
 
 import br.com.gestorcobranca.collection.application.port.in.CaseUseCases;
+import br.com.gestorcobranca.collection.application.port.in.QueueUseCases;
 import br.com.gestorcobranca.collection.application.port.in.CaseUseCases.CaseFilter;
 import br.com.gestorcobranca.collection.application.port.in.CaseUseCases.CaseView;
 import br.com.gestorcobranca.shared.jobs.JobContext;
@@ -38,6 +39,7 @@ class DialerLoadJob implements JobHandler<DialerLoadJob.Payload> {
     private final DialerCampaignRepository campaigns;
     private final DialerEntryRepository entries;
     private final CaseUseCases cases;
+    private final QueueUseCases queues;
     private final DialerTicks ticks;
     private final JobQueue jobQueue;
     private final TelephonyMetrics metrics;
@@ -45,11 +47,12 @@ class DialerLoadJob implements JobHandler<DialerLoadJob.Payload> {
     private final Clock clock;
 
     DialerLoadJob(DialerCampaignRepository campaigns, DialerEntryRepository entries, CaseUseCases cases,
-                  DialerTicks ticks, JobQueue jobQueue, TelephonyMetrics metrics, TelephonyProperties properties,
+                  QueueUseCases queues, DialerTicks ticks, JobQueue jobQueue, TelephonyMetrics metrics, TelephonyProperties properties,
                   Clock clock) {
         this.campaigns = campaigns;
         this.entries = entries;
         this.cases = cases;
+        this.queues = queues;
         this.ticks = ticks;
         this.jobQueue = jobQueue;
         this.metrics = metrics;
@@ -83,6 +86,11 @@ class DialerLoadJob implements JobHandler<DialerLoadJob.Payload> {
             return;
         }
         DialerCampaign campaign = found.get();
+        // fila que passou a ser pela situação da empresa: nada é carregado (decisão 2075, SEG-20261209-16)
+        if (!queues.get(campaign.getQueueId()).companyStatuses().isEmpty()) {
+            metrics.entry("restricted_queue_skipped");
+            return;
+        }
         int size = properties.dialer().loadPageSize();
         PageResponse<CaseView> page = cases.search(new CaseFilter(campaign.getCreditorId(), campaign.getPortfolioId(),
                 null, Set.of("OPEN", "IN_NEGOTIATION"), campaign.getQueueId(), null,

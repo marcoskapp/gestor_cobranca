@@ -41,6 +41,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -91,6 +92,9 @@ class DialerCampaignService implements DialerCampaignUseCases {
         Guard.require(command != null && command.queueId() != null, "dialer_campaign.queue_required",
                 "Fila de origem obrigatória");
         QueueView queue = queues.get(command.queueId());
+        // fila pela situação da empresa: o ACD não confere DEBTOR_QUALIFY_VIEW do agente (decisão 2075, SEG-20261209-16)
+        Guard.require(queue.companyStatuses().isEmpty(), "dialer_campaign.restricted_queue",
+                "O discador não atende filas pela situação da empresa");
         UUID creditorId = command.creditorId();
         if (queue.creditorId() != null) {
             Guard.require(creditorId == null || creditorId.equals(queue.creditorId()), "dialer_campaign.creditor_mismatch",
@@ -148,9 +152,12 @@ class DialerCampaignService implements DialerCampaignUseCases {
     @Override
     @Transactional(readOnly = true)
     public List<CampaignView> list() {
+        // campanha sobre fila restrita (situação da empresa) some com a fila (SEG-20261209-16)
+        Set<UUID> visibleQueues = queues.list().stream().map(QueueView::id).collect(java.util.stream.Collectors.toSet());
         return campaigns.findAllByOrderByCreatedAtDesc().stream()
                 .filter(c -> c.getCreditorId() == null ? accessScope.hasAllCreditors()
                         : accessScope.canAccessCreditor(c.getCreditorId()))
+                .filter(c -> visibleQueues.contains(c.getQueueId()))
                 .map(CallViews::campaign).toList();
     }
 
@@ -295,6 +302,12 @@ class DialerCampaignService implements DialerCampaignUseCases {
             }
         } else {
             accessScope.requireVisible("dialer_campaign", campaign.getId(), campaign.getCreditorId());
+        }
+        // fila restrita invisível ao ator: a campanha também (404 como inexistente; SEG-20261209-16)
+        try {
+            queues.get(campaign.getQueueId());
+        } catch (ResourceNotFoundException e) {
+            throw ResourceNotFoundException.of("dialer_campaign", campaignId);
         }
         return campaign;
     }

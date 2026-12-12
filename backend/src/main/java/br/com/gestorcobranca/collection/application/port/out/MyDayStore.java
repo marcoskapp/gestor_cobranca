@@ -31,8 +31,12 @@ public interface MyDayStore {
     /** Interações, contatos efetivos e promessas registrados pelo usuário desde {@code since}. */
     OwnCounts ownResults(Set<UUID> creditorScope, UUID userId, Instant since);
 
-    /** Filas ativas atendidas pelas equipes, com os casos aguardando operador (e os de próxima ação vencida). */
-    List<QueueDay> queues(Set<UUID> creditorScope, Set<UUID> teamIds, Instant now);
+    /**
+     * Filas ativas atendidas pelas equipes, com os casos aguardando operador (e os de próxima ação vencida).
+     *
+     * @param includeRestricted inclui as filas restritas (critério de situação da empresa; só com a permissão)
+     */
+    List<QueueDay> queues(Set<UUID> creditorScope, Set<UUID> teamIds, Instant now, boolean includeRestricted);
 
     record TaskCounts(long today, long overdue) {
     }

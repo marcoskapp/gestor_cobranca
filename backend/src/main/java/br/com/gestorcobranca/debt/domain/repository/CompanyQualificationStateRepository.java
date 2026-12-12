@@ -16,6 +16,8 @@ public interface CompanyQualificationStateRepository {
 
     Optional<CompanyQualificationState> findByDebtorId(UUID debtorId);
 
+    List<CompanyQualificationState> findByDebtorIdIn(Collection<UUID> debtorIds);
+
     /**
      * Devedores a reconferir (até {@code limit}, por id depois de {@code afterId}): estado calculado com outro mês ativo,
      * com automática de carga descartada ou apagada pela retenção, com outra versão da regra, antes do registro da base

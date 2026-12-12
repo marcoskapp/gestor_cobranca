@@ -57,6 +57,7 @@ export const PACING_REASON_LABELS: Record<string, string> = {
 export const EXCLUDED_REASON_LABELS: Record<string, string> = {
   CASE_CLOSED: 'Caso encerrado',
   CASE_ASSIGNED: 'Caso atribuído a operador',
+  RESTRICTED_QUEUE: 'Caso em fila pela situação da empresa',
   CASE_INELIGIBLE: 'Caso inelegível',
   NO_PHONE: 'Sem telefone válido',
   CONTACT_RESTRICTED: 'Restrição de contato',

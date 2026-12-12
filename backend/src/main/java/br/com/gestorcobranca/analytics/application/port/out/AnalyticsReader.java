@@ -89,7 +89,11 @@ public interface AnalyticsReader {
 
     Map<String, String> labels(Dimension dimension, Collection<String> keys);
 
-    Map<String, String> queueLabels(Collection<String> queueIds);
+    Map<String, QueueLabel> queueLabels(Collection<String> queueIds);
+
+    /** @param restricted fila com critério de situação da empresa (rótulo só para quem tem a permissão) */
+    record QueueLabel(String name, boolean restricted) {
+    }
 
     List<FreshnessRaw> freshness();
 

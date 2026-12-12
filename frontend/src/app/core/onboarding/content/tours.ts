@@ -1005,14 +1005,14 @@ export const TOURS: readonly TourDefinition[] = [
   },
   {
     id: 'collection.queues',
-    version: 1,
+    version: 2,
     title: 'Filas e distribuição',
     summary: 'Critérios das filas, prioridade e distribuição entre operadores.',
     steps: [
       {
         anchor: 'page-actions',
         title: 'Filas',
-        body: 'O caso entra na primeira fila ativa, por prioridade, cujos critérios satisfaz. Salvar uma fila reprocessa o roteamento.',
+        body: 'O caso entra na primeira fila, por prioridade, cujos critérios satisfaz. Salvar reprocessa o roteamento. Fila por situação da empresa: só para quem a vê.',
       },
       {
         anchor: 'data-table',

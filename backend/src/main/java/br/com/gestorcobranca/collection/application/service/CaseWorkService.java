@@ -73,6 +73,7 @@ class CaseWorkService implements CaseWorkUseCases {
     private final NegotiatorTierRepository tiers;
     private final SettingsProvider settings;
     private final TierVisibility tierVisibility;
+    private final RestrictedQueues restricted;
     private final Clock clock;
     private final DevelopmentRoll developmentRoll;
 
@@ -81,7 +82,7 @@ class CaseWorkService implements CaseWorkUseCases {
                     CaseRecorder recorder, UserDirectory users, TeamUseCases teams, AccessScope accessScope,
                     CollectionMetrics metrics, QueueDistribution distribution,
                     NegotiatorTierRepository tiers, SettingsProvider settings, TierVisibility tierVisibility,
-                    DevelopmentRoll developmentRoll, Clock clock) {
+                    DevelopmentRoll developmentRoll, RestrictedQueues restricted, Clock clock) {
         this.cases = cases;
         this.queues = queues;
         this.assignments = assignments;
@@ -97,6 +98,7 @@ class CaseWorkService implements CaseWorkUseCases {
         this.settings = settings;
         this.tierVisibility = tierVisibility;
         this.developmentRoll = developmentRoll;
+        this.restricted = restricted;
         this.clock = clock;
     }
 
@@ -114,7 +116,7 @@ class CaseWorkService implements CaseWorkUseCases {
         if (own.isPresent()) {
             CollectionCase c = load(own.get());
             metrics.nextCase("own_callback", elapsed(started));
-            return Optional.of(CollectionViews.caseView(c, today));
+            return Optional.of(CollectionViews.caseView(restricted, c, today));
         }
 
         Set<UUID> userTeams = users.teamsOf(actor.id());
@@ -159,7 +161,7 @@ class CaseWorkService implements CaseWorkUseCases {
             c.assignToUser(actor.id(), teamFor(queue, userTeams), now);
             CollectionCase saved = recorder.commit(c, before, AssignmentMode.NEXT_CASE, null, "next_case", motive);
             metrics.nextCase("queue", elapsed(started));
-            return Optional.of(CollectionViews.caseView(saved, today));
+            return Optional.of(CollectionViews.caseView(restricted, saved, today));
         }
         if (capacityReached && queueId != null) {
             metrics.nextCase("capacity", elapsed(started));
@@ -179,10 +181,13 @@ class CaseWorkService implements CaseWorkUseCases {
         return new TieredContext(policy.effective(tiers.currentTiers(Set.of(userId), today).get(userId)), policy);
     }
 
-    /** Fila informada (ativa e atendida pelo operador) ou as filas atendidas pelas equipes do operador. */
+    /**
+     * Fila informada (ativa e atendida pelo operador) ou as filas atendidas pelas equipes do operador; fila restrita só
+     * para quem tem a permissão (404 na informada, como inexistente; SEG-20261209-05).
+     */
     private List<CollectionQueue> candidateQueues(UUID queueId, Set<UUID> userTeams) {
         if (queueId != null) {
-            CollectionQueue queue = queues.findById(queueId)
+            CollectionQueue queue = queues.findById(queueId).filter(restricted::visible)
                     .orElseThrow(() -> ResourceNotFoundException.of("collection_queue", queueId));
             if (queue.getCreditorId() != null) {
                 accessScope.requireVisible("collection_queue", queueId, queue.getCreditorId());
@@ -195,6 +200,7 @@ class CaseWorkService implements CaseWorkUseCases {
         }
         return queues.findByActiveTrue().stream()
                 .filter(q -> q.isServedBy(userTeams))
+                .filter(restricted::visible)
                 .filter(q -> q.getCreditorId() == null || accessScope.canAccessCreditor(q.getCreditorId()))
                 .sorted(Comparator.comparingInt(CollectionQueue::getPriority).thenComparing(CollectionQueue::getCode))
                 .toList();
@@ -228,7 +234,7 @@ class CaseWorkService implements CaseWorkUseCases {
                 actor.id(), null, null);
         LocalDate today = CollectionViews.today(clock);
         return PageResponse.of(cases.search(criteria, page.toPageable(Sort.by("nextActionAt").ascending()
-                .and(Sort.by("id")))), c -> CollectionViews.caseView(c, today));
+                .and(Sort.by("id")))), c -> CollectionViews.caseView(restricted, c, today));
     }
 
     // ------------------------------------------------------------------ atribuição
@@ -244,6 +250,7 @@ class CaseWorkService implements CaseWorkUseCases {
         Instant now = Instant.now(clock);
         if (command.userId() != null) {
             UserSummary user = requireWorker(command.userId(), c.getCreditorId());
+            requireRestrictedQueueReceiver(c, user);
             UUID team = command.teamId() != null ? requireTeamOf(command.teamId(), user) : defaultTeam(c, user);
             c.assignToUser(user.id(), team, now);
         } else {
@@ -279,6 +286,7 @@ class CaseWorkService implements CaseWorkUseCases {
             return view(c);
         }
         access.requireWorkable(c);
+        Guard.require(!c.isQueueRestricted() || restricted.visible(), RESTRICTED_RECEIVER, RESTRICTED_RECEIVER_MESSAGE);
         CaseRecorder.Snapshot before = CaseRecorder.snapshot(c);
         Set<UUID> userTeams = users.teamsOf(actor.id());
         UUID team = c.getQueueId() == null ? (userTeams.size() == 1 ? userTeams.iterator().next() : null)
@@ -329,6 +337,7 @@ class CaseWorkService implements CaseWorkUseCases {
      */
     private CollectionQueue distributableQueue(UUID queueId, boolean lock) {
         CollectionQueue queue = (lock ? queues.findByIdForUpdate(queueId) : queues.findById(queueId))
+                .filter(restricted::visible)
                 .orElseThrow(() -> ResourceNotFoundException.of("collection_queue", queueId));
         if (queue.getCreditorId() != null) {
             accessScope.requireVisible("collection_queue", queueId, queue.getCreditorId());
@@ -379,19 +388,32 @@ class CaseWorkService implements CaseWorkUseCases {
                 .map(u -> new CaseDistributor.Member(u.id(), (int) cases.countActiveByAssignee(u.id()), null,
                         u.allCreditors(), u.creditorIds()))
                 .toList();
-        List<CaseDistributor.Candidate> candidates = owned.stream()
+        // casos de fila restrita só vão a quem pode ver a qualificação (SEG-20261209-05): plano à parte
+        List<CaseDistributor.Candidate> open = owned.stream().filter(c -> !c.isQueueRestricted())
                 .map(c -> new CaseDistributor.Candidate(c.getId(), c.getCreditorId())).toList();
-        CaseDistributor.Plan plan = CaseDistributor.plan(candidates, plannerMembers, DistributionStrategy.LEAST_LOADED, null);
-        List<Assignment> done = apply(plan, members, reason);
+        List<CaseDistributor.Candidate> restrictedCases = owned.stream().filter(CollectionCase::isQueueRestricted)
+                .map(c -> new CaseDistributor.Candidate(c.getId(), c.getCreditorId())).toList();
+        CaseDistributor.Plan openPlan = CaseDistributor.plan(open, plannerMembers, DistributionStrategy.LEAST_LOADED,
+                null);
+        List<Assignment> done = new ArrayList<>(apply(openPlan, members, reason));
+        List<UUID> unassigned = new ArrayList<>(openPlan.unassigned());
+        if (!restrictedCases.isEmpty()) {
+            List<CaseDistributor.Member> qualified = plannerMembers.stream()
+                    .filter(m -> CaseWorkers.seesRestrictedQueues(members.get(m.userId()))).toList();
+            CaseDistributor.Plan restrictedPlan = CaseDistributor.plan(restrictedCases, qualified,
+                    DistributionStrategy.LEAST_LOADED, null);
+            done.addAll(apply(restrictedPlan, members, reason));
+            unassigned.addAll(restrictedPlan.unassigned());
+        }
         // casos sem destino possível (escopo do destino) voltam à fila em vez de ficarem com quem saiu
-        for (UUID caseId : plan.unassigned()) {
+        for (UUID caseId : unassigned) {
             CollectionCase c = load(caseId);
             CaseRecorder.Snapshot before = CaseRecorder.snapshot(c);
             c.release(now);
             recorder.commit(c, before, AssignmentMode.REDISTRIBUTION, reason, "redistribution");
         }
-        metrics.distribution("REDISTRIBUTION", done.size(), plan.unassigned().size());
-        return new DistributionResult(done.size(), plan.unassigned().size(), done);
+        metrics.distribution("REDISTRIBUTION", done.size(), unassigned.size());
+        return new DistributionResult(done.size(), unassigned.size(), done);
     }
 
     /** Atribuições da redistribuição: a equipe é a do operador que atende a fila do caso. */
@@ -420,11 +442,23 @@ class CaseWorkService implements CaseWorkUseCases {
     public PageResponse<AssignmentView> assignmentHistory(UUID caseId, PageQuery page) {
         CollectionCase c = access.visible(caseId);
         Predicate<UUID> tierVisible = tierVisibility.visibleUsers();
+        Set<UUID> hiddenQueues = restricted.hiddenQueueIds();
         return PageResponse.of(assignments.findByCaseIdOrderByValidFromDesc(c.getId(), page.toPageable()),
-                a -> CollectionViews.assignment(a, a.getUserId() != null && tierVisible.test(a.getUserId())));
+                a -> CollectionViews.assignment(a, a.getUserId() != null && tierVisible.test(a.getUserId()),
+                        hiddenQueues));
     }
 
     // ------------------------------------------------------------------ apoio
+
+    static final String RESTRICTED_RECEIVER = "case.assignee_restricted_queue";
+    static final String RESTRICTED_RECEIVER_MESSAGE =
+            "Este caso exige uma permissão que a pessoa não tem";
+
+    /** Caso de fila restrita só vai a quem tem {@code DEBTOR_QUALIFY_VIEW} (SEG-20261209-05). */
+    private static void requireRestrictedQueueReceiver(CollectionCase c, UserSummary user) {
+        Guard.require(!c.isQueueRestricted() || CaseWorkers.seesRestrictedQueues(user), RESTRICTED_RECEIVER,
+                RESTRICTED_RECEIVER_MESSAGE);
+    }
 
     /** Mesma regra da lista de operadores do caso ({@link CaseWorkers#canWork}, {@code CASE_WORKER}). */
     private UserSummary requireWorker(UUID userId, UUID creditorId) {
@@ -470,7 +504,7 @@ class CaseWorkService implements CaseWorkUseCases {
     }
 
     private CaseView view(CollectionCase c) {
-        return CollectionViews.caseView(c, CollectionViews.today(clock));
+        return CollectionViews.caseView(restricted, c, CollectionViews.today(clock));
     }
 
     private static String reason(String reason) {

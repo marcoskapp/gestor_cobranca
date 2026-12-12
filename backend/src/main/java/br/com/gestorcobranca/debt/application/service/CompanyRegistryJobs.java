@@ -106,6 +106,7 @@ class CompanyRegistryJobs {
      * que ainda não têm estado. Uma falha não desfaz os lotes já gravados nem o resto do agendamento.
      */
     void reconcileStates(UUID tenantId) {
+        java.time.Instant started = java.time.Instant.now(clock);
         try {
             UUID after = null;
             java.util.List<UUID> batch;
@@ -117,6 +118,8 @@ class CompanyRegistryJobs {
                     after = batch.getLast();
                 }
             } while (batch.size() == CompanyQualificationStates.BATCH);
+            // conferência completa: com a base legal registrada, o resumo passa a valer como critério (decisão 2059)
+            tenantExecution.inTenant(tenantId, JOB_STATE_RECONCILE, () -> states.markReconciled(started));
         } catch (RuntimeException e) {
             metrics.jobFailure(JOB_STATE_RECONCILE);
             LOG.atError().addKeyValue("tenantId", tenantId).addKeyValue("job", JOB_STATE_RECONCILE).setCause(e)

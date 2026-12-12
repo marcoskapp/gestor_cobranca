@@ -1,5 +1,6 @@
 package br.com.gestorcobranca.telephony.application.service;
 
+import br.com.gestorcobranca.collection.application.port.in.QueueUseCases;
 import br.com.gestorcobranca.shared.audit.AuditEntry;
 import br.com.gestorcobranca.shared.audit.AuditTrail;
 import br.com.gestorcobranca.shared.domain.ConflictException;
@@ -52,10 +53,14 @@ class AgentService implements AgentUseCases {
     private final AgentCandidates candidates;
     private final Clock clock;
 
+    private final QueueUseCases queues;
+
     AgentService(AgentRepository agents, AgentEndpointRepository endpointRepository, AgentEndpoints endpoints,
                  TelephonyAccountRepository accounts, AccountRouter router, DialerCampaignRepository campaigns,
                  PresenceRecorder presence, DialerTicks ticks, AccessScope accessScope, CurrentActor currentActor,
-                 AuditTrail auditTrail, ProviderResolver resolver, AgentCandidates candidates, Clock clock) {
+                 AuditTrail auditTrail, ProviderResolver resolver, AgentCandidates candidates, QueueUseCases queues,
+                 Clock clock) {
+        this.queues = queues;
         this.agents = agents;
         this.endpointRepository = endpointRepository;
         this.endpoints = endpoints;
@@ -262,6 +267,12 @@ class AgentService implements AgentUseCases {
             accessScope.requireAllCreditors("dialer_campaign");
         } else {
             accessScope.requireVisible("dialer_campaign", campaign.getId(), campaign.getCreditorId());
+        }
+        // campanha sobre fila restrita: só quem vê a fila entra (404 como inexistente; SEG-20261209-16)
+        try {
+            queues.get(campaign.getQueueId());
+        } catch (ResourceNotFoundException e) {
+            throw ResourceNotFoundException.of("dialer_campaign", campaignId);
         }
         Guard.requireState(campaign.getStatus() == br.com.gestorcobranca.telephony.domain.model.DialerCampaignStatus.ACTIVE
                         || campaign.getStatus() == br.com.gestorcobranca.telephony.domain.model.DialerCampaignStatus.PAUSED,

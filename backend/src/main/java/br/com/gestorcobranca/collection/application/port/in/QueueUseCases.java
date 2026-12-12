@@ -31,6 +31,13 @@ public interface QueueUseCases {
     /** Contagens operacionais da fila (disponíveis, atribuídos por operador). */
     QueueSummary summary(UUID queueId);
 
+    /**
+     * Se o critério de situação da empresa vale agora (exige {@code DEBTOR_QUALIFY_VIEW}): AVAILABLE, NO_LEGAL_BASIS
+     * (sem base legal da qualificação, o critério não seleciona ninguém) ou PENDING_RECONCILIATION (base registrada,
+     * esperando a conferência diária).
+     */
+    String companyCriterionAvailability();
+
     /** Reprocessa o roteamento de todos os casos ativos (em segundo plano). Exige acesso a todos os credores. */
     void reroute();
 
@@ -48,15 +55,20 @@ public interface QueueUseCases {
      *                        (contatos-recebidos.md §4; nulo = não restringe)
      * @param personType      só casos de devedor deste tipo de pessoa: INDIVIDUAL ou COMPANY (nulo = qualquer)
      * @param autoDistribution distribuição automática por horário (nulo = desligada)
+     * @param companyStatuses só casos de devedor PJ com um destes resumos da qualificação: ALERT, VERIFIED, PARTIAL ou
+     *                        NOT_VERIFIED (vazio = não restringe). Exige {@code DEBTOR_QUALIFY_VIEW}; a fila fica
+     *                        restrita (oculta a quem não tem a permissão). Sem preservação implícita: a alteração
+     *                        sempre informa o critério inteiro (SEG-20261209-06)
      */
     record QueueCommand(String code, String name, String description, int priority, UUID creditorId, UUID portfolioId,
                         Integer minDaysOverdue, Integer maxDaysOverdue, BigDecimal minBalance, BigDecimal maxBalance,
                         Integer minScore, Integer maxScore, String ordering, String strategy, Integer maxCasesPerUser,
                         Set<UUID> teamIds, Boolean vulnerableOnly, Boolean newContactOnly, String personType,
-                        AutoDistributionInput autoDistribution) {
+                        AutoDistributionInput autoDistribution, Set<String> companyStatuses) {
 
         public QueueCommand {
             teamIds = teamIds == null ? Set.of() : Set.copyOf(teamIds);
+            companyStatuses = companyStatuses == null ? Set.of() : Set.copyOf(companyStatuses);
         }
     }
 
@@ -85,7 +97,7 @@ public interface QueueUseCases {
                      BigDecimal minBalance, BigDecimal maxBalance, Integer minScore, Integer maxScore, String ordering,
                      String strategy, Integer maxCasesPerUser, Set<UUID> teamIds, Instant updatedAt, long version,
                      boolean vulnerableOnly, boolean newContactOnly, String personType,
-                     AutoDistributionView autoDistribution) {
+                     AutoDistributionView autoDistribution, Set<String> companyStatuses) {
     }
 
     /**

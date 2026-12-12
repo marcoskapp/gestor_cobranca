@@ -76,13 +76,14 @@ class CaseService implements CaseUseCases {
     private final AccessScope accessScope;
     private final EligibilityEvaluator eligibility;
     private final CurrentActor currentActor;
+    private final RestrictedQueues restricted;
     private final Clock clock;
 
     CaseService(CollectionCaseRepository cases, CaseAccess access, CaseSynchronizer synchronizer, CaseRecorder recorder,
                 DisputeRepository disputes, DisputeViews disputeViews, PaymentPromiseRepository promises,
                 CollectionTaskRepository tasks, InteractionRepository interactions, DebtorSheetQueries debtorSheet,
                 ContactRestrictionUseCases restrictions, AccessScope accessScope, EligibilityEvaluator eligibility,
-                CurrentActor currentActor, Clock clock) {
+                CurrentActor currentActor, RestrictedQueues restricted, Clock clock) {
         this.cases = cases;
         this.access = access;
         this.synchronizer = synchronizer;
@@ -97,13 +98,14 @@ class CaseService implements CaseUseCases {
         this.accessScope = accessScope;
         this.eligibility = eligibility;
         this.currentActor = currentActor;
+        this.restricted = restricted;
         this.clock = clock;
     }
 
     @Override
     @Transactional(readOnly = true)
     public CaseView get(UUID caseId) {
-        return CollectionViews.caseView(access.visible(caseId), CollectionViews.today(clock));
+        return CollectionViews.caseView(restricted, access.visible(caseId), CollectionViews.today(clock));
     }
 
     @Override
@@ -114,7 +116,7 @@ class CaseService implements CaseUseCases {
         LocalDate today = CollectionViews.today(clock);
         return ChangePage.of(cases.findChanges(creditorId, portfolioId, query), query.limit(),
                 CollectionCase::getUpdatedAt, CollectionCase::getId, CollectionCase::getVersion,
-                c -> CollectionViews.caseView(c, today));
+                c -> CollectionViews.caseView(restricted, c, today));
     }
 
     @Override
@@ -123,6 +125,8 @@ class CaseService implements CaseUseCases {
         if (filter.creditorId() != null) {
             accessScope.requireVisible("creditor", filter.creditorId(), filter.creditorId());
         }
+        // fila restrita é invisível a quem não tem a permissão: 404 como inexistente, nunca lista vazia
+        restricted.requireVisibleQueue(filter.queueId());
         CaseSearchCriteria criteria = new CaseSearchCriteria(access.creditorFilter(), filter.creditorId(),
                 filter.portfolioId(), filter.debtorId(),
                 CollectionEnums.parseSet(CaseStatus.class, filter.statuses(), "case.status_invalid", "Status do caso"),
@@ -131,7 +135,7 @@ class CaseService implements CaseUseCases {
                 filter.eligible());
         LocalDate today = CollectionViews.today(clock);
         return PageResponse.of(cases.search(criteria, page.toPageable(SEARCH_SORT, Sort.by(Sort.Direction.DESC, "openedAt")
-                .and(Sort.by("id")))), c -> CollectionViews.caseView(c, today));
+                .and(Sort.by("id")))), c -> CollectionViews.caseView(restricted, c, today));
     }
 
     @Override
@@ -140,7 +144,7 @@ class CaseService implements CaseUseCases {
         LocalDate today = CollectionViews.today(clock);
         return cases.findByDebtorIdOrderByOpenedAtDesc(debtorId).stream()
                 .filter(c -> accessScope.canAccessCreditor(c.getCreditorId()))
-                .map(c -> CollectionViews.caseView(c, today)).toList();
+                .map(c -> CollectionViews.caseView(restricted, c, today)).toList();
     }
 
     @Override
@@ -155,7 +159,7 @@ class CaseService implements CaseUseCases {
         List<CaseView> views = cases.findAllByIdIn(ids).stream()
                 .filter(c -> accessScope.canAccessCreditor(c.getCreditorId()))
                 .sorted(java.util.Comparator.comparing(CollectionCase::getId))
-                .map(c -> CollectionViews.caseView(c, today)).toList();
+                .map(c -> CollectionViews.caseView(restricted, c, today)).toList();
         return new ActiveCasePage(views, ids.size() == limit ? ids.getLast() : null);
     }
 
@@ -165,7 +169,7 @@ class CaseService implements CaseUseCases {
         LocalDate today = CollectionViews.today(clock);
         return cases.findActiveByDebtorAndPortfolio(debtorId, portfolioId)
                 .filter(c -> accessScope.canAccessCreditor(c.getCreditorId()))
-                .map(c -> CollectionViews.caseView(c, today));
+                .map(c -> CollectionViews.caseView(restricted, c, today));
     }
 
     @Override
@@ -232,8 +236,8 @@ class CaseService implements CaseUseCases {
                 .map(CollectionViews::interaction).getContent();
         List<CaseView> others = cases.findByDebtorIdOrderByOpenedAtDesc(c.getDebtorId()).stream()
                 .filter(o -> !o.getId().equals(c.getId()) && accessScope.canAccessCreditor(o.getCreditorId()))
-                .map(o -> CollectionViews.caseView(o, today)).toList();
-        return new CaseSheet(CollectionViews.caseView(c, today), debtor, titles, activeRestrictions, openDisputes,
+                .map(o -> CollectionViews.caseView(restricted, o, today)).toList();
+        return new CaseSheet(CollectionViews.caseView(restricted, c, today), debtor, titles, activeRestrictions, openDisputes,
                 pendingPromise, openTasks, recent, others);
     }
 
@@ -263,7 +267,7 @@ class CaseService implements CaseUseCases {
         CollectionCase saved = recorder.commitCreditorHold(c, before, "collection_case.creditor_hold_released",
                 reason.label(), false, requestId,
                 audit -> audit.meta("creditorRequestId", requestId).meta("releaseReason", reason));
-        return CollectionViews.caseView(saved, CollectionViews.today(clock));
+        return CollectionViews.caseView(restricted, saved, CollectionViews.today(clock));
     }
 
     @Override
@@ -284,7 +288,7 @@ class CaseService implements CaseUseCases {
         requireReason(reason);
         CollectionCase c = access.forCommand(caseId);
         Guard.requireState(c.getStatus().isActive(), "case.closed", "Caso encerrado");
-        return CollectionViews.caseView(synchronizer.close(c, CloseReason.MANUAL, reason.trim(), "manual"),
+        return CollectionViews.caseView(restricted, synchronizer.close(c, CloseReason.MANUAL, reason.trim(), "manual"),
                 CollectionViews.today(clock));
     }
 
@@ -293,7 +297,7 @@ class CaseService implements CaseUseCases {
         CollectionCase c = access.forCommand(caseId);
         Guard.requireState(c.getStatus().isActive(), "case.closed", "Caso encerrado");
         CollectionCase synced = synchronizer.syncCase(c, "refresh").orElse(c);
-        return CollectionViews.caseView(synced, CollectionViews.today(clock));
+        return CollectionViews.caseView(restricted, synced, CollectionViews.today(clock));
     }
 
     private CaseView transition(UUID caseId, String reason, Consumer<CollectionCase> change) {
@@ -302,7 +306,7 @@ class CaseService implements CaseUseCases {
         CaseRecorder.Snapshot before = CaseRecorder.snapshot(c);
         change.accept(c);
         synchronizer.applyEligibilityAndRoute(c, synchronizer.context());
-        return CollectionViews.caseView(recorder.commit(c, before, AssignmentMode.ROUTING, reason.trim(), "manual"),
+        return CollectionViews.caseView(restricted, recorder.commit(c, before, AssignmentMode.ROUTING, reason.trim(), "manual"),
                 CollectionViews.today(clock));
     }
 

@@ -7,7 +7,9 @@ import br.com.gestorcobranca.shared.events.compliance.ContactPolicyPublished;
 import br.com.gestorcobranca.shared.events.compliance.ContactRestrictionChanged;
 import br.com.gestorcobranca.shared.events.compliance.VulnerabilityMarkerChanged;
 import br.com.gestorcobranca.shared.events.debt.DebtorAnonymized;
+import br.com.gestorcobranca.shared.events.debt.CompanyQualificationAvailabilityChanged;
 import br.com.gestorcobranca.shared.events.debt.DebtorContactNoveltyChanged;
+import br.com.gestorcobranca.shared.events.debt.DebtorQualificationChanged;
 import br.com.gestorcobranca.shared.events.debt.DebtorInsolvencyChanged;
 import br.com.gestorcobranca.shared.events.debt.PortfolioLoaded;
 import br.com.gestorcobranca.shared.events.debt.TitleStatusChanged;
@@ -60,11 +62,17 @@ class CollectionEventListeners extends TenantEventListener {
         handleOnce(event, "collection.dispute-notice-status", () -> reactions.messageStatusChanged(event));
     }
 
-    /** Devedor anonimizado: apaga a nota fiscal das alegações de produto (SEG-20261205-60). */
+    /**
+     * Devedor anonimizado: apaga a nota fiscal das alegações de produto (SEG-20261205-60) e a cópia da situação da
+     * empresa nos casos (SEG-20261209-12).
+     */
     @Async(AsyncConfig.EVENT_EXECUTOR)
     @TransactionalEventListener
     void on(DebtorAnonymized event) {
-        handleOnce(event, "collection.debtor-anonymized", () -> disputeAnonymizer.anonymize(event.debtorId(), event.eventId()));
+        handleOnce(event, "collection.debtor-anonymized", () -> {
+            disputeAnonymizer.anonymize(event.debtorId(), event.eventId());
+            reactions.debtorAnonymized(event.debtorId());
+        });
     }
 
     @Async(AsyncConfig.EVENT_EXECUTOR)
@@ -108,6 +116,19 @@ class CollectionEventListeners extends TenantEventListener {
     @TransactionalEventListener
     void on(DebtorContactNoveltyChanged event) {
         handleOnce(event, "collection.contact-novelty", () -> reactions.contactNoveltyChanged(event));
+    }
+
+    @Async(AsyncConfig.EVENT_EXECUTOR)
+    @TransactionalEventListener
+    void on(DebtorQualificationChanged event) {
+        handleOnce(event, "collection.company-qualification", () -> reactions.qualificationChanged(event));
+    }
+
+    @Async(AsyncConfig.EVENT_EXECUTOR)
+    @TransactionalEventListener
+    void on(CompanyQualificationAvailabilityChanged event) {
+        handleOnce(event, "collection.company-qualification-availability",
+                () -> reactions.qualificationAvailabilityChanged(event));
     }
 
     @Async(AsyncConfig.EVENT_EXECUTOR)

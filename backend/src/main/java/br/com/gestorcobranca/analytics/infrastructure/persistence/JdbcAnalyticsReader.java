@@ -634,15 +634,15 @@ class JdbcAnalyticsReader implements AnalyticsReader {
     }
 
     @Override
-    public Map<String, String> queueLabels(Collection<String> queueIds) {
+    public Map<String, QueueLabel> queueLabels(Collection<String> queueIds) {
         List<UUID> ids = queueIds.stream().filter(k -> k != null && k.length() == 36).map(UUID::fromString).toList();
         if (ids.isEmpty()) {
             return Map.of();
         }
-        Map<String, String> result = new HashMap<>();
-        jdbc.query("select queue_id, name from analytics.src_queue where queue_id in (:ids)",
+        Map<String, QueueLabel> result = new HashMap<>();
+        jdbc.query("select queue_id, name, restricted from analytics.src_queue where queue_id in (:ids)",
                 new MapSqlParameterSource("ids", ids), rs -> {
-                    result.put(rs.getString(1), rs.getString(2));
+                    result.put(rs.getString(1), new QueueLabel(rs.getString(2), rs.getBoolean(3)));
                 });
         return result;
     }

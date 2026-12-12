@@ -117,6 +117,42 @@ novidade dos contatos, lido na abertura e mantido pelo evento `DebtorContactNove
 compara `new_contact_until` com o instante do roteamento: janela vencida já não atende, mesmo antes da varredura diária do
 debt republicar a novidade. Tipo de pessoa exigido só seleciona casos com o tipo conhecido.
 
+**Situação da empresa** (F2.3c-2, parte 1; `V0619`; decisões 2051, 2059–2064 e 2075; SEG-20261209-04 a -22): critério
+`company_statuses` (um ou mais resumos da qualificação PJ: `ALERT`, `PARTIAL`, `NOT_VERIFIED`, `VERIFIED`; só com tipo de
+pessoa vazio ou `COMPANY`). O caso guarda a cópia do resumo em `collection_case.debtor_company_status`, lida em lote na
+abertura e na varredura pela porta `CompanyQualificationSegmentationQueries` do debt ([debt.md](debt.md) §17.4) e mantida
+pelos eventos `DebtorQualificationChanged` (relido sob a trava do devedor) e `CompanyQualificationAvailabilityChanged`
+(varredura `collection.case_sweep` com gatilho `company_qualification`, em lotes, filas lidas uma vez por lote). A porta
+só devolve o resumo com a base legal registrada e depois da conferência diária seguinte; fora disso, e para pessoa física
+ou devedor anonimizado, a cópia fica nula, e **nulo nunca casa** com o critério, nem com `NOT_VERIFIED`. Caso encerrado
+não guarda a cópia. A cópia só escolhe a fila: não entra em `CaseView`, eventos, elegibilidade, status, oferta, score nem
+analytics (regras no `ArchitectureTest`).
+
+**Fila restrita** (decisão 2060): fila com o critério preenchido. O caso roteado para ela fica com
+`collection_case.queue_restricted`. Sem `DEBTOR_QUALIFY_VIEW` (`RestrictedQueues`; processos do sistema veem tudo):
+
+- a fila some da lista e do "Seu dia" e responde 404 em `get`, `summary`, alterar, ativar e desativar;
+- criar fila com o critério dá 403;
+- o caso mostra `queueId` nulo, inclusive no histórico de atribuição;
+- a lista de casos filtrada pela fila responde 404;
+- o próximo caso e a distribuição (manual, automática e por nível) nunca entregam o caso a quem não tem a permissão;
+- a atribuição manual e a assunção recusam com 422 `case.assignee_restricted_queue`;
+- a redistribuição separa os casos restritos e os entrega só a destinatários com a permissão;
+- os relatórios somam as filas restritas na linha "Filas restritas";
+- registrar interação num caso livre de fila restrita não assume o caso;
+- o discador não usa fila restrita ([telefonia.md](telefonia.md) §4, decisão 2075).
+
+Quando a fila ganha ou perde o critério, `QueueService.update` atualiza a marca de todos os casos dela numa única
+instrução (`CollectionCaseRepository#markQueueRestricted`), e eles somem ou voltam na mesma hora. A abertura do caso
+relê o resumo sob a trava do devedor, e a varredura relê, também sob a trava, cada caso cujo resumo mudou antes de
+gravar. A [ADR 0023](../../arquitetura/adr/0023-fila-restrita-pela-situacao-da-empresa.md) registra o desenho.
+
+A lista de casos de uma fila restrita, aberta por quem tem a permissão, registra uma entrada
+`SENSITIVE_DATA_VIEWED` por consulta, com a fila e sem a lista de devedores (SEG-20261209-14). O cadastro avisa que o
+critério só vale com a qualificação disponível (`GET /queues/company-criterion`, `QUEUE_MANAGE` +
+`DEBTOR_QUALIFY_VIEW`), que a fila de atendimento cuidadoso deve vir antes e que o critério seleciona e não suspende
+(SEG-20261209-13).
+
 ### 3.2 Próximo caso
 
 `POST /next-case[?queueId=]` (`CASE_WORK`):
@@ -717,6 +753,9 @@ evento (pendência registrada lá).
 `VulnerabilityMarkerChanged` (indicador `collection_case.vulnerable` e nova fila dos casos ativos do devedor),
 `DebtorContactNoveltyChanged` (`collection.contact-novelty`: relê no debt, sob o lock do devedor, o tipo de pessoa e o fim
 da novidade — eventos podem chegar fora de ordem — e refaz só a fila dos casos ativos do devedor),
+`DebtorQualificationChanged` (`collection.company-qualification`: relê o resumo da qualificação sob o lock do devedor e
+refaz a fila dos casos ativos dele), `CompanyQualificationAvailabilityChanged`
+(`collection.company-qualification-availability`: varredura dos casos ativos que relê ou apaga a cópia do resumo, §3.1),
 `PaymentConfirmed`, `PaymentReversed`, `AgreementStatusChanged`, `CaseScoreChanged`, `NegotiatorTierChanged` (incentive;
 `collection.negotiator-tier`: projeção `collection.negotiator_tier`, uma linha por pessoa e publicação, idempotente pela
 `publicationId`; nível fora de A–D é ignorado com log técnico), `TenantProvisioned` — consumidores
@@ -736,7 +775,7 @@ ativo, `NONE` sem motivo. Devolve só o enum: nem o outro motivo, nem a fase jur
 Limitação conhecida: o jurídico substitui a suspensão do caso sem guardá-la (`enterHold`), então suspensão sob jurídico
 aparece como `LEGAL_ONLY`. `DebtorAnonymized` (publicado pelo debt) é consumido por `DisputeAnonymizer`
 (`collection.debtor-anonymized`): apaga o número da nota fiscal das alegações de produto do devedor, abertas ou
-encerradas (SEG-20261205-60). Apagar as observações e descrições (já criptografadas) segue pendência do módulo.
+encerradas (SEG-20261205-60), e apaga a cópia da situação da empresa dos casos ativos (SEG-20261209-12). Apagar as observações e descrições (já criptografadas) segue pendência do módulo.
 
 ## 11. Segurança, escopo e auditoria
 
@@ -750,6 +789,8 @@ encerradas (SEG-20261205-60). Apagar as observações e descrições (já cripto
 * RLS forçado em todas as tabelas (filhas via linha pai); interações, evidências e histórico de atribuição imutáveis;
   casos, tarefas, promessas, contestações, filas e tabulações sem `DELETE`.
 * Auditoria (antes/depois) de toda mudança de caso, atribuição, fila, tabulação, parâmetro, tarefa, promessa e contestação.
+* Fila pela situação da empresa: fila restrita e o caso nela ocultos a quem não tem `DEBTOR_QUALIFY_VIEW` (§3.1;
+  decisões 2051 e 2060).
 
 ## 12. Logs e métricas
 

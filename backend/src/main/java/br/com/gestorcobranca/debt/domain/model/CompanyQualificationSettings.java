@@ -36,6 +36,13 @@ public class CompanyQualificationSettings extends TenantScopedEntity {
     @Column(name = "legal_basis_registered_by")
     private UUID legalBasisRegisteredBy;
 
+    /**
+     * Fim da primeira conferência do estado guardado com a base legal vigente (F2.3c-2, decisão 2059): sem ela o resumo
+     * guardado não vale como critério de fila.
+     */
+    @Column(name = "states_reconciled_at")
+    private Instant statesReconciledAt;
+
     public CompanyQualificationSettings() {
     }
 
@@ -52,6 +59,8 @@ public class CompanyQualificationSettings extends TenantScopedEntity {
         this.legalBasisReference = ref;
         this.legalBasisRegisteredAt = now;
         this.legalBasisRegisteredBy = actorId;
+        // o estado calculado antes do registro é recalculado pela conferência seguinte (decisão 2058)
+        this.statesReconciledAt = null;
     }
 
     /** Desliga o registro de novas verificações; as existentes continuam visíveis. */
@@ -60,6 +69,30 @@ public class CompanyQualificationSettings extends TenantScopedEntity {
         this.legalBasisReference = null;
         this.legalBasisRegisteredAt = null;
         this.legalBasisRegisteredBy = null;
+        this.statesReconciledAt = null;
+    }
+
+    /**
+     * A conferência iniciada em {@code startedAt} terminou com a base legal registrada. Base registrada depois do início
+     * não conta: os lotes já conferidos foram calculados antes do registro.
+     *
+     * @return true se o resumo passou a valer agora
+     */
+    public boolean markStatesReconciled(Instant startedAt, Instant now) {
+        if (!legalBasisRegistered() || statesReconciledAt != null || getLegalBasisRegisteredAt().isAfter(startedAt)) {
+            return false;
+        }
+        this.statesReconciledAt = now;
+        return true;
+    }
+
+    /** O resumo guardado vale como critério: base legal registrada e conferida depois do registro. */
+    public boolean statesAvailable() {
+        return legalBasisRegistered() && statesReconciledAt != null;
+    }
+
+    public Instant getStatesReconciledAt() {
+        return statesReconciledAt;
     }
 
     public boolean legalBasisRegistered() {

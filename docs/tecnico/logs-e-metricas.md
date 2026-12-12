@@ -81,6 +81,12 @@ Log de acesso: `SENSITIVE_DATA_VIEWED` (`resource=vulnerability_marker`, `view` 
 devedores com categoria sensível exibidos) quando saúde é exibida a quem tem `VULNERABILITY_SENSITIVE_VIEW`. Na trilha
 de auditoria a categoria sensível aparece como `SENSITIVE`.
 
+Log de acesso: `SENSITIVE_DATA_VIEWED` (`resource=restricted_queue_cases`, `queueId`) uma vez por consulta à lista de
+casos filtrada por fila restrita (critério de situação da empresa; collection.md §3.1, SEG-20261209-14), sem a lista de
+devedores. A mudança de fila pela situação é registrada como qualquer roteamento (histórico de atribuição
+em modo `ROUTING`, auditoria `collection_case.assigned` e `CaseAssignmentChanged`), sem o resumo e sem o gatilho
+(SEG-20261209-21).
+
 ### 3.2 Atributos dos eventos de garantias, partes e prescrição (debt)
 
 Nenhum evento leva placa, RENAVAM, chassi, matrícula, documento ou nome: apenas ids, enums e datas.
@@ -867,8 +873,8 @@ fields @timestamp, tenantId, callId, instance, process
 | `creditor_portal.jobs.failures{job}` | falha de um agendamento do portal do credor, por assessoria (hoje só `job=creditorportal.usage-quota-retention`, a retenção das cotas diárias; alarme `creditor-portal-jobs-failures`, §6.7); repetida, ver o log técnico ERROR "Falha na retenção das cotas diárias do portal do credor" (`tenantId`, `job`) |
 | `collection.disputes.evidence_link{outcome}` | downloads do link de evidências (`served`, `expired`, `exhausted`, `unknown`, `malformed`, `rate_limited`) — recusas em alta podem indicar varredura |
 | `integration.calls{provider=smtp,operation=dispute_mail,outcome}` | chamadas ao SMTP dos e-mails de contestação |
-| `collection.sync.cases{trigger}`, `collection.sync.duration{trigger}` | sincronização/reavaliação em lote (carga, roteamento, política, carteira) |
-| `collection.events.consumed{type}`, `collection.jobs.failures{job}` | consumo de eventos (inclui `case_score`, do scoring, `debtor_insolvency` e `contact_novelty`, do debt, e `negotiator_tier`/`negotiator_tier_invalid`, do incentive) e falhas dos agendamentos (alarme `collection-jobs-failures`, §6.7) |
+| `collection.sync.cases{trigger}`, `collection.sync.duration{trigger}` | sincronização/reavaliação em lote (carga, roteamento, política, carteira e `company_qualification`, a releitura da situação da empresa quando o critério passa a valer ou deixa de valer — F2.3c-2) |
+| `collection.events.consumed{type}`, `collection.jobs.failures{job}` | consumo de eventos (inclui `case_score`, do scoring, `debtor_insolvency`, `contact_novelty`, `company_qualification` e `company_qualification_availability`, do debt, e `negotiator_tier`/`negotiator_tier_invalid`, do incentive) e falhas dos agendamentos (alarme `collection-jobs-failures`, §6.7) |
 | `ingestion.batches.received{source,mode}`, `ingestion.batches.finished{source,mode,status}`, `ingestion.batch.duration{source,mode,status}` | volume e duração dos lotes de importação |
 | `ingestion.files.rejected{reason}` | envios recusados no recebimento (tamanho, tipo pelo conteúdo, duplicidade, chave de idempotência…) |
 | `ingestion.rows{mode,outcome}`, `ingestion.titles{outcome}`, `ingestion.issues{severity}`, `ingestion.issues.stored` | linhas válidas/rejeitadas, títulos criados/atualizados/inalterados/não gravados/suspensos, ocorrências |
@@ -1037,7 +1043,7 @@ fields @timestamp, tenantId, callId, instance, process
 | `telephony.calls.blocked{origin,stage,reason}` | negações do porteiro por motivo (`precheck`/`dial`) |
 | `telephony.dialer.live{mode,outcome}` | atendidas por pessoa no discador: `connected` × `abandoned` — **taxa de abandono** = (abandoned + bridge_failed) ÷ (connected + abandoned) (alarme acima de 3%); `bridge_failed` = conexão decidida que o provedor não fez depois do commit — já contada em `connected`, entra no numerador como abandono |
 | `telephony.dialer.ticks{mode,reason}`, `telephony.dialer.placed{mode}` | ciclos do discador pelo motivo do ritmo (`progressive`, `warming_up`, `predictive`, `abandon_near_limit`, `abandon_limit`, `no_agents`, `lines_busy`, `outside_window`) e chamadas colocadas |
-| `telephony.dialer.entries{outcome}` | itens da lista: `loaded`, `deferred`, `retry`, `completed`, `exhausted`, `excluded_<motivo>`, `no_account` |
+| `telephony.dialer.entries{outcome}` | itens da lista: `loaded`, `deferred`, `retry`, `completed`, `exhausted`, `excluded_<motivo>` (inclui `excluded_restricted_queue`), `no_account`, `restricted_queue_skipped` (carga não feita porque a fila passou a ser restrita; decisão 2075) |
 | `telephony.call.ring_time{origin}`, `telephony.call.talk_time{origin}`, `telephony.call.wrap_up_time{origin}`, `telephony.call.distribution_time{origin}` (p50/p95/p99) | tempos de toque, conversação, pós-atendimento e do atendimento à conexão com o operador |
 | `telephony.calls.short{origin}` | atendidas e encerradas pelo sistema em até 3 s (chamadas curtas, acompanhamento da Anatel) |
 | `telephony.presence.transitions{to,reason}` | mudanças de presença por estado e motivo de pausa |

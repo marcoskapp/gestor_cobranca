@@ -18,6 +18,7 @@ import { ORDERING_LABELS, STRATEGY_LABELS } from '../data/collection.labels';
 import { QueueNames, TeamLookup } from '../data/collection.lookups';
 import { QueueView } from '../data/collection.models';
 import { PERSON_TYPE_LABELS } from '../../debt/data/debt.labels';
+import { QUALIFICATION_STATUS } from '../../debt/data/company-qualification';
 import { DistributeDialog, RedistributeDialog } from './distribution-dialogs';
 import { QueueForm } from './queue-form';
 import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
@@ -35,6 +36,11 @@ export function rangeText(min: number | null, max: number | null, format: (v: nu
   return min !== null ? `a partir de ${format(min)}` : `até ${format(max!)}`;
 }
 
+/** "a, b ou c" (vírgulas e "ou" só antes do último). */
+function listOr(items: string[]): string {
+  return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ou ${items[items.length - 1]}`;
+}
+
 /** Critérios da fila em uma linha, sem os ids (credor/carteira resolvidos pela tela). */
 export function criteriaText(q: QueueView): string {
   const parts = [
@@ -44,6 +50,9 @@ export function criteriaText(q: QueueView): string {
     q.personType ? PERSON_TYPE_LABELS[q.personType] : null,
     q.newContactOnly ? 'com contato novo' : null,
     q.vulnerableOnly ? 'com marcador de vulnerabilidade' : null,
+    q.companyStatuses?.length
+      ? `situação da empresa: ${listOr(q.companyStatuses.map((st) => QUALIFICATION_STATUS[st].label.toLowerCase()))}`
+      : null,
   ].filter((p): p is string => !!p);
   return parts.length ? parts.join(' · ') : 'Qualquer atraso, saldo e score';
 }

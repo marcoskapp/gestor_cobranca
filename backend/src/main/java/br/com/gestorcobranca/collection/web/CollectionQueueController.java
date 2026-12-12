@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -45,6 +46,13 @@ class CollectionQueueController {
     @PreAuthorize("hasAuthority('CASE_VIEW') or hasAuthority('QUEUE_MANAGE')")
     List<QueueView> list() {
         return queues.list();
+    }
+
+    /** Se o critério de situação da empresa vale agora na assessoria (aviso no formulário da fila). */
+    @GetMapping("/company-criterion")
+    @PreAuthorize("hasAuthority('QUEUE_MANAGE') and hasAuthority('DEBTOR_QUALIFY_VIEW')")
+    Map<String, String> companyCriterion() {
+        return Map.of("availability", queues.companyCriterionAvailability());
     }
 
     @GetMapping("/{id}")
@@ -111,13 +119,14 @@ class CollectionQueueController {
                         Boolean vulnerableOnly,
                         Boolean newContactOnly,
                         @Size(max = 20) String personType,
-                        @Valid AutoDistributionRequest autoDistribution) {
+                        @Valid AutoDistributionRequest autoDistribution,
+                        @Size(max = 4) Set<@Size(max = 20) String> companyStatuses) {
 
         QueueCommand toCommand() {
             return new QueueCommand(code, name, description, priority, creditorId, portfolioId, minDaysOverdue,
                     maxDaysOverdue, minBalance, maxBalance, minScore, maxScore, ordering, strategy, maxCasesPerUser,
                     teamIds, vulnerableOnly, newContactOnly, personType,
-                    autoDistribution == null ? null : autoDistribution.toInput());
+                    autoDistribution == null ? null : autoDistribution.toInput(), companyStatuses);
         }
     }
 

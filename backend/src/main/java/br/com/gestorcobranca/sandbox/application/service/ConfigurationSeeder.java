@@ -143,7 +143,7 @@ class ConfigurationSeeder {
         UUID id = Optional.ofNullable(existing.get(code)).map(QueueView::id).orElseGet(() -> rt.as(supervisor,
                 () -> queues.create(new QueueCommand(code, "Fila " + tradeName, "Casos do credor " + tradeName
                         + " (sandbox)", priority, creditorId, null, null, null, null, null, null, null, ordering,
-                        strategy, maxCases, Set.of(seed.teams.get(team)), null, null, null, null))).id());
+                        strategy, maxCases, Set.of(seed.teams.get(team)), null, null, null, null, null))).id());
         seed.queues.put(prefix, id);
     }
 
@@ -338,7 +338,7 @@ class ConfigurationSeeder {
             UUID id = Optional.ofNullable(existing.get(code)).map(QueueView::id).orElseGet(() -> rt.as(supervisor,
                     () -> queues.create(new QueueCommand(code, "Fila " + spec.tradeName(),
                             "Casos do credor " + spec.tradeName() + " (sandbox)", priority, creditorId, null, null, null,
-                            null, null, null, null, "OLDEST_OVERDUE", strategy, 40, Set.of(seed.teamId), null, null, null, null))).id());
+                            null, null, null, null, "OLDEST_OVERDUE", strategy, 40, Set.of(seed.teamId), null, null, null, null, null))).id());
             seed.queues.put(spec.prefix(), id);
         }
     }

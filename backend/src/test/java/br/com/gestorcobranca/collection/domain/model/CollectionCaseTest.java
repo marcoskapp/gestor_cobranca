@@ -69,7 +69,7 @@ class CollectionCaseTest {
     @Test
     void closedCaseIsFinalAndLosesOwnerQueueAndEligibility() {
         CollectionCase c = newCase();
-        c.routeTo(UUID.randomUUID());
+        c.routeTo(UUID.randomUUID(), false);
         c.assignToUser(UUID.randomUUID(), null, T0);
         c.applyEligibility(Eligibility.of(Set.of(), EnumSet.of(InteractionChannel.PHONE)), T0);
         c.close(CloseReason.SETTLED, "quitado", T0);
@@ -87,7 +87,7 @@ class CollectionCaseTest {
     void ownerFollowsCommunicationSemantics() {
         CollectionCase c = newCase();
         UUID queue = UUID.randomUUID();
-        c.routeTo(queue);
+        c.routeTo(queue, false);
         assertThat(c.getOwnerType()).isEqualTo(OwnerType.QUEUE);
         UUID user = UUID.randomUUID();
         c.assignToUser(user, null, T0);
@@ -98,7 +98,7 @@ class CollectionCaseTest {
         assertThat(c.getAssigneeUserId()).isNull();
         c.release(T0);
         assertThat(c.getOwnerType()).isEqualTo(OwnerType.QUEUE);
-        c.routeTo(null);
+        c.routeTo(null, false);
         assertThat(c.getOwnerType()).isEqualTo(OwnerType.NONE);
     }
 
@@ -211,5 +211,35 @@ class CollectionCaseTest {
         assertThatThrownBy(() -> closed.placeCreditorHold(UUID.randomUUID(),
                 br.com.gestorcobranca.shared.domain.CreditorSuspension.Reason.OTHER, UUID.randomUUID(), T0))
                 .isInstanceOf(RuntimeException.class);
+    }
+
+    /** Situação da empresa (F2.3c-2): encerrar apaga o resumo e a marca de fila restrita; caso encerrado não guarda. */
+    @Test
+    void closingClearsTheCompanyStatusAndTheRestrictedQueueMark() {
+        CollectionCase c = newCase();
+        c.routeTo(UUID.randomUUID(), true);
+        assertThat(c.applyCompanyStatus("ALERT")).isTrue();
+        assertThatThrownBy(() -> c.applyCompanyStatus("BAIXADA")).isInstanceOf(BusinessRuleException.class);
+        c.close(CloseReason.SETTLED, "quitado", T0);
+        assertThat(c.getDebtorCompanyStatus()).isNull();
+        assertThat(c.isQueueRestricted()).isFalse();
+        assertThat(c.applyCompanyStatus("VERIFIED")).isFalse();
+        assertThat(c.getDebtorCompanyStatus()).isNull();
+    }
+
+    /** A situação da empresa só escolhe a fila: não mexe em elegibilidade, status nem motivos (SEG-20261209-13). */
+    @Test
+    void companyStatusNeverChangesEligibilityOrStatus() {
+        CollectionCase c = newCase();
+        c.applyEligibility(Eligibility.of(Set.of(), EnumSet.of(InteractionChannel.PHONE)), T0);
+        boolean eligible = c.isEligible();
+        CaseStatus status = c.getStatus();
+        var reasons = c.eligibility().reasons();
+        c.applyCompanyStatus("ALERT");
+        assertThat(c.isEligible()).isEqualTo(eligible);
+        assertThat(c.getStatus()).isEqualTo(status);
+        assertThat(c.eligibility().reasons()).isEqualTo(reasons);
+        c.applyCompanyStatus(null);
+        assertThat(c.isEligible()).isEqualTo(eligible);
     }
 }

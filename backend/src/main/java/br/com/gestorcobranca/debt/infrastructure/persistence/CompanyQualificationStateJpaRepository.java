@@ -23,6 +23,9 @@ interface CompanyQualificationStateJpaRepository extends Repository<CompanyQuali
     Optional<CompanyQualificationState> findByDebtorId(UUID debtorId);
 
     @Override
+    List<CompanyQualificationState> findByDebtorIdIn(Collection<UUID> debtorIds);
+
+    @Override
     @Query(nativeQuery = true, value = """
             with active_units as (
                     select ip.debtor_id from debt.insolvency_proceeding ip where ip.status = 'ACTIVE'),

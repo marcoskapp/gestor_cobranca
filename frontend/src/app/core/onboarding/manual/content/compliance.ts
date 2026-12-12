@@ -97,6 +97,7 @@ export const MANUAL: ModuleManual = {
       related: [
         { screen: 'debt.debtor-detail', why: 'Bloco "Situação da empresa" na ficha.' },
         { screen: 'compliance.legal-bases', why: 'Bases legais por credor.' },
+        { screen: 'collection.queues', why: 'Fila por situação da empresa.' },
       ],
       terms: ['base-legal', 'situacao-da-empresa'],
     },

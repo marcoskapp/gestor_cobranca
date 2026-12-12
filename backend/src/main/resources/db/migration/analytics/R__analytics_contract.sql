@@ -82,8 +82,11 @@ select i.tenant_id, i.id as interaction_id, i.case_id, i.creditor_id, i.portfoli
 from collection.interaction i
 left join debt.debtor d on d.id = i.debtor_id;
 
+-- restricted: fila com critério de situação da empresa (F2.3c-2); o rótulo vira "Filas restritas" para quem não tem
+-- DEBTOR_QUALIFY_VIEW (SEG-20261209-04). O critério em si não sai do collection.
 create view analytics.src_queue with (security_invoker = true) as
-select q.tenant_id, q.id as queue_id, q.code, q.name, q.creditor_id, q.active
+select q.tenant_id, q.id as queue_id, q.code, q.name, q.creditor_id, q.active,
+       q.company_statuses is not null as restricted
 from collection.queue q;
 
 -- contestações (painel de contestações): sem descrição, parecer nem textos dos e-mails

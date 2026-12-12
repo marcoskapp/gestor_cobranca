@@ -93,7 +93,8 @@ class JdbcMyDayStore implements MyDayStore {
     }
 
     @Override
-    public List<QueueDay> queues(Set<UUID> creditorScope, Set<UUID> teamIds, Instant now) {
+    public List<QueueDay> queues(Set<UUID> creditorScope, Set<UUID> teamIds, Instant now,
+                                 boolean includeRestricted) {
         if (empty(creditorScope) || teamIds.isEmpty()) {
             return List.of();
         }
@@ -116,6 +117,9 @@ class JdbcMyDayStore implements MyDayStore {
             params.addValue("scope", creditorScope);
             caseScope = " and c.creditor_id in (:scope)";
             sql.append(" and (q.creditor_id is null or q.creditor_id in (:scope))");
+        }
+        if (!includeRestricted) {
+            sql.append(" and q.company_statuses is null");
         }
         sql.append(" order by q.priority, q.name");
         return jdbc.query(sql.toString().formatted(caseScope), params, (rs, i) -> new QueueDay(

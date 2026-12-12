@@ -476,7 +476,7 @@ export const SCREENS: readonly ScreenGuide[] = [
   { key: 'collection.agenda', version: 1, path: '/cobranca/agenda', tourId: 'collection.agenda' },
   {
     key: 'collection.queues',
-    version: 7,
+    version: 8,
     path: '/cobranca/filas',
     tourId: 'collection.queues',
     changes: [
@@ -498,6 +498,13 @@ export const SCREENS: readonly ScreenGuide[] = [
         ],
       },
       { version: 7, items: ['No critério "Só devedores com contato novo", o atalho "Ajustar o prazo do selo “Novo”" abre a seção Contatos recebidos das Configurações (para quem edita devedores).'] },
+      {
+        version: 8,
+        items: [
+          'Critério "Situação da empresa" (para quem vê a qualificação de empresas): uma fila só de devedores pessoa jurídica com alerta, verificação parcial, não verificada ou verificada. O caso muda de fila quando a situação muda; a fila fica visível só a quem vê a situação da empresa.',
+          'A situação passa a valer depois de registrada a base legal da qualificação e da conferência diária seguinte; até lá, o cadastro da fila avisa e nenhum caso entra nela pela situação.',
+        ],
+      },
     ],
   },
   {

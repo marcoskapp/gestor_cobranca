@@ -22,6 +22,14 @@ final class CaseWorkers {
     }
 
     /**
+     * Pode receber caso de fila restrita (critério de situação da empresa; decisão 2060, SEG-20261209-05): a permissão
+     * efetiva do destinatário, não a de quem distribui.
+     */
+    static boolean seesRestrictedQueues(UserSummary user) {
+        return user != null && user.permissions().contains(Permission.DEBTOR_QUALIFY_VIEW.name());
+    }
+
+    /**
      * Destino de redistribuição de casos: ativo, {@code CASE_WORK}, diferente da origem e com acesso a ao menos um
      * credor do escopo de quem redistribui (sem isso não receberia nenhum caso).
      *

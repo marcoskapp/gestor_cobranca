@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
-import { finalize } from 'rxjs';
+import { finalize, of } from 'rxjs';
 import { toApiError } from '../../../core/http/problem';
 import { NotificationService } from '../../../core/notification/notification.service';
 import { EntityPicker } from '../../../shared/components/entity-picker/entity-picker';
@@ -12,7 +12,9 @@ import { CreditorLookup, PortfolioLookup } from '../../organization/data/organiz
 import { QueuesApi } from '../data/collection.api';
 import { ORDERING_LABELS, STRATEGY_LABELS } from '../data/collection.labels';
 import { TeamLookup } from '../data/collection.lookups';
-import { QueueOrdering, QueueRequest, QueueStrategy, QueueView } from '../data/collection.models';
+import { CompanyCriterionAvailability, CompanyStatus, QueueOrdering, QueueRequest, QueueStrategy, QueueView } from '../data/collection.models';
+import { QUALIFICATION_STATUS } from '../../debt/data/company-qualification';
+import { AuthService } from '../../../core/auth/auth.service';
 import { FORM_FIELD } from '../../../shared/forms/field';
 import { DIALOG_DIRECTIVES } from '../../../shared/dialog/dialog.directives';
 import { DIALOG_DATA, DialogRef } from '../../../shared/dialog/dialog-ref';
@@ -43,6 +45,27 @@ export const STRATEGY_HINTS: Record<QueueStrategy, string> = {
   TIERED:
     'Os casos de maior valor esperado (chance de pagamento pelo score × saldo) vão primeiro aos negociadores de nível mais alto, que também recebem mais casos (capacidade por nível). Parte dos casos de alto potencial vai em rodízio a todos. O "Próximo caso" segue a mesma lógica.',
 };
+
+/** Ordem de exibição das situações da empresa no critério da fila. */
+export const COMPANY_STATUSES: readonly CompanyStatus[] = ['ALERT', 'PARTIAL', 'NOT_VERIFIED', 'VERIFIED'];
+
+/** Aviso do critério de situação da empresa enquanto ele ainda não vale na assessoria. */
+export const COMPANY_CRITERION_NOTICE: Record<Exclude<CompanyCriterionAvailability, 'AVAILABLE'>, string> = {
+  NO_LEGAL_BASIS:
+    'A qualificação de empresas ainda não tem base legal registrada: nenhum caso entra nesta fila pela situação até o registro.',
+  PENDING_RECONCILIATION:
+    'A base legal foi registrada há pouco: a situação passa a valer depois da conferência diária da madrugada. Até lá, nenhum caso entra nesta fila pela situação.',
+};
+
+/** Falha ao consultar a disponibilidade: não dá para afirmar que o critério já vale. */
+export const COMPANY_CRITERION_UNKNOWN =
+  'Não foi possível confirmar se a situação da empresa já vale nesta assessoria. Você pode salvar a fila; reabra o cadastro mais tarde para conferir.';
+
+/** A situação da empresa vale só para pessoa jurídica (`queue.company_status_person_type`). */
+export function companyStatusValidator(group: AbstractControl): ValidationErrors | null {
+  const statuses = (group.get('companyStatuses')?.value as CompanyStatus[]) ?? [];
+  return statuses.length && group.get('personType')?.value === 'INDIVIDUAL' ? { companyPersonType: true } : null;
+}
 
 /**
  * Distribuição automática ligada exige ao menos um horário e o limite por rodada; fila sob demanda não tem
@@ -152,12 +175,39 @@ export function distributionValidator(group: AbstractControl): ValidationErrors 
             <div class="form-text"><span id="queue-new-contact-hint">Telefone, e-mail ou endereço recebido numa nova carga e ainda sem tentativa. O caso sai da fila quando todos os contatos novos do devedor forem tentados ou, vencido o prazo, na revisão diária da madrugada.</span>&ngsp;<app-config-link route="/organizacao/configuracoes" fragment="contatos-recebidos" label="Ajustar o prazo do selo “Novo”" [permissions]="contactNoveltyPermissions" /></div>
           </div>
           <app-field label="Tipo de pessoa" hint="Pessoa física (CPF) ou jurídica (CNPJ).">
-            <select appInput formControlName="personType">
+            <select appInput formControlName="personType" [attr.aria-invalid]="form.errors?.['companyPersonType'] ? true : null" [attr.aria-errormessage]="form.errors?.['companyPersonType'] ? 'queue-company-error' : null">
               <option value="">Qualquer</option>
               <option value="INDIVIDUAL">Pessoa física</option>
               <option value="COMPANY">Pessoa jurídica</option>
             </select>
           </app-field>
+          @if (canSeeCompanyStatus) {
+            <fieldset class="app-span-all mb-0" data-tour="queue-company-status">
+              <legend class="form-label fs-6 mb-1">Situação da empresa</legend>
+              <div class="d-flex flex-wrap gap-3">
+                @for (s of companyStatuses; track s) {
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" [id]="'queue-company-' + s" [checked]="isCompanyStatus(s)" (change)="toggleCompanyStatus(s)" [attr.aria-describedby]="companyNotice() ? 'queue-company-hint queue-company-notice' : 'queue-company-hint'" />
+                    <label class="form-check-label" [for]="'queue-company-' + s">{{ statusLabels[s].label }}</label>
+                  </div>
+                }
+              </div>
+              <div class="form-text" id="queue-company-hint">
+                Só devedores pessoa jurídica com uma das situações marcadas (vazio = qualquer situação). A fila fica visível só a quem pode ver a situação da empresa e não suspende a cobrança: deixe a fila de atendimento cuidadoso com prioridade menor e garanta quem atenda.
+              </div>
+              @if (companyNotice(); as notice) {
+                <p class="alert alert-warning small mt-2 mb-0" id="queue-company-notice">
+                  {{ notice }}
+                  @if (companyAvailability() === 'NO_LEGAL_BASIS') {
+                    &ngsp;<app-config-link route="/compliance/verificacao-de-empresas" label="Registrar a base legal" [permissions]="companyQualificationPermissions" />
+                  }
+                </p>
+              }
+            </fieldset>
+            @if (form.errors?.['companyPersonType']) {
+              <p class="app-field-error app-span-all" id="queue-company-error" role="alert">A situação da empresa vale só para pessoa jurídica: escolha “Pessoa jurídica” ou “Qualquer” no tipo de pessoa.</p>
+            }
+          }
           @if (form.errors?.['range']) {
             <p class="app-field-error app-span-all" role="alert">O mínimo de cada faixa não pode passar do máximo.</p>
           }
@@ -255,6 +305,25 @@ export class QueueForm {
   protected readonly errors = signal<string[]>([]);
   /** Atalho para o prazo do selo "Novo" (seção de Configurações): a permissão da seção, não a da tela. */
   protected readonly contactNoveltyPermissions = [Permission.DEBTOR_MANAGE];
+  /** Critério de situação da empresa: só para quem vê a qualificação (sem ela o campo nem aparece). */
+  protected readonly canSeeCompanyStatus = inject(AuthService).hasPermission(Permission.DEBTOR_QUALIFY_VIEW);
+  protected readonly companyStatuses = COMPANY_STATUSES;
+  protected readonly statusLabels = QUALIFICATION_STATUS;
+  private readonly companyCriterion = rxResource({
+    stream: () => (this.canSeeCompanyStatus ? this.api.companyCriterion() : of(null)),
+  });
+  /** Atalho para a base legal (tela de conformidade): a permissão da tela de destino. */
+  protected readonly companyQualificationPermissions = [Permission.DEBTOR_QUALIFY_MANAGE];
+  protected readonly companyAvailability = computed(() =>
+    this.companyCriterion.hasValue() ? (this.companyCriterion.value()?.availability ?? null) : null,
+  );
+  protected readonly companyNotice = computed(() => {
+    if (this.companyCriterion.error()) {
+      return COMPANY_CRITERION_UNKNOWN;
+    }
+    const availability = this.companyAvailability();
+    return availability && availability !== 'AVAILABLE' ? COMPANY_CRITERION_NOTICE[availability] : null;
+  });
 
   private readonly fb = inject(FormBuilder).nonNullable;
   protected readonly form = this.fb.group(
@@ -278,6 +347,7 @@ export class QueueForm {
       vulnerableOnly: this.fb.control<boolean>(this.data?.vulnerableOnly ?? false),
       newContactOnly: this.fb.control<boolean>(this.data?.newContactOnly ?? false),
       personType: this.fb.control<'' | 'INDIVIDUAL' | 'COMPANY'>(this.data?.personType ?? ''),
+      companyStatuses: this.fb.control<CompanyStatus[]>(this.data?.companyStatuses ?? []),
       autoEnabled: this.fb.control<boolean>(this.data?.autoDistribution?.enabled ?? false),
       autoTimes: this.fb.array((this.data?.autoDistribution?.times ?? []).map((t) => this.fb.control<string>(t))),
       autoLimit: this.fb.control<number | null>(this.data?.autoDistribution?.limit ?? 200, [Validators.min(1), Validators.max(1000)]),
@@ -288,6 +358,7 @@ export class QueueForm {
         rangeValidator('minBalance', 'maxBalance'),
         rangeValidator('minScore', 'maxScore'),
         distributionValidator,
+        companyStatusValidator,
       ],
     },
   );
@@ -295,6 +366,18 @@ export class QueueForm {
   protected readonly strategy = toSignal(this.form.controls.strategy.valueChanges, { initialValue: this.form.controls.strategy.value });
   protected readonly strategyHint = computed(() => STRATEGY_HINTS[this.strategy()]);
   protected readonly lastRun = signal(this.data?.autoDistribution?.lastRunAt ?? null);
+
+  protected isCompanyStatus(status: CompanyStatus): boolean {
+    return this.form.controls.companyStatuses.value.includes(status);
+  }
+
+  protected toggleCompanyStatus(status: CompanyStatus): void {
+    const current = this.form.controls.companyStatuses.value;
+    this.form.controls.companyStatuses.setValue(
+      current.includes(status) ? current.filter((s) => s !== status) : COMPANY_STATUSES.filter((s) => s === status || current.includes(s)),
+    );
+    this.form.markAsDirty();
+  }
 
   protected addTime(): void {
     if (this.form.controls.autoTimes.length < MAX_AUTO_TIMES) {
@@ -339,6 +422,7 @@ export class QueueForm {
       vulnerableOnly: v.vulnerableOnly,
       newContactOnly: v.newContactOnly,
       personType: v.personType || null,
+      companyStatuses: v.companyStatuses,
       autoDistribution: {
         // fila sob demanda não tem distribuição automática: o envio desliga
         enabled: v.strategy !== 'PULL' && v.autoEnabled,

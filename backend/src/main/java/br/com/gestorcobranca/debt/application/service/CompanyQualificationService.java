@@ -340,8 +340,13 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
         CompanyQualificationSettings s = settingsRepository.findCurrent().orElseGet(CompanyQualificationSettings::new);
         String previous = s.getLegalBasis();
         String previousReference = s.getLegalBasisReference();
+        boolean wasAvailable = s.statesAvailable();
         s.registerLegalBasis(legalBasis, reference, Instant.now(clock), currentActor.actorId());
         settingsRepository.save(s);
+        if (wasAvailable) {
+            // o resumo volta a valer como critério só depois da conferência seguinte (decisão 2059)
+            states.availabilityChanged(false);
+        }
         // a referência identifica o documento da avaliação (evidência do art. 10), não é dado pessoal
         auditTrail.record(AuditEntry.of("company_qualification.legal_basis_registered",
                         "company_qualification_settings", s.getId())
@@ -361,8 +366,13 @@ class CompanyQualificationService implements CompanyQualificationUseCases {
         }
         String previous = s.getLegalBasis();
         String previousReference = s.getLegalBasisReference();
+        boolean wasAvailable = s.statesAvailable();
         s.clearLegalBasis();
         settingsRepository.save(s);
+        if (wasAvailable) {
+            // sem base legal, os critérios não leem o resumo guardado (decisão 2052)
+            states.availabilityChanged(false);
+        }
         auditTrail.record(AuditEntry.of("company_qualification.legal_basis_cleared",
                         "company_qualification_settings", s.getId())
                 .change("legalBasis", previous, null)

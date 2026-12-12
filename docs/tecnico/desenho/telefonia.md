@@ -179,6 +179,12 @@ atribuídos, com `includeAssigned`. Um item por caso e campanha (único); págin
 até 50 mil casos por carga; `reload` acrescenta os que entraram na fila depois. O credor da campanha é o da fila; fila
 sem credor exige acesso a todos os credores.
 
+**Fila restrita** (fila com o critério de situação da empresa; decisão 2075, [ADR 0023](../../arquitetura/adr/0023-fila-restrita-pela-situacao-da-empresa.md),
+SEG-20261209-16): a campanha não pode apontar para ela (422 `dialer_campaign.restricted_queue`); a lista de campanhas,
+a ficha e a entrada do operador seguem a visibilidade da fila pela porta `QueueUseCases` (404 a quem não vê a fila);
+se a fila passa a ser restrita depois, a carga não acontece (`restricted_queue_skipped`) e o ciclo exclui o item
+(`EXCLUDED/RESTRICTED_QUEUE`). O `telephony` nunca lê a situação da empresa.
+
 **Ciclo** (`telephony.dialer_tick`, um pendente por campanha): pedido na ativação, quando um operador da campanha fica
 disponível, quando uma chamada da campanha termina e a cada 3 s pelo agendamento (ShedLock). Preparo numa transação
 curta sob lock da campanha (o HTTP ao provedor e o resultado vêm depois, §3.1):

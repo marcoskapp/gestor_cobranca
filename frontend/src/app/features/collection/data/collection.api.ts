@@ -61,6 +61,7 @@ import {
   TaskView,
   CommercialOutcomeFields,
   ProductClaimView,
+  CompanyCriterionAvailability,
 } from './collection.models';
 
 const BASE = `${API_V1}/collection`;
@@ -193,6 +194,11 @@ export class QueuesApi {
 
   update(id: string, request: QueueRequest): Observable<QueueView> {
     return this.http.put<QueueView>(`${this.base}/${id}`, request);
+  }
+
+  /** Se o critério de situação da empresa já vale (só para quem gerencia filas e vê a situação). */
+  companyCriterion(): Observable<{ availability: CompanyCriterionAvailability }> {
+    return this.http.get<{ availability: CompanyCriterionAvailability }>(`${this.base}/company-criterion`);
   }
 
   setActive(id: string, active: boolean): Observable<QueueView> {

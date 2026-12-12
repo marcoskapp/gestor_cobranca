@@ -804,6 +804,7 @@ class ArchitectureTest {
                 .orShould().dependOnClassesThat().haveSimpleNameContaining("CompanyAttempts")
                 .orShould().dependOnClassesThat().haveSimpleNameContaining("CompanyTitleReturn")
                 .orShould().dependOnClassesThat().haveSimpleNameContaining("CompanyReturnRaw")
+                .orShould().dependOnClassesThat().haveSimpleNameContaining("QualificationChanged")
                 .because("situação da empresa não entra no score (decisão 1761)")
                 .check(classes);
     }
@@ -811,7 +812,8 @@ class ArchitectureTest {
     @Test
     void scoringSourcesNeverCiteTheCompanyQualification() throws IOException {
         List<String> forbidden = List.of("company_registry_alert", "company_verification", "companyregistry.",
-                "src_company_", "company_qualification");
+                "src_company_", "company_qualification", "debtor_company_status", "company_statuses",
+                "DebtorQualificationChanged", "CompanyQualificationAvailability", "CompanyStatus");
         List<Path> roots = List.of(Path.of("src/main/java/br/com/gestorcobranca/scoring"),
                 Path.of("src/main/resources/db/migration/scoring"));
         List<String> hits = new ArrayList<>();
@@ -886,6 +888,68 @@ class ArchitectureTest {
                                 || call.getName().equals("storedStateForDataSubject"))))
                 .because("o resumo da empresa só sai pelo pedido do titular ou por porta com a permissão (SEG-29/31)")
                 .check(classes);
+    }
+
+    /**
+     * Critério de fila pela situação da empresa (F2.3c-2; SEG-20261209-09/-10): a porta do debt só é lida pelo
+     * roteamento do collection (e pelo aviso de disponibilidade da fila); o resumo copiado no caso só é lido pelo
+     * roteamento (nunca vai para {@code CaseView}, eventos, analytics, IA ou API pública); os eventos só circulam entre
+     * debt e collection.
+     */
+    @Test
+    void theCompanyStatusOnlyFeedsTheQueueRouting() {
+        String collection = ROOT + ".collection.application.service.";
+        noClasses().that().resideOutsideOfPackage(ROOT + ".debt..")
+                .and().doNotHaveFullyQualifiedName(collection + "CaseSynchronizer")
+                .and().doNotHaveFullyQualifiedName(collection + "QueueService")
+                .should().dependOnClassesThat().haveFullyQualifiedName(
+                        ROOT + ".debt.application.port.in.CompanyQualificationSegmentationQueries")
+                .because("o resumo da qualificação só decide a fila do caso (SEG-20261209-10)")
+                .check(classes);
+        noClasses().that().doNotHaveFullyQualifiedName(ROOT + ".collection.domain.model.CollectionCase")
+                .and().doNotHaveFullyQualifiedName(ROOT + ".collection.domain.model.CollectionQueue")
+                .should().callMethodWhere(callTo(br.com.gestorcobranca.collection.domain.model.CollectionCase.class,
+                        "getDebtorCompanyStatus"))
+                .because("a cópia do resumo no caso só serve ao roteamento (SEG-20261209-09)")
+                .check(classes);
+        noClasses().that().resideOutsideOfPackages(ROOT + ".debt..", ROOT + ".collection..",
+                        ROOT + ".shared.events..")
+                .should().dependOnClassesThat().haveFullyQualifiedName(
+                        ROOT + ".shared.events.debt.DebtorQualificationChanged")
+                .orShould().dependOnClassesThat().haveFullyQualifiedName(
+                        ROOT + ".shared.events.debt.CompanyQualificationAvailabilityChanged")
+                .because("os avisos da qualificação só levam o critério de fila ao collection (SEG-20261207-31)")
+                .check(classes);
+        noClasses().that().doNotHaveFullyQualifiedName(collection + "CaseSynchronizer")
+                .and().doNotHaveFullyQualifiedName(collection + "CaseSweepJob")
+                .and().doNotHaveFullyQualifiedName(collection + "CollectionReactions")
+                .should().callMethodWhere(com.tngtech.archunit.base.DescribedPredicate.describe(
+                        "releitura do resumo no CaseSynchronizer",
+                        (com.tngtech.archunit.core.domain.JavaMethodCall call) ->
+                                call.getTargetOwner().getFullName().equals(collection + "CaseSynchronizer")
+                                        && call.getName().startsWith("companyStatus")))
+                .because("a releitura do resumo só alimenta o roteamento (SEG-20261209-18)")
+                .check(classes);
+    }
+
+    @Test
+    void theCompanyStatusColumnStaysInTheCollectionCase() throws IOException {
+        List<String> allowed = List.of("collection/domain/model/CollectionCase.java",
+                "collection/V0619__collection_company_status_criterion.sql");
+        List<String> hits = new ArrayList<>();
+        for (Path root : List.of(Path.of("src/main/java/br/com/gestorcobranca"),
+                Path.of("src/main/resources/db/migration"))) {
+            try (var files = Files.walk(root)) {
+                for (Path file : files.filter(Files::isRegularFile).toList()) {
+                    String path = file.toString().replace('\\', '/');
+                    if (allowed.stream().noneMatch(path::endsWith)
+                            && Files.readString(file).contains("debtor_company_status")) {
+                        hits.add(path);
+                    }
+                }
+            }
+        }
+        assertThat(hits).as("a cópia do resumo fora do caso (views, contratos, SQL de outros módulos)").isEmpty();
     }
 
     /** A operação da plataforma sobre a base do CNPJ só entra pela tela, com guarda e MFA (ADR 0019). */

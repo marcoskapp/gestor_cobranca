@@ -15,6 +15,7 @@ import br.com.gestorcobranca.collection.domain.service.QueueRouter;
 import br.com.gestorcobranca.compliance.application.port.in.VulnerabilityQueries;
 import br.com.gestorcobranca.debt.application.port.in.DebtTitleUseCases;
 import br.com.gestorcobranca.debt.application.port.in.DebtTitleUseCases.TitleView;
+import br.com.gestorcobranca.debt.application.port.in.CompanyQualificationSegmentationQueries;
 import br.com.gestorcobranca.debt.application.port.in.DebtorSegmentationQueries;
 import br.com.gestorcobranca.debt.application.port.in.DebtorSegmentationQueries.DebtorSegmentation;
 import br.com.gestorcobranca.shared.domain.Money;
@@ -61,13 +62,16 @@ class CaseSynchronizer {
     private final CurrentActor currentActor;
     private final VulnerabilityQueries vulnerability;
     private final DebtorSegmentationQueries segmentation;
+    private final CompanyQualificationSegmentationQueries qualification;
     private final Clock clock;
 
     CaseSynchronizer(CollectionCaseRepository cases, CollectionQueueRepository queues, CollectionTaskRepository tasks,
                      DebtTitleUseCases titles, EligibilityEvaluator eligibility, CaseRecorder recorder,
                      CallbackRecorder callbacks, DebtorCaseLock lock, CurrentActor currentActor,
-                     VulnerabilityQueries vulnerability, DebtorSegmentationQueries segmentation, Clock clock) {
+                     VulnerabilityQueries vulnerability, DebtorSegmentationQueries segmentation,
+                     CompanyQualificationSegmentationQueries qualification, Clock clock) {
         this.segmentation = segmentation;
+        this.qualification = qualification;
         this.cases = cases;
         this.queues = queues;
         this.tasks = tasks;
@@ -83,7 +87,7 @@ class CaseSynchronizer {
 
     /** Contexto de uma execução (filas ativas e carteiras carregadas uma vez). */
     Context context() {
-        return new Context(queues.findByActiveTrue(), eligibility.batch(), null, null);
+        return new Context(queues.findByActiveTrue(), eligibility.batch(), null, null, null);
     }
 
     /**
@@ -92,7 +96,7 @@ class CaseSynchronizer {
      */
     Context context(java.util.Collection<UUID> debtorIds) {
         return new Context(queues.findByActiveTrue(), eligibility.batch(), vulnerability.vulnerableAmong(debtorIds),
-                segmentationOf(debtorIds));
+                segmentationOf(debtorIds), companyStatusesOf(debtorIds));
     }
 
     /** Tipo de pessoa e novidade dos contatos dos devedores (debt), em consultas de até {@code MAX_DEBTORS}. */
@@ -130,8 +134,7 @@ class CaseSynchronizer {
         if (!personTypeChanged && !noveltyChanged) {
             return false;
         }
-        c.routeTo(QueueRouter.route(c, context().queues(), CollectionViews.today(clock), Instant.now(clock))
-                .map(CollectionQueue::getId).orElse(null));
+        route(c, context().queues(), Instant.now(clock));
         recorder.commit(c, before, AssignmentMode.ROUTING, null, trigger);
         return true;
     }
@@ -229,8 +232,7 @@ class CaseSynchronizer {
         if (!c.markVulnerable(vulnerable)) {
             return false;
         }
-        c.routeTo(QueueRouter.route(c, context().queues(), CollectionViews.today(clock), Instant.now(clock))
-                .map(CollectionQueue::getId).orElse(null));
+        route(c, context().queues(), Instant.now(clock));
         recorder.commit(c, before, AssignmentMode.ROUTING, null, trigger);
         return true;
     }
@@ -251,8 +253,7 @@ class CaseSynchronizer {
             cases.save(c);
             return false;
         }
-        c.routeTo(QueueRouter.route(c, context().queues(), CollectionViews.today(clock), Instant.now(clock))
-                .map(CollectionQueue::getId).orElse(null));
+        route(c, context().queues(), Instant.now(clock));
         recorder.commit(c, before, AssignmentMode.ROUTING, null, trigger);
         return true;
     }
@@ -262,9 +263,55 @@ class CaseSynchronizer {
         Instant now = Instant.now(clock);
         recorder.unknownEligibilityValues(c);
         c.applyEligibility(ctx.eligibility().evaluate(c), now);
-        UUID queueId = QueueRouter.route(c, ctx.queues(), CollectionViews.today(clock), now).map(CollectionQueue::getId)
-                .orElse(null);
-        c.routeTo(queueId);
+        route(c, ctx.queues(), now);
+    }
+
+    /** Primeira fila que o caso satisfaz, com a marca de fila restrita (critério de situação da empresa). */
+    private void route(CollectionCase c, List<CollectionQueue> queues, Instant now) {
+        Optional<CollectionQueue> queue = QueueRouter.route(c, queues, CollectionViews.today(clock), now);
+        c.routeTo(queue.map(CollectionQueue::getId).orElse(null),
+                queue.map(CollectionQueue::isQualificationRestricted).orElse(false));
+    }
+
+    /**
+     * Resumo da qualificação do devedor relido no debt (F2.3c-2): guarda no caso e refaz só o roteamento; a
+     * elegibilidade, o status e o contato não dependem dele (decisão 1761, SEG-20261209-13).
+     *
+     * @param status resumo em vigor (nulo = sem efeito: pessoa física, sem base legal, antes da conferência)
+     * @return true se o valor do caso mudou
+     */
+    boolean applyCompanyStatus(CollectionCase c, String status, String trigger) {
+        return applyCompanyStatus(c, status, trigger, null);
+    }
+
+    /** @param activeQueues filas ativas já lidas pelo lote (nulo = lê agora, só se o resumo mudou) */
+    boolean applyCompanyStatus(CollectionCase c, String status, String trigger, List<CollectionQueue> activeQueues) {
+        if (!c.getStatus().isActive()) {
+            return false;
+        }
+        CaseRecorder.Snapshot before = CaseRecorder.snapshot(c);
+        if (!c.applyCompanyStatus(status)) {
+            return false;
+        }
+        route(c, activeQueues != null ? activeQueues : queues.findByActiveTrue(), Instant.now(clock));
+        recorder.commit(c, before, AssignmentMode.ROUTING, null, trigger);
+        return true;
+    }
+
+    /** Resumo atual no debt (fonte da verdade); vazio = sem efeito para o critério. */
+    Optional<String> companyStatus(UUID debtorId) {
+        return Optional.ofNullable(qualification.statusOf(List.of(debtorId)).get(debtorId));
+    }
+
+    /** Resumos dos devedores (debt), em consultas de até {@code MAX_DEBTORS}. */
+    Map<UUID, String> companyStatusesOf(java.util.Collection<UUID> debtorIds) {
+        Map<UUID, String> result = new HashMap<>();
+        List<UUID> ids = List.copyOf(new java.util.LinkedHashSet<>(debtorIds));
+        for (int from = 0; from < ids.size(); from += CompanyQualificationSegmentationQueries.MAX_DEBTORS) {
+            result.putAll(qualification.statusOf(
+                    ids.subList(from, Math.min(ids.size(), from + CompanyQualificationSegmentationQueries.MAX_DEBTORS))));
+        }
+        return result;
     }
 
     private CollectionCase open(UUID debtorId, UUID creditorId, UUID portfolioId, CaseBalance balance, Instant now,
@@ -280,6 +327,11 @@ class CaseSynchronizer {
             c.identifyDebtorPersonType(d.personType());
             c.applyNewContactUntil(d.newContactUntil());
         });
+        // situação da empresa (critério de fila); depois, chega pelo evento DebtorQualificationChanged. Relida aqui,
+        // sob a trava do devedor, só para PJ: a leitura em lote do contexto pode ser anterior a um evento já
+        // consumido sem caso ativo (SEG-20261209-11)
+        c.applyCompanyStatus("COMPANY".equals(c.getDebtorPersonType()) || ctx.companyStatuses() == null
+                ? companyStatus(debtorId).orElse(null) : null);
         // id definido antes da avaliação (contestações são consultadas pelo caso; aqui não há nenhuma)
         applyEligibilityAndRoute(c, ctx);
         return recorder.opened(c, trigger);
@@ -357,9 +409,11 @@ class CaseSynchronizer {
     /**
      * @param vulnerableDebtors devedores com marcador já consultados em lote (nulo = consultar caso a caso)
      * @param segmentation      tipo de pessoa e novidade dos contatos já consultados em lote (nulo = consultar caso a caso)
+     * @param companyStatuses   resumos da qualificação já consultados em lote (nulo = consultar caso a caso)
      */
     record Context(List<CollectionQueue> queues, EligibilityEvaluator.Batch eligibility,
-                   java.util.Set<UUID> vulnerableDebtors, Map<UUID, DebtorSegmentation> segmentation) {
+                   java.util.Set<UUID> vulnerableDebtors, Map<UUID, DebtorSegmentation> segmentation,
+                   Map<UUID, String> companyStatuses) {
 
         Context {
             queues = queues.stream().sorted(Comparator.comparingInt(CollectionQueue::getPriority)

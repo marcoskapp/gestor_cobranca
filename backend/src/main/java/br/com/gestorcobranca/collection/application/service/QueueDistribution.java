@@ -257,7 +257,10 @@ class QueueDistribution {
         return done;
     }
 
-    /** Operadores ativos com {@code CASE_WORK}: das equipes da fila, ou de toda a assessoria se a fila não tiver equipes. */
+    /**
+     * Operadores ativos com {@code CASE_WORK}: das equipes da fila, ou de toda a assessoria se a fila não tiver equipes;
+     * em fila restrita, só os que têm {@code DEBTOR_QUALIFY_VIEW}.
+     */
     private Map<UUID, UserSummary> queueMembers(CollectionQueue queue) {
         Map<UUID, UserSummary> members = new LinkedHashMap<>();
         List<UserSummary> candidates = queue.getTeamIds().isEmpty()
@@ -265,6 +268,8 @@ class QueueDistribution {
                 : new TreeSet<>(queue.getTeamIds()).stream().flatMap(t -> users.activeTeamMembers(t).stream()).toList();
         candidates.stream()
                 .filter(u -> u.active() && u.permissions().contains(Permission.CASE_WORK.name()))
+                // fila restrita (situação da empresa): só quem pode ver a qualificação (SEG-20261209-05)
+                .filter(u -> !queue.isQualificationRestricted() || CaseWorkers.seesRestrictedQueues(u))
                 .sorted(Comparator.comparing(UserSummary::id))
                 .forEach(u -> members.putIfAbsent(u.id(), u));
         return members;

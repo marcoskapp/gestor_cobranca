@@ -227,10 +227,14 @@ class CompanyQualificationIndicatorsIT extends AnalyticsTestSupport {
     @Test
     void requiresTheQualificationViewOnTheScreenAndOnTheExport() throws java.io.IOException {
         seed();
-        // estratégia tem os painéis e a exportação, mas não a consulta da qualificação
-        assertThatThrownBy(() -> as(manager, DefaultRoles.ESTRATEGIA, () -> queries.companyAlerts(last60(null))))
+        // painéis e exportação sem a consulta da qualificação (perfil Estratégia sem a permissão, que o padrão concede
+        // desde a decisão 2061)
+        Set<Permission> panelsOnly = EnumSet.copyOf(DefaultRoles.forTenant().stream()
+                .filter(r -> r.code().equals(DefaultRoles.ESTRATEGIA)).findFirst().orElseThrow().permissions());
+        panelsOnly.remove(Permission.DEBTOR_QUALIFY_VIEW);
+        assertThatThrownBy(() -> asWith(manager, panelsOnly, null, () -> queries.companyAlerts(last60(null))))
                 .isInstanceOf(ScopeAccessDeniedException.class);
-        assertThatThrownBy(() -> as(manager, DefaultRoles.ESTRATEGIA,
+        assertThatThrownBy(() -> asWith(manager, panelsOnly, null,
                 () -> exports.export("company-alerts", last60(null), null, "CSV")))
                 .isInstanceOf(ScopeAccessDeniedException.class);
         // operador tem a consulta da qualificação, mas não os painéis

@@ -1,6 +1,7 @@
 package br.com.gestorcobranca.telephony.application.service;
 
 import br.com.gestorcobranca.collection.application.port.in.CaseUseCases;
+import br.com.gestorcobranca.collection.application.port.in.QueueUseCases;
 import br.com.gestorcobranca.collection.application.port.in.CaseUseCases.CaseView;
 import br.com.gestorcobranca.compliance.application.port.in.ContactGate;
 import br.com.gestorcobranca.compliance.application.port.in.ContactGate.ContactDecision;
@@ -84,6 +85,7 @@ class DialerTickJob implements JobHandler<DialerTickJob.Payload> {
     private final AgentRepository agents;
     private final CallStatistics statistics;
     private final CaseUseCases cases;
+    private final QueueUseCases queues;
     private final DebtorContactUseCases debtorContacts;
     private final ContactGate gate;
     private final ProviderResolver resolver;
@@ -96,7 +98,7 @@ class DialerTickJob implements JobHandler<DialerTickJob.Payload> {
     private final Clock clock;
 
     DialerTickJob(DialerCampaignRepository campaigns, DialerEntryRepository entries, CallRepository calls,
-                  AgentRepository agents, CallStatistics statistics, CaseUseCases cases,
+                  AgentRepository agents, CallStatistics statistics, CaseUseCases cases, QueueUseCases queues,
                   DebtorContactUseCases debtorContacts, ContactGate gate, ProviderResolver resolver,
                   AccountRouter router, CallLifecycle lifecycle, ProviderCalls providerCalls,
                   TenantExecution tenantExecution, TelephonyMetrics metrics, TelephonyProperties properties, Clock clock) {
@@ -106,6 +108,7 @@ class DialerTickJob implements JobHandler<DialerTickJob.Payload> {
         this.agents = agents;
         this.statistics = statistics;
         this.cases = cases;
+        this.queues = queues;
         this.debtorContacts = debtorContacts;
         this.gate = gate;
         this.resolver = resolver;
@@ -189,13 +192,14 @@ class DialerTickJob implements JobHandler<DialerTickJob.Payload> {
         }
         Map<String, Batch> batches = new LinkedHashMap<>();
         Map<String, Optional<AccountRouter.Route>> routeCache = new java.util.HashMap<>();
+        Map<UUID, Boolean> restrictedQueues = new java.util.HashMap<>();
         int prepared = 0;
         List<UUID> due = entries.lockDueIds(campaign.getId(), now, Math.min(decision.callsToPlace() * 3, 500));
         for (DialerEntry entry : sorted(entries.findAllByIdIn(due), due)) {
             if (prepared >= decision.callsToPlace()) {
                 break;
             }
-            Optional<Prepared> call = prepare(campaign, entry, now, routeCache);
+            Optional<Prepared> call = prepare(campaign, entry, now, routeCache, restrictedQueues);
             if (call.isPresent()) {
                 AccountRouter.Route route = call.get().route();
                 String key = route.primary().getId() + "|" + route.fallbackAccount().map(a -> a.getId().toString()).orElse("");
@@ -226,10 +230,16 @@ class DialerTickJob implements JobHandler<DialerTickJob.Payload> {
     }
 
     private Optional<Prepared> prepare(DialerCampaign campaign, DialerEntry entry, Instant now,
-                                       Map<String, Optional<AccountRouter.Route>> routeCache) {
+                                       Map<String, Optional<AccountRouter.Route>> routeCache,
+                                       Map<UUID, Boolean> restrictedQueues) {
         CaseView kase = cases.get(entry.getCaseId());
         if ("CLOSED".equals(kase.status())) {
             return exclude(entry, "CASE_CLOSED", now);
+        }
+        // caso que foi para fila pela situação da empresa: o agente pode não ter DEBTOR_QUALIFY_VIEW (SEG-20261209-16)
+        if (kase.queueId() != null && restrictedQueues.computeIfAbsent(kase.queueId(),
+                id -> !queues.get(id).companyStatuses().isEmpty())) {
+            return exclude(entry, "RESTRICTED_QUEUE", now);
         }
         if (!campaign.isIncludeAssigned() && "USER".equals(kase.ownerType())) {
             return exclude(entry, "CASE_ASSIGNED", now);

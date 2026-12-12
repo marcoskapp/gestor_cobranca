@@ -198,7 +198,7 @@ class TieredDistributionIT extends CollectionTestSupport {
         QueueView queue = tieredQueue();
         assertThatThrownBy(() -> asManager(() -> queues.create(new QueueCommand("AUTO_PULL", "Auto sob demanda", null, 5,
                 creditorB, null, null, null, null, null, null, null, "OLDEST_OVERDUE", "PULL", null, Set.of(), null, null,
-                null, new AutoDistributionInput(true, List.of("09:00"), 50)))))
+                null, new AutoDistributionInput(true, List.of("09:00"), 50), null))))
                 .isInstanceOf(BusinessRuleException.class).extracting("code").isEqualTo("queue.auto_distribution_pull");
         QueueView auto = asManager(() -> queues.update(queue.id(), tieredCommand(new AutoDistributionInput(true,
                 List.of("09:00"), 2))));
@@ -255,7 +255,7 @@ class TieredDistributionIT extends CollectionTestSupport {
 
     private QueueCommand tieredCommand(AutoDistributionInput auto) {
         return new QueueCommand("POR_NIVEL", "Por nível", null, 10, creditorA, null, null, null, null, null, null, null,
-                "OLDEST_OVERDUE", "TIERED", 10, Set.of(team), null, null, null, auto);
+                "OLDEST_OVERDUE", "TIERED", 10, Set.of(team), null, null, null, auto, null);
     }
 
     /** Um caso por saldo, cada um de um devedor; devolve o id do caso por saldo. */
